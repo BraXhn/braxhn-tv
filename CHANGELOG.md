@@ -1,6 +1,10 @@
 # Ändringar
 
 ## Ej utgiven
+- **Windows-appen: spelarraden kommer fram när du rör musen, även när den inte gjorde det förut.** Raderna vaknade
+  bara av rörelser som nådde ett osynligt lager över bilden; täcktes det eller hamnade det fel syntes raderna bara vid
+  paus. Nu läser appen också var musen är fem gånger i sekunden, med samma regel som förut (inom spelaren, över appen
+  och mer än några bildpunkter). Inte provad på en riktig Windows-dator.
 - **Skärmtiden räknar musik, färdiga inspelningar i apparna och musikvideor.** Dialogen för skärmtid lovar att
   gränsen *Gäller även ljud (musik, ljudböcker och poddar)*, men lyssnad musik räknades aldrig – låtarna nekades bara
   när tiden redan var slut. Nu räknar servern varje hämtad låt som spelad tills den tar slut, för profiler där
