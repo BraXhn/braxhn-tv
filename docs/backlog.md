@@ -24,31 +24,7 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Skärmtiden räknar inte musik och inte färdiga inspelningar i apparna (riktigt fel)
-
-- **Vad:** dialogen för skärmtid lovar *Gäller även ljud (musik, ljudböcker och poddar)* (`screenDialog` i
-  `web/js/screentime.js`), men lyssnad musik räknas aldrig: `heartbeat` anropas bara för böcker och poddar
-  (`server/routes/books.js`), live- och inspelningssegment (`server/routes/livetv.js`), titlarnas strömmar
-  (`countStream` i `server/http/context.js`, bara `/direct` och HLS för titlar) och `/api/screentime/ping`. Låtarnas
-  `/api/music/tracks/:tid/stream` och `/play` nekar bara när tiden redan är slut (`screenBlock`), och varken
-  `web/js/audio.js`, Expo- eller Android-appen rapporterar musik. Samma sak för färdiga inspelningar i iOS- och
-  Android-appen: `/api/dvr/recordings/:rid/stream` räknar inget på servern, och bara webben skickar `screentime/ping`
-  (`screenPing` i `web/js/player/live.js`) – apparna (`Live.swift`, `Live.kt`) gör det inte. Dessutom skickar
-  webbens musikvideor nyckeln `mv:<id>`, som `/api/screentime/ping` inte godtar (`/^[a-z]:\d{1,12}$/` i
-  `server/routes/social.js`) – alla musikvideor räknas som samma ström `x:0`, så tiden mellan två videor räknas.
-- **Varför:** ett barn med skärmtid för ljud kan lyssna på musik hela dagen, och ett barn med skärmtid kan se färdiga
-  inspelningar i appen utan att tiden går. Föräldern tror att gränsen gäller. En hel låt hämtas på några sekunder, så
-  `countStream` (räknar medan data skickas) räcker inte för musik.
-- **Filer:** `server/routes/music.js`, `server/routes/social.js` (`/api/screentime/ping`: ta emot `audio` och fler
-  nyckeltyper), `server/routes/livetv.js` (`/stream` för inspelningar, som `/direct` med `countStream` och takt),
-  `web/js/audio.js`, `web/js/player/musicvideo.js`, `apps/expo/src/music.ts`,
-  `apps/automotive/.../MusicService.kt`, `test/screentime-*.test.js`.
-- **Klart när:** ett test visar att tio minuters musik i webben ger ungefär tio minuter skärmtid för en profil med
-  `audio: true` och noll utan, att en färdig inspelning som hämtas med `/stream` räknas utan `ping`, och att två
-  musikvideor efter varandra räknas som två strömmar. Kontrollera först om apparnas musik ska rapportera positionen
-  (som böckerna) eller om servern kan räkna låtarna själv.
-
-### 2. Fortsätt titta på iPhone: mät startpositionen med Apples spelare
+### 1. Fortsätt titta på iPhone: mät startpositionen med Apples spelare
 
 - **Vad:** lägg till ett fall med startposition (`start=` och `EXT-X-START`) i `test/media/AVPlayerCheck.swift` och
   `test/media/apple-check.mjs`, som redan körs på macOS i `conformance.yml`. I dag provar de inte startposition.
@@ -59,7 +35,7 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** körningen på macOS visar att uppspelningen börjar inom två sekunder från begärd position utan att
   segment 0 hämtas först.
 
-### 3. Ljudböcker och poddar för nedladdning i Android- och iOS/tvOS-appen, med skärmtid utan nät
+### 2. Ljudböcker och poddar för nedladdning i Android- och iOS/tvOS-appen, med skärmtid utan nät
 
 - **Vad:** bara filmer och avsnitt kan laddas ner i Android- och iOS-appen (`Offline.kt`, `Offline.swift`; inget i
   `Listen.swift` eller `MusicService.kt`). Expo-appen har nedladdade böcker. När det byggs: räkna skärmtid utan nät för
@@ -74,7 +50,7 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
   (`OfflineCoreTest.kt`, `test/apple-offline.test.js`) har en post med `audio: true` från en nedladdad bok, och bygget i
   GitHub Actions går igenom.
 
-### 4. iOS-appen hoppar inte över intro, sammanfattning och eftertexter av sig själv (`autoSkip`)
+### 3. iOS-appen hoppar inte över intro, sammanfattning och eftertexter av sig själv (`autoSkip`)
 
 - **Vad:** webben, Expo-appen (`apps/expo/src/skipcore.ts`) och Android-appen (`SkipCore.kt`) följer kontots val
   `autoSkip` i `/playback` och trycker på knappen själva efter en kort nedräkning. iOS/tvOS-appen visar bara knappen
@@ -89,7 +65,7 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
   eftertexter (även att en del som redan hoppats över inte hoppas igen efter spolning bakåt), och bygget i GitHub
   Actions går igenom.
 
-### 5. Kortet *Nästa avsnitt* i apparna visar vad som kommer (`nextEpisode`)
+### 4. Kortet *Nästa avsnitt* i apparna visar vad som kommer (`nextEpisode`)
 
 - **Vad:** `/api/items/:id` har nu `nextEpisode` (`{ id, title, season, episode, image }`, `server/routes/library.js`)
   och webbens kort visar bild, S1 · A2 och namnet (`nextCard` i `web/js/player/video.js`). Android-appens kort visar
@@ -103,7 +79,7 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
   finns och bara rubriken som i dag när det saknas (äldre server, nedladdad titel), och bygget i GitHub Actions går
   igenom.
 
-### 6. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
+### 5. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
 
 - **Vad:** två sätt att få `heartbeat` (`server/screentime.js`) att räkna nästan inget, båda lästa i koden men inte
   uppmätta med en riktig klient: (1) en klient som rapporterar att positionen står still strax efter varje HLS-segment
@@ -118,7 +94,7 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
   skärmtid som innehållet det hämtat (räknat per segmentets längd för HLS, som takten för `/direct`), och
   webbspelarens vanliga paus räknas fortfarande inte (`test/web-chrome-playback.test.js` eller skärmtidens test).
 
-### 7. Uppspelningstestet i Chrome blir ostadigt under last (kontrollera först)
+### 6. Uppspelningstestet i Chrome blir ostadigt under last (kontrollera först)
 
 - **Vad:** `test/web-chrome-playback.test.js` (samma mätning som uppspelningsvakten, `installProbes()` i
   `test/helpers/chrome.js`) har enligt dagens agenter fallit ibland när flera ffmpeg-jobb körs samtidigt på maskinen.
