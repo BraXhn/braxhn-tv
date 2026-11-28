@@ -94,19 +94,12 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
   skärmtid som innehållet det hämtat (räknat per segmentets längd för HLS, som takten för `/direct`), och
   webbspelarens vanliga paus räknas fortfarande inte (`test/web-chrome-playback.test.js` eller skärmtidens test).
 
-### 6. Uppspelningstestet i Chrome blir ostadigt under last (kontrollera först)
-
-- **Vad:** `test/web-chrome-playback.test.js` (samma mätning som uppspelningsvakten, `installProbes()` i
-  `test/helpers/chrome.js`) har enligt dagens agenter fallit ibland när flera ffmpeg-jobb körs samtidigt på maskinen.
-  Kontrollera först: kör testet tio gånger med och utan en annan omkodning i bakgrunden och notera vilket fall som
-  faller och varför (tidsgräns eller verkligt fel). Rätta sedan väntan i testet (vänta på händelser, inte fasta tider)
-  eller felet i spelaren om det är ett riktigt fel.
-- **Varför:** testet skyddar uppspelningen i webben före varje utgåva. Ett test som faller utan orsak gör att riktiga
-  fel ses som brus.
-- **Filer:** `test/web-chrome-playback.test.js`, `test/helpers/chrome.js`, `test/vakt.mjs` (samma prober).
-- **Klart när:** tio körningar i rad under last går igenom, eller felet som syns under last är rättat i spelaren.
-
 ## Idéer
+
+- Kontrollera först: ett 401 på ett anrop i bakgrunden mitt i en film sätter sidan till `#/login` (`api()` i
+  `web/js/core.js`), och routern stänger då spelaren utan förvarning – kan förklara att videoelementet försvann i
+  Chrome-testet under last (2026-11-28). Även `history.back()` i `setTimeout` i `overlayClose` (`web/js/player/overlay.js`)
+  kan krocka med en navigering som just börjat.
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
@@ -267,6 +260,17 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   inspelning, 2,3 s i stället för 1,1 s för två musikvideor). **Inte provat:** riktiga appar (ExoPlayer, AVPlayer,
   Expo) och Chromecast. Kvar: paus mitt i en låt räknas som spelad till låtens slut (servern ser inte pausen), och
   låten som spelas när tiden tar slut spelas klart (nästa nekas).
+- 2026-11-28: Uppspelningstestet i Chrome under last (punkt 4), gren `team/test-stabil-2026-11-28`. Mätt med
+  `test/web-chrome-playback.test.js` medan två–fyra processer belastade maskinen (node-slingor, ibland två
+  ffmpeg-omkodningar i 1080p). Före: 15 körningar, 6 med fel – 1 av 1 utan last (*Laddar…* blinkade efter
+  spolningen), 2 av 10 med lätt last (remuxfallet: en waiting och 18 tappade bildrutor när avkodaren inte hann), 3 av 4
+  med tung last plus 1 av 10 med lätt (GOP-spolningen: målet låg i ett hål mellan två buffrade delar). Efter: 8 av 8
+  utan fel (5 tung, 3 lätt). Rättat: GOP-fallet väntar tills målet och 2,5 s efter ligger i samma buffrade del;
+  remuxfallet räknar bara väntan med tom buffert och tillåter 10 % tappade bildrutor (den inbyggda spelaren tappade två
+  tredjedelar); kvalitetsmenyfallet väntar tills spelarens historikpost är borta innan sidan byts. Spelaren: *· Laddar…*
+  efter tiden först efter 1,5 s väntan (`player/controls.js`, nytt fall i testet). Felet där videon försvann
+  (`reading 'currentTime'`, 143 s) syntes inte i 23 körningar; `__gone()`/`__playerLog` i `test/helpers/chrome.js`
+  visar nu vem som stängde spelaren, och GOP-fallet ger upp direkt i stället för efter 143 s.
 - 2026-11-28: Android-appen följer *Spela nästa avsnitt automatiskt* (punkt 1, iOS kvar), gren
   `team/android-nasta-2026-11-28`. `SkipCore.kt` (JVM-test `SkipCoreTest.kt`, samma fall som `test/expo-skip.test.js`):
   knapparna och nedräkningen för sammanfattning, intro och eftertexter (`autoSkip`), `next` som webbens `nextPlan` och

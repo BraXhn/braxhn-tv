@@ -9,6 +9,9 @@
   mitt i en låt räknas resten av låten. Färdiga inspelningar räknas nu på servern medan de skickas (förut bara när
   webben rapporterade, inte i iPhone- och Android-appen), och skickas i takt för profiler med skärmtid, som filmer. Två
   musikvideor efter varandra räknas inte längre ihop, så tiden mellan dem räknas inte.
+- **Webbspelaren: *Laddar…* blinkar inte efter en snabb spolning.** Efter en spolning eller ett kvalitetsbyte som går
+  fort stod *· Laddar…* efter tiden en bråkdel av en sekund innan filmen spelade igen. Nu kommer texten först när
+  väntan dröjer mer än 1,5 s, som *Förbereder…* och skärmläsarens *Laddar…*.
 
 ## 1.5.1 – 2026-11-28
 - **En stängd film på en enhet stoppar inte längre samma film på en annan.** Två i familjen med samma profil som såg

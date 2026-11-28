@@ -29,10 +29,18 @@ export async function loginPage(browser, base, userAgent, opts = {}) {
 // videoelementet byts – och ger { ms, at } eller { ms: null, läget }. __moves(ms) räknar bildrutor och speltid.
 // __errors räknar videoelementets fel (avkodningsfel), __waiting dess waiting-händelser, __modes lägena i tur och
 // ordning (__errlog felens text). __quality() summerar bildrutor och tappade bildrutor över alla videoelement sidan haft.
+// __gone() säger varför videon är borta (tom text när den finns): __playerLog har vem som tömde #player och varifrån.
 export async function installProbes(p) {
   await p.evaluate(async () => {
     const lazy = await import('/m/js/lazy.js'); window.__V = await lazy.loadPlayer(); window.__L = lazy;
     window.__errors = 0; window.__waiting = 0; window.__modes = []; window.__errlog = [];
+    // Spelaren som stängs eller byts (#player töms eller får en ny video): stacken visar vem som gjorde det
+    window.__playerLog = [];
+    const pl = document.querySelector('#player'), ih = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+    if (pl && ih) Object.defineProperty(pl, 'innerHTML', { configurable: true, get() { return ih.get.call(this); }, set(x) {
+      if (this.querySelector('#vid')) window.__playerLog.push(`${x ? 'ny spelare' : 'stängd'} på ${location.hash}: ${(new Error().stack || '').split('\n').slice(2, 7).map(s => s.trim().replace(/https?:\/\/[^/]+|\?h=\w+/g, '')).join(' < ')}`);
+      ih.set.call(this, x); } });
+    window.__gone = () => document.querySelector('#vid') ? '' : `spelaren är borta: ${window.__playerLog.join(' | ') || 'ingen stängning syntes'} (sidan ${location.hash})`;
     // Räknarna i getVideoPlaybackQuality börjar om när spelaren kopplar in videon på nytt (återhämtning efter fel)
     const seen = new WeakSet(), vids = [], acc = { total: 0, dropped: 0 }; let hls = null;
     const tally = () => { for (const x of vids) { const q = x.v.getVideoPlaybackQuality();
@@ -61,7 +69,8 @@ export async function installProbes(p) {
         setTimeout(arm, 20); };
       arm();
     });
-    window.__moves = async (ms) => { const v = document.querySelector('#vid'); const q0 = window.__quality().total, c0 = v.currentTime; await new Promise(r => setTimeout(r, ms));
+    window.__moves = async (ms) => { const v = document.querySelector('#vid'); if (!v) return { frames: 0, played: 0, same: false, paused: true, gone: window.__gone() };
+      const q0 = window.__quality().total, c0 = v.currentTime; await new Promise(r => setTimeout(r, ms));
       return { frames: window.__quality().total - q0, played: v.currentTime - c0, same: document.querySelector('#vid') === v, paused: v.paused }; };
   });
 }
