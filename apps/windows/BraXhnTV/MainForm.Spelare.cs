@@ -290,7 +290,10 @@ sealed partial class MainForm
             chrome.Moved += OnPlayerMouse;
             chrome.Preview = PreviewAt;
             barTimer = new System.Windows.Forms.Timer { Interval = 200 };
-            barTimer.Tick += (_, _) => BarTick();
+            // Musen läses också här, inte bara från muslagret: täcks muslagret av mpv:s fönster eller hamnar det fel
+            // (helskärm, en annan skärm med annan DPI) kom inga rörelser fram, och raderna syntes bara vid paus.
+            // Samma regel som rörelserna från muslagret (inom spelaren, över appen, längre än skakningsgränsen).
+            barTimer.Tick += (_, _) => { if (!barsShown) OnPlayerMouse(Cursor.Position); BarTick(); };
         }
         if (mouseLayer == null || mouseLayer.IsDisposed)
         {
