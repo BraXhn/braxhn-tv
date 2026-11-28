@@ -23,6 +23,14 @@
   anslutning strypt till 5 Mbit/s: mätt 5000 kbit/s på 1,2 s, och en fil på 8 Mbit/s som förut direktspelades startar
   som omkodning med 480p först. Inte provat på riktig enhet eller via reläet; appen för iPhone, iPad och Apple TV gör
   fortfarande som förut.
+- **Skärmtiden räknar musik, färdiga inspelningar i apparna och musikvideor.** Dialogen för skärmtid lovar att
+  gränsen *Gäller även ljud (musik, ljudböcker och poddar)*, men lyssnad musik räknades aldrig – låtarna nekades bara
+  när tiden redan var slut. Nu räknar servern varje hämtad låt som spelad tills den tar slut, för profiler där
+  skärmtiden gäller ljud, i webben och i alla appar utan att apparna behöver ändras. Nästa låt som hämtas i förväg
+  räknas från förra låtens slut. Hoppar man över en låt räknas som mest en och en halv minut för mycket, och pausar man
+  mitt i en låt räknas resten av låten. Färdiga inspelningar räknas nu på servern medan de skickas (förut bara när
+  webben rapporterade, inte i iPhone- och Android-appen), och skickas i takt för profiler med skärmtid, som filmer. Två
+  musikvideor efter varandra räknas inte längre ihop, så tiden mellan dem räknas inte.
 - **Android-appen följer *Spela nästa avsnitt automatiskt*.** Förut startade nästa avsnitt alltid direkt när ett
   avsnitt tog slut, även om en förälder stängt av valet. Nu visas kortet *Nästa avsnitt om 8 s* med *Spela nu* och
   *Avbryt* (sekunderna följer kontots val, 0 = direkt), och när valet är av kortet *Nästa avsnitt* utan nedräkning,

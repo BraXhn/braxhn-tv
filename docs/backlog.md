@@ -280,6 +280,17 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   (Swift kompileras i GitHub Actions), inte provat på enhet, via reläet eller med `tc`.
 - 2026-11-28: Android- och Expo-appen mäter uppkopplingen utanför hemmet och skickar `bw` (punkt 1, iOS kvar), gren
   `team/app-bw-2026-11-28`.
+- 2026-11-28: Skärmtiden räknar musik, färdiga inspelningar och musikvideor på servern (punkt 2 i backloggen från
+  `team/backlogg3-2026-11-28`), gren `team/skarmtid-ljud-2026-11-28`. Fel: låtarnas `/stream` anropade aldrig
+  `heartbeat`, `/api/dvr/recordings/:rid/stream` räknade inget (bara webbens `screentime/ping`), och pingens regex
+  `^[a-z]:\d{1,12}$` gjorde webbens `mv:<id>` till `x:0`. Nu `listen`/`listenTick` i `screentime.js` (låten räknas
+  från hämtningen tills den tar slut, ett livstecken var 10:e s via `countListen` i `http/context.js`; ny låt medan en
+  annan räknas börjar där förra slutar, högst `LISTEN_LEAD` = 90 s fram), `countStream(c, 'r:<id>')` och takt
+  (`pace.js`) för inspelningar, `countStream(c, 'mv:<id>')` för musikvideor och pingnyckeln `^[a-z]{1,2}:\d{1,12}$`.
+  `test/screentime-ljud.test.js` (8 fall; de tre mot riktig server föll före: 0 s för en låt på 2 s, 0 s för en
+  inspelning, 2,3 s i stället för 1,1 s för två musikvideor). **Inte provat:** riktiga appar (ExoPlayer, AVPlayer,
+  Expo) och Chromecast. Kvar: paus mitt i en låt räknas som spelad till låtens slut (servern ser inte pausen), och
+  låten som spelas när tiden tar slut spelas klart (nästa nekas).
 - 2026-11-28: Android-appen följer *Spela nästa avsnitt automatiskt* (punkt 1, iOS kvar), gren
   `team/android-nasta-2026-11-28`. `SkipCore.kt` (JVM-test `SkipCoreTest.kt`, samma fall som `test/expo-skip.test.js`):
   knapparna och nedräkningen för sammanfattning, intro och eftertexter (`autoSkip`), `next` som webbens `nextPlan` och

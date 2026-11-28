@@ -11,9 +11,10 @@ import * as dvr from '../dvr.js';
 import * as comskip from '../comskip.js';
 import * as timeshift from '../timeshift.js';
 import * as screen from '../screentime.js';
+import * as pace from '../pace.js';
 import { reqLang, tr } from '../i18n.js';
 import { channelAllowed, kidsHaveChannels } from '../iptv/channels.js';
-import { allowUnrated, screenBlock, ctx } from '../http/context.js';
+import { allowUnrated, screenBlock, ctx, countStream } from '../http/context.js';
 import { route, user, img, admin } from '../http/router.js';
 
 // ---------- Live-TV och inspelningar ----------
@@ -189,7 +190,15 @@ route('POST', '/api/dvr/recordings/:rid/play', user, (c) => {
   if (r.status === 'recording') return send(c.res, 200, { url: `/api/dvr/recordings/${+c.p.rid}/live.m3u8${q}`, live: true });
   send(c.res, 200, { url: `/api/dvr/recordings/${+c.p.rid}/stream${q}` });
 });
-route('GET', '/api/dvr/recordings/:rid/stream', recStream, (c) => { if (liveOk(c) && recFor(c) && !screenBlock(c)) dvr.serveRecording(c.req, c.res, +c.p.rid); });
+// Färdig inspelning som fil: skärmtiden räknas på servern medan data skickas, i takt för profiler med skärmtid (som
+// titlarnas /direct, http/context.js countStream och server/pace.js) – även för appar som inte skickar screentime/ping
+route('GET', '/api/dvr/recordings/:rid/stream', recStream, (c) => {
+  if (!liveOk(c)) return;
+  const r = recFor(c); if (!r || screenBlock(c)) return;
+  const uid = c.user.id, paced = screen.rulesFor(uid);
+  if (r.status === 'done') countStream(c, 'r:' + r.id);
+  dvr.serveRecording(c.req, c.res, r.id, paced ? (x, size) => () => pace.pacer(uid, { id: 'r' + x.id, size, duration: x.duration }) : null);
+});
 route('HEAD', '/api/dvr/recordings/:rid/stream', recStream, (c) => { if (liveOk(c) && recFor(c) && !screenBlock(c)) dvr.serveRecording(c.req, c.res, +c.p.rid); });
 route('GET', '/api/dvr/recordings/:rid/live.m3u8', recStream, async (c) => { if (liveOk(c) && recFor(c) && !screenBlock(c)) await dvr.serveGrowing(c.res, +c.p.rid, c.q.get('t')); });
 route('GET', '/api/dvr/recordings/:rid/seg-:n.ts', recStream, (c) => {

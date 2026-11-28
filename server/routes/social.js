@@ -88,10 +88,11 @@ route('POST', '/api/screentime/offline', user, async (c) => {
   const r = screen.addOffline(c.user.id, entries, { device: typeof device === 'string' ? device : '' });
   send(c.res, 200, { added: Math.round(r.added), done: r.done, stop: !!r.status && !r.status.allowed, screenTime: screen.inLang(r.status, reqLang(c.req)) });
 });
-// Tittande som inte annars rapporteras (t.ex. inspelningar i webben)
+// Tittande som inte annars rapporteras (t.ex. inspelningar och musikvideor i webben). Nyckeln är strömmen: en eller två
+// bokstäver och ett id ('r:12', 'mv:5') – två olika strömmar efter varandra räknas inte ihop (screentime.js heartbeat)
 route('POST', '/api/screentime/ping', user, async (c) => {
   const { key, position } = await readJson(c.req);
-  const k = /^[a-z]:\d{1,12}$/.test(String(key || '')) ? String(key) : 'x:0';
+  const k = /^[a-z]{1,2}:\d{1,12}$/.test(String(key || '')) ? String(key) : 'x:0';
   const s = screen.heartbeat(c.user.id, k, position == null ? null : +position);
   send(c.res, 200, s ? { stop: !s.allowed, screenTime: screen.inLang(s, reqLang(c.req)) } : { stop: false });
 });

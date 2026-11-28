@@ -730,13 +730,14 @@ export const cancel = (id) => {
 };
 
 const MIME = { '.mp4': 'video/mp4', '.mkv': 'video/x-matroska', '.ts': 'video/mp2t' };
-export function serveRecording(req, res, id) {
+/** pace (valfri): (inspelningen, filens storlek) → through för streamFile (server/pace.js – profiler med skärmtid) */
+export function serveRecording(req, res, id, pace = null) {
   const r = get('SELECT * FROM recordings WHERE id=?', id);
   if (r?.status !== 'done' || !r.file || !MEDIA_EXT.test(r.file)) return fail(res, 404, 'Inspelningen är inte klar');
   let st;
   try { st = fs.statSync(r.file); } catch { return fail(res, 404, 'Inspelningen är inte klar'); }
   // Gemensam Range-hantering; pipeline stänger filen när spelaren avbryter vid spolning
-  streamFile(req, res, r.file, st.size, { 'Content-Type': MIME[path.extname(r.file)] || 'application/octet-stream' });
+  streamFile(req, res, r.file, st.size, { 'Content-Type': MIME[path.extname(r.file)] || 'application/octet-stream' }, { through: pace ? pace(r, st.size) : null });
 }
 /** Titta medan den spelas in: HLS av den växande TS-filen (dvrlive.js) */
 export function serveGrowing(res, id, token) {

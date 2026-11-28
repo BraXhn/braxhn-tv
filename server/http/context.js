@@ -260,7 +260,7 @@ export const mediaItem = (c) => {
     if (!/\/(offline-file|download)$/.test(p) && screenBlock(c)) return null;
     act.touch(c.user.id, ver.mainIdOf(it));
     // Skärmtiden räknas även här (som för live-TV): en klient som inte rapporterar framsteg ska inte kunna titta utan att tiden går
-    if (STREAM_DATA.test(p)) countStream(c, ver.mainIdOf(it));
+    if (STREAM_DATA.test(p)) countStream(c, 'i:' + ver.mainIdOf(it));
   }
   return it;
 };
@@ -275,10 +275,10 @@ const STREAM_SAMPLE = Math.max(50, Math.min(2000, Math.round(STREAM_TICK / 10)))
  * Räknar tittandet på servern för profiler med skärmtid: varje hämtat segment är ett livstecken, och ett långt svar
  * (originalfilen i en spelare som läser i takt med uppspelningen) ger ett livstecken var 20:e sekund så länge data
  * skickas – räknat fram till när data senast skickades (screentime.js streamMeter). Pausad uppspelning läser inget och
- * räknas inte. När tiden är slut bryts svaret.
+ * räknas inte. När tiden är slut bryts svaret. key: strömmen ('i:<titel>', 'r:<inspelning>', 'mv:<musikvideo>').
  */
-function countStream(c, id) {
-  const uid = c.user.id, key = 'i:' + id;
+export function countStream(c, key) {
+  const uid = c.user.id;
   if (c.req.method === 'HEAD' || !screen.rulesFor(uid)) return;
   screen.heartbeat(uid, key);
   const sock = c.req.socket;
@@ -295,6 +295,20 @@ function countStream(c, id) {
   }, STREAM_SAMPLE);
   t.unref();
   c.res.once('close', () => clearInterval(t));
+}
+const LISTEN_TICK = Math.max(50, +process.env.SCREEN_LISTEN_TICK_MS || 10000);
+const listening = new Map(); // uid -> timer som räknar profilens låtar
+/**
+ * En låt hämtas (key 'm:<spår>', seconds = resten av låten): räknas på servern som spelad tills låten tar slut, för
+ * profiler vars skärmtid gäller ljud (screentime.js listen) – en hel låt hämtas på några sekunder, så countStream räcker
+ * inte. Gäller alla klienter, utan att de rapporterar något. HEAD (nåbarhetskoll) räknas inte.
+ */
+export function countListen(c, key, seconds) {
+  const uid = c.user.id;
+  if (c.req.method === 'HEAD' || !screen.listen(uid, key, seconds) || listening.has(uid)) return;
+  const t = setInterval(() => { if (!screen.listenTick(uid)) { clearInterval(t); listening.delete(uid); } }, LISTEN_TICK);
+  t.unref();
+  listening.set(uid, t);
 }
 /** Neka med skärmtidens förklaring. Returnerar true om förfrågan nekades. audio: ljud (musik/böcker/poddar) */
 export function screenBlock(c, opts) {

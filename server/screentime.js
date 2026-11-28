@@ -1,5 +1,5 @@
 // Skärmtid: max minuter per dag och tillåtna klockslag per profil/konto (främst barnprofiler).
-// Tittartiden räknas på servern från framstegsrapporter och live-segment. Tiden räknas per användare
+// Tittartiden räknas på servern från framstegsrapporter, live-segment, strömmar som skickar data och hämtade låtar (listen). Tiden räknas per användare
 // (väggklocka), inte per ström – två samtidiga strömmar ger alltså inte dubbel tid. Pausad uppspelning
 // (positionen står still) räknas inte. Dagen och klockslagen följer serverns lokala tid (TZ).
 // Tid som spelats utan nät lämnar apparna in i efterhand (addOffline, POST /api/screentime/offline).
@@ -184,6 +184,63 @@ export function heartbeat(uid, key, position = null, { audio = false, at = Date.
   const s = status(uid, new Date(at));
   if (s && !s.allowed && onBlocked) { try { onBlocked(uid, s); } catch (e) { console.warn('[skärmtid]', e.message); } }
   return s;
+}
+
+// ---------- musik ----------
+// En hel låt hämtas på några sekunder, så servern kan inte räkna medan data skickas (som countStream för titlar).
+// I stället räknas låten som spelad från hämtningen tills låten tar slut (listen): ett livstecken var LISTEN_STEP
+// sekund för låtens ström (listenTick), med samma regler som andra strömmar (heartbeat). Paus och stopp mitt i en låt
+// känner servern inte till – då räknas som mest resten av låten.
+/** Sekunder före förra låtens slut som nästa låt får hämtas och ändå börja räknas där förra slutar: webbens glapplösa
+ *  spelare hämtar nästa låt 75 s före slutet (audioengine.js PREFETCH), ExoPlayer ungefär 50 s. Hoppar man över en låt
+ *  räknas därför som mest så här mycket för mycket – och det växer inte med fler hopp. */
+export const LISTEN_LEAD = 90;
+const LISTEN_STEP = 10; // sekunder mellan livstecknen för en låt (kortare än CAP)
+
+/**
+ * En låt (key, t.ex. "m:12") hämtas: den räknas i seconds sekunder (resten av låten från där hämtningen börjar).
+ * Samma låt igen medan den räknas (Range, hopp) förlänger bara om den räcker längre. En ny låt medan en annan räknas är
+ * förhämtning eller ett hopp: den börjar räknas när förra slutar, men högst LISTEN_LEAD sekunder från nu, och förra
+ * kortas till dit. Räknas bara när profilens regel gäller ljud. Returnerar true om låten räknas.
+ */
+export function listen(uid, key, seconds, { at = Date.now() } = {}) {
+  if (!rulesFor(uid)?.audio || !(seconds > 0)) return false;
+  listenTick(uid, at); // det som spelats hittills först (och låtar som tagit slut bort)
+  if (check(uid, { audio: true, d: new Date(at) })) return false; // tiden redan slut (strömmen nekas ändå)
+  const b = beatsOf(uid), L = b.listen || (b.listen = new Map());
+  const end = at + seconds * 1000, cur = L.get(key);
+  if (cur) { cur.until = Math.max(cur.until, end); return true; }
+  let start = at;
+  for (const l of L.values()) start = Math.max(start, l.until);
+  start = Math.min(start, at + LISTEN_LEAD * 1000);
+  for (const l of L.values()) l.until = Math.min(l.until, start);
+  L.set(key, { until: start + seconds * 1000, beat: at });
+  if (L.size > 20) L.delete(L.keys().next().value);
+  heartbeat(uid, key, null, { audio: true, at }); // första livstecknet för strömmen räknas inte
+  return true;
+}
+
+/**
+ * Räkna låtarna fram till at (anropas med jämna mellanrum, http/context.js countListen). Låtar som tagit slut tas bort,
+ * och nästa hämtning av samma låt blir då en ny start (glappet emellan räknas inte). När tiden tar slut slutar
+ * räkningen. Returnerar hur många låtar som fortfarande räknas.
+ */
+export function listenTick(uid, at = Date.now()) {
+  const b = beats.get(uid), L = b?.listen;
+  if (!L?.size) return 0;
+  const end = (key) => { L.delete(key); b.seen.delete(key); };
+  if (!rulesFor(uid)?.audio) { for (const k of [...L.keys()]) end(k); return 0; }
+  let s = null;
+  for (const [key, l] of [...L].sort((x, y) => x[1].beat - y[1].beat)) {
+    const to = Math.min(at, l.until);
+    // Ett livstecken per LISTEN_STEP även om anropen dröjt (annars bröt glappregeln (CAP) räkningen)
+    for (let t = l.beat + LISTEN_STEP * 1000; t < to && s?.allowed !== false; t += LISTEN_STEP * 1000) s = heartbeat(uid, key, null, { audio: true, at: t });
+    if (to > l.beat && s?.allowed !== false) s = heartbeat(uid, key, null, { audio: true, at: to });
+    l.beat = Math.max(l.beat, to);
+    if (l.until <= at) end(key);
+  }
+  if (s && !s.allowed) for (const k of [...L.keys()]) end(k);
+  return L.size;
 }
 
 // ---------- tid som spelats utan nät ----------

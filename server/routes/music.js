@@ -16,7 +16,7 @@ import * as mqueue from '../musicqueue.js';
 import { serveRemux } from '../trailers.js';
 import { sized } from '../imgsize.js';
 import { route, user, img, audio, admin, pub } from '../http/router.js';
-import { screenBlock, libOk, ctx, canDownload } from '../http/context.js';
+import { screenBlock, libOk, ctx, canDownload, countStream, countListen } from '../http/context.js';
 import { libraryView } from '../libpaths.js';
 
 // ---------- Musik ----------
@@ -82,6 +82,7 @@ const serveMv = (c) => {
   if (screenBlock(c)) return;
   fs.stat(v.path, async (e, s) => {
     if (e || !s.isFile()) return fail(c.res, 404, 'Filen finns inte längre');
+    countStream(c, 'mv:' + v.id); // skärmtiden räknas medan data skickas (samma nyckel som webbens ping)
     if (c.q.get('mp4') === '1') { if (!await serveRemux(c.req, c.res, v.path)) fail(c.res, 503, 'Servern gör redan om andra filer – försök igen om en stund'); return; }
     streamFile(c.req, c.res, v.path, s.size, { 'Content-Type': MIME[path.extname(v.path).toLowerCase()] || 'video/mp4', 'Cache-Control': 'private, no-transform' });
   });
@@ -161,7 +162,17 @@ route('GET', '/api/music/cover/:aid', img, async (c) => {
   fs.readFile(await sized(f, c.q.get('w')), (e, data) => e ? fail(c.res, 404, '') : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' }));
 });
 const trackRow = (c) => { const t = get('SELECT * FROM tracks WHERE id=?', +c.p.tid); if (!t || !libOk(c.user.id, t.library_id)) { fail(c.res, 404, 'Spåret finns inte'); return null; } return t; };
-route('GET', '/api/music/tracks/:tid/stream', audio, (c) => { const t = trackRow(c); if (t && !screenBlock(c, { audio: true })) music.streamTrack(c.req, c.res, t, c.q, c.user.id); });
+// Skärmtid för ljud: låten räknas på servern som spelad från hämtningen tills den tar slut (countListen), för alla klienter
+const restOf = (c, t) => {
+  const dur = +t.duration || 0, r = /^bytes=(\d+)-/.exec(String(c.req.headers.range || ''));
+  // Där hämtningen börjar: ss vid omkodning, annars Range-startens andel av filen
+  return dur - Math.max(parseFloat(c.q.get('ss')) || 0, r && t.size > 0 ? dur * Math.min(1, +r[1] / t.size) : 0);
+};
+route('GET', '/api/music/tracks/:tid/stream', audio, (c) => {
+  const t = trackRow(c); if (!t || screenBlock(c, { audio: true })) return;
+  music.streamTrack(c.req, c.res, t, c.q, c.user.id);
+  if (!c.res.headersSent || c.res.statusCode < 400) countListen(c, 'm:' + t.id, restOf(c, t)); // inte om filen saknas eller servern är upptagen
+});
 route('HEAD', '/api/music/tracks/:tid/stream', audio, (c) => { const t = trackRow(c); if (t && !screenBlock(c, { audio: true })) music.streamTrack(c.req, c.res, t, c.q, c.user.id); });
 // Kortlivad länk till ett spår (för appar, Chromecast och AirPlay)
 route('GET', '/api/music/tracks/:tid/play', user, (c) => {
