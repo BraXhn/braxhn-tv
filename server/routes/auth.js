@@ -13,6 +13,7 @@ import { donateUrlFor } from '../project.js';
 import * as screen from '../screentime.js';
 import { reqLang } from '../i18n.js';
 import { revokeHousehold as revokeSubsonicHousehold } from '../subsonic.js';
+import { revokeHousehold as revokeOpdsHousehold } from '../opds.js';
 import * as invites from '../invites.js';
 import { kidsHaveChannels } from '../iptv/channels.js';
 import { vodAllowed } from '../iptv/vod.js';
@@ -194,6 +195,8 @@ route('POST', '/api/logout', user, (c) => {
 // Bildtoken för appar (bilder laddas via URL och kan inte skicka Authorization-header)
 route('POST', '/api/media-token', user, (c) => send(c.res, 200, { token: createSession(c.user.id, 'img', { from: c.user }), ttl: 7 * 86400 }));
 
+// Kalenderlänken behålls: den visar bara kalendern och kan inte logga in (docs/sakerhet.md)
+const revokeAppPasswords = (u) => { const root = u.parent_id || u.id; revokeSubsonicHousehold(root); revokeOpdsHousehold(root); };
 route('POST', '/api/me/password', user, async (c) => {
   const { current, password } = await readJson(c.req);
   if (ipBlocked(clientIp(c.req))) return fail(c.res, 429, 'För många försök – vänta en stund');
@@ -204,8 +207,8 @@ route('POST', '/api/me/password', user, async (c) => {
   // Logga ut alla andra enheter
   // alla andra, även media/bildtoken och profilernas sessioner (en profil kan byta tillbaka till kontot)
   endSessions(OTHERS, [c.user.id, c.user.sid]);
-  // Lösenord för musikappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
-  revokeSubsonicHousehold(c.user.parent_id || c.user.id);
+  // Lösenord för musik- och läsappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
+  revokeAppPasswords(c.user);
   audit('password_changed', ctx(c));
   send(c.res, 200, { ok: true });
 });
@@ -235,8 +238,8 @@ route('POST', '/api/me/2fa/enable', user, async (c) => {
   const rc = newRecoveryCodes();
   run('UPDATE users SET totp_secret=totp_pending, totp_pending=NULL, totp_enabled=1, totp_last=?, recovery=? WHERE id=?', step, JSON.stringify(rc.hashes), c.user.id);
   endSessions(OTHERS, [c.user.id, c.user.sid]);
-  // Lösenord för musikappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
-  revokeSubsonicHousehold(c.user.parent_id || c.user.id);
+  // Lösenord för musik- och läsappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
+  revokeAppPasswords(c.user);
   audit('2fa_enabled', ctx(c));
   send(c.res, 200, { ok: true, recoveryCodes: rc.codes });
 });
@@ -273,8 +276,8 @@ route('DELETE', '/api/me/sessions/:sid', user, (c) => {
 });
 route('POST', '/api/me/sessions/revoke-others', user, (c) => {
   endSessions(OTHERS, [c.user.id, c.user.sid]);
-  // Lösenord för musikappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
-  revokeSubsonicHousehold(c.user.parent_id || c.user.id);
+  // Lösenord för musik- och läsappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
+  revokeAppPasswords(c.user);
   audit('sessions_revoked_all', ctx(c));
   send(c.res, 200, { ok: true });
 });

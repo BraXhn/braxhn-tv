@@ -29,6 +29,9 @@ export function createPassword(uid, { ip = null, trusted = false } = {}) {
   return secret;
 }
 export const revokePassword = (uid) => run('DELETE FROM opds_passwords WHERE user_id=?', uid).changes > 0;
+/** Återkallar läsappernas lösenord för ett hushåll (kontot och dess profiler): nytt lösenord, tvåstegsverifiering på,
+ *  utloggning av alla andra enheter – som musikappernas (subsonic.revokeHousehold) */
+export const revokeHousehold = (rootId) => Number(run('DELETE FROM opds_passwords WHERE user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1)', rootId).changes);
 export function info(uid) {
   const r = get('SELECT created, created_ip, trusted, last_used, last_ip, client FROM opds_passwords WHERE user_id=?', uid);
   return r ? { created: r.created, createdFrom: r.trusted ? 'hemma' : 'utifrån', lastUsed: r.last_used, lastIp: r.last_ip, client: r.client } : null;

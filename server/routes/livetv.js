@@ -50,7 +50,10 @@ route('GET', '/api/live/programs/:pid', user, (c) => {
   const rec = get("SELECT id, status FROM recordings WHERE channel_id=? AND start=? AND status IN ('scheduled','recording','processing','done')", p.channel_id, p.start);
   const rule = get('SELECT id FROM dvr_rules WHERE title=? COLLATE NOCASE', p.title);
   send(c.res, 200, { ...p, recording: rec || null, rule: rule?.id || null,
-    airings: all('SELECT p.id, p.start, p.stop, c.name AS channel FROM programs p JOIN channels c ON c.id=p.channel_id WHERE p.title=? COLLATE NOCASE AND p.start > ? AND p.id != ? ORDER BY p.start LIMIT 10', p.title, now(), p.id) });
+    // Andra sändningar: bara kanaler som profilen får se (som guiden och sökningen – synliga, aktiv källa, åldersgränsen)
+    airings: all(`SELECT p.id, p.start, p.stop, p.channel_id, c.name AS channel FROM programs p JOIN channels c ON c.id=p.channel_id JOIN tuners t ON t.id=c.tuner_id
+      WHERE p.title=? COLLATE NOCASE AND p.start > ? AND p.id != ? AND t.enabled=1 AND c.hidden=0 ORDER BY p.start LIMIT 40`, p.title, now(), p.id)
+      .filter(a => channelAllowed(c.user, a.channel_id)).slice(0, 10).map(({ channel_id, ...a }) => a) });
 });
 // Kanallogotyper hämtas av servern och cachas (sidans säkerhetspolicy tillåter inte externa bilder)
 route('GET', '/api/live/logo/:cid', img, async (c) => {

@@ -1,6 +1,14 @@
 # Ändringar
 
 ## Ej utgiven
+- **Säkerhet: fjärråtkomst av stoppar inte längre filmen hemma.** Stängde administratören av *Får titta utanför
+  hemmet* togs hushållets alla strömlänkar och bildlänkar bort, även de som användes hemma: en Chromecast eller app i
+  vardagsrummet tappade strömmen vid nästa segment och apparnas omslag blev tomma. Nu fortsätter allt hemma, medan
+  samma länkar utifrån nekas och strömmar utifrån stängs som förut. Lösenordet för läsappar (OPDS) slutar nu gälla
+  vid nytt lösenord, tvåstegsverifiering, *Logga ut alla andra enheter* och administratörens *logga ut överallt*, som
+  musikappernas – *Mitt konto* visar då att det behöver skapas igen. Kalenderlänken gäller kvar (den visar bara
+  kalendern). Barnprofiler ser inte längre andra sändningar av ett program på kanaler som är dolda för dem.
+  `test/security-review7.test.js` (6 fall).
 - **Säkerhet: en enhet du loggar ut slutar strömma direkt.** Tog du bort en enhet under *Mitt konto*, loggade ut
   eller bytte profil fanns enhetens strömlänkar (mediatoken, 24 timmar) och bildlänkar (7 dagar) kvar, så enheten kunde
   fortsätta titta. Strömmar som redan var igång fortsatte också efter *Logga ut alla andra enheter*, nytt lösenord,

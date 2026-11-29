@@ -26,6 +26,7 @@ import { ctx, MEDIA_ROOT, allowUnrated, invalidateProfile, insideMedia, recheckS
 import * as cinema from '../cinema.js';
 import * as jobs from '../jobs.js';
 import * as subsonic from '../subsonic.js';
+import * as opds from '../opds.js';
 import * as logs from '../logs.js';
 import { maskSupport } from '../supportpack.js';
 import * as bookmeta from '../bookmeta.js';
@@ -121,6 +122,8 @@ route('POST', '/api/users', admin, async (c) => {
 });
 // Kontot och dess profiler (sessions.user_id), för endSessions
 const HOUSEHOLD = 'user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1)';
+// Musikappernas och läsappernas lösenord för hushållet (kalenderlänken behålls, se docs/sakerhet.md)
+const revokeAppPasswords = (root) => { subsonic.revokeHousehold(root); opds.revokeHousehold(root); };
 route('PUT', '/api/users/:id', admin, async (c) => {
   const b = await readJson(c.req);
   const { password, isAdmin, remoteAllowed, reset2fa, logoutAll } = b;
@@ -135,21 +138,22 @@ route('PUT', '/api/users/:id', admin, async (c) => {
     const weak = weakPassword(password, target.name); if (weak) return fail(c.res, 400, weak);
     run('UPDATE users SET pass=?, pw_changed=? WHERE id=?', await hashPw(password), now(), target.id);
     // Alla inloggningar, media- och bildtoken och pågående strömmar i hushållet (auth.js endSessions)
-    endSessions(HOUSEHOLD, [target.id], { except: c.res }); subsonic.revokeHousehold(target.id); changes.push('nytt lösenord');
+    endSessions(HOUSEHOLD, [target.id], { except: c.res }); revokeAppPasswords(target.id); changes.push('nytt lösenord');
   }
   if (isAdmin != null && target.id !== c.user.id) { run('UPDATE users SET is_admin=? WHERE id=?', isAdmin ? 1 : 0, target.id); changes.push(isAdmin ? 'admin' : 'ej admin'); }
   if (remoteAllowed != null) {
     // Profilerna ärver kontots fjärråtkomst
     run('UPDATE users SET remote_allowed=?1 WHERE id=?2 OR parent_id=?2', remoteAllowed ? 1 : 0, target.id); changes.push(remoteAllowed ? 'fjärråtkomst på' : 'fjärråtkomst av');
     if (!remoteAllowed) {
-      endSessions(HOUSEHOLD + " AND kind IN ('media','img')", [target.id]);
-      // Pågående förfrågningar utifrån (strömmar, SSE) stängs – nya nekas av remoteDenied, hemma fortsätter allt
+      // Inga token tas bort: remoteDenied (http/router.js) nekar varje ny förfrågan utifrån, även med media- och
+      // bildtoken, medan Chromecast, apparna och omslagen hemma fortsätter med sina. Pågående förfrågningar utifrån
+      // (strömmar, SSE) stängs här – de kontrolleras inte igen när de väl är igång.
       const hh = new Set(all('SELECT id FROM users WHERE id=?1 OR parent_id=?1', target.id).map(r => r.id));
       dropLive(e => hh.has(e.uid) && !isTrusted(e.req));
     }
   }
   if (reset2fa) { run('UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_pending=NULL, recovery=NULL WHERE id=?', target.id); changes.push('2FA återställd'); }
-  if (logoutAll) { endSessions(HOUSEHOLD + ' AND rowid != ?2 AND (parent IS NULL OR parent != ?2)', [target.id, c.user.sid]); subsonic.revokeHousehold(target.id); changes.push('utloggad överallt'); }
+  if (logoutAll) { endSessions(HOUSEHOLD + ' AND rowid != ?2 AND (parent IS NULL OR parent != ?2)', [target.id, c.user.sid]); revokeAppPasswords(target.id); changes.push('utloggad överallt'); }
   audit('user_updated', { ...ctx(c), detail: `${target.name}: ${changes.join(', ')}` });
   send(c.res, 200, { ok: true });
 });

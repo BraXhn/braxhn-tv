@@ -285,6 +285,13 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-29: Behörighet, tre rester, gren `team/behorighet-rest-2026-11-29`. (1) *Får titta utanför hemmet* av tog
+  bort hushållets alla media- och bildtoken, så Chromecast, apparna och omslagen hemma tappade strömmen (401); nu tas
+  inga token bort – `remoteDenied` nekar dem utifrån (403) och pågående förfrågningar utifrån stängs som förut.
+  (2) Läsappernas lösenord (OPDS) återkallas nu för hushållet vid nytt lösenord, tvåstegsverifiering på, *Logga ut alla
+  andra enheter* och administratörens nya lösenord / *logga ut överallt* (`opds.revokeHousehold`); kalenderlänken
+  behålls med flit (se `docs/sakerhet.md`). (3) `GET /api/live/programs/:pid` listade andra sändningar från alla
+  kanaler; nu bara synliga kanaler som profilen får se. `test/security-review7.test.js` (6 fall, 0 gröna före).
 - 2026-11-29: Återkallad inloggning slår igenom direkt, gren `team/session-tok-2026-11-29`. `DELETE /api/me/sessions/:sid`,
   utloggning och profilbyte lämnade enhetens mediatoken (24 h) och bildtoken (7 dygn) kvar; pågående strömmar
   (originalfilen) fortsatte efter alla sätt att logga ut, även borttaget konto; hemadressens engångskod gick att lösa in
