@@ -569,8 +569,9 @@ med mellan enheter. Apparna kan använda samma adresser.
   i ett bibliotek profilen inte får se, ett borttaget avsnitt och poddar i barnprofiler ger ingen kö.
 - `PUT /api/me/queue` `{ ids, idx, pos, repeat, radio: { seed: { trackId | albumId | artistId }, name }, uid }`. `ids` = spårens
   id (heltal > 0), `idx` = platsen i `ids`, `pos` = sekunder. Längre köer än 1000 kortas till ett fönster runt platsen (200
-  före). `uid` är valfritt: skickas det och är någon annan än den inloggade svarar servern 409 (en flik från före ett
-  profilbyte). Tom `ids` tar bort kön. Fel: 400, högst 64 kB.
+  före). `uid` är valfritt: skickas det och är någon annan än den inloggade svarar servern **409**
+  `{ error, code: 'other_profile' }` (en flik från före ett profilbyte, se `X-Profile` nedan). Tom `ids` tar bort kön.
+  Fel: 400, högst 64 kB.
 - `PUT /api/me/queue` `{ ids: [], spoken: { kind: 'book' | 'podcast', id }, uid }`: boken eller avsnittet ersätter
   musiken (webben gör det när talet startar; positionen sparas som vanligt med `/progress`). En vanlig kö tar bort det.
 - `DELETE /api/me/queue` tar bort kön (webben och Expo-appen gör det när spelaren stängs med ✕). Expo-appen sparar en
@@ -669,6 +670,12 @@ Bara tillägg – apparna påverkas inte.
   som spelar. Är det någon annan än den inloggade svarar servern **409** `{ error, code: 'other_profile' }` och sparar
   inget (en webbflik från före ett profilbyte i en annan flik – kakan gäller hela webbläsaren). Utan `uid` som förut.
   Webben laddar om som den nya profilen på 409 och visar inloggningen på 401 (`postProgress` i `web/js/core.js`).
+- Rubriken `X-Profile` (tillägg, bakåtkompatibelt) på alla ändrande anrop (allt utom `GET`/`HEAD`/`OPTIONS`): profilen
+  klienten visar. Är det någon annan än den inloggade svarar servern **409** `{ error, code: 'other_profile' }` och ändrar
+  inget – betyg, *sedd*, Min lista, bokmärken, spelade låtar, musikkön, inställningar och allt annat (kontrollen görs i
+  `server/http/router.js` innan routen körs). Undantag: `POST /api/logout` (gäller hela webbläsaren). Webben skickar den
+  på alla ändrande anrop (`api()` och `profileHeaders()` i `web/js/core.js`) och laddar om som den nya profilen på 409.
+  Apparna skickar den inte och påverkas inte; utan rubriken som förut.
 
 ## Skärmtid utan nät: `POST /api/screentime/offline`
 

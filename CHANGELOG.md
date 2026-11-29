@@ -45,6 +45,15 @@
   indicator), och ExoPlayer läser den märkningen. Appen skickar nu `exo=1` på Android och `avp=1` på iPhone, och
   servern omkodar bara för Apples spelare. Äldre Expo-appar utan `exo=1` får omkodning som förut. ExoPlayer är inte
   provad med en sådan fil på en riktig telefon – slutsatsen bygger på Media3:s källkod (1.9.1, `H264Reader`).
+- **Webben: betyg, "sedd", Min lista, bokmärken och musikkön hamnar inte längre på fel profil efter ett profilbyte i
+  en annan flik.** Framstegen fick det skyddet tidigare i dag, men ett klick i en flik från före bytet – stjärnor,
+  *Markera som sedd*, *+ Min lista*, ett bokmärke i ljudboken eller e-boken – sparades fortfarande hos den nya profilen,
+  låtarna räknades som spelade av den, och fliken som spelade musik skrev över eller tog bort den nya profilens kö. Nu
+  skickar webben vilken profil fliken visar (rubriken `X-Profile`) med alla ändringar, servern svarar 409 och ändrar
+  inget när det inte är den inloggade profilen, och fliken laddas om som den nya profilen med beskedet *Profilen
+  byttes i en annan flik*. Musikkön svarar nu med samma kod som framstegen, så fliken med musiken stannar och laddas om
+  i stället för att fortsätta spela. Byter man profil i samma flik händer ingen omladdning. Apparna skickar ingen
+  rubrik och fungerar som förut. `test/web-write-profile.test.js` (10 fall, 7 röda före).
 - **Säkerhet: fjärråtkomst av stoppar inte längre filmen hemma.** Stängde administratören av *Får titta utanför
   hemmet* togs hushållets alla strömlänkar och bildlänkar bort, även de som användes hemma: en Chromecast eller app i
   vardagsrummet tappade strömmen vid nästa segment och apparnas omslag blev tomma. Nu fortsätter allt hemma, medan

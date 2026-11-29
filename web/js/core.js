@@ -102,12 +102,9 @@ export function rememberPage() {
 export function pageAfterLogin(fallback = '#/') {
   try { const h = sessionStorage.getItem('bx_after'); sessionStorage.removeItem('bx_after'); return h || fallback; } catch { return fallback; }
 }
-// Ett 401 betyder oftast att sessionen är borta (utloggad på en annan enhet, återkallad, utgången). Men ett enstaka
-// anrop kan få 401 fast kakan gäller – t.ex. ett anrop som var på väg när en annan flik bytte profil (den gamla
-// sessionen tas bort och kakan byts), eller "Fel lösenord" från en dialog. Därför frågar vi servern först
-// (/api/status med samma kaka) innan filmen stängs och inloggningen visas. Svaret: 'ok' (samma profil är inloggad),
-// 'gone' (ingen inloggning), 'other' (kakan hör nu till en annan profil) eller 'unknown' (servern svarar inte).
-// Samtidiga 401 delar på en fråga.
+// 401 betyder oftast att sessionen är borta, men ett enstaka anrop kan få 401 fast kakan gäller (på väg under ett
+// profilbyte i en annan flik, "Fel lösenord" i en dialog). Därför frågas /api/status först: 'ok' (samma profil), 'gone'
+// (utloggad), 'other' (kakan hör till en annan profil) eller 'unknown' (inget svar). Samtidiga 401 delar på en fråga.
 let authCheck = null;
 export function checkSession() {
   return authCheck ||= fetch('/api/status', { cache: 'no-store' })
@@ -116,10 +113,15 @@ export function checkSession() {
     .catch(() => 'unknown')
     .finally(() => { authCheck = null; });
 }
-/** Kakan hör nu till en annan profil (en annan flik bytte profil): ladda om som den, med ett besked efteråt (router.js) */
-export function reloadAsOther() {
+// Byte i fliken själv (login.js): ingen omladdning. sent = anropets profil
+let selfSwitch = false;
+export const switchingHere = (on) => { selfSwitch = on; };
+/** En annan flik bytte profil: ladda om som den, med ett besked efteråt (router.js). true = laddar om */
+export function reloadAsOther(sent = me?.id) {
+  if (selfSwitch || (sent != null && me?.id !== sent)) return false;
   try { sessionStorage.setItem('bx_other', '1'); } catch {}
   location.reload();
+  return true;
 }
 /** Utloggad på riktigt: allt stoppas (router.js stänger spelarna vid #/login) och inloggningen visas, med ett besked */
 function signedOut() {
@@ -128,30 +130,31 @@ function signedOut() {
   location.hash = '#/login';
 }
 /**
- * Framsteg från spelarna och läsaren (film, avsnitt, ljudbok, podd, e-bok). uid = profilen som spelar: har en annan
- * flik bytt profil (ny kaka för hela webbläsaren) svarar servern 409 och sparar inget, och fliken laddas om som den nya
- * profilen. 401: som i api() – utloggad på riktigt ger inloggningen. onLost körs först (t.ex. stoppa en spelare utanför
- * sidan). beacon: sidan stängs (sendBeacon, inget svar). Ger serverns svar, eller null när inget sparades eller svar saknas.
+ * Framsteg (film, avsnitt, ljudbok, podd, e-bok). uid = profilen som spelar: 409 = en annan flik bytte profil → omladdning
+ * som den; 401 som i api(). onLost: t.ex. stoppa en spelare utanför sidan. beacon: sidan stängs. Ger svaret eller null.
  */
 export async function postProgress(url, data, { beacon = false, keepalive = false, onLost } = {}) {
   if (!me) return null;
-  const body = JSON.stringify({ ...data, uid: me.id });
+  const who = me.id, body = JSON.stringify({ ...data, uid: who });
   if (beacon && navigator.sendBeacon?.(url, new Blob([body], { type: 'application/json' }))) return null;
   let r;
   try { r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: keepalive || beacon }); } catch { return null; }
   if (r.status === 401 || r.status === 409) {
     const d = await r.json().catch(() => null);
     const s = r.status === 409 ? (d?.code === 'other_profile' ? 'other' : 'ok') : await checkSession();
-    if (s === 'other' || s === 'gone') { try { onLost?.(); } catch {} if (s === 'other') reloadAsOther(); else signedOut(); }
+    if (s === 'gone' || (s === 'other' && reloadAsOther(who))) { try { onLost?.(); } catch {} if (s === 'gone') signedOut(); }
     return null;
   }
   return r.ok ? r.json().catch(() => null) : null;
 }
+// X-Profile = flikens profil på ändrande anrop: annan inloggad → 409 other_profile (http/router.js)
+export const profileHeaders = (h = {}) => me ? { ...h, 'X-Profile': String(me.id) } : h;
 export async function api(path, opts = {}) {
   // bg: true = anropet hör inte till den aktuella vyn (t.ex. spelaren) och avbryts inte vid navigering
   const { bg, ...rest } = opts;
-  const gen = routeGen;
+  const gen = routeGen, who = me?.id;
   const o = { headers: {}, ...rest };
+  if (o.method && o.method !== 'GET' && o.method !== 'HEAD') o.headers = profileHeaders(o.headers);
   if (o.body && typeof o.body !== 'string' && !(globalThis.Blob && o.body instanceof Blob)) { o.body = JSON.stringify(o.body); o.headers['Content-Type'] = 'application/json'; }
   let r;
   // Förhämtat vid start (start.js) – används en gång, bara för vanliga läsningar och om svaret är färskt
@@ -175,8 +178,8 @@ export async function api(path, opts = {}) {
     // (servern översätter sina fel: på engelska kommer samma text som t() ger)
     if (data?.error === 'Inte inloggad' || data?.error === t('Inte inloggad')) throw Object.assign(new Error(t('Något gick fel – försök igen.')), { status: 401 });
   }
-  // Framsteg med uid från en flik från före ett profilbyte (postProgress ovan, läsaren, IPTV): ladda om som den nya profilen
-  if (r.status === 409 && data?.code === 'other_profile') { reloadAsOther(); throw abortErr(); }
+  // En flik från före ett profilbyte (X-Profile, framstegens uid): ladda om som den nya profilen
+  if (r.status === 409 && data?.code === 'other_profile') { reloadAsOther(who); throw abortErr(); }
   if (!bg && gen !== routeGen) throw abortErr(); // användaren har gått vidare – resultatet ska inte användas
   // Serverns felmeddelanden är svenska; de vanligaste översätts med katalogen (samma text som nyckel)
   // Utan meddelande från servern: ord i stället för en felkod (proxy/serverfel ger "Fel 502" annars)

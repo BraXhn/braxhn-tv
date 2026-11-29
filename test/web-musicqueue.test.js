@@ -105,7 +105,9 @@ t('API: felaktiga köer och en annan profils kö nekas', async () => {
     assert.equal((await req('/api/me/queue', { method: 'PUT', body })).status, 400, JSON.stringify(body));
   }
   // En flik från före ett profilbyte (uid = den gamla profilen) får inte skriva i den nya profilens kö
-  assert.equal((await req('/api/me/queue', { method: 'PUT', body: { uid: adminId, ids: [L[0]], idx: 0 }, token: kidTok })).status, 409);
+  const other = await req('/api/me/queue', { method: 'PUT', body: { uid: adminId, ids: [L[0]], idx: 0 }, token: kidTok });
+  assert.equal(other.status, 409);
+  assert.equal(other.data?.code, 'other_profile', 'webben laddar bara om fliken med code other_profile');
   assert.deepEqual((await req('/api/me/queue', { token: kidTok })).data.tracks, [], 'barnprofilen har ingen kö');
   assert.equal((await req('/api/me/queue')).data.tracks.length, 4, 'administratörens kö är orörd');
 });

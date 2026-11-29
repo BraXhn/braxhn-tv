@@ -215,6 +215,13 @@ export async function handle(req, res) {
     // CSRF: ändrande anrop med kaka måste komma från samma origin. Inloggning och första kontot
     // utan kaka nekas också från annan origin (skyddar mot inloggnings-CSRF).
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && c.user?.via === 'cookie' && !sameOrigin(req)) return fail(res, 403, 'Förfrågan från annan webbplats nekades');
+    // Fel profil: kakan gäller hela webbläsaren, så efter ett profilbyte i en annan flik skulle en flik från före bytet
+    // skriva betyg, "sedd", Min lista, bokmärken, kön … på den nya profilen. Webben skickar därför sin profil i rubriken
+    // X-Profile på alla ändrande anrop (api() i web/js/core.js). Hör inloggningen till en annan profil: 409 med
+    // code other_profile och inget ändras – webben laddar om fliken som den nya profilen. Utan rubrik (apparna) som förut.
+    // Utloggning gäller hela webbläsaren och släpps igenom.
+    const xp = req.headers['x-profile'];
+    if (xp != null && c.user && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && Number(xp) !== c.user.id && url.pathname !== '/api/logout') return send(res, 409, { error: 'Profilen byttes i en annan flik', code: 'other_profile' });
     if (!c.user && !['GET', 'HEAD'].includes(req.method) && !sameOrigin(req) && r.method === 'POST' && /\/api\/(login|setup|passkey\/login|invite\/[^/]+|sso\/link\/[^/]+|local\/redeem)$/.test(url.pathname) && req.headers.origin) return fail(res, 403, 'Förfrågan från annan webbplats nekades');
     // Pågående förfrågan med inloggning: stängs direkt om inloggningen återkallas eller behörigheten ändras (auth.js endSessions)
     if (c.user && c.user.sid != null) {

@@ -66,11 +66,12 @@ export function load(uid) {
  * Sparar kön. b = { ids, idx, pos, repeat, radio: { seed: { trackId | albumId | artistId }, name }, uid }, eller
  * { ids: [], spoken: { kind: 'book' | 'podcast', id }, uid } för en bok eller ett avsnitt (ersätter musiken).
  * uid (webben skickar det) måste vara den inloggade – en flik från före ett profilbyte får inte skriva över den nya
- * profilens kö. Tom lista tar bort kön. Fel: { status, error }.
+ * profilens kö (409 med code other_profile, som otherProfile i server/http/context.js). Tom lista tar bort kön.
+ * Fel: { status, error, code? }.
  */
 export function save(uid, b) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return { status: 400, error: 'Ogiltig kö' };
-  if (b.uid != null && Number(b.uid) !== uid) return { status: 409, error: 'Kön hör till en annan profil' };
+  if (b.uid != null && Number(b.uid) !== uid) return { status: 409, error: 'Kön hör till en annan profil', code: 'other_profile' };
   if (b.spoken != null) {
     const s = b.spoken;
     if (typeof s !== 'object' || !KINDS.includes(s.kind) || !okId(s.id)) return { status: 400, error: 'Ogiltig kö' };

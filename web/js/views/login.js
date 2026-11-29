@@ -1,6 +1,6 @@
 // Vyer: inloggning, första kontot och profilval ("Vem tittar?")
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, hue, main, me, pageAfterLogin, safeColor, store, toast, views, t, locale, lang, setLang } from '../core.js';
+import { $, $$, act, api, esc, hue, main, me, pageAfterLogin, safeColor, store, switchingHere, toast, views, t, locale, lang, setLang } from '../core.js';
 import { closeAllPlayers, stopAudio } from '../lazy.js';
 import { passkeyLogin, passkeyOk } from '../passkeys.js';
 import { boot } from '../router.js';
@@ -203,7 +203,11 @@ views.profiles = async () => {
     if (id === me.id) { $('#top').hidden = false; location.hash = '#/'; return; }
     const body = { id };
     const attempt = async () => {
-      const r = await fetch('/api/profiles/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      // Bytet görs här: spelarnas sista sparningar får 409 (fel profil) och ska inte ladda om fliken (core.js)
+      switchingHere(true);
+      const r = await fetch('/api/profiles/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+      if (!r?.ok) switchingHere(false);
+      if (!r) return toast(t('Kunde inte byta profil'));
       const j = await r.json().catch(() => ({}));
       const name = b.querySelector('span:not(.pav)')?.textContent || t('profilen');
       if (j.needPin) {
@@ -216,7 +220,8 @@ views.profiles = async () => {
       }
       if (!r.ok) return toast(j.error || t('Kunde inte byta profil'));
       stopAudio(); closeAllPlayers(); // framsteg ska inte sparas på den nya profilen (och spelaren inte fortsätta)
-      await boot(); location.hash = '#/';
+      try { await boot(); } finally { switchingHere(false); }
+      location.hash = '#/';
     };
     act(attempt)();
   });

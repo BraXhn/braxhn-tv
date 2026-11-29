@@ -1,7 +1,7 @@
 // Ljudspelaren (följer med mellan sidor): musik, ljudböcker och poddar, mediesession, lyssningsinställningar och jämn ljudnivå.
 // Musik spelas glapplöst/med övertoning av Web Audio-motorn (audioengine.js) när det går, annars av <audio id="maudio">.
 // M.audio är en fasad med samma gränssnitt som ett ljudelement (paused, play(), pause(), currentTime …) för resten av webben.
-import { $, $$, act, api, esc, fmtTime, imgUrl, keyClick, me, mediaKey, postProgress, routeGen, status, store, toast, t } from './core.js';
+import { $, $$, act, api, esc, fmtTime, imgUrl, keyClick, me, mediaKey, postProgress, profileHeaders, reloadAsOther, routeGen, status, store, toast, t } from './core.js';
 import { SLEEP, ensureLyricsPanel, loadLyrics, lyricsTick, setSleep, showLyrics, sleepDialog, toggleLyrics } from './audio-extras.js';
 import { audioCaps, lastBandwidth, measureBandwidth, saveData } from './player/caps.js';
 import { castAudio, castReady } from './player/cast.js';
@@ -431,7 +431,7 @@ function showTrack(t, i, restored = false) {
     artwork: t.cover ? [{ src: `/api/music/cover/${t.albumId}`, sizes: '600x600', type: 'image/jpeg' }] : [] });
   if (restored) return; // återställd kö: inget spelas förrän man trycker Spela
   if (M.radio && M.queue.length - i <= 3) extendRadio();
-  fetch(`/api/music/tracks/${t.id}/played`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+  fetch(`/api/music/tracks/${t.id}/played`, { method: 'POST', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: '{}' }).then(queueReply(me?.id)).catch(() => {});
   queueTouch();
 }
 // ---------- låtradio (oändlig kö från ljudanalysen, server/sonic.js) ----------
@@ -481,8 +481,14 @@ function saveQueue(final = false) {
   let ids = M.queue.map(x => x.id), idx = M.idx;
   if (ids.length > QUEUE_MAX) { const from = Math.max(0, Math.min(idx - 200, ids.length - QUEUE_MAX)); ids = ids.slice(from, from + QUEUE_MAX); idx -= from; }
   const body = { uid: Q.owner, ids, idx, pos: Math.round(curPos() * 10) / 10, repeat: M.repeat, radio: M.radio ? { seed: M.radio.seed, name: M.radio.name } : null };
-  fetch('/api/me/queue', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: final }).catch(() => {});
+  fetch('/api/me/queue', { method: 'PUT', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), keepalive: final }).then(queueReply(me?.id)).catch(() => {});
 }
+/** 409 other_profile: en annan flik bytte profil – fliken laddas om som den nya profilen (core.js) och musiken stoppas.
+ *  who = profilen anropet skickades för (bytte fliken själv profil gör reloadAsOther inget). */
+const queueReply = (who) => async (r) => {
+  if (r.status !== 409 || (await r.json().catch(() => null))?.code !== 'other_profile') return;
+  if (reloadAsOther(who)) { Q.owner = 0; M.audio?.pause(); }
+};
 /** Kön eller platsen ändrades av den som använder spelaren: sparas strax (flera ändringar i rad blir en skrivning) */
 function queueTouch() {
   if (M.spoken || !Q.owner) return;
@@ -497,11 +503,11 @@ function queueStop() {
 function spokenQueue(s) {
   if (!me?.id || !s.id) return;
   Q.owner = me.id; Q.saved = Date.now();
-  fetch('/api/me/queue', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ uid: Q.owner, ids: [], spoken: { kind: s.kind, id: s.id } }), keepalive: true }).catch(() => {});
+  fetch('/api/me/queue', { method: 'PUT', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ uid: Q.owner, ids: [], spoken: { kind: s.kind, id: s.id } }), keepalive: true }).then(queueReply(me?.id)).catch(() => {});
 }
 /** Kön ska inte komma tillbaka (spelaren stängdes) */
 function queueForget() {
-  if (Q.owner && Q.owner === me?.id) fetch('/api/me/queue', { method: 'DELETE', keepalive: true }).catch(() => {});
+  if (Q.owner && Q.owner === me?.id) fetch('/api/me/queue', { method: 'DELETE', headers: profileHeaders(), keepalive: true }).then(queueReply(me?.id)).catch(() => {});
   clearTimeout(Q.timer); Q.owner = 0; Q.dirty = false;
 }
 const queueLeave = () => { if (Q.owner && !M.spoken && M.audio && (Q.dirty || !M.audio.paused)) saveQueue(true); };

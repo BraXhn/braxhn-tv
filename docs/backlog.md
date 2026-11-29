@@ -294,6 +294,13 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   (hinken 24 s i testet), en spelare i realtid väntar högst 60 ms och räknas 24 av 24 s. Live-TV och IPTV (catch-up,
   VOD) stoppar ffmpeg direkt vid `endSessions` (`noteRoot`/`rootsGone` i `auth.js`, `test/iptv.test.js`, rött före).
   Webbens skärmtidstext nämner musik och tid utan nät. **Inte provat:** riktiga appar och Chromecast mot takten för HLS.
+- 2026-11-29: Övriga ändringar från en flik från före ett profilbyte (punkt 5 och 6 i *Näst på tur* på
+  `team/smafel2-2026-11-29`), gren `team/profil-skriv-2026-11-29`. I stället för `uid` i varje route skickar webben
+  rubriken `X-Profile` på alla ändrande anrop (`api()`/`profileHeaders()` i `web/js/core.js`, musikspelarens egna anrop i
+  `audio.js` och `cast.js`) och routern svarar 409 `other_profile` innan routen körs (`server/http/router.js`, undantag
+  utloggning) – betyg, sedd, Min lista, ljudbokens och e-bokens bokmärken, spelade låtar och kön, och allt framtida. Kön
+  svarar med `code` och `saveQueue` laddar om fliken. Byte i samma flik laddar inte om (`switchingHere`).
+  `test/web-write-profile.test.js` (10 fall, 7 röda före).
 - 2026-11-29: Framsteg sparas inte längre på fel profil, gren `team/framsteg-profil-2026-11-29` (punkten *Framsteg kan
   sparas på fel profil, och tappas tyst efter utloggning* från backloggen 2026-11-29). Webben skickar `uid` med
   framstegen (`postProgress` i `web/js/core.js`: video.js, native.js, audio.js; läsaren, IPTV och knapparna via `api()`,

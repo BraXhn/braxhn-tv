@@ -288,7 +288,8 @@ const ids = (v, max = 1000) => (Array.isArray(v) ? v : []).slice(-max).map(Numbe
 route('GET', '/api/me/queue', user, (c) => send(c.res, 200, mqueue.load(c.user.id)));
 route('PUT', '/api/me/queue', user, async (c) => {
   const e = mqueue.save(c.user.id, await readJson(c.req, 64 * 1024));
-  e ? fail(c.res, e.status, e.error) : send(c.res, 200, { ok: true });
+  // 409 other_profile: en flik från före ett profilbyte (webben laddar om som den nya profilen)
+  e ? send(c.res, e.status, e.code ? { error: e.error, code: e.code } : { error: e.error }) : send(c.res, 200, { ok: true });
 });
 route('DELETE', '/api/me/queue', user, (c) => { mqueue.clear(c.user.id); send(c.res, 200, { ok: true }); });
 route('GET', '/api/music/tracks/:tid/similar', user, (c) => {

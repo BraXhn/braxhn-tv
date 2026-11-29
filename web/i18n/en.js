@@ -106,6 +106,7 @@ self.BX_I18N = {
   "Du har loggats ut – logga in igen för att fortsätta.": "You have been signed out – sign in again to continue.",
   "Profilen byttes i en annan flik – nu visas {name}.": "The profile was switched in another tab – now showing {name}.",
   "Framstegen hör till en annan profil": "The progress belongs to another profile",
+  "Profilen byttes i en annan flik": "The profile was switched in another tab",
   "Något gick fel – försök igen.": "Something went wrong – try again.",
   "Fel {status}": "Error {status}",
   "Idag": "Today",

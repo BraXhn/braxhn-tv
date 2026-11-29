@@ -5,7 +5,7 @@
 //   webbspelaren (var 10:e sekund, vid paus, när titeln byts och när uppspelningen slutar).
 // - Kontrollpanelen (#castbar, som mini-spelaren) styr mottagaren: spola, paus, ±10 s, volym, ljud- och undertextspår, stopp.
 // Vilken titel som spelas står i MediaInfo.customData (bx: 1) – så hittar en omladdad sida tillbaka till en pågående cast.
-import { $, api, esc, fmtTime, status, sxe, toast, toastErr, t } from '../core.js';
+import { $, api, esc, fmtTime, profileHeaders, status, sxe, toast, toastErr, t } from '../core.js';
 import { P, closePlayer } from './video.js';
 import { serverFxParams } from './comfort.js';
 import { M, spokenPos, stopAudio } from '../audio.js';
@@ -76,7 +76,7 @@ function finish() {
 }
 // En ny titel startade på mottagaren: musikspår räknas som spelade, avsnitt köar nästa
 function started(cur) {
-  if (cur.kind === 'track' && C.skipPlayed !== cur.id) fetch(`/api/music/tracks/${cur.id}/played`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+  if (cur.kind === 'track' && C.skipPlayed !== cur.id) fetch(`/api/music/tracks/${cur.id}/played`, { method: 'POST', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: '{}' }).catch(() => {});
   C.skipPlayed = null;
   if (cur.kind === 'video' && cur.nextId) queueNext(cur.nextId);
 }
