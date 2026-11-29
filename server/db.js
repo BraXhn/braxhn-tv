@@ -666,7 +666,8 @@ BEGIN UPDATE items SET ${set} WHERE id=NEW.id; END`;
 // time_from = över midnatt), skip_library (hoppa över avsnitt som redan finns i ett seriebibliotek), format
 // (mp4|mkv|ts, NULL = inställningen), transcode (auto|always|never, NULL = inställningen), enabled (pausad = 0).
 // Inspelningar: samma priority/padding/format/transcode (från regeln eller valda vid bokningen), is_new (guidens
-// "nytt"-flagga), keep_forever (rensas aldrig av "behåll senaste N").
+// "nytt"-flagga), keep_forever (rensas aldrig av "behåll senaste N"), parts (JSON [{ f, from, to }]: delarna när
+// strömmen bröts eller servern startades om mitt i – läggs ihop i efterbearbetningen), gap (sekunder som saknas).
 db.exec(`CREATE TABLE IF NOT EXISTS dvr_rules(id INTEGER PRIMARY KEY, title TEXT NOT NULL, channel_id INTEGER REFERENCES channels(id) ON DELETE CASCADE,
   new_only INTEGER NOT NULL DEFAULT 1, keep INTEGER NOT NULL DEFAULT 0, created_by INTEGER, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS recordings(id INTEGER PRIMARY KEY, channel_id INTEGER REFERENCES channels(id) ON DELETE SET NULL, channel_name TEXT,
@@ -688,6 +689,8 @@ addCol('dvr_rules', 'skip_library', 'INTEGER NOT NULL DEFAULT 1');
 addCol('dvr_rules', 'enabled', 'INTEGER NOT NULL DEFAULT 1');
 addCol('recordings', 'is_new', 'INTEGER');
 addCol('recordings', 'keep_forever', 'INTEGER NOT NULL DEFAULT 0');
+addCol('recordings', 'parts', 'TEXT');
+addCol('recordings', 'gap', 'INTEGER');
 db.exec('CREATE INDEX IF NOT EXISTS rec_rule ON recordings(rule_id, status)');
 // Diskrådgivaren (server/shrink.js): ett jobb per omkodning till HEVC/AV1. status queued → running → done | rejected
 // (kvaliteten räckte inte, originalet behålls) | failed | cancelled | restored. src_path/src_size = originalet,

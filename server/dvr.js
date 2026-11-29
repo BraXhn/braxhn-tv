@@ -356,7 +356,7 @@ const active = new Map(); // recordingId → { proc, key, tuner, ts, priority }
 const converting = new Map(); // recordingId → pågående ffprobe/ffmpeg i efterbearbetningen
 // Aktivitetsindikatorn: pågående inspelningar och efterbearbetning
 jobs.addSource(() => [
-  ...[...active.keys()].map(id => { const r = get('SELECT title, start, stop FROM recordings WHERE id=?', id); const t = Date.now() / 1000;
+  ...[...new Set([...active.keys(), ...paused.keys()])].map(id => { const r = get('SELECT title, start, stop FROM recordings WHERE id=?', id); const t = Date.now() / 1000;
     return { id: 'rec-' + id, kind: 'record', title: `Spelar in: ${r?.title || ''}`, detail: '', done: r ? Math.max(0, t - r.start) : 0, total: r ? r.stop - r.start : null }; }),
   ...[...converting.keys()].map(id => ({ id: 'conv-' + id, kind: 'record', title: `Bearbetar inspelning: ${get('SELECT title FROM recordings WHERE id=?', id)?.title || ''}`, detail: '', done: 0, total: null }))
 ]);
@@ -392,60 +392,120 @@ function preemptFor(rec, tunerId) {
   return true;
 }
 
-function startRecording(rec) {
+// Avbrott: tar strömmen slut innan programmet är över (glapp i IPTV, tunern tappar signalen) sparas det inspelade som
+// en del och inspelningen startar om i en ny del efter en paus – så länge stop + pad_after inte passerats. Tunern hålls
+// under pausen. Delarna läggs ihop i efterbearbetningen och det som saknas räknas i gap (sekunder).
+const RETRY_MS = [2000, 5000, 10000, 20000, 30000];
+const MIN_PART = 100e3; // byte – mindre än så är ingen inspelning (anslutningen kom aldrig igång)
+const MIN_GAP = 5; // s – kortare uppehåll (själva återanslutningen) räknas inte
+const paused = new Map(); // recordingId → { timer, tunerId, key, n } – väntar på nästa försök
+const untilOf = (rec) => rec.stop + padOf(rec).after;
+const sizeOf = (f) => { try { return fs.statSync(f).size; } catch { return 0; } };
+const mtimeOf = (f) => { try { return Math.floor(fs.statSync(f).mtimeMs / 1000); } catch { return null; } };
+/** Delarna ({ f, from, to }) ur raden; en äldre rad utan delar men med en TS-fil räknas som en del */
+export function partsOf(r) {
+  let p = [];
+  try { p = JSON.parse(r?.parts || '[]'); } catch {}
+  p = Array.isArray(p) ? p.filter(x => x && typeof x.f === 'string') : [];
+  if (!p.length && r?.file?.endsWith('.ts')) p = [{ f: r.file, from: r.start, to: null }];
+  return p;
+}
+/** Sekunder som saknas: uppehållen mellan delarna, och slutet om inspelningen tog slut i förtid (until) */
+export function gapOf(parts, until = null) {
+  let g = 0;
+  for (let i = 1; i < parts.length; i++) { const d = parts[i].from - parts[i - 1].to; if (d >= MIN_GAP) g += d; }
+  const last = parts[parts.length - 1];
+  if (until != null && last && until - last.to >= MIN_GAP) g += until - last.to;
+  return Math.round(g);
+}
+const gapMin = (g) => Math.max(1, Math.round(g / 60));
+export const gapText = (g) => `Avbruten ${gapMin(g)} min – resten är inspelad`;
+const saveParts = (id, parts) => run('UPDATE recordings SET parts=? WHERE id=?', parts.length ? JSON.stringify(parts) : null, id);
+
+function startRecording(rec, tries = 0) {
   let ch = null, key = null, acquired = false, g = null;
   try {
     ch = get('SELECT * FROM channels WHERE id=?', rec.channel_id);
-    if (!ch) { run("UPDATE recordings SET status='failed', error='Kanalen finns inte längre' WHERE id=?", rec.id); return; }
+    if (!ch) {
+      if (partsOf(rec).length) return finalize(rec.id, { early: true, why: 'Kanalen finns inte längre' });
+      run("UPDATE recordings SET status='failed', error='Kanalen finns inte längre' WHERE id=?", rec.id); return;
+    }
     key = `rec-${rec.id}`;
     // IPTV: samma kontroll som live-TV – ffmpegs anslutningar går genom strömvakten (iptv/net.js)
     g = guardFor(ch);
     if (!acquireTuner(ch.tuner_id, key)) {
+      g.release(); g = null;
       // Ingen ledig tuner just nu: en inspelning med lägre prioritet får ge plats, annars väntar den kvar som schemalagd
       // och försöker igen vid nästa kontroll (tills programmet är slut)
       const bumped = preemptFor(rec, ch.tuner_id);
-      if (!bumped && rec.error !== WAIT_TUNER) run("UPDATE recordings SET error=? WHERE id=? AND status='scheduled'", WAIT_TUNER, rec.id);
+      if (!bumped && rec.error !== WAIT_TUNER) run("UPDATE recordings SET error=? WHERE id=? AND status IN ('scheduled','recording')", WAIT_TUNER, rec.id);
       return;
     }
     acquired = true;
-    const nm = recordingName(rec);
-    const dir = path.join(dvrDir(), nm.dir);
-    fs.mkdirSync(dir, { recursive: true });
-    let base = nm.base;
-    // Samma avsnitt eller sändning på två kanaler (regel utan kanal) får inte skriva till samma fil
-    const taken = (b) => [...active.values()].some(a => a.ts === path.join(dir, '.' + b + '.ts')) || ['.' + b + '.ts', b + '.ts', b + '.mp4', b + '.mkv'].some(f => fs.existsSync(path.join(dir, f)));
-    if (taken(base)) base += ` (${rec.id})`;
-    const ts = path.join(dir, '.' + base + '.ts');
-    const until = rec.stop + padOf(rec).after;
+    const parts = partsOf(rec).filter(p => sizeOf(p.f) > 0);
+    let ts;
+    if (parts.length) {
+      // Fortsättning (efter ett avbrott eller en omstart): nästa del bredvid den första
+      const b = parts[0].f.replace(/\.ts$/, '');
+      for (let k = parts.length + 1; ; k++) { ts = `${b}.del${k}.ts`; if (!fs.existsSync(ts)) break; }
+    } else {
+      const nm = recordingName(rec);
+      const dir = path.join(dvrDir(), nm.dir);
+      fs.mkdirSync(dir, { recursive: true });
+      let base = nm.base;
+      // Samma avsnitt eller sändning på två kanaler (regel utan kanal) får inte skriva till samma fil
+      const taken = (b) => [...active.values()].some(a => a.ts === path.join(dir, '.' + b + '.ts')) || ['.' + b + '.ts', b + '.ts', b + '.mp4', b + '.mkv'].some(f => fs.existsSync(path.join(dir, f)));
+      if (taken(base)) base += ` (${rec.id})`;
+      ts = path.join(dir, '.' + base + '.ts');
+    }
+    const until = untilOf(rec);
     const dur = Math.max(10, until - now());
-    const proc = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', ...SAFE_LIVE, ...g.args, ...httpOpts(ch.stream_url), '-fflags', '+genpts+discardcorrupt',
-      '-i', ch.stream_url, '-map', '0:v:0?', '-map', '0:a?', '-map', '0:s?', '-c', 'copy', '-t', String(dur), '-f', 'mpegts', ts], { stdio: ['ignore', 'ignore', 'pipe'], env: g.env });
-    let err = '', ended = false;
+    const http = /^https?:/i.test(ch.stream_url);
+    // -progress: hur mycket som skrivits (out_time) – skiljer "fick hela programmet" från "strömmen tog slut"
+    const proc = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-nostats', '-progress', 'pipe:1', ...SAFE_LIVE, ...g.args, ...httpOpts(ch.stream_url),
+      ...(http ? ['-rw_timeout', '15000000'] : []), // en källa som slutar svara ger ett avbrott (och ett nytt försök) i stället för att hänga
+      '-fflags', '+genpts+discardcorrupt', '-i', ch.stream_url, '-map', '0:v:0?', '-map', '0:a?', '-map', '0:s?', '-c', 'copy', '-t', String(dur), '-f', 'mpegts', ts],
+    { stdio: ['ignore', 'pipe', 'pipe'], env: g.env });
+    let err = '', ended = false, outTime = 0;
     proc.stderr.on('data', x => { err = (err + x).slice(-800); });
-    active.set(rec.id, { proc, key, tuner: ch.tuner_id, ts, priority: rec.priority || 0 });
-    run("UPDATE recordings SET status='recording', file=?, error=NULL WHERE id=?", ts, rec.id);
-    console.log('[dvr] spelar in', rec.title, '→', ts);
+    proc.stdout.on('data', x => { for (const m of String(x).matchAll(/out_time_(?:us|ms)=(\d+)/g)) outTime = Math.max(outTime, +m[1] / 1e6); });
+    const started = now();
+    const a = { proc, key, tuner: ch.tuner_id, ts, priority: rec.priority || 0 };
+    active.set(rec.id, a);
+    parts.push({ f: ts, from: started, to: null });
+    run("UPDATE recordings SET status='recording', file=?, parts=?, error=NULL WHERE id=?", ts, JSON.stringify(parts), rec.id);
+    console.log('[dvr] spelar in', rec.title, parts.length > 1 ? `(del ${parts.length})` : '', '→', ts);
     const tunerId = ch.tuner_id;
     const finish = (code, spawnErr) => {
       if (ended) return; ended = true;
       g.release();
       active.delete(rec.id);
-      releaseTuner(tunerId, key);
       try {
-        const r = get('SELECT status FROM recordings WHERE id=?', rec.id);
-        if (!r || r.status === 'deleted') { fs.rmSync(ts, { force: true }); return; } // borttagen under inspelningen – ingen notis
-        if (r.status === 'cancelled') return;
-        if (shuttingDown) return; // servern stängs: den delvisa filen tas om hand vid nästa start
-        const size = fs.existsSync(ts) ? fs.statSync(ts).size : 0;
-        if (size < 100e3) {
-          const why = spawnErr ? 'ffmpeg kunde inte startas: ' + spawnErr.message : lastLine(err, `ffmpeg avslutades (${code})`);
-          run("UPDATE recordings SET status='failed', error=? WHERE id=?", why.slice(0, 300), rec.id);
-          notify('dvr', msg('Inspelning misslyckades'), `${rec.title}: ${spawnErr ? why : lastLine(err, 'tom fil')}`, { priority: 4 });
+        const r = get('SELECT * FROM recordings WHERE id=?', rec.id);
+        if (!r || r.status === 'deleted') { releaseTuner(tunerId, key); for (const p of [...partsOf(r), { f: ts }]) fs.rmSync(p.f, { force: true }); return; } // borttagen under inspelningen – ingen notis
+        if (r.status === 'cancelled') { releaseTuner(tunerId, key); return; }
+        if (shuttingDown) return; // servern stängs: delarna tas om hand (och inspelningen fortsätter) vid nästa start
+        const why = spawnErr ? 'ffmpeg kunde inte startas: ' + spawnErr.message : lastLine(err, `ffmpeg avslutades (${code})`);
+        const kept = sizeOf(ts) >= MIN_PART;
+        const list = partsOf(r).filter(p => p.f !== ts);
+        if (kept) list.push({ f: ts, from: started, to: now() }); else fs.rmSync(ts, { force: true });
+        saveParts(rec.id, list);
+        const complete = a.stopped || a.preempted || outTime >= dur - 3 || now() >= until - 3;
+        if (!complete) {
+          // Avbrott: försök igen efter en paus (längre för varje försök i rad som inte gav något), tunern behålls
+          const k = kept && now() - started > 60 ? 0 : tries; // försök i rad som inte gav något
+          const wait = RETRY_MS[Math.min(k, RETRY_MS.length - 1)], n = k + 1;
+          if (kept) run('UPDATE recordings SET file=? WHERE id=?', ts, rec.id);
+          run('UPDATE recordings SET error=? WHERE id=?', `Strömmen bröts – försöker igen (${why})`.slice(0, 300), rec.id);
+          console.log('[dvr] strömmen bröts för', rec.title, '– nytt försök om', wait / 1000, 's:', why);
+          const timer = setTimeout(() => { paused.delete(rec.id); resume(rec.id, n); }, wait);
+          timer.unref?.();
+          paused.set(rec.id, { timer, tunerId, key, n });
           return;
         }
-        run("UPDATE recordings SET status='processing', size=? WHERE id=?", size, rec.id);
-        postProcess(rec.id, ts);
-      } catch (e) { console.warn('[dvr] efter inspelning:', e.message); }
+        releaseTuner(tunerId, key);
+        finalize(rec.id, { why, spawnErr: !!spawnErr });
+      } catch (e) { releaseTuner(tunerId, key); console.warn('[dvr] efter inspelning:', e.message); }
     };
     proc.on('error', (e) => finish(null, e));
     proc.on('close', (code) => finish(code));
@@ -455,8 +515,56 @@ function startRecording(rec) {
     const a = active.get(rec.id);
     if (a) { active.delete(rec.id); try { a.proc.kill('SIGKILL'); } catch {} }
     if (acquired) releaseTuner(ch.tuner_id, key);
-    try { run("UPDATE recordings SET status='failed', error=? WHERE id=?", String(e.message).slice(0, 300), rec.id); } catch {}
+    try {
+      if (partsOf(get('SELECT * FROM recordings WHERE id=?', rec.id)).some(p => sizeOf(p.f) >= MIN_PART)) finalize(rec.id, { early: true, why: String(e.message) });
+      else run("UPDATE recordings SET status='failed', error=? WHERE id=?", String(e.message).slice(0, 300), rec.id);
+    } catch {}
   }
+}
+/** Nästa försök efter ett avbrott: fortsätt om programmet pågår, annars efterbearbeta det som finns */
+function resume(id, tries) {
+  const r = get('SELECT * FROM recordings WHERE id=?', id);
+  const p = r && r.channel_id ? get('SELECT tuner_id FROM channels WHERE id=?', r.channel_id) : null;
+  const release = () => { if (p) releaseTuner(p.tuner_id, `rec-${id}`); };
+  if (!r || r.status !== 'recording' || shuttingDown) { if (!shuttingDown) release(); return; }
+  if (now() >= untilOf(r) - 3) { release(); return finalize(id, { early: true }); }
+  startRecording(r, tries);
+}
+/** Inspelningen är slut: delarna efterbearbetas (ihop till en fil), eller misslyckades om inget kom med.
+ *  early = tog slut i förtid (avbrott eller omstart som varade till programmets slut): det som saknas i slutet räknas. */
+function finalize(id, { early = false, why = null, spawnErr = false } = {}) {
+  const r = get('SELECT * FROM recordings WHERE id=?', id);
+  if (!r || !['recording', 'processing'].includes(r.status)) return;
+  const parts = partsOf(r).map(p => ({ ...p, to: p.to ?? mtimeOf(p.f) })).filter(p => sizeOf(p.f) >= MIN_PART);
+  for (const p of partsOf(r)) if (!parts.some(x => x.f === p.f)) fs.rmSync(p.f, { force: true });
+  if (!parts.length) {
+    const e = why || 'Avbröts av omstart';
+    run("UPDATE recordings SET status='failed', parts=NULL, error=? WHERE id=?", e.slice(0, 300), id);
+    notify('dvr', msg('Inspelning misslyckades'), `${r.title}: ${spawnErr ? e : (why || 'tom fil')}`, { priority: 4 });
+    return;
+  }
+  const gap = gapOf(parts, early ? untilOf(r) : null);
+  const error = gap ? gapText(gap) : r.error && /Avbröts/.test(r.error) ? r.error : null;
+  run("UPDATE recordings SET status='processing', file=?, size=?, parts=?, gap=?, error=? WHERE id=?", parts[0].f, parts.reduce((s, p) => s + sizeOf(p.f), 0), JSON.stringify(parts), gap || null, error, id);
+  postProcess(id, parts[0].f);
+}
+/** Delarna i följd till den första delens fil (ffmpegs concat: tidsstämplarna fortsätter där förra delen slutade).
+ *  Går det inte läggs filerna efter varandra (MPEG-TS tål det, spolningen kan bli ojämn vid skarven). */
+async function joinParts(id, parts) {
+  const first = parts[0].f;
+  const tmp = first.replace(/\.ts$/, '.hel.ts'), lst = first.replace(/\.ts$/, '.delar.txt');
+  fs.writeFileSync(lst, parts.map(p => `file '${p.f.replace(/'/g, "'\\''")}'`).join('\n') + '\n');
+  const r = await proc(id, 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-map', '0', '-c', 'copy', '-f', 'mpegts', tmp]);
+  fs.rmSync(lst, { force: true });
+  if (r.code !== 0 || sizeOf(tmp) < MIN_PART) {
+    if (shuttingDown) { fs.rmSync(tmp, { force: true }); return false; }
+    console.warn('[dvr] kunde inte lägga ihop delarna, lägger dem efter varandra:', lastLine(r.err, String(r.code)));
+    fs.rmSync(tmp, { force: true });
+    for (const p of parts.slice(1)) fs.appendFileSync(first, fs.readFileSync(p.f));
+  } else fs.renameSync(tmp, first);
+  run('UPDATE recordings SET parts=NULL WHERE id=?', id);
+  for (const p of parts.slice(1)) fs.rmSync(p.f, { force: true });
+  return true;
 }
 
 // ---------- efterbearbetning ----------
@@ -533,7 +641,11 @@ function postProcess(id, ts) {
 }
 async function doPost(id, ts) {
   // Borttagen medan den väntade i kön
-  if (!['processing', 'recording'].includes(recStatus(id))) { fs.rmSync(ts, { force: true }); return; }
+  if (!['processing', 'recording'].includes(recStatus(id))) { for (const p of [{ f: ts }, ...partsOf(get('SELECT * FROM recordings WHERE id=?', id))]) fs.rmSync(p.f, { force: true }); return; }
+  // Avbruten inspelning: delarna blir en fil först
+  const parts = partsOf(get('SELECT * FROM recordings WHERE id=?', id)).filter(p => fs.existsSync(p.f));
+  if (parts.length > 1 && !(await joinParts(id, parts))) return; // servern stängs: görs om vid nästa start
+  if (!['processing', 'recording'].includes(recStatus(id))) { fs.rmSync(ts, { force: true }); return; } // borttagen medan delarna lades ihop
   const rec = get('SELECT * FROM recordings WHERE id=?', id);
   const fmt = fmtOf(rec), tc = tcOf(rec);
   const base = finalBase(ts);
@@ -565,7 +677,7 @@ async function doPost(id, ts) {
       const vis = base + '.ts';
       try { if (vis !== ts) fs.renameSync(ts, vis); } catch { }
       const file = fs.existsSync(vis) ? vis : ts;
-      run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", file, fs.existsSync(file) ? fs.statSync(file).size : null, `Kunde inte göra ${fmt.toUpperCase()}: ${error}`.slice(0, 300), id);
+      run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", file, fs.existsSync(file) ? fs.statSync(file).size : null, `${rec.gap >= MIN_GAP ? gapText(rec.gap) + '. ' : ''}Kunde inte göra ${fmt.toUpperCase()}: ${error}`.slice(0, 300), id);
       notify('dvr', msg('Inspelning sparad som TS'), `${rec.title}: ${error}`, { priority: 3 });
       return;
     }
@@ -575,9 +687,12 @@ async function doPost(id, ts) {
   if (gone()) return cleanup();
   writeNfo(rec, out);
   const st = fs.statSync(out);
-  run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", out, st.size, error ? error.slice(0, 300) : (rec.error && /Avbröts/.test(rec.error) ? rec.error : null), id);
-  notify('dvr', msg('Inspelning klar'), msg('{title} ({channel}) finns att titta på.', { title: `${rec.title}${rec.subtitle ? ' – ' + rec.subtitle : ''}`, channel: rec.channel_name }), { priority: 2 });
-  webhooks.emit('recording.done', { recording: { id: rec.id, title: rec.title, subtitle: rec.subtitle || null, channel: rec.channel_name || null, start: rec.start, stop: rec.stop, size: st.size } });
+  run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", out, st.size, error ? error.slice(0, 300) : (rec.error && /Avbröts|Avbruten/.test(rec.error) ? rec.error : null), id);
+  const what = { title: `${rec.title}${rec.subtitle ? ' – ' + rec.subtitle : ''}`, channel: rec.channel_name };
+  // Saknas en bit (strömmen bröts, servern startades om) säger notisen det i stället för "klar"
+  if (rec.gap >= MIN_GAP) notify('dvr', msg('Inspelningen blev avbruten {min} min', { min: gapMin(rec.gap) }), msg('{title} ({channel}) finns att titta på, men en del saknas.', what), { priority: 3 });
+  else notify('dvr', msg('Inspelning klar'), msg('{title} ({channel}) finns att titta på.', what), { priority: 2 });
+  webhooks.emit('recording.done', { recording: { id: rec.id, title: rec.title, subtitle: rec.subtitle || null, channel: rec.channel_name || null, start: rec.start, stop: rec.stop, size: st.size, missing: rec.gap || 0 } });
   comskip.enqueue(id); // reklamavbrott letas i bakgrunden
   enforceKeep(rec.rule_id);
 }
@@ -600,6 +715,8 @@ export function removeRecording(id) {
   growing.stop(id);
   const a = active.get(id);
   if (a) try { a.proc.kill('SIGINT'); } catch {}
+  unpause(id);
+  for (const p of partsOf(r)) fs.rmSync(p.f, { force: true });
   const c = converting.get(id);
   if (c) try { c.kill('SIGKILL'); } catch {}
   if (r.file) {
@@ -624,13 +741,21 @@ function gentleStop(p, ms = 5000) {
   try { p.kill('SIGINT'); } catch {}
   setTimeout(() => { if (p.exitCode == null && p.signalCode == null) try { p.kill('SIGKILL'); } catch {} }, ms).unref();
 }
+/** Väntar inspelningen på ett nytt försök efter ett avbrott: sluta vänta och släpp tunern */
+function unpause(id) {
+  const w = paused.get(id); if (!w) return false;
+  paused.delete(id); clearTimeout(w.timer); releaseTuner(w.tunerId, w.key);
+  return true;
+}
 export function stopRecording(id) {
   const a = active.get(id);
-  if (a) gentleStop(a.proc); // ffmpeg avslutar filen och efterbearbetningen körs
+  if (a) { a.stopped = true; gentleStop(a.proc); } // ffmpeg avslutar filen och efterbearbetningen körs
+  else if (unpause(id)) finalize(id); // stoppad under pausen efter ett avbrott: det som spelats in sparas
 }
 
 /** Körs var 5:e sekund: starta inspelningar som ska börja (högst prioritet först) */
 function tick() {
+  if (shuttingDown) return;
   try {
     const g = globalPad();
     for (const rec of all("SELECT * FROM recordings WHERE status='scheduled' AND start - COALESCE(pad_before, ?) <= ? ORDER BY priority DESC, start, id", g.before, now())) {
@@ -643,6 +768,12 @@ function tick() {
         }
         if (!active.has(rec.id)) startRecording(rec);
       } catch (e) { console.warn('[dvr] inspelning', rec.id, e.message); }
+    }
+    // Pågående utan ffmpeg (efter en omstart, eller i väntan på tunern): fortsätt, eller efterbearbeta när tiden är ute
+    for (const rec of all("SELECT * FROM recordings WHERE status='recording'")) {
+      if (active.has(rec.id) || paused.has(rec.id)) continue;
+      try { if (now() >= untilOf(rec) - 3) finalize(rec.id, { early: true }); else startRecording(rec); }
+      catch (e) { console.warn('[dvr] inspelning', rec.id, e.message); }
     }
     // Gamla gravstenar: avbokningar behövs bara tills sändningen är över, borttagna utan avsnittsinfo hindrar inga dubbletter
     run("DELETE FROM recordings WHERE (status='cancelled' AND stop < ?) OR (status='deleted' AND stop < ? AND season IS NULL AND subtitle IS NULL)", now() - 86400, now() - 86400);
@@ -665,10 +796,14 @@ setInterval(() => {
 comskip.setBusyCheck(() => converting.size > 0 || activeTranscodes().length + activeLive().length >= 2);
 setTimeout(() => { try { comskip.resume(); } catch (e) { console.warn('[dvr] reklamanalys:', e.message); } }, 20000).unref();
 // Avbrutna inspelningar vid omstart
+// Pågår programmet fortfarande fortsätter inspelningen i en ny del (tick), annars efterbearbetas det som hann spelas in.
+// Delen som skrevs när servern stängdes slutar där filen senast ändrades.
 for (const r of all("SELECT * FROM recordings WHERE status IN ('recording','processing')")) {
-  // Det som hann spelas in innan omstarten tas till vara
-  if (r.file && fs.existsSync(r.file) && fs.statSync(r.file).size > 1e6 && r.file.endsWith('.ts')) { run("UPDATE recordings SET status='processing', error='Avbröts av omstart – delvis inspelad' WHERE id=?", r.id); postProcess(r.id, r.file); }
-  else run("UPDATE recordings SET status='failed', error='Avbröts av omstart' WHERE id=?", r.id);
+  const parts = partsOf(r).map(p => ({ ...p, to: p.to ?? mtimeOf(p.f) })).filter(p => sizeOf(p.f) >= MIN_PART);
+  if (r.status === 'processing' && parts.length) { postProcess(r.id, parts[0].f); continue; } // efterbearbetningen avbröts
+  saveParts(r.id, parts);
+  if (r.status === 'recording' && now() < untilOf(r) - 3) run("UPDATE recordings SET error='Fortsätter efter omstart' WHERE id=?", r.id);
+  else finalize(r.id, { early: r.status === 'recording', why: 'Avbröts av omstart' });
 }
 
 /** Vid avstängning: be ffmpeg avsluta inspelningarna snyggt (SIGINT skriver klart .ts-filen) och avbryt konverteringar.
@@ -680,6 +815,8 @@ export async function shutdown(timeoutMs = 5000) {
   const procs = [...active.values()].map(a => a.proc);
   for (const p of procs) try { p.kill('SIGINT'); } catch {}
   for (const p of converting.values()) try { p.kill('SIGKILL'); } catch {}
+  for (const w of paused.values()) clearTimeout(w.timer); // fortsätter vid nästa start
+  paused.clear();
   await Promise.race([
     Promise.all(procs.map(p => p.exitCode != null || p.signalCode != null ? null : new Promise(r => p.once('close', r)))),
     new Promise(r => setTimeout(r, timeoutMs).unref())

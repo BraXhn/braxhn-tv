@@ -107,7 +107,7 @@ Klicka *Check for updates* i Docker-fliken och sedan *apply update* (eller låt 
 Uppgraderingen är skyddad:
 - **Säkerhetskopia före uppgradering:** startar en ny version mot din databas sparas först en fullständig kopia i `/config/backups/före-uppgradering-<gammal version>-<tid>.db` (de tre senaste behålls, ändra med `DB_UPGRADE_BACKUPS`). Sedan uppgraderas databasen automatiskt.
 - **Ingen nedgradering som förstör data:** byter du tillbaka till en äldre image än den som senast uppgraderade databasen vägrar servern starta och skriver i loggen vad du kan göra – byt tillbaka till den nyare imagen, eller gå tillbaka till kopian från före uppgraderingen genom att kopiera den till `/config/restore.db` och starta om. `ALLOW_DOWNGRADE=1` startar ändå, på egen risk.
-- **Avstängning:** Unraid stoppar containern med SIGTERM och väntar 10 s. Servern skriver då klart pågående inspelningar, stoppar omkodningar och stänger databasen ordentligt.
+- **Avstängning:** Unraid stoppar containern med SIGTERM och väntar 10 s. Servern skriver då klart pågående inspelningar (de fortsätter när servern startat igen, om programmet pågår), stoppar omkodningar och stänger databasen ordentligt.
 
 **Kanaler** (välj i mallens *Repository*, eller taggen i Community Applications):
 

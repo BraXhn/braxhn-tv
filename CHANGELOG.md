@@ -9,6 +9,14 @@
   musikappernas – *Mitt konto* visar då att det behöver skapas igen. Kalenderlänken gäller kvar (den visar bara
   kalendern). Barnprofiler ser inte längre andra sändningar av ett program på kanaler som är dolda för dem.
   `test/security-review7.test.js` (6 fall).
+- **Inspelningar: ett avbrott stoppar inte inspelningen.** Bröts strömmen mitt i ett program (glapp hos
+  IPTV-leverantören, tunern tappar signalen) slutade inspelningen efter fem sekunder, resten av programmet spelades inte
+  in och notisen sa ändå *Inspelning klar*. Startades servern om (t.ex. vid en uppdatering) sparades det som hunnit
+  spelas in, men inspelningen startade inte igen fast programmet pågick. Nu försöker servern igen så länge programmet
+  pågår (efter 2, 5, 10, 20 och sedan var 30:e sekund) och fortsätter efter en omstart. Delarna läggs ihop till en fil
+  som går att titta på, och notisen och inspelningslistan säger ärligt *Inspelningen blev avbruten X min* när något
+  saknas. En källa som slutar skicka data utan att stänga anslutningen ger nu också ett nytt försök efter 15 s i stället
+  för att inspelningen står still. `test/dvr-avbrott.test.js`.
 - **Säkerhet: en enhet du loggar ut slutar strömma direkt.** Tog du bort en enhet under *Mitt konto*, loggade ut
   eller bytte profil fanns enhetens strömlänkar (mediatoken, 24 timmar) och bildlänkar (7 dagar) kvar, så enheten kunde
   fortsätta titta. Strömmar som redan var igång fortsatte också efter *Logga ut alla andra enheter*, nytt lösenord,

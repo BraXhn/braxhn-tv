@@ -292,6 +292,13 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   andra enheter* och administratörens nya lösenord / *logga ut överallt* (`opds.revokeHousehold`); kalenderlänken
   behålls med flit (se `docs/sakerhet.md`). (3) `GET /api/live/programs/:pid` listade andra sändningar från alla
   kanaler; nu bara synliga kanaler som profilen får se. `test/security-review7.test.js` (6 fall, 0 gröna före).
+- 2026-11-29: En inspelning som avbryts fortsätter, gren `team/dvr-aterstart-2026-11-29` (punkt 5 i backloggen på
+  `team/backlogg4-2026-11-29`). Bröts strömmen sparades det som hunnit spelas in och notisen sa *Inspelning klar*; vid
+  omstart startade inspelningen inte igen. Nu startar `startRecording` om i en ny del (`.Namn.del2.ts`) efter 2, 5, 10,
+  20, 30 s så länge `stop + pad_after` inte passerats (tunern hålls under pausen), en omstart fortsätter via `tick()`,
+  delarna läggs ihop med ffmpegs concat (`joinParts`) och `recordings.gap` + notisen *Inspelningen blev avbruten X min*
+  säger hur mycket som saknas. `-rw_timeout` på inspelningen: en källa som står still ger ett nytt försök i stället för
+  att hänga. `test/dvr-avbrott.test.js` (3 fall; före: 7,1 s av 24 s inspelat och *klar*, omstart → *misslyckades*).
 - 2026-11-29: Återkallad inloggning slår igenom direkt, gren `team/session-tok-2026-11-29`. `DELETE /api/me/sessions/:sid`,
   utloggning och profilbyte lämnade enhetens mediatoken (24 h) och bildtoken (7 dygn) kvar; pågående strömmar
   (originalfilen) fortsatte efter alla sätt att logga ut, även borttaget konto; hemadressens engångskod gick att lösa in
