@@ -15,6 +15,10 @@
   gång: spolar du tillbaka in i introt får du bara knappen. På Apple TV nås *Avbryt* med fjärrkontrollen.
 - **Kortet *Nästa avsnitt* i appen för iPhone, iPad och Apple TV visar vad som kommer:** bild, *S1 · A2* och namnet,
   som i webben. Med en äldre server eller en nedladdad titel utan nät visas bara rubriken som förut.
+- **Android- och Expo-appen visar vilket avsnitt som kommer.** Kortet *Nästa avsnitt* i slutet av ett
+  avsnitt visar nu avsnittets bild, *S1 · A2* och namnet, som webben, så att man ser direkt om det är det man vill
+  se. På Google TV står fokus på *Spela nu* som förut, och i bilen visas inget kort. En äldre server eller en nedladdad
+  titel utan nät ger kortet som förut. Android-appen är inte provad på en riktig enhet.
 - **Windows-appen: spelarraden kommer fram när du rör musen, även när den inte gjorde det förut.** Raderna vaknade
   bara av rörelser som nådde ett osynligt lager över bilden; täcktes det eller hamnade det fel syntes raderna bara vid
   paus. Nu läser appen också var musen är fem gånger i sekunden, med samma regel som förut (inom spelaren, över appen

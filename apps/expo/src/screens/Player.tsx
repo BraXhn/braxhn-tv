@@ -3,13 +3,15 @@
 // som titelns uppgifter hämtas (startcore.ts), börjar på rätt ställe, skickar framsteg var 10:e sekund och vid
 // paus/stängning, och fortsätter med nästa avsnitt. Sammanfattning, intro och eftertexter har knappar (eftertexterna =
 // Nästa avsnitt), som trycks av sig själva efter en kort nedräkning när kontot valt det (skipcore.ts, som webben); när
-// eftertexterna börjar förvärms nästa avsnitt, och när avsnittet är slut visas kortet med nedräkning (autoNext).
+// eftertexterna börjar förvärms nästa avsnitt, och när avsnittet är slut visas kortet med nedräkning (autoNext) och
+// nästa avsnitts bild, nummer och namn (nextEpisode, nextCard i skipcore.ts).
 // En nedladdad titel spelas från telefonen (fungerar utan nät), med de nedladdade undertexterna ritade ovanpå bilden.
 // Positionen går till servern som vanligt när den svarar (skärmtiden räknas och kan säga stopp); utan nät sparas den i
 // telefonen och skickas med "at" senare, och den senaste skärmtidsstatusen avgör om det får spelas (offline.ts).
 // Spolning utanför bufferten i en omkodning startar om strömmen vid målet med korta segment där (seekcore.ts).
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView, type AudioTrack, type SubtitleTrack } from 'expo-video';
 import { useEvent, useEventListener } from 'expo';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -17,7 +19,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
-import { absolute, api, currentBw, playBw, playbackQuery, resumeAt, sxe, warmPlay, type ItemDetail, type MediaItem, type Playback } from '../api';
+import { absolute, api, currentBw, imageFailed, imagePathUrl, imageToken, playBw, playbackQuery, resumeAt, sxe, warmPlay, type ItemDetail, type MediaItem, type Playback } from '../api';
 import { Button } from '../components/ui';
 import { nowPlaying, pause as pauseAudio } from '../music';
 import * as off from '../offline';
@@ -27,7 +29,7 @@ import { decideSeek, fragAt, indexUrl, parseFrags, pidOf, READY_EVERY_MS, readyF
 import type { Props } from '../nav';
 import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
-import { nextPlan, SKIP_DELAY, skipPlan, type SkipKind, type SkipPlan } from '../skipcore';
+import { nextCard, nextPlan, SKIP_DELAY, skipPlan, type SkipKind, type SkipPlan } from '../skipcore';
 import { t } from '../i18n';
 
 const PROGRESS_EVERY = 10; // sekunder mellan framsteg till servern (som webbspelaren)
@@ -412,6 +414,12 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const pill = lv?.pill ? <Text style={[st.left, lv.low && st.leftLow]} numberOfLines={1}>{lv.pill}</Text> : null;
   // Till Feedback: titeln som spelas och felet (förval och teknisk information i felrapporten)
   useEffect(() => { notePlayback(id, failed ? msg : ''); }, [id, failed, msg]);
+  // Kortet i slutet: vad som kommer (nextEpisode – bild, S1 · A2 och namnet); saknas det visas raden som förut.
+  // Bilden med appens bildtoken (ritas om när den byts, som andra bilder).
+  useSyncExternalStore(imageToken.subscribe, imageToken.version);
+  const card = endCard && next ? nextCard(item?.nextEpisode, next.id) : null;
+  const cardImg = card?.image ? imagePathUrl(card.image, 320) : '';
+  const cardNum = card?.num ? (card.num.special ? `${t('Specialavsnitt')} · ${card.num.episode}` : t('S{s} · A{e}', { s: card.num.season, e: card.num.episode })) : '';
   return (
     <View style={st.root}>
       <StatusBar hidden />
@@ -468,7 +476,15 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
       {endCard && next && !msg ? (
         <View style={[st.next, { bottom: insets.bottom + 90, right: insets.right + 16, left: insets.left + 16 }]}>
           <Text style={st.nextHead}>{endCard.auto ? t('Nästa avsnitt om {n} s', { n: Math.max(0, endCard.n) }) : t('Nästa avsnitt')}</Text>
-          <Text style={st.nextTitle} numberOfLines={1}>{next.title}</Text>
+          {card ? (
+            <View style={st.nx}>
+              {cardImg ? <Image source={{ uri: cardImg }} onError={() => imageFailed(cardImg)} style={st.nxImg} contentFit="cover" transition={120} accessibilityIgnoresInvertColors /> : null}
+              <View style={st.nxText}>
+                {cardNum ? <Text style={st.nextTitle} numberOfLines={1}>{cardNum}</Text> : null}
+                {card.title ? <Text style={st.nxName} numberOfLines={2}>{card.title}</Text> : null}
+              </View>
+            </View>
+          ) : <Text style={st.nextTitle} numberOfLines={1}>{next.title}</Text>}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Button label={t('Spela nu')} icon="play" kind="primary" small onPressIn={warmNext} onPress={() => { setEndCard(null); openNext(); }} />
             <Button label={endCard.auto ? t('Avbryt') : t('Stäng')} small onPress={() => setEndCard(null)} />
@@ -495,6 +511,10 @@ const st = StyleSheet.create({
   next: { position: 'absolute', maxWidth: 420, alignSelf: 'flex-end', gap: 8, padding: 14, borderRadius: 14, backgroundColor: 'rgba(0,0,0,.8)' },
   nextHead: { color: '#fff', fontSize: 16, fontWeight: '700' },
   nextTitle: { color: '#fff', fontSize: 14, opacity: 0.8 },
+  nx: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  nxImg: { width: 128, height: 72, borderRadius: 8, backgroundColor: '#111' },
+  nxText: { flexShrink: 1, gap: 2 },
+  nxName: { color: '#fff', fontSize: 15, fontWeight: '600' },
   subWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   subText: { color: '#fff', fontSize: 18, lineHeight: 24, textAlign: 'center', backgroundColor: 'rgba(0,0,0,.6)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
   cc: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 10, borderRadius: 17, backgroundColor: 'rgba(255,255,255,.15)', maxWidth: 140 },

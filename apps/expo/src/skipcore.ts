@@ -40,3 +40,22 @@ export function nextPlan(pb: SkipPb | null | undefined, hasNext: boolean): { aut
   const s = Math.max(0, Math.min(60, parseInt(String(n.countdown), 10)));
   return { auto: !!n.enabled, seconds: Number.isFinite(s) ? s : 8 };
 }
+
+/** nextEpisode i /api/items/:id (bara avsnitt): image = relativ bildadress (/api/image/…) eller null */
+export interface NextEpisode { id?: number | null; title?: string | null; season?: number | null; episode?: number | null; image?: string | null }
+export interface NextCard { image: string | null; num: { season: number; episode: number; special: boolean } | null; title: string | null }
+
+/**
+ * Kortet "Nästa avsnitt": bild, S1 · A2 och namnet, som webbens nextCard (web/js/player/video.js) och Android-appens
+ * NextCardCore.kt. null = bara rubriken som förut (äldre server, nedladdad titel utan nät, eller nextEpisode gäller ett
+ * annat avsnitt än det Spela nu startar – nextId). Säsong 0 = specialavsnitt.
+ */
+export function nextCard(ne: NextEpisode | null | undefined, nextId: number | null | undefined): NextCard | null {
+  if (!ne || nextId == null || ne.id !== nextId) return null;
+  const s = ne.season, e = ne.episode;
+  const num = Number.isInteger(s) && Number.isInteger(e) && (s as number) >= 0 && (e as number) >= 0
+    ? { season: s as number, episode: e as number, special: s === 0 } : null;
+  const title = typeof ne.title === 'string' && ne.title.trim() ? ne.title.trim() : null;
+  const image = typeof ne.image === 'string' && ne.image.startsWith('/api/') && !ne.image.includes('://') ? ne.image : null;
+  return num || title || image ? { image, num, title } : null;
+}

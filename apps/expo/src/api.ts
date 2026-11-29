@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 import { isLocalUrl, pickLocal, type LocalInfo } from './localpick';
 import * as bwc from './bwcore';
 import { acceptLanguage, t } from './i18n';
+import type { NextEpisode } from './skipcore';
 
 export class ApiError extends Error {
   status: number; data: any;
@@ -246,6 +247,10 @@ export async function imageFailed(url: string) {
 export function imageUrl(id: number, type: 'poster' | 'backdrop' | 'thumb' = 'poster', w = 300): string {
   return `${session.server}/api/image/${id}/${type}?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
 }
+/** En relativ bildadress från servern (t.ex. nextEpisode.image) med bredd och appens bildtoken, som imageUrl */
+export function imagePathUrl(path: string, w = 300): string {
+  return `${session.server}${path}${path.includes('?') ? '&' : '?'}w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
+}
 export const absolute = (url: string) => (/^https?:/i.test(url) ? url : session.server + url);
 
 // ---------- typer (det appen använder ur svaren) ----------
@@ -259,6 +264,8 @@ export interface MediaItem {
 export interface ItemDetail extends MediaItem {
   children?: MediaItem[]; next?: (MediaItem & { position?: number }) | null; inWatchlist?: boolean;
   defaultAudio?: number | null; audio?: { index: number }[]; similar?: MediaItem[];
+  /** Kortet i slutet (skipcore.ts nextCard; saknas hos äldre servrar) */
+  nextEpisode?: NextEpisode | null;
 }
 export interface Library { id: number; name: string; type: string; count?: number }
 export interface HomeResponse { continue: MediaItem[]; rows: { title: string; library?: Library; items: MediaItem[] }[]; watchlist: MediaItem[]; recommended?: MediaItem[] }

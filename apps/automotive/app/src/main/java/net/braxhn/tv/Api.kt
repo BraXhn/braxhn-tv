@@ -81,6 +81,8 @@ fun castLine(cast: List<CastMember>?): String? {
     /** Ljudspåret som profilens val ger (index i audio; saknas hos äldre servrar) */
     val defaultAudio: Int? = null,
     val nextId: Int? = null, val prevId: Int? = null,
+    /** Kortet i slutet: namn, nummer och bild för nästa avsnitt (NextCardCore.kt; saknas hos äldre servrar) */
+    val nextEpisode: NextEpisode? = null,
     val cast: List<CastMember>? = null, val inWatchlist: Boolean? = null, val onThisDay: DayNote? = null, val userRating: Double? = null, val extras: List<ExtraFile>? = null, val theme: ThemeInfo? = null
 ) {
     val isShow get() = kind == "show"

@@ -63,6 +63,34 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** kontraktet har `nextEpisode` för `android`, korten visar namn, nummer och bild när fältet
   finns och bara rubriken som i dag när det saknas (äldre server, nedladdad titel), och bygget i GitHub Actions går
   igenom.
+### 3. iOS-appen hoppar inte över intro, sammanfattning och eftertexter av sig själv (`autoSkip`)
+
+- **Vad:** webben, Expo-appen (`apps/expo/src/skipcore.ts`) och Android-appen (`SkipCore.kt`) följer kontots val
+  `autoSkip` i `/playback` och trycker på knappen själva efter en kort nedräkning. iOS/tvOS-appen visar bara knappen
+  (`skipTitle` i `apps/apple/Shared/Player.swift`, rad ~556) och avkodar inte `autoSkip` (bara `autoNext` i
+  `Models.swift`).
+- **Varför:** barnserier med samma intro i varje avsnitt är vardag; på iPaden och Apple TV:n måste någon trycka varje
+  gång, fast valet är påslaget i kontot. Plex och Netflix hoppar själva.
+- **Filer:** `apps/apple/Shared/Player.swift`, `Models.swift`, en `SkipCore.swift` med samma regler som
+  `web/js/player/autoskip.js`, `test/apple-next.test.js` eller ett nytt test, `test/contracts/apps.json` (`autoSkip`
+  för `ios`).
+- **Klart när:** kontraktet har `autoSkip` för `ios`, ett test visar samma plan som webben för intro, sammanfattning och
+  eftertexter (även att en del som redan hoppats över inte hoppas igen efter spolning bakåt), och bygget i GitHub
+  Actions går igenom.
+
+### 4. Kortet *Nästa avsnitt* i iOS-appen visar vad som kommer (`nextEpisode`)
+
+- **Vad:** `/api/items/:id` har `nextEpisode` (`{ id, title, season, episode, image }`, `server/routes/library.js`).
+  Webben, Android-appen och Expo-appen visar bild, S1 · A2 och namnet på kortet i slutet (`nextCard` i
+  `web/js/player/video.js`, `NextCardCore.kt`, `nextCard` i `apps/expo/src/skipcore.ts`); iOS bara rubriken
+  (`Player.swift`, kortet ~rad 966).
+- **Varför:** man ser direkt om nästa avsnitt är det man vill se, eller om det är dags att stänga – som Plex och
+  Netflix. Mest nytta på TV:n där kortet syns stort.
+- **Filer:** `apps/apple/Shared/Models.swift`, `Player.swift`, `test/contracts/apps.json` (`nextEpisode` som valfritt
+  fält för `ios`, som `NextEpisode.android`). Samma regler som `NextCardCore.card`: bara när `nextEpisode.id` är det
+  avsnitt *Spela nu* startar, bilden bara som relativ `/api/`-adress med bildtoken.
+- **Klart när:** kontraktet har `nextEpisode` för `ios`, kortet visar namn, nummer och bild när fältet finns och bara
+  rubriken som i dag när det saknas (äldre server, nedladdad titel), och bygget i GitHub Actions går igenom.
 
 ### 4. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
 
@@ -220,6 +248,15 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   Kontraktet har `AutoSkip.ios` och `NextEpisode.ios`. `test/apple-skip.test.js` (föll i 6 av 6 före) jämför planen
   med webbens `skipPlan` i 720 fall. Kvar: bygget i GitHub Actions och prov på riktig iPad och Apple TV.
 
+- 2026-11-29: Kortet *Nästa avsnitt* i Android- och Expo-appen visar vad som kommer (punkt 4, iOS kvar), gren
+  `team/app-nastakort-2026-11-29`. `NextEpisode` och `NextCardCore.card` (`NextCardCore.kt`, JVM-test
+  `NextCardCoreTest.kt`, 5 fall; 3 föll med en `card` som alltid ger null) och `nextCard` i `skipcore.ts` (2 nya fall i
+  `test/expo-skip.test.js`, samma fall): bild, nummer och namn bara när `nextEpisode.id` är avsnittet *Spela nu*
+  startar, bilden bara som relativ `/api/`-adress (med bildtoken och `w=320`), säsong 0 = *Specialavsnitt · N*. Allt i
+  `NextEpisode` är valfritt i Kotlin, så att ett konstigt fält aldrig stoppar titelns svar. `NextEpisode.android` i
+  kontraktet (fel typ på `image` ger fel i `api-contract`). Expo i webbläget (Chrome 390×844, riktig server): kortet
+  visar bilden (`/api/image/<id>/thumb?w=320&t=…`, 200), *S1 · A2* och *Andra*. **Inte provat:** Android-bygget
+  (görs i GitHub Actions), Google TV, bilen och Expo på en riktig telefon.
 - 2026-11-28: Stängd direktuppspelning stoppade samma titel på profilens andra enheter (punkt 7 i
   `team/backlogg3-2026-11-28`), gren `team/direct-pid-2026-11-28`. `/playback` ger `/direct` ett eget `pid`
   (`…/direct?pid=` eller `?t=…&pid=`), så webbens `closePlayer` (nu med `keepalive`) och `pagehide` stoppar bara den

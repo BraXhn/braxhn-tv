@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -29,13 +30,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil.compose.AsyncImage
 import androidx.media3.common.C
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem as M3Item
@@ -720,7 +724,25 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                 .background(Surface2, RoundedCornerShape(14.dp)).padding(20.dp)) {
                 Text(if (endAuto) tr(R.string.player_next_in, n) else tr(R.string.player_next_episode), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                item?.showTitle?.let { st -> Text(st, color = Color.LightGray, fontSize = 15.sp, maxLines = 1) }
+                // Vad som kommer (nextEpisode, NextCardCore): bild, S1 · A2 och namnet. Saknas det (äldre server,
+                // nedladdad titel utan nät) visas seriens namn som förut. Bilden med appens bildtoken som andra bilder.
+                val nc = NextCardCore.card(item?.nextEpisode, item?.nextId)
+                if (nc == null) item?.showTitle?.let { st -> Text(st, color = Color.LightGray, fontSize = 15.sp, maxLines = 1) }
+                else {
+                    val tok by Api.imageToken.collectAsState()
+                    val img = nc.image?.let { path -> tok?.let { t -> Api.url(path, mapOf("w" to NextCardCore.IMAGE_W.toString(), "t" to t)) } }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (img != null) Box(Modifier.width(160.dp).height(90.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black)) {
+                            AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                        Column(Modifier.weight(1f, fill = false)) {
+                            nc.num?.let { k -> Text(if (k.special) tr(R.string.player_next_special, k.episode) else tr(R.string.player_next_sxe, k.season, k.episode),
+                                color = Color.LightGray, fontSize = 14.sp, maxLines = 1) }
+                            nc.title?.let { name -> Text(name, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(onClick = { playNext() }, modifier = Modifier.height(52.dp).focusRequester(nextFocus).focusRing(RoundedCornerShape(26.dp))) {

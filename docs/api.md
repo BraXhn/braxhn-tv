@@ -311,7 +311,7 @@ en kort nedräkning; `credits` = gå till nästa avsnitt när eftertexterna bör
 `defaultSub` kan vara en PGS-bildundertext (webbspelaren ritar dem själv). Avsnitt har dessutom `nextEpisode`
 (`{ id, title, season, episode, image }` eller `null` när `nextId` saknas): `image` är avsnittets stillbild
 (`/api/image/<id>/thumb`), annars seriens bakgrund eller affisch, eller `null`. Webbspelaren visar det på kortet i
-slutet av avsnittet.
+slutet av avsnittet, liksom Android-appen och Expo-appen.
 
 Android-appen skickar `cinema=1` vid varje start från början (servern ger trailers bara för filmer och när bio-läget är
 på; förut läste appen först `GET /api/me/cinema`), lägger posterna först i spelarens kö och hoppar till filmen vid *Hoppa över* eller

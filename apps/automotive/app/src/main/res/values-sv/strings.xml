@@ -192,6 +192,8 @@
     <string name="player_next_starting">Nästa avsnitt startar…</string>
     <string name="player_next_in">Nästa avsnitt om %1$d s</string>
     <string name="player_play_now">Spela nu</string>
+    <string name="player_next_sxe">S%1$d · A%2$d</string>
+    <string name="player_next_special">Specialavsnitt · %1$d</string>
     <string name="player_skipped_scene">Hoppade över: %1$s</string>
     <string name="player_marked_scene">markerad scen</string>
     <string name="player_frame_rate">Anpassar skärmen till %1$.3f bilder/s</string>

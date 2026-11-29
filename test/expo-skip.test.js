@@ -59,3 +59,26 @@ test('samma svar som webbspelaren', { skip }, () => {
     for (const hasNext of [false, true]) assert.deepEqual(c.nextPlan(p, hasNext), web.nextPlan(p, hasNext));
   assert.equal(c.SKIP_DELAY, web.SKIP_DELAY);
 });
+
+// Kortet "Nästa avsnitt" (nextCard ur nextEpisode i /api/items/:id): samma fall som Android-appens NextCardCoreTest.kt
+test('nextCard: bild, nummer och namn när nextEpisode gäller nästa avsnitt, annars bara rubriken', { skip }, () => {
+  assert.deepEqual(c.nextCard({ id: 12, title: 'Andra', season: 1, episode: 2, image: '/api/image/12/thumb' }, 12),
+    { image: '/api/image/12/thumb', num: { season: 1, episode: 2, special: false }, title: 'Andra' });
+  assert.equal(c.nextCard(null, 12), null, 'äldre server eller nedladdad titel utan nät');
+  assert.equal(c.nextCard(undefined, 12), null);
+  assert.equal(c.nextCard({ id: 12, title: 'Andra' }, null), null, 'inget nästa avsnitt');
+  assert.equal(c.nextCard({ id: 13, title: 'Tredje' }, 12), null, 'ett annat avsnitt än det Spela nu startar');
+  assert.equal(c.nextCard({ id: 12, title: '  ', season: null, episode: 2, image: null }, 12), null, 'inget att visa');
+  assert.equal(c.nextCard({ title: 'A', season: 1, episode: 2 }, 12), null, 'utan id');
+});
+
+test('nextCard: delvisa uppgifter, specialavsnitt och bara relativa bildadresser', { skip }, () => {
+  assert.deepEqual(c.nextCard({ id: 5, title: 'Ny säsong', season: 2, episode: 1, image: null }, 5),
+    { image: null, num: { season: 2, episode: 1, special: false }, title: 'Ny säsong' }, 'utan bild');
+  assert.deepEqual(c.nextCard({ id: 5, title: 'Bonus', image: '/api/image/1/backdrop' }, 5),
+    { image: '/api/image/1/backdrop', num: null, title: 'Bonus' }, 'utan nummer');
+  assert.equal(c.nextCard({ id: 5, title: 'Jul', season: 0, episode: 3 }, 5).num.special, true, 'specialavsnitt');
+  assert.equal(c.nextCard({ id: 5, title: ' Jul ' }, 5).title, 'Jul');
+  assert.equal(c.nextCard({ id: 5, title: 'A', image: 'https://x.example/a.jpg' }, 5).image, null, 'en annan värd används inte');
+  assert.equal(c.nextCard({ id: 5, title: 'A', image: '//x.example/a.jpg' }, 5).image, null);
+});

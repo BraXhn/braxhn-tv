@@ -84,7 +84,9 @@ och sedan `npx expo install --fix`.
   till servern och har knappar för att hoppa över sammanfattning och intro och för nästa avsnitt när eftertexterna
   börjar. Har kontot valt att hoppa över automatiskt (*Mitt konto → Uppspelning* i webben) visas först en nedräkning
   på tre sekunder med *Avbryt* (den väntar medan filmen är pausad). När avsnittet är slut visas *Nästa avsnitt om … s*
-  med *Spela nu* och *Avbryt*, efter kontots val för nästa avsnitt (av: kortet utan nedräkning; 0 s: direkt). När
+  med *Spela nu* och *Avbryt*, efter kontots val för nästa avsnitt (av: kortet utan nedräkning; 0 s: direkt). Kortet
+  visar vad som kommer: avsnittets bild, *S1 · A2* och namnet (`nextEpisode` i `/api/items/:id`; en äldre server
+  eller en nedladdad titel utan nät ger bara seriens namn och numret som förut). När
   eftertexterna börjar och under nedräkningen förbereder servern redan nästa avsnitt (`warm=1` med samma fråga som
   starten), så att det startar fortare. Samma regler som webbspelaren. Spolar du långt i en film som servern kodar om
   startar appen om strömmen där du spolade till, så att bilden kommer på ungefär en sekund (se *Spolning* nedan).
@@ -309,7 +311,8 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   (texter, var man är, senaste uppspelningen, anropen) och `src/screens/Feedback.tsx` (formuläret och Mina ärenden).
   Spolning i en omkodning: `src/seekcore.ts` (reglerna, testas i repots `test/expo-seek.test.js`) och `src/screens/Player.tsx`.
   Sammanfattning, intro, eftertexter och kortet för nästa avsnitt: `src/skipcore.ts` (reglerna, samma som webbens
-  `web/js/player/autoskip.js`; testas i repots `test/expo-skip.test.js`, som jämför med webben) och `src/screens/Player.tsx`.
+  `web/js/player/autoskip.js`, och `nextCard` för kortets bild, nummer och namn; testas i repots `test/expo-skip.test.js`,
+  som jämför med webben) och `src/screens/Player.tsx`.
   Skärmtiden kvar i spelaren: `src/screenleft.ts` (testas i `test/expo-screenleft.test.js`).
 - **Texter:** skriv all text som syns på svenska i `t('…')` från `src/i18n.ts` (variabler `t('Säsong {n}', { n })`,
   plural `tn(n, '1 avsnitt', '{n} avsnitt')`) och lägg den engelska raden i `src/i18n-en.ts`. Finns texten redan i
