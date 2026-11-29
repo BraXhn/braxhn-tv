@@ -6,13 +6,26 @@
 // fall.json: [{ "name": "...", "url": "http://127.0.0.1:…/master.m3u8?…&t=…", "required": true }]
 // För varje ström: vänta på readyToPlay, spela minst 4 s och hämta avkodade bilder (AVPlayerItemVideoOutput),
 // spola till mitten och spela vidare. Fel från AVPlayerItem (error och errorLog) räknas som misslyckande.
+//
+// Fall med startposition (Fortsätt titta) har "api" i stället för "url": programmet frågar själv servern
+// (/playback med start=, Bearer-token) precis som appen och Safari, och spelar strömmen från positionen:
+//   flow "app":    iOS/tvOS-appen – SeekCore.withStart (xs → EXT-X-START) och player.seek till positionen (startMain)
+//   flow "safari": webbspelaren i Safari – adressen som servern gav (servern lägger till xs vid nhls=1), ingen seek
+//   flow "plain":  kontroll – xs tas bort och ingen seek: spelaren ska börja på 0 (visar att mätningen märker det)
+// restartAt: spolning i en omkodning – appens och Safaris omstart vid målet (/playback med start= och prev=pid).
+// Vilka segment spelaren hämtar loggas av apple-check.mjs (en mellanhand framför servern), inte här.
 import AVFoundation
 import Foundation
 
 struct Case: Decodable {
     let name: String
-    let url: String
+    let url: String?
     let required: Bool?
+    let api: String?
+    let bearer: String?
+    let start: Double?
+    let restartAt: Double?
+    let flow: String?
 }
 
 struct Outcome: Encodable {
@@ -28,6 +41,20 @@ struct Outcome: Encodable {
     var duration = 0.0
     var size = ""
     var codecs: [String] = []
+    // Startposition (bara fall med api)
+    var url: String?
+    var mode: String?
+    var startAsked: Double?
+    var readyPos: Double?
+    var startPos: Double?
+    var startWait: Double?
+    var wallStart: Double?
+    var restartAsked: Double?
+    var restartUrl: String?
+    var restartPos: Double?
+    var restartWait: Double?
+    var restartPlayed: Double?
+    var wallRestart: Double?
 }
 
 /// Kör huvudtrådens körslinga tills villkoret är uppfyllt eller tiden gått ut
@@ -47,7 +74,7 @@ func fourcc(_ v: FourCharCode) -> String {
 
 func run(_ c: Case) -> Outcome {
     var r = Outcome(name: c.name, required: c.required ?? true)
-    guard let url = URL(string: c.url) else { r.error = "ogiltig URL"; return r }
+    guard let s = c.url, let url = URL(string: s) else { r.error = "ogiltig URL"; return r }
     let item = AVPlayerItem(url: url)
     let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
     item.add(output)
@@ -102,6 +129,160 @@ func run(_ c: Case) -> Outcome {
     return r
 }
 
+// ---------------- startposition (Fortsätt titta) ----------------
+
+/// Samma som SeekCore.withStart i apps/apple/Shared/SeekCore.swift: xs=<hela sekunder> sist i adressen
+func withStart(_ url: String, at start: Double) -> String {
+    guard url.contains("/hls/master.m3u8") else { return url }
+    var parts = url.components(separatedBy: "?")
+    let path = parts.removeFirst()
+    var items = parts.joined(separator: "?").split(separator: "&").map(String.init).filter { !$0.hasPrefix("xs=") }
+    if start.isFinite, start >= 1 { items.append("xs=\(Int(start))") }
+    return items.isEmpty ? path : path + "?" + items.joined(separator: "&")
+}
+
+/// Samma som SeekCore.pidOf: pid i strömmens adress
+func pidOf(_ u: String) -> String? {
+    guard let r = u.range(of: "[?&]pid=[0-9a-f]{8}(&|$)", options: .regularExpression) else { return nil }
+    return String(u[r].drop(while: { $0 != "=" }).dropFirst().prefix(8))
+}
+
+/// GET med Bearer-token. URLSession svarar på sin egen kö, så huvudtråden kan vänta på semaforen.
+final class Reply: @unchecked Sendable {
+    var data: Data?
+    var status = 0
+    var error: String?
+}
+func getJSON(_ url: URL, bearer: String?) -> (status: Int, json: [String: Any]?, error: String?) {
+    var req = URLRequest(url: url)
+    req.timeoutInterval = 120
+    if let b = bearer { req.setValue("Bearer " + b, forHTTPHeaderField: "Authorization") }
+    let reply = Reply()
+    let sem = DispatchSemaphore(value: 0)
+    URLSession.shared.dataTask(with: req) { d, resp, e in
+        reply.data = d
+        reply.status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        reply.error = e?.localizedDescription
+        sem.signal()
+    }.resume()
+    if sem.wait(timeout: .now() + 150) == .timedOut { return (0, nil, "inget svar på 150 s") }
+    let json = reply.data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    return (reply.status, json, reply.error)
+}
+
+/// /playback för positionen (start=, och prev= vid en omstart) → strömmens adress som spelaren använder den
+func openStream(_ c: Case, at t: Double, prev: String?) -> (url: String?, mode: String, error: String?) {
+    var q = (c.api ?? "") + "&start=\(Int(t))"
+    if let p = prev { q += "&prev=\(p)" }
+    guard let api = URL(string: q) else { return (nil, "", "ogiltig api-adress") }
+    let r = getJSON(api, bearer: c.bearer)
+    guard r.status == 200, let path = r.json?["url"] as? String else {
+        return (nil, "", "playback \(r.status)\(r.error.map { " " + $0 } ?? "")")
+    }
+    let mode = r.json?["mode"] as? String ?? ""
+    guard let abs = URL(string: path, relativeTo: api)?.absoluteURL.absoluteString else { return (nil, mode, "ogiltig ström-URL") }
+    switch c.flow ?? "app" {
+    case "app": return (mode == "direct" ? abs : withStart(abs, at: t), mode, nil)
+    case "plain": return (withStart(abs, at: 0), mode, nil)
+    default: return (abs, mode, nil)
+    }
+}
+
+/// Spelar fallet med startposition: start vid c.start, sedan (restartAt) en omstart vid målet som i appen och Safari
+func runStart(_ c: Case) -> Outcome {
+    var r = Outcome(name: c.name, required: c.required ?? true)
+    let start = c.start ?? 0
+    r.startAsked = start
+    let player = AVPlayer()
+    player.isMuted = true
+    player.automaticallyWaitsToMinimizeStalling = false
+    var item: AVPlayerItem?
+    var output: AVPlayerItemVideoOutput?
+    var gotFrame = false
+
+    func failed() -> Bool { item?.status == .failed }
+    func pull() {
+        guard let it = item, let o = output else { return }
+        let t = it.currentTime()
+        if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) != nil { r.frames += 1; gotFrame = true }
+    }
+    func collect() {
+        guard let it = item else { return }
+        if let e = it.error as NSError? {
+            let under = (e.userInfo[NSUnderlyingErrorKey] as? NSError).map { " (\($0.domain) \($0.code))" } ?? ""
+            r.error = "\(e.domain) \(e.code): \(e.localizedDescription)\(under)"
+        }
+        r.errorLog += (it.errorLog()?.events ?? []).map { "\($0.errorDomain) \($0.errorStatusCode): \($0.errorComment ?? "")" }
+        r.size = "\(Int(it.presentationSize.width))x\(Int(it.presentationSize.height))"
+    }
+    /// Ny post i spelaren (som startMain i Player.swift): replaceCurrentItem, i appen seek till positionen, sedan play.
+    /// Ger (läget vid readyToPlay, positionen när första bilden visas och spelaren spelar, sekunder dit) eller nil.
+    func begin(_ url: String, at t: Double, since t0: Date) -> (ready: Double, pos: Double, wait: Double)? {
+        guard let u = URL(string: url) else { r.error = "ogiltig URL"; return nil }
+        let it = AVPlayerItem(url: u)
+        let o = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        it.add(o)
+        item = it; output = o; gotFrame = false
+        player.replaceCurrentItem(with: it)
+        // Appen väntar på seek innan play (await player.seek). Utan completion handler (@Sendable i nyare SDK:er):
+        // vänta tills posten är klar och tiden hamnat vid målet (högst 60 s)
+        let appSeek = (c.flow ?? "app") == "app" && t > 1
+        if appSeek { player.seek(to: CMTime(seconds: t, preferredTimescale: 600)) }
+        _ = spin(90) { it.status != .unknown }
+        guard it.status == .readyToPlay else { return nil }
+        if appSeek { _ = spin(60) { abs(player.currentTime().seconds - t) < 1 || failed() } }
+        let ready = player.currentTime().seconds
+        player.play()
+        // Första bilden: en avkodad bild och spelaren spelar (tiden går)
+        _ = spin(90) { pull(); return (gotFrame && player.timeControlStatus == .playing) || failed() }
+        guard gotFrame, !failed() else { return nil }
+        return (ready, player.currentTime().seconds, Date().timeIntervalSince(t0))
+    }
+
+    // ---- start vid positionen ----
+    let t0 = Date()
+    r.wallStart = t0.timeIntervalSince1970 * 1000
+    let s = openStream(c, at: start, prev: nil)
+    r.mode = s.mode
+    r.url = s.url
+    guard let url = s.url else { r.error = s.error; return r }
+    guard let b = begin(url, at: start, since: t0) else {
+        collect(); r.status = item?.status == .failed ? "failed" : item?.status == .readyToPlay ? "readyToPlay" : "unknown"; return r
+    }
+    r.status = "readyToPlay"
+    r.readyPos = b.ready; r.startPos = b.pos; r.startWait = b.wait
+    _ = spin(60) { pull(); return player.currentTime().seconds >= b.pos + 3 || failed() }
+    r.played = player.currentTime().seconds - b.pos
+
+    // ---- omstart vid målet (spolning i en omkodning) ----
+    if let target = c.restartAt, !failed() {
+        r.restartAsked = target
+        collect()
+        // Som seekRestart i Player.swift och load(t) i video.js: den gamla strömmen står still, ny /playback med prev
+        player.pause()
+        let t1 = Date()
+        r.wallRestart = t1.timeIntervalSince1970 * 1000
+        let n = openStream(c, at: target, prev: pidOf(url))
+        r.restartUrl = n.url
+        if let nu = n.url, let b2 = begin(nu, at: target, since: t1) {
+            r.restartPos = b2.pos; r.restartWait = b2.wait
+            _ = spin(60) { pull(); return player.currentTime().seconds >= b2.pos + 2 || failed() }
+            r.restartPlayed = player.currentTime().seconds - b2.pos
+        } else if let e = n.error { r.error = e }
+    }
+    player.pause()
+    collect()
+    r.status = item?.status == .readyToPlay ? "readyToPlay" : item?.status == .failed ? "failed" : "unknown"
+    r.duration = item.map { $0.duration.seconds.isFinite ? $0.duration.seconds : 0 } ?? 0
+    // Positionen kontrolleras här; att segment 0 inte hämtades först kontrollerar apple-check.mjs ur loggen.
+    // Kontrollen (plain) ska börja från början.
+    let near = { (pos: Double?, want: Double) -> Bool in pos.map { abs($0 - want) <= 2 } ?? false }
+    let startOk = (c.flow == "plain") ? (r.startPos.map { $0 < 2 } ?? false) : near(r.startPos, start)
+    let restartOk = c.restartAt.map { near(r.restartPos, $0) && (r.restartPlayed ?? 0) >= 1.5 } ?? true
+    r.ok = r.status == "readyToPlay" && r.error == nil && r.played >= 2 && startOk && restartOk
+    return r
+}
+
 let args = CommandLine.arguments
 guard args.count >= 3, let data = FileManager.default.contents(atPath: args[1]) else {
     FileHandle.standardError.write("användning: avcheck fall.json resultat.json\n".data(using: .utf8)!)
@@ -110,9 +291,20 @@ guard args.count >= 3, let data = FileManager.default.contents(atPath: args[1]) 
 let cases = try JSONDecoder().decode([Case].self, from: data)
 var results: [Outcome] = []
 for c in cases {
-    let r = run(c)
+    let r = c.api != nil ? runStart(c) : run(c)
     results.append(r)
     let mark = r.ok ? "ok " : (r.required ? "FEL" : "obs")
+    let f1 = { (v: Double?) -> String in v.map { String(format: "%.1f", $0) } ?? "–" }
+    if c.api != nil {
+        var line = "[\(mark)] \(r.name): \(r.status) \(r.mode ?? ""), start \(f1(r.startAsked)) s → spelar vid \(f1(r.startPos)) s"
+        line += " efter \(f1(r.startWait)) s (vid readyToPlay \(f1(r.readyPos)) s)"
+        if r.restartAsked != nil { line += " · omstart \(f1(r.restartAsked)) s → \(f1(r.restartPos)) s efter \(f1(r.restartWait)) s" }
+        line += ", \(r.frames) bilder"
+        if let e = r.error { line += " – " + e }
+        print(line)
+        for e in r.errorLog { print("      errorLog: \(e)") }
+        continue
+    }
     print("[\(mark)] \(r.name): \(r.status), spelat \(String(format: "%.1f", r.played)) s, efter spolning \(String(format: "%.1f", r.seekPlayed)) s, \(r.frames) bilder, \(r.size) \(r.codecs.joined(separator: ","))\(r.error.map { " – " + $0 } ?? "")")
     for e in r.errorLog { print("      errorLog: \(e)") }
 }

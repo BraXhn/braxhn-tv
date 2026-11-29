@@ -3,7 +3,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Kan köras på vilken gren som helst: gh workflow run conformance.yml --ref <gren> -f lage=startposition
   workflow_dispatch:
+    inputs:
+      lage:
+        description: 'alla = Linux-matrisen och macOS; startposition = bara Fortsätt titta med Apples spelare på macOS (snabbt)'
+        type: choice
+        options: [alla, startposition]
+        default: alla
 permissions:
   contents: read
 concurrency:
@@ -20,6 +27,7 @@ jobs:
         include:
           - { debian: trixie, ffmpeg: '7.1 som Docker-imagen' }
           - { debian: bookworm, ffmpeg: '5.1' }
+    if: github.event_name != 'workflow_dispatch' || inputs.lage != 'startposition'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     container: node:24-${{ matrix.debian }}-slim
@@ -60,6 +68,7 @@ jobs:
       - name: Kompilera AVFoundation-kontrollen
         run: swiftc -O test/media/AVPlayerCheck.swift -o "$RUNNER_TEMP/avcheck"
       - name: Installera Playwright med WebKit (bara för testet – servern har inga beroenden)
+        if: inputs.lage != 'startposition'
         run: |
           mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
           echo '{"private":true}' > package.json
@@ -68,7 +77,12 @@ jobs:
       - name: Apples HLS-verktyg (finns de?)
         run: command -v mediastreamvalidator hlsreport || echo "HTTP Live Streaming Tools saknas (kräver Apple-ID) – AVFoundation används i stället"
       - name: Spela strömmarna med AVPlayer och WebKit
-        run: node test/media/apple-check.mjs --out "$RUNNER_TEMP/apple" --avplayer "$RUNNER_TEMP/avcheck" --webkit "$RUNNER_TEMP/pw" 2>&1 | tee "$RUNNER_TEMP/apple.txt"; exit ${PIPESTATUS[0]}
+        # Läget startposition: bara fallen med startposition (Fortsätt titta, spolning med omstart), utan WebKit
+        env:
+          LAGE: ${{ inputs.lage }}
+        run: |
+          if [ "$LAGE" = startposition ]; then extra=(--bara start); else extra=(--webkit "$RUNNER_TEMP/pw"); fi
+          node test/media/apple-check.mjs --out "$RUNNER_TEMP/apple" --avplayer "$RUNNER_TEMP/avcheck" "${extra[@]}" 2>&1 | tee "$RUNNER_TEMP/apple.txt"; exit ${PIPESTATUS[0]}
         shell: bash
       - name: Fel som anteckningar
         if: failure()

@@ -87,6 +87,11 @@
 - **Webbspelaren: *Laddar…* blinkar inte efter en snabb spolning.** Efter en spolning eller ett kvalitetsbyte som går
   fort stod *· Laddar…* efter tiden en bråkdel av en sekund innan filmen spelade igen. Nu kommer texten först när
   väntan dröjer mer än 1,5 s, som *Förbereder…* och skärmläsarens *Laddar…*.
+- **Testsamlingen på macOS provar Fortsätt titta med Apples spelare.** Nya fall i macOS-jobbet: AVPlayer frågar servern
+  som iPhone-appen, Apple TV-appen och Safari gör (`start=`, `xs` och `EXT-X-START`), för remux och omkodning och med
+  omstart vid spolning. En mellanhand framför servern loggar vilka segment spelaren hämtar, och fallet kräver att
+  bilden kommer inom 2 s från positionen och att spelaren inte hämtar segment 0 först. Workflowet kan köra bara de
+  fallen på vilken gren som helst (`lage=startposition`). Inte kört på macOS än.
 
 ## 1.5.1 – 2026-11-28
 - **En stängd film på en enhet stoppar inte längre samma film på en annan.** Två i familjen med samma profil som såg

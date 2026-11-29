@@ -20,7 +20,9 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Pågår
 
-*(inget just nu)*
+| Vad | Gren | Sedan |
+|---|---|---|
+| Fortsätt titta på iPhone: mät startpositionen med Apples spelare. Fallen finns (`test/media/AVPlayerCheck.swift`, `apple-check.mjs`, `startlog.mjs`; remux och omkodning, `start=`/`xs`/`EXT-X-START`, omstart vid spolning) men är **inte körda på macOS än**: kör *Testsamling* med `lage=startposition` på grenen. **Klart när** körningen visar bild inom 2 s från positionen och att det första segmentet är det med positionen, inte segment 0 (visar den fel: rättning i `server/stream.js` för sig) | `team/avplayer-start-2026-11-29` | 2026-11-29 |
 
 ## Näst på tur
 
@@ -36,6 +38,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   segment 0 hämtas först.
 
 ### 2. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
+### 1. Ljudböcker och poddar för nedladdning i Android- och iOS/tvOS-appen, med skärmtid utan nät
 
 - **Vad:** bara filmer och avsnitt kan laddas ner i iOS-appen (`Offline.swift`; inget i `Listen.swift`). Android-appen
   (2026-11-29, `OfflineAudio.kt`, `AudioDownloadCore.kt`, `MusicService.kt`) och Expo-appen har nedladdade böcker;
@@ -49,7 +52,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   har en post med `audio: true` från en nedladdad bok, och bygget i GitHub Actions går igenom. Android: bygget i GitHub
   Actions och ett prov på en enhet (bilen eller Android Auto) återstår – koden är inte kompilerad här.
 
-### 3. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
+### 2. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
 
 - **Vad:** två sätt att få `heartbeat` (`server/screentime.js`) att räkna nästan inget, båda lästa i koden men inte
   uppmätta med en riktig klient: (1) en klient som rapporterar att positionen står still strax efter varje HLS-segment

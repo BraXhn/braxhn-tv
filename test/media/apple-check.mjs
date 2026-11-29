@@ -2,7 +2,12 @@
 // kontrollerar resultatet – mediastreamvalidator (om det finns), AVFoundation (AVPlayerCheck.swift, samma
 // HLS-spelare och avkodare som iPhone/Apple TV) och WebKit via Playwright (webbspelaren med Safaris egen HLS).
 //
-//   node test/media/apple-check.mjs --out <mapp> [--avplayer <avcheck-binär>] [--webkit <mapp med playwright>]
+//   node test/media/apple-check.mjs --out <mapp> [--avplayer <avcheck-binär>] [--webkit <mapp med playwright>] [--bara start]
+//
+// Startposition (Fortsätt titta, START nedan): AVPlayerCheck frågar /playback med start= som appen och Safari och
+// spelar därifrån, via en mellanhand (startlog.mjs) som loggar varje segment spelaren hämtar. Kravet: bilden kommer
+// inom 2 s från positionen och det första segmentet är det där positionen ligger, inte segment 0. --bara start kör
+// bara de fallen (workflowets läge "startposition").
 //
 // Avslutas med kod 1 om ett obligatoriskt fall misslyckas. Allt sparas i <mapp> (spellistor, resultat, serverlogg).
 import fs from 'node:fs';
@@ -12,9 +17,11 @@ import { createRequire } from 'node:module';
 import { generate, linkLibrary } from './sources.mjs';
 import { startServer, PW } from './server.mjs';
 import { parseMaster } from './hlscheck.mjs';
+import { segmentProxy, judgeStart, pidOf } from './startlog.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
 const OUT = path.resolve(arg('--out') || 'apple-check');
+const ONLY_START = arg('--bara') === 'start';
 fs.mkdirSync(OUT, { recursive: true });
 const sh = (cmd, args, opts = {}) => new Promise((ok) => {
   const p = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], ...opts });
@@ -30,7 +37,7 @@ const SAFARI = 'c=mp4&v=h264,hevc&a=aac,mp3,ac3,eac3&nhls=1';
 const IOS_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&nhls=1';
 const TV_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0';
 // required: false = underlag (resultatet visas men stoppar inte jobbet)
-const CASES = [
+const ALL = [
   { name: 'HEVC HDR10 fMP4-remux (PQ, E-AC-3)', src: 'hevc-hdr10', q: SAFARI + '&hdr=1' },
   { name: 'HLG fMP4-remux', src: 'hevc-hlg', q: SAFARI + '&hdr=1&force=hls' },
   { name: 'Dolby Vision 8.1 fMP4-remux (hvc1)', src: 'dv81', q: SAFARI + '&hdr=1&force=hls' },
@@ -44,14 +51,45 @@ const CASES = [
   { name: 'Omkodning 360p', src: 'h264-mp4', q: SAFARI + '&hdr=0&force=transcode&q=360' },
   { name: 'PGS inbränd (iOS-appen)', src: 'h264-mkv-opengop', q: IOS_APP + '&sub=e4' }
 ];
+// Fortsätt titta vid 14 s (30 s långa källor): flow som i AVPlayerCheck.swift – app (withStart + seek), safari (servern
+// lägger till xs vid nhls=1, ingen seek), plain (kontroll utan xs: ska börja på segment 0, annars mäter loggen fel).
+// restartAt: spolning i en omkodning, omstart vid målet (/playback med start= och prev=). want: läget servern ska välja.
+const START = [
+  { name: 'Fortsätt titta: Safari, HEVC fMP4-remux från 14 s', src: 'hevc-8', q: SAFARI + '&hdr=1', flow: 'safari', start: 14, want: 'remux' },
+  { name: 'Fortsätt titta: iOS-appen, H.264 TS-remux från 14 s', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 14, want: 'remux' },
+  { name: 'Fortsätt titta: tvOS-appen (xs från appen), TS-remux med AC-3 från 14 s', src: 'h264-mkv-opengop', q: TV_APP, flow: 'app', start: 14, want: 'remux', required: false },
+  { name: 'Fortsätt titta: Safari, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: SAFARI + '&hdr=0', flow: 'safari', start: 14, restartAt: 24, want: 'transcode' },
+  { name: 'Fortsätt titta: iOS-appen, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: IOS_APP, flow: 'app', start: 14, restartAt: 24, want: 'transcode' },
+  { name: 'Fortsätt titta: tvOS-appen, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: TV_APP, flow: 'app', start: 14, restartAt: 24, want: 'transcode', required: false },
+  { name: 'Kontroll: utan xs börjar AVPlayer på segment 0', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'plain', start: 14, want: 'remux' }
+];
+const CASES = ONLY_START ? [] : ALL;
 // Webbspelaren i WebKit: källa och förväntat läge (HEVC-remux om WebKit anger HEVC, annars omkodning)
-const WEB = [{ name: 'Webbspelaren: HEVC (remux om WebKit klarar HEVC)', src: 'hevc-8' }, { name: 'Webbspelaren: H.264 High 10 (omkodning)', src: 'h264-hi10', mode: 'transcode' }];
+const WEB = ONLY_START ? [] : [{ name: 'Webbspelaren: HEVC (remux om WebKit klarar HEVC)', src: 'hevc-8' }, { name: 'Webbspelaren: H.264 High 10 (omkodning)', src: 'h264-hi10', mode: 'transcode' }];
+
+/** Startfallets rad: AVPlayers position (inom 2 s) och segmentloggen (första segmentet vid positionen, inte 0) */
+function startRow(c, x) {
+  const f = (v) => v == null ? '–' : (+v).toFixed(1);
+  const plain = c.flow === 'plain';
+  const j1 = judgeStart({ log: proxy.log, playlists: proxy.playlists, pid: pidOf(x.url), start: c.start, expectZero: plain });
+  const j2 = c.restartAt ? judgeStart({ log: proxy.log, playlists: proxy.playlists, pid: pidOf(x.restartUrl), start: c.restartAt }) : null;
+  const modeOk = !c.want || x.mode === c.want;
+  const parts = [`${x.mode || '?'}: start ${c.start} s → bild vid ${f(x.startPos)} s efter ${f(x.startWait)} s (readyToPlay vid ${f(x.readyPos)} s); ${j1.detail}`];
+  if (c.restartAt) parts.push(`omstart ${c.restartAt} s → bild vid ${f(x.restartPos)} s efter ${f(x.restartWait)} s; ${j2.detail}`);
+  if (!modeOk) parts.push(`läget blev ${x.mode || 'inget'}, väntat ${c.want}`);
+  if (x.error) parts.push(x.error);
+  if (x.errorLog?.length) parts.push(x.errorLog.join('; '));
+  return { tool: 'AVPlayer', name: c.name, ok: !!x.ok && j1.ok && (!j2 || j2.ok) && modeOk, required: x.required, detail: parts.join(' – '),
+    start: { asked: c.start, pos: x.startPos ?? null, wait: x.startWait ?? null, segs: j1.order, restart: c.restartAt ? { asked: c.restartAt, pos: x.restartPos ?? null, wait: x.restartWait ?? null, segs: j2.order } : null } };
+}
 
 const results = [];
 const root = path.join(OUT, 'server');
 fs.mkdirSync(root, { recursive: true });
-const sources = linkLibrary(await generate({ ids: [...new Set([...CASES, ...WEB].map(c => c.src))], log: console.log }), path.join(root, 'media', 'Filmer'));
+const sources = linkLibrary(await generate({ ids: [...new Set([...CASES, ...WEB, ...START].map(c => c.src))], log: console.log }), path.join(root, 'media', 'Filmer'));
 const srv = await startServer({ root, media: path.join(root, 'media') });
+// AVPlayer når servern genom mellanhanden i startfallen, så att varje segment den hämtar loggas
+const proxy = await segmentProxy(srv.base);
 let exitCode = 0;
 try {
   const list = await srv.setup();
@@ -75,13 +113,19 @@ try {
     cases.push({ name: c.name, url, required: c.required !== false, mode: r.data.mode, reasons: r.data.reasons });
     console.log(`[fall] ${c.name}: ${r.data.mode} – ${r.data.reasons.join(', ')}`);
   }
+  // Startposition: AVPlayerCheck frågar /playback själv (med Bearer-token, som appen) när fallet spelas
+  for (const c of START) {
+    const id = idOf(c.src);
+    if (!id) { results.push({ tool: 'server', name: c.name, ok: false, required: c.required !== false, detail: `källan ${c.src} saknas` }); continue; }
+    cases.push({ name: c.name, api: `${proxy.base}/api/items/${id}/playback?${c.q}`, bearer: token, start: c.start, restartAt: c.restartAt, flow: c.flow, required: c.required !== false });
+  }
   fs.writeFileSync(path.join(OUT, 'fall.json'), JSON.stringify(cases, null, 2));
 
   // ---- mediastreamvalidator (Apples HLS-verktyg; finns bara om de installerats på maskinen) ----
   if (spawnSync('sh', ['-c', 'command -v mediastreamvalidator']).status === 0) {
     const vd = path.join(OUT, 'mediastreamvalidator');
     fs.mkdirSync(vd, { recursive: true });
-    for (const c of cases) {
+    for (const c of cases.filter(x => x.url)) {
       const json = path.join(vd, c.name.replace(/[^\w.-]+/g, '_') + '.json');
       const r = await sh('mediastreamvalidator', ['-O', json, c.url], { timeout: 10 * 60e3 });
       fs.writeFileSync(json.replace(/\.json$/, '.txt'), r.out);
@@ -99,7 +143,12 @@ try {
     const r = await sh(av, [path.join(OUT, 'fall.json'), res], { timeout: 40 * 60e3 });
     let rows = [];
     try { rows = JSON.parse(fs.readFileSync(res, 'utf8')); } catch { results.push({ tool: 'AVPlayer', name: 'körningen', ok: false, required: true, detail: `avslutades med ${r.code} utan resultat` }); }
-    for (const x of rows) results.push({ tool: 'AVPlayer', name: x.name, ok: x.ok, required: x.required, detail: `${x.status}, ${x.played.toFixed(1)} s + ${x.seekPlayed.toFixed(1)} s efter spolning, ${x.frames} bilder, ${x.size} ${x.codecs.join(' ')}${x.error ? ' – ' + x.error : ''}${x.errorLog.length ? ' – ' + x.errorLog.join('; ') : ''}` });
+    for (const x of rows) {
+      const sc = START.find(c => c.name === x.name);
+      if (sc) { results.push(startRow(sc, x)); continue; }
+      results.push({ tool: 'AVPlayer', name: x.name, ok: x.ok, required: x.required, detail: `${x.status}, ${x.played.toFixed(1)} s + ${x.seekPlayed.toFixed(1)} s efter spolning, ${x.frames} bilder, ${x.size} ${x.codecs.join(' ')}${x.error ? ' – ' + x.error : ''}${x.errorLog.length ? ' – ' + x.errorLog.join('; ') : ''}` });
+    }
+    fs.writeFileSync(path.join(OUT, 'segmentlogg.json'), JSON.stringify({ log: proxy.log, playlists: Object.fromEntries(proxy.playlists) }, null, 2));
   }
 
   // ---- WebKit (Playwright): webbspelaren ----
@@ -144,6 +193,7 @@ try {
   console.error(e);
   results.push({ tool: 'körning', name: 'undantag', ok: false, required: true, detail: e.message });
 } finally {
+  await proxy.stop();
   await srv.stop();
   try { fs.copyFileSync(srv.logFile, path.join(OUT, 'server.log')); } catch {}
 }

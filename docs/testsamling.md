@@ -127,6 +127,17 @@ Apples spelare läser dem – ffprobe räknar fel för ett ensamt fragment (den 
      spelar 4 s, avkodar bilder via `AVPlayerItemVideoOutput`, spolar till mitten och spelar vidare. Fel i
      `AVPlayerItem.error`/`errorLog` ger fel. Det är samma HLS-spelare och avkodare som i iPhone och Apple TV.
      Fallet "AC-3 orört i TS (tvOS-appen)" är underlag och stoppar inte jobbet.
+   - **Startposition (Fortsätt titta)** i samma program: AVPlayerCheck frågar själv `/playback` med `start=14` och
+     Bearer-token, som apparna, och spelar som iPhone/iPad-appen (`SeekCore.withStart` → `xs` → `EXT-X-START`, sedan
+     `seek` som `startMain`), Apple TV-appen (samma, utan `nhls`) och Safaris egen HLS (adressen servern ger, där
+     servern lagt till `xs`, ingen `seek`). Remux (HEVC fMP4, H.264 TS) och omkodning; omkodningen spolas också till
+     24 s med omstart vid målet (`/playback` med `start=` och `prev=`). AVPlayer går via en mellanhand
+     (`test/media/startlog.mjs`) som loggar varje begäran och sparar medialistan per ström (`segmentlogg.json`).
+     Kravet: första bilden inom 2 s från positionen, och det första segmentet är det där positionen ligger (eller
+     slutar högst 2 s före), inte segment 0. Ett kontrollfall utan `xs` och utan `seek` ska börja på segment 0 – annars
+     mäter loggen fel. Apple TV-fallen är underlag. Bara de här fallen, utan WebKit: *Run workflow* med
+     `lage=startposition`, eller `gh workflow run conformance.yml --ref <gren> -f lage=startposition` (Linux-matrisen
+     körs då inte). Bedömningen och mellanhanden provas i Node i `test/apple-startlog.test.js`.
    - **WebKit** (Playwright): webbspelaren startas på riktigt (inloggning, `play()`), för en HEVC-film (remux
      om WebKit anger HEVC) och en H.264 High 10-film (omkodning); `currentTime` ska gå framåt före och efter
      spolning utan MediaError.
