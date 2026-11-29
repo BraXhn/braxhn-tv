@@ -36,6 +36,18 @@ const dims = (buf) => {
   const [w, h] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', f]).toString().trim().split(',').map(Number);
   return { w, h };
 };
+/**
+ * Som req, men som en klient som frågar igen: hinner varianten inte bli klar på 300 ms (imgsize.js WAIT_MS – tungt
+ * belastad maskin, t.ex. under hela testsviten) skickas originalet med Cache-Control: no-store, och nästa förfrågan
+ * får varianten. Förut gav det testet 1280×720 i stället för 720×406 någon gång.
+ */
+async function reqSized(p, opts) {
+  for (let i = 0; ; i++) {
+    const r = await req(p, opts);
+    if (r.headers.get('cache-control') !== 'no-store' || i >= 40) return r;
+    await sleep(250);
+  }
+}
 const variants = (key) => { try { return fs.readdirSync(path.join(VARIANTS, key)).sort(); } catch { return []; } };
 
 before(async () => {
@@ -77,15 +89,15 @@ t('?w= skalas till närmaste fasta bredd uppåt, proportionerna behålls', async
   const orig = await req(`/api/image/${S.film}/poster`);
   assert.equal(orig.status, 200);
   assert.deepEqual(dims(orig.data), { w: 500, h: 750 });
-  const r = await req(`/api/image/${S.film}/poster?w=200`); // → 240
+  const r = await reqSized(`/api/image/${S.film}/poster?w=200`); // → 240
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'image/jpeg');
   assert.equal(r.headers.get('cache-control'), 'private, max-age=86400');
   assert.ok(r.headers.get('etag'));
   assert.deepEqual(dims(r.data), { w: 240, h: 360 });
   assert.ok(r.data.length < orig.data.length / 2, `${r.data.length} mot ${orig.data.length}`);
-  assert.deepEqual(dims((await req(`/api/image/${S.film}/poster?w=320`)).data), { w: 320, h: 480 });
-  assert.deepEqual(dims((await req(`/api/image/${S.film}/backdrop?w=700`)).data), { w: 720, h: 406 });
+  assert.deepEqual(dims((await reqSized(`/api/image/${S.film}/poster?w=320`)).data), { w: 320, h: 480 });
+  assert.deepEqual(dims((await reqSized(`/api/image/${S.film}/backdrop?w=700`)).data), { w: 720, h: 406 });
   // Bara de fasta bredderna hamnar i cachen
   assert.deepEqual(variants(`images_${S.film}-poster.jpg`).map(f => f.split('-')[0]), ['240', '320']);
 });
@@ -111,7 +123,7 @@ t('ogiltiga ?w= ignoreras (originalet, ingen cachefil)', async () => {
 
 t('cache: andra förfrågan skalar inte om, samtidiga förfrågningar ger en skalning', async () => {
   const key = `images_${S.film}-backdrop.jpg`;
-  const parallel = await Promise.all(Array.from({ length: 6 }, () => req(`/api/image/${S.film}/backdrop?w=480`)));
+  const parallel = await Promise.all(Array.from({ length: 6 }, () => reqSized(`/api/image/${S.film}/backdrop?w=480`)));
   assert.ok(parallel.every(r => r.status === 200 && r.data.equals(parallel[0].data)));
   const f = path.join(VARIANTS, key, variants(key).find(x => x.startsWith('480-')));
   const before = fs.statSync(f);
@@ -131,7 +143,7 @@ t('ny källbild: varianten görs om och den gamla tas bort', async () => {
   const old = variants(key).find(x => x.startsWith('240-'));
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=size=600x900', '-frames:v', '1', path.join(IMAGES, `${S.film}-poster.jpg`)]);
   const later = new Date(Date.now() + 5000); fs.utimesSync(path.join(IMAGES, `${S.film}-poster.jpg`), later, later);
-  const r = await req(`/api/image/${S.film}/poster?w=240`);
+  const r = await reqSized(`/api/image/${S.film}/poster?w=240`);
   assert.deepEqual(dims(r.data), { w: 240, h: 360 });
   await sleep(200);
   const now = variants(key);
@@ -159,6 +171,9 @@ t('trasig källbild: originalet skickas', async () => {
   const r = await req(`/api/image/${S.vuxen}/backdrop?w=240`, { tok: l.data.token });
   assert.equal(r.status, 200);
   assert.equal(r.data.length, 3008);
+  // Originalet i stället för varianten sparas inte i webbläsarens cache (skalningen provas igen om en timme)
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal((await req(`/api/image/${S.vuxen}/backdrop`, { tok: l.data.token })).headers.get('cache-control'), 'private, max-age=86400', 'utan ?w=: originalet är rätt bild');
 });
 
 t('i processen: fasta bredder, bredd ur JPEG/PNG, en ffmpeg per variant och alla köade varianter blir klara', async () => {
@@ -188,7 +203,15 @@ t('i processen: fasta bredder, bredd ur JPEG/PNG, en ffmpeg per variant och alla
   // Utan väntan: originalet direkt, varianten blir klar i bakgrunden och används nästa gång
   const big = path.join(process.env.CONFIG_DIR, 'images', 'c-backdrop.jpg');
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=1000x560', '-frames:v', '1', big]);
-  assert.equal(await m.sized(big, '720', 0), big);
+  const early = await m.sizedFile(big, '720', 0);
+  assert.deepEqual(early, { file: big, temp: true }, 'originalet bara tills varianten är klar');
+  assert.equal(m.cacheControl(early, 'private, max-age=86400'), 'no-store', 'webbläsaren ska inte spara originalet i ett dygn');
   await new Promise(r => setTimeout(r, 1500));
-  assert.notEqual(await m.sized(big, '720', 0), big);
+  const later = await m.sizedFile(big, '720', 0);
+  assert.notEqual(later.file, big);
+  assert.equal(later.temp, false);
+  assert.equal(m.cacheControl(later, 'private, max-age=86400'), 'private, max-age=86400');
+  // Originalet för att det är rätt bild (ingen ?w=, eller källan redan smal nog): sparas som vanligt
+  assert.deepEqual(await m.sizedFile(big, null), { file: big, temp: false });
+  assert.deepEqual(await m.sizedFile(png, '480'), { file: png, temp: false });
 });

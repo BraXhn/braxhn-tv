@@ -25,7 +25,7 @@ import * as calendar from '../calendar.js';
 import * as homes from '../homeshelves.js';
 import * as playprefs from '../playprefs.js';
 import * as libfilter from '../libfilter.js';
-import { sized } from '../imgsize.js';
+import { sizedFile, cacheControl } from '../imgsize.js';
 import { reqLang, subsIn } from '../i18n.js';
 import { isWatched, startedSql } from '../resume.js';
 import * as photos from '../photos.js';
@@ -655,8 +655,9 @@ route('GET', '/api/items/:id/trickplay/:n', img, (c) => {
 route('GET', '/api/collection-image/:cid/:type', img, async (c) => {
   if (!['poster', 'backdrop'].includes(c.p.type)) return fail(c.res, 404, '');
   if (restricted(c.user.id) && !collectionVisible(c.user.id, +c.p.cid)) return fail(c.res, 404, 'Ingen bild');
-  fs.readFile(await sized(path.join(IMAGES, `c${+c.p.cid}-${c.p.type}.jpg`), c.q.get('w')), (e, data) => e ? fail(c.res, 404, 'Ingen bild')
-    : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }));
+  const r = await sizedFile(path.join(IMAGES, `c${+c.p.cid}-${c.p.type}.jpg`), c.q.get('w'));
+  fs.readFile(r.file, (e, data) => e ? fail(c.res, 404, 'Ingen bild')
+    : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': cacheControl(r, 'private, max-age=86400') }));
 });
 route('GET', '/api/image/:id/:type', img, async (c) => {
   // season<N> = lokal säsongsaffisch (season01-poster.jpg bredvid serien, localmeta.js)
@@ -664,15 +665,18 @@ route('GET', '/api/image/:id/:type', img, async (c) => {
   // Begränsade profiler (barn, eller utan åtkomst till biblioteket) ska inte kunna hämta bilder (t.ex. stillbilder ur filmen)
   if (restricted(c.user.id) && !allowedFor(c.user.id, get('SELECT * FROM items WHERE id=?', +c.p.id))) return fail(c.res, 404, 'Ingen bild');
   const f = imageFile(+c.p.id, c.p.type), logo = c.p.type === 'logo';
-  const ok = (data) => send(c.res, 200, data, { 'Content-Type': logo ? 'image/png' : 'image/jpeg', 'Cache-Control': 'private, max-age=86400', ETag: 'auto' });
+  // Originalet i stället för en variant som inte hunnit bli klar (imgsize.js): sparas inte, nästa förfrågan får varianten
+  const ok = (data, r) => send(c.res, 200, data, { 'Content-Type': logo ? 'image/png' : 'image/jpeg', 'Cache-Control': cacheControl(r, 'private, max-age=86400'), ETag: 'auto' });
   // Logotypen skalas inte (varianterna är JPEG och skulle tappa genomskinligheten)
   const w = logo ? null : c.q.get('w');
-  fs.readFile(await sized(f, w), async (e, data) => {
-    if (!e) return ok(data);
+  const r = await sizedFile(f, w);
+  fs.readFile(r.file, async (e, data) => {
+    if (!e) return ok(data, r);
     // Filmversioner har ingen egen affisch – använd filmens (t.ex. när Chromecast fått en token för versionen)
     const main = c.p.type !== 'thumb' && get('SELECT version_of FROM items WHERE id=?', +c.p.id)?.version_of;
     if (!main) return fail(c.res, 404, 'Ingen bild');
-    fs.readFile(await sized(imageFile(main, c.p.type), w), (e2, d2) => e2 ? fail(c.res, 404, 'Ingen bild') : ok(d2));
+    const r2 = await sizedFile(imageFile(main, c.p.type), w);
+    fs.readFile(r2.file, (e2, d2) => e2 ? fail(c.res, 404, 'Ingen bild') : ok(d2, r2));
   });
 });
 
@@ -706,7 +710,8 @@ route('GET', '/api/people/:pid/image', img, async (c) => {
   if (restricted(c.user.id) && !listItems(c.user.id, `i.kind IN ('movie','show') AND i.id IN (SELECT item_id FROM item_people WHERE person_id=?)`, [+c.p.pid], 'i.id', 1, 0, { slim: true }).length) return fail(c.res, 404, 'Ingen bild');
   const f = await people.personImage(+c.p.pid);
   if (!f) return fail(c.res, 404, 'Ingen bild');
-  fs.readFile(await sized(f, c.q.get('w')), (e, data) => e ? fail(c.res, 404, 'Ingen bild') : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' }));
+  const r = await sizedFile(f, c.q.get('w'));
+  fs.readFile(r.file, (e, data) => e ? fail(c.res, 404, 'Ingen bild') : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': cacheControl(r, 'private, max-age=604800') }));
 });
 // Lokala trailers och extramaterial spelas direkt (som filen är), ?mp4=1 som fragmenterad MP4 för webbläsare som inte
 // klarar formatet (trailers.serveRemux). Mediatoken gäller bara den filen, åldersgränsen är huvudtitelns.

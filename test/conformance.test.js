@@ -5,7 +5,7 @@
 //   CONFORMANCE=full npm test        – hela matrisen (alla källor × profiler × lägen)
 //   CONFORMANCE_ONLY=hevc-hdr10,vp9-webm   – bara vissa källor
 //   CONFORMANCE_OUT=/mapp            – spara spellistor, ffprobe-JSON och serverlogg (annars bara vid fel)
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,12 +32,13 @@ const PROFILES = {
   chrome: { q: CHROME, label: 'Chrome (hls.js)' },
   'safari-hdr': { q: SAFARI + '&hdr=1', native: true, label: 'Safari/iPhone, HDR-skärm' },
   'safari-sdr': { q: SAFARI + '&hdr=0', native: true, label: 'Safari utan HDR' },
-  // iOS-appen (AVPlayer – samma HLS-spelare som Safari, skickar nhls=1), se apps/apple/Shared/AppModel.swift
-  'apple-app': { q: 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&nhls=1', native: true, label: 'iOS-appen (AVPlayer)' },
-  // tvOS-appen skickar inte nhls=1 (Dolby Digital till förstärkaren); AC-3 i TS kontrolleras på riktigt i macOS-jobbet
-  'apple-tv': { q: 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0', label: 'tvOS-appen (AVPlayer, utan nhls)' },
-  // Android-appen (ExoPlayer), se apps/automotive/…/Api.kt
-  android: { q: 'c=mp4,mkv,webm&v=h264,hevc,vp9&a=aac,mp3,opus,flac,vorbis,ac3,eac3&hdr=0', label: 'Android (ExoPlayer)' },
+  // iOS-appen (AVPlayer – samma HLS-spelare som Safari, skickar nhls=1 och avp=1), se AppModel.capabilities i
+  // apps/apple/Shared/AppModel.swift och test/media/apple-check.mjs
+  'apple-app': { q: 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1&nhls=1', native: true, label: 'iOS-appen (AVPlayer)' },
+  // tvOS-appen skickar inte nhls=1 (Dolby Digital till förstärkaren), men avp=1; AC-3 i TS kontrolleras på riktigt i macOS-jobbet
+  'apple-tv': { q: 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1', label: 'tvOS-appen (AVPlayer, utan nhls)' },
+  // Android-appen (ExoPlayer, exo=1), se Api.capabilities i apps/automotive/…/Api.kt
+  android: { q: 'c=mp4,mkv,webm&v=h264,hevc,vp9&a=aac,mp3,opus,flac,vorbis,ac3,eac3&hdr=0&exo=1', label: 'Android (ExoPlayer)' },
   'remote-480': { q: CHROME + '&q=480&bw=2500', remote: true, label: 'Utanför hemmet, 480p' },
   'remote-abr': { q: SAFARI + '&hdr=0&bw=2500', native: true, remote: true, label: 'Utanför hemmet, automatisk kvalitet (ABR)' },
   // Omkodning till HEVC/AV1 i fMP4 (webbspelaren skickar tc= när webbläsaren kan avkoda det). Servern startas med
@@ -48,6 +49,25 @@ const PROFILES = {
   'tc-remote': { q: CHROME.replace('v=h264,', 'v=h264,hevc,') + '&tc=hevc&bw=2500', tc: ['hevc'], remote: true, label: 'Utanför hemmet, HEVC (ABR)' }
 };
 const capsOf = (p) => { const u = new URLSearchParams(PROFILES[p].q); const l = (k) => new Set((u.get(k) || '').split(',')); return { c: l('c'), v: l('v'), a: l('a'), hdr: u.get('hdr') === '1' }; };
+
+// Profilerna ska säga samma sak om spelaren som apparna (avp, nhls, exo, mse avgör hur servern hanterar öppen GOP,
+// stream.js decide) – annars provar testsamlingen ett beslut som ingen app får
+test('klientprofilerna anger samma spelare som apparna', () => {
+  const read = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', f), 'utf8');
+  const body = (src, from, to) => { const i = src.indexOf(from); assert.ok(i >= 0, from); return src.slice(i, src.indexOf(to, i)); };
+  const PLAYER = ['avp', 'nhls', 'exo', 'mse'];
+  const flags = (q) => Object.fromEntries(PLAYER.map(k => [k, new URLSearchParams(q).get(k)]).filter(([, v]) => v != null));
+  // Apple: AppModel.capabilities – nhls bara på iPhone/iPad (#if os(iOS))
+  const swift = body(read('apps/apple/Shared/AppModel.swift'), 'func capabilities(', 'return q');
+  const ios = swift.slice(0, swift.indexOf('#endif')), tv = swift.slice(0, swift.indexOf('#if os(iOS)'));
+  const swiftFlags = (s) => Object.fromEntries([...s.matchAll(/name: "(\w+)", value: "([^"]*)"/g)].filter(([, k]) => PLAYER.includes(k)).map(([, k, v]) => [k, v]));
+  assert.deepEqual(flags(PROFILES['apple-app'].q), swiftFlags(ios), 'apple-app = iPhone-appen');
+  assert.deepEqual(flags(PROFILES['apple-tv'].q), swiftFlags(tv), 'apple-tv = Apple TV-appen');
+  // Android: Api.capabilities
+  const kt = body(read('apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt'), 'fun capabilities(', 'TvOutput.hdrQuery');
+  const ktFlags = Object.fromEntries([...kt.matchAll(/"(\w+)" to "([^"]*)"/g)].filter(([, k]) => PLAYER.includes(k)).map(([, k, v]) => [k, v]));
+  assert.deepEqual(flags(PROFILES.android.q), ktFlags, 'android = Android-appen');
+});
 
 // Förväntat läge där det är entydigt (övriga kontrolleras med allmänna regler)
 const EXPECT_MODE = {

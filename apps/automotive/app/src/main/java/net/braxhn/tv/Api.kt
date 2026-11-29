@@ -355,9 +355,9 @@ object Api {
         if ("video/av01" in types) v += "av1"
         // Dolby/DTS/TrueHD: egen avkodare eller bitström till förstärkaren (TvOutput) – då skickas ljudet orört
         val a = mutableListOf("aac", "mp3", "opus", "flac", "vorbis") + TvOutput.surroundCodecs(ctx, types)
-        // hdr/hdrt/dv efter skärmen; atrack=1: spelaren väljer ljudspår själv i en direktuppspelad fil
+        // hdr/hdrt/dv efter skärmen; atrack=1: spelaren väljer ljudspår själv i direktuppspelning; exo=1: ExoPlayer (öppen GOP, stream.js decide)
         return mapOf(
-            "c" to "mp4,mkv,webm", "v" to v.joinToString(","), "a" to a.joinToString(","), "atrack" to "1",
+            "c" to "mp4,mkv,webm", "v" to v.joinToString(","), "a" to a.joinToString(","), "atrack" to "1", "exo" to "1",
             "q" to quality.takeIf { it != "auto" }, "audio" to audio?.toString(),
             "sub" to sub?.takeIf { it.bitmap == true }?.id
         ) + TvOutput.hdrQuery(ctx, types)

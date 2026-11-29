@@ -95,6 +95,27 @@ test('spelaren: spolning inom bufferten i öppen GOP förbereds innan webbläsar
   assert.equal(H.openGopSeek(buf, 14, { gop: 'tc', clean, idr: 2 }), 'transcode', 'tc: ra räcker inte');
 });
 
+test('spelaren: spolning utanför bufferten i en remux som omkodas (tc) – samma regel som SeekCore.gopRestart', async () => {
+  const buf = [[0.02, 40]];
+  assert.equal(H.tcRestart(buf, 60, { idr: 2 }), true, 'långt fram, utanför bufferten');
+  assert.equal(H.tcRestart(buf, 20, { idr: 2 }), false, 'inom bufferten (openGopSeek avgör i förväg)');
+  assert.equal(H.tcRestart([[30, 50]], 10, { idr: 2 }), true, 'bakåt före bufferten');
+  // Filens första GOP börjar på en IDR-bild: ingen omkodning behövs (förut kodades det om även här)
+  assert.equal(H.tcRestart([[30, 50]], 1.5, { idr: 2 }), false, 'första GOP:en');
+  assert.equal(H.tcRestart([[30, 50]], 1.94, { idr: 2 }), false, 'precis före andra nyckelbilden');
+  assert.equal(H.tcRestart([[30, 50]], 1.96, { idr: 2 }), true, 'inom 0,05 s från andra nyckelbilden räknas som den (säkra sidan)');
+  assert.equal(H.tcRestart([], 0.3, { idr: 0, played: false }), false, 'hls.js ställer sig på starten');
+  assert.equal(H.tcRestart([], 0.3, { idr: 0 }), true, 'okänd andra nyckelbild: som förut');
+  assert.equal(H.tcRestart(buf, NaN, { idr: 2 }), false);
+  // Samma fall som SeekCore.gopRestart i Expo-appen (prev.pos–prev.buf = bufferten)
+  const c = process.features?.typescript ? await import('../apps/expo/src/seekcore.ts') : null;
+  if (c?.gopRestart) for (const [pos, buf2, t] of [[3, 30, 20], [3, 30, 8], [20, 26, 10], [20, 26, 1.5], [3, 30, 1.97]])
+    assert.equal(H.tcRestart([[pos, buf2]], t, { idr: 2 }), c.gopRestart({ pos, buf: buf2 }, t, 2), `som appen: ${pos}–${buf2}, t=${t}`);
+  // Spelaren använder regeln (inte en egen buffertkoll)
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'web', 'js', 'player', 'video.js'), 'utf8');
+  assert.match(src, /tcRestart\(b, v\.currentTime, \{ idr: pb\.gopIdr/);
+});
+
 test('spelaren: återhämtning efter avkodningsfel – ett nytt försök per ställe, sedan ge upp', () => {
   const a = H.recoverPlan(null, 64, 1000);
   assert.deepEqual(a, { at: 1000, pos: 64, n: 1 });
@@ -286,10 +307,12 @@ t('webbspelaren (mse=1) och AVPlayer (nhls=1, avp=1): öppen GOP som inte går a
   assert.equal((await info(flat, 'start=0')).gop, undefined, 'apparna får inget gop-fält');
   // Expo-appen på Android (ExoPlayer): nhls=1 för EXT-X-START, men exo=1 – nyckelbilden har random_access_indicator och
   // ExoPlayer börjar avkoda där, så remux som förut (inget gop-fält)
-  for (const f of [flat, open]) {
-    const exo = await info(f, 'nhls=1&exo=1&start=21');
-    assert.equal(exo.mode, 'remux', 'ExoPlayer: Fortsätt titta remuxas');
-    assert.equal(exo.gop, undefined, 'ExoPlayer: inget gop-fält');
+  // Android-appen (apps/automotive, ExoPlayer) skickar exo=1 utan nhls: likadant – också när den inte direktuppspelar
+  // (ljudspår som inte kan avkodas, nattläge; force=hls här) och vid spolning (start med prev=)
+  for (const f of [flat, open]) for (const q of ['nhls=1&exo=1&start=21', 'exo=1&start=21', 'exo=1&start=21&force=hls', 'exo=1', 'exo=1&start=40&prev=0123abcd']) {
+    const exo = await info(f, q);
+    assert.equal(exo.mode, 'remux', `ExoPlayer (${q}): remux`);
+    assert.equal(exo.gop, undefined, `ExoPlayer (${q}): inget gop-fält`);
   }
   // AVPlayer och öppen GOP där ra räcker: också omkodning (bilden kom vid 24,9 s i stället för 14 s) och gop 'tc' från
   // början (AVPlayer kan inte spola med ra=); stängd GOP: remux utan gop-fält

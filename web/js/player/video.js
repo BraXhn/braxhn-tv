@@ -4,7 +4,7 @@ import { M, musicSession, videoSession } from '../audio.js';
 import { canAirPlay, capsQuery, lastBandwidth, measureBandwidth, nativeHls, noteBandwidth, saveData } from './caps.js';
 import { watchStall } from './stall.js';
 import { watchNativeSeeks } from './nativeseek.js';
-import { abrClass, cleanRange, hlsConfig, openGopSeek, qualitySteps, randomAccess, randomAccessUrl, readyRange, recoverPlan, seekRestart, segNo, startEstimate } from './hlsconfig.js';
+import { abrClass, cleanRange, hlsConfig, openGopSeek, qualitySteps, randomAccess, randomAccessUrl, readyRange, recoverPlan, seekRestart, segNo, startEstimate, tcRestart } from './hlsconfig.js';
 import { stopStats, toggleStats, watchPlayback } from './stats.js';
 import { castItem, castReady } from './cast.js';
 import { runPreroll } from './cinema.js';
@@ -606,9 +606,9 @@ async function load(start, { play = true } = {}) {
   if (pb.gop === 'tc' && pb.mode === 'remux') {
     const onSeek = () => {
       if (!live()) return v.removeEventListener('seeking', onSeek);
-      const t = v.currentTime;
-      if (t < 1 && !v.played.length) return; // hls.js ställer sig på starten (och hoppar över glappet i början)
-      for (let i = 0; i < v.buffered.length; i++) if (t >= v.buffered.start(i) - 0.1 && t < v.buffered.end(i) - 0.5) return;
+      const b = []; for (let i = 0; i < v.buffered.length; i++) b.push([v.buffered.start(i), v.buffered.end(i)]);
+      // hls.js ställer sig på starten (och hoppar över glappet i början); filens första GOP går att avkoda för sig
+      if (!tcRestart(b, v.currentTime, { idr: pb.gopIdr || 0, played: v.played.length > 0 })) return;
       v.removeEventListener('seeking', onSeek);
       if (cur.forceTc) return;
       cur.forceTc = true;

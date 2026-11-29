@@ -1,6 +1,19 @@
 # Ändringar
 
 ## Ej utgiven
+- **Bilder: affischer i full storlek sparas inte längre i ett dygn.** Hann servern inte skala ned en bild på 0,3 s
+  (många nya affischer på en gång, eller en upptagen server) skickades originalet – med samma cache-tid som den
+  nedskalade bilden. Webbläsaren och apparna visade då bilden i full storlek i upp till ett dygn (personbilder en
+  vecka), fast den mindre bilden blev klar strax efter. Nu sparas ett sådant svar inte, och nästa visning får den mindre
+  bilden. Gäller filmer, serier, samlingar, personer och musik. `test/images.test.js`.
+- **Safari: spolning bakåt till filmens första sekunder kodar inte om i onödan.** I en fil med öppen GOP som Safari
+  remuxar startade en spolning utanför bufferten alltid om strömmen med omkodning – även till början av filmen, som går
+  att spela utan. Nu gäller samma regel som i apparna (`tcRestart` i `web/js/player/hlsconfig.js`, som
+  `SeekCore.gopRestart`). `test/open-gop-seek.test.js`.
+- **Android-appen säger att den spelar med ExoPlayer (`exo=1`).** Servern ger samma beslut som förut (remux även vid
+  Fortsätt titta i filer med öppen GOP), men behöver inte gissa spelaren. Testsamlingens profiler för iPhone-, Apple
+  TV- och Android-appen skickar nu samma förmågor som apparna (`avp=1`, `exo=1`), och ett test jämför dem med appernas
+  kod. `test/conformance.test.js`, `test/contracts/apps.json`.
 - **Foton: *Den här dagen* glömmer inte skottdagen.** Bilder från 29 februari visades bara på skottår. Nu visas de den
   28 februari andra år (sista dagen i februari, så att de stannar i samma månad) och på sin egen dag på skottår.
 - **Notiser: ntfy på egen server under en undersökväg.** Med en adress som `https://värd/ntfy/ämne` skickades notisen

@@ -148,21 +148,32 @@ const waitFor = (p, src, ms) => ms === Infinity ? p : Promise.race([p, new Promi
  *   och heif = HEIF-fil (rutnätet sätts ihop)
  * @returns {Promise<string>}
  */
-export async function sized(src, wq, wait = WAIT_MS, { sizes = SIZES, orient = 0, force = false, heif = false } = {}) {
+export async function sized(src, wq, wait = WAIT_MS, opts = {}) { return (await sizedFile(src, wq, wait, opts)).file; }
+/**
+ * Som sized, men säger också om originalet bara skickas för att varianten inte är klar än (temp: skalningen tog längre
+ * än wait, kön var full eller skalningen misslyckades nyss). Ett sådant svar ska inte sparas länge i webbläsarens
+ * cache – annars visas bilden i full storlek i ett dygn fast varianten blir klar strax efter (cacheControl nedan).
+ * @returns {Promise<{ file: string, temp: boolean }>}
+ */
+export async function sizedFile(src, wq, wait = WAIT_MS, { sizes = SIZES, orient = 0, force = false, heif = false } = {}) {
+  const orig = { file: src, temp: false }, late = { file: src, temp: true };
   const w = snapWidth(wq, sizes);
-  if (!w || !src) return src;
-  let st; try { st = await fs.promises.stat(src); } catch { return src; }
+  if (!w || !src) return orig;
+  let st; try { st = await fs.promises.stat(src); } catch { return orig; }
   const sw = force ? null : widthOf(src, st);
-  if (sw != null && sw <= w) return src;
+  if (sw != null && sw <= w) return orig;
   // Ändras källbilden får varianten ett nytt namn (ändringstid och storlek i namnet)
   const stamp = `-${Math.floor(st.mtimeMs)}-${st.size}${orient > 1 ? '-o' + orient : ''}.jpg`;
   const out = path.join(DIR, keyOf(src), w + stamp);
-  if (fs.existsSync(out)) return out;
-  if ((failedAt.get(out) || 0) > Date.now() - 3600e3) return src;
-  if (inflight.has(out)) return waitFor(inflight.get(out), src, wait);
-  if (waiting.length >= MAX_WAITING) return src;
-  try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { return src; }
+  if (fs.existsSync(out)) return { file: out, temp: false };
+  if ((failedAt.get(out) || 0) > Date.now() - 3600e3) return late;
+  const done = async (p) => { const f = await waitFor(p, src, wait); return f === src ? late : { file: f, temp: false }; };
+  if (inflight.has(out)) return done(inflight.get(out));
+  if (waiting.length >= MAX_WAITING) return late;
+  try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { return late; }
   const p = resize(src, out, w, stamp, orient, heif).finally(() => inflight.delete(out));
   inflight.set(out, p);
-  return waitFor(p, src, wait);
+  return done(p);
 }
+/** Cache-Control för en bild från sizedFile: long när det är den bild som efterfrågades, annars ingen lagring */
+export const cacheControl = (r, long) => r.temp ? 'no-store' : long;

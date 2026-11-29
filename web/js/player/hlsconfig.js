@@ -129,6 +129,19 @@ export function openGopSeek(buffered, t, { gop, clean = [], idr = 0 } = {}) {
   if (gop === 'tc') return 'transcode';
   return clean.some(([a, b]) => t >= a && t <= b) ? 'seek' : 'flush';
 }
+/**
+ * Spolning utanför bufferten i en remux som inte kan börja avkodas mitt i (pb.gop 'tc'): ska strömmen kodas om från
+ * t? buffered = [[start, slut], …] när seeking-händelsen kommer, idr = andra nyckelbilden i filen, played = har
+ * filmen spelat. Nej inom bufferten (avgörs i förväg av openGopSeek), i filens första GOP (den börjar på en IDR-bild
+ * och kan avkodas för sig) och när spelaren ställer sig på starten innan något spelat. Samma regel som
+ * SeekCore.gopRestart i Apple-appen och apps/expo/src/seekcore.ts.
+ */
+export function tcRestart(buffered, t, { idr = 0, played = true } = {}) {
+  if (!Number.isFinite(t)) return false;
+  if (t < 1 && !played) return false;
+  if (t < idr - 0.05) return false;
+  return !buffered.some(([a, b]) => t >= a - 0.1 && t < b - 0.5);
+}
 /** Där segmentet n är rensat när det hämtas med ra=at och börjar på start (sekunder): dropLeading i server/tslead.js
  *  rensar GOP:arna till at + 0,5 s in i segmentet. Marginalen i början täcker att nyckelbilden kan ligga en bit efter
  *  segmentets tid i spellistan (då hör en punkt alldeles i början till förra segmentets sista GOP). */

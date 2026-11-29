@@ -111,9 +111,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Idéer
 
-- Ostadigt test under last (2026-11-29): `?w= skalas till närmaste fasta bredd uppåt` i `test/images.test.js` gav 1280×720
-  i stället för 720×406 en gång i hela sviten; ensamt 3 av 3 gröna. Kontrollera om bildcachen kan svara med fel storlek.
-
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
@@ -146,9 +143,15 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   hoppet (macOS-jobbet: 20 s → 16,0 s efter 0,2 s med standardtoleransen). Appen startar då om vid 16 s i stället för
   20 s. Inte mätt med reglaget i `AVPlayerViewController` eller Apple TV:s fjärrkontroll (`apps/apple/Shared/Player.swift`
   `observeSeek`) – prova på enhet.
-- Öppen GOP i ExoPlayer (Expo-appen på Android, `exo=1`): Fortsätt titta remuxas mitt i en fil med öppen GOP. Media3
-  börjar avkoda på nyckelbilden (random access indicator i TS) – prova på en riktig telefon och i Android-appen
-  (`apps/automotive`), som inte skickar `nhls`.
+- Öppen GOP i ExoPlayer (Expo-appen och Android-appen, båda `exo=1`): Fortsätt titta och spolning remuxas mitt i en
+  fil med öppen GOP. Media3 börjar avkoda på nyckelbilden (random access indicator i TS) – prova på en riktig telefon
+  och Google TV. Android-appen spelar oftast sådana MKV-filer direkt; remux bara vid ljud den inte kan, nattläge m.m.
+- Bilder: originalet skickas med `no-store` när varianten inte hunnit bli klar (`sizedFile` i `server/imgsize.js`) i
+  bibliotekets och musikens bildvägar, men inte i ljudböcker, e-böcker, Subsonic och API-nycklarnas bilder
+  (`server/routes/books.js`, `ebooks.js`, `subsonic.js`, `apikeys.js`) – där sparas originalet fortfarande lika länge.
+- Testsamlingens Android-profil saknar `atrack=1`, som appen skickar (ljudspår väljs i spelaren vid direktuppspelning).
+  Läggs den till blir `android audio=4` i hela matrisen direktuppspelning i stället för remux – kontrollera
+  kontrollerna för direktuppspelning med `CONFORMANCE=full` först (`test/conformance.test.js`).
 - Öppen GOP för Apples spelare utan omkodning: H.264 i fMP4 i stället för TS, där nyckelbilden kan märkas som
   synkpunkt. Okänt om AVPlayer då börjar visa bild direkt – prova i macOS-jobbet innan något byggs (`server/stream.js`
   remux har bara fMP4 för HEVC).
@@ -230,6 +233,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-29: Luckor efter öppen GOP och Apples spelare, gren `team/uppspelning-rest-2026-11-29`. (1) Safari kodade om
+  vid spolning till filmens första GOP i en `tc`-remux; nu `tcRestart` (`web/js/player/hlsconfig.js`) med samma regel
+  som `SeekCore.gopRestart` (jämförs med Expo-appens i testet). (2) Testsamlingens `apple-app`/`apple-tv` saknade
+  `avp=1`; nytt test jämför profilernas spelarflaggor med `AppModel.capabilities` och Android-appens `Api.capabilities`.
+  (3) Android-appen skickar `exo=1`; utan `nhls` gav servern redan remux, så beslutet är detsamma (provat med
+  `start`, `force=hls` och `prev`). (4) Det ostadiga bildtestet: ingen förväxling mellan storlekar – originalet
+  skickas när skalningen tar mer än 300 ms (`WAIT_MS`), men med dygnslång cache. Återskapat med sex upptagna
+  processer (500×750 i stället för 240×360); nu `Cache-Control: no-store` för det svaret och testet frågar igen.
 - 2026-11-29: Fälten längst ner i webben staplas utan att täcka varandra (förut punkt 4 i *Näst på tur*), gren
   `team/webb-falt-2026-11-29`. Musikfältet och filmens lilla fönster låg på samma plats (`bottom: 58px`, båda
   `z-index: 40`), fjärrkontrollen lades 132 px upp som om musikfältet vore 74 px (det är 130 px på en telefon),
