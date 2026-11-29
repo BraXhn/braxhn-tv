@@ -57,6 +57,11 @@ export const loadPlayer = () => need('player/video.js');
 export const curPlayer = () => mods.video?.P ?? null;
 export function closeAllPlayers() { mods.video?.closeAllPlayers(); }
 export function stopAudio() { mods.audio?.stopAudio(); }
+/** Stoppar film och ljud och väntar in deras sista sparning (högst ms) – före ett profilbyte, så att den inte går med
+ *  nästa profils kaka och nekas (409) */
+export const stopPlayersSaved = (ms = 3000) => Promise.race([
+  Promise.all([mods.audio?.stopAudio(), mods.video?.closeAllPlayers({ wait: true })]).catch(() => {}),
+  new Promise(r => setTimeout(r, ms))]);
 export const liveOpen = () => !!(mods.live?.LP || mods.live?.RP);
 export function closeLiveAndRec() { mods.live?.closeLive(); mods.live?.closeRec(); }
 /** Startknapp (som startPlay i video.js): knappen är inaktiv medan spelaren laddas och startar */

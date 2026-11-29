@@ -39,11 +39,12 @@ const FACADE = {
   get playbackRate() { return M.el.playbackRate; },
   set playbackRate(v) { M.el.playbackRate = v; }
 };
-// Stäng musikbaren och sluta ladda ljudet (utan load() fortsätter elementet buffra och håller omkodningen vid liv)
+// Stäng musikbaren och sluta ladda ljudet (utan load() fortsätter elementet buffra och håller omkodningen vid liv).
+// Ger ett löfte som uppfylls när bokens/avsnittets plats och kön har sparats (profilbytet väntar in det, login.js).
 export function stopAudio() {
   if (!M.audio) return;
-  if (M.spoken) spokenSave();
-  queueStop(); // platsen sparas (byte av profil, utloggning) – sedan skrivs inget mer från den här kön
+  // platsen sparas (byte av profil, utloggning) – sedan skrivs inget mer från den här kön
+  const saved = Promise.all([M.spoken ? spokenSave() : null, queueStop()]);
   M.spoken = null; M.cur = null; M.queue = []; M.idx = -1; M.sfile = null; M.seekSeq++; M.loadSeq++; M.radio = null; M.resume = null; M.starting = null;
   setSleep(0); showLyrics(false); clearWait();
   AE.stop(); AE.only(null); AE.E.elT = null;
@@ -51,6 +52,7 @@ export function stopAudio() {
   const bar = $('#mbar'); if (bar) bar.hidden = true;
   document.body.classList.remove('hasbar');
   setSession({});
+  return saved;
 }
 const setMplay = (playing) => { const b = $('#mplay'); if (!b) return; b.innerHTML = playing ? ICON.pause : ICON.play; b.title = playing ? t('Pausa') : t('Spela'); b.setAttribute('aria-label', b.title); };
 function setPlaying(playing) {
@@ -297,7 +299,7 @@ function spokenSave(final) {
   if (!final && position < 5) return;
   const url = s.kind === 'book' ? `/api/audiobooks/book/${s.id}/progress` : `/api/podcasts/episodes/${s.id}/progress`;
   // uid, 409 och 401: postProgress i core.js (en annan flik bytte profil → omladdning, utloggad → inloggningen)
-  postProgress(url, { position, speed: s.speed }, { keepalive: true, onLost: () => M.audio?.pause() })
+  return postProgress(url, { position, speed: s.speed }, { keepalive: true, onLost: () => M.audio?.pause() })
     .then(d => { if (!d) return; if (d.screenTime) screenBadge(d.screenTime); if (d.stop && M.spoken === s && !M.audio.paused) { M.audio.pause(); toast(d.screenTime?.message || t('Tiden är slut för idag')); } });
 }
 function spokenEnded() {
@@ -482,7 +484,7 @@ function saveQueue(final = false) {
   let ids = M.queue.map(x => x.id), idx = M.idx;
   if (ids.length > QUEUE_MAX) { const from = Math.max(0, Math.min(idx - 200, ids.length - QUEUE_MAX)); ids = ids.slice(from, from + QUEUE_MAX); idx -= from; }
   const body = { uid: Q.owner, ids, idx, pos: Math.round(curPos() * 10) / 10, repeat: M.repeat, radio: M.radio ? { seed: M.radio.seed, name: M.radio.name } : null };
-  fetch('/api/me/queue', { method: 'PUT', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), keepalive: final }).then(queueReply(me?.id)).catch(() => {});
+  return fetch('/api/me/queue', { method: 'PUT', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify(body), keepalive: final }).then(queueReply(me?.id)).catch(() => {});
 }
 /** 409 other_profile: en annan flik bytte profil – fliken laddas om som den nya profilen (core.js) och musiken stoppas.
  *  who = profilen anropet skickades för (bytte fliken själv profil gör reloadAsOther inget). */
@@ -497,8 +499,9 @@ function queueTouch() {
 }
 /** Spelaren stängs eller byter till tal: det osparade sparas, sedan skrivs inget mer från den här kön */
 function queueStop() {
-  if (Q.owner && !M.spoken && (Q.dirty || (M.audio && !M.audio.paused))) saveQueue(true);
+  const saved = Q.owner && !M.spoken && (Q.dirty || (M.audio && !M.audio.paused)) ? saveQueue(true) : null;
   clearTimeout(Q.timer); Q.owner = 0; Q.dirty = false;
+  return saved;
 }
 /** Kön minns boken eller avsnittet (positionen sparas som vanligt i framstegen) – den här fliken skriver kön nu */
 function spokenQueue(s) {

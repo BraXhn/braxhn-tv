@@ -33,6 +33,15 @@
   spelas där och lämnas in när servern svarar (`POST /api/screentime/offline`, som apparna redan gör), och spelaren
   stannar om tiden är slut. Skärmtidens inställningar och behörigheterna i administrationen säger vad som gäller.
   `test/screentime-nedladdning.test.js`, `test/offline-web.test.js`.
+- **Webben: startsidan laddar mindre kod.** Biblioteken, hemvideorna, *Min lista*, samlingarna och listan med
+  kortkommandon laddas nu först när de öppnas (`views/lib.js`, `ui/shortcuts.js`), i förväg när pekaren eller fokus
+  når en länk dit som övriga vyer. Startens JavaScript är 141 080 byte i stället för 159 992 (gränsen i
+  `test/web-perf.test.js` står kvar på 160 000), och en modul färre hämtas vid start. Startsidans tid i Chrome är
+  oförändrad inom mätbruset. `test/web-perf.test.js`.
+- **Webben: profilbytet väntar in spelarnas sista sparning.** Spelade en film eller ljudbok när profilen byttes i
+  samma flik stoppades spelaren först efter bytet, och den sista positionen skickades då med den nya profilen och
+  nekades. Nu stoppas film och ljud före bytet och deras sparning väntas in (högst 3 sekunder). Vanligtvis märktes det
+  inte, eftersom *Byt profil* stänger spelarna redan när profilväljaren öppnas. `test/web-progress-profile.test.js`.
 - **Foton: *Den här dagen* glömmer inte skottdagen.** Bilder från 29 februari visades bara på skottår. Nu visas de den
   28 februari andra år (sista dagen i februari, så att de stannar i samma månad) och på sin egen dag på skottår.
 - **Notiser: ntfy på egen server under en undersökväg.** Med en adress som `https://värd/ntfy/ämne` skickades notisen

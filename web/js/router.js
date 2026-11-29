@@ -163,7 +163,7 @@ const SKELETON = { home: 'shelves', lib: 'grid', photos: 'grid', ebooks: 'grid',
 // Vyerna utom startsidan laddas först när de öppnas (eller när pekaren/fokus når en länk dit): vy -> modul i js/
 // (märkt @lazy). need() i lazy.js hämtar modulen och hela dess kedja av beroenden på en gång (samma bygge,
 // /v/<bygge>/js/…). Modulen registrerar sina vyer i views när den laddats.
-const LAZY = new Map(Object.entries({ item: 'views/item', person: 'views/person', account: 'views/account', search: 'views/search',
+const LAZY = new Map(Object.entries({ lib: 'views/lib', watchlist: 'views/lib', collection: 'views/lib', item: 'views/item', person: 'views/person', account: 'views/account', search: 'views/search',
   books: 'views/books', book: 'views/books', podcasts: 'views/books', podcast: 'views/books', calendar: 'views/calendar',
   collections: 'views/collections', ucollection: 'views/collections', setup: 'views/setup', quickconnect: 'views/quickconnect',
   music: 'views/music', album: 'views/music', artist: 'views/music', playlist: 'views/music', smart: 'views/music', smartedit: 'views/music',
@@ -425,21 +425,8 @@ document.addEventListener('click', () => userMenu(false));
 $('#usermenu').addEventListener('keydown', (e) => { if (e.key === 'Escape') { userMenu(false); $('#userbtn').focus(); } });
 // ---------- tangentbordsgenvägar ----------
 // ? visar alla genvägar, / går till sökrutan. Inte när man skriver i ett fält eller en dialog är öppen.
-const SHORTCUTS = [[t('Överallt'), [['?', t('Visa den här listan')], ['/', t('Sök')], ['Tab', t('Första tabbstoppet: Hoppa till innehållet')], ['← → ↑ ↓', t('Flytta fokus till det närmaste i pilens riktning (kort, knappar, menyer)')],
-    ['Enter', t('Öppna det markerade kortet')], [t('Shift+F10 eller Menu'), t('Kortets meny (spela, Min lista, sedd …)')], ['Esc', t('Stäng dialog, meny eller panel')], [t('Bakåt eller Esc'), t('Med fjärrkontroll: förra sidan när inget är öppet')]]],
-  [t('Spelaren'), [[t('Mellanslag eller k'), t('Spela/pausa')], [t('← eller j'), t('10 sekunder bakåt')], [t('→ eller l'), t('10 sekunder framåt')], ['↑ ↓', t('Volym')],
-    ['m', t('Ljud av/på')], ['c', t('Undertexter av/på')], ['< >', t('Långsammare/snabbare')], ['f', t('Helskärm')], ['0–9', t('Hoppa till 0 %, 10 % … 90 %')],
-    ['Home End', t('Början/slutet (på tidslinjen)')], ['PageUp PageDown', t('En minut framåt/bakåt (på tidslinjen)')],
-    ['s', t('Hoppa över intro/eftertexter (när knappen visas)')], ['Esc', t('Litet fönster')], [t('Mediaknapparna'), t('Spela/pausa, spola, nästa/föregående')]]],
-  [t('Språkinlärning (⚙ i spelaren)'), [['a d', t('Föregående/nästa replik')], ['r', t('Upprepa repliken')], ['x', t('Upprepa repliken långsamt')],
-    ['p', t('Pausa efter varje replik av/på')], ['w', t('Välj ord i repliken (← → mellan orden, Enter sparar)')]]],
-  [t('TV-guiden och foton'), [['← → ↑ ↓', t('Flytta mellan program/kanaler och foton')], ['PageUp PageDown', t('En skärm i taget')], ['Enter', t('Öppna programmet eller fotot')], ['Esc', t('Stäng fotovisaren')]]],
-  [t('Läsaren'), [[t('→ eller Mellanslag'), t('Nästa sida (manga: ←)')], ['← PageUp', t('Föregående sida')], ['Home End', t('Första/sista sidan')], ['t', t('Innehåll')],
-    ['b', t('Bokmärk sidan')], ['+ −', t('Zooma serietidningen')], ['f', t('Helskärm')], ['Esc', t('Tillbaka till boken')]]]];
-export function showShortcuts() {
-  openDialog({ title: t('Kortkommandon'), body: SHORTCUTS.map(([h, list]) => `<h3>${esc(h)}</h3><table class="tbl keys">${list.map(([k, tm]) =>
-    `<tr><td>${k.split(' ').map(x => [t('eller'), '…'].includes(x) ? esc(x) : `<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(tm)}</td></tr>`).join('')}</table>`).join('') });
-}
+// Listan laddas när den öppnas (ui/shortcuts.js)
+export const showShortcuts = () => need('ui/shortcuts.js').then(m => m.showShortcuts()).catch(() => {});
 $('#keyshelp').onclick = () => showShortcuts();
 document.addEventListener('keydown', (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || document.querySelector('dialog[open]')) return;

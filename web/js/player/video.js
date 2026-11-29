@@ -30,8 +30,9 @@ import { inWindowsApp } from './nativeplan.js';
 import * as self from './video.js';
 provide('video', self); // fasaderna i lazy.js når modulen härifrån
 
-// Som ovan, men avbryter även en uppspelning som håller på att starta
-export function closeAllPlayers() { playSeq++; closeOverlays(); }
+// Som ovan, men avbryter även en uppspelning som håller på att starta. wait: ger ett löfte som uppfylls när filmens
+// sista position har sparats (profilbyte – sparningen får inte gå med nästa profils kaka)
+export function closeAllPlayers({ wait = false } = {}) { playSeq++; const saved = wait ? closePlayer(false, { wait }) : undefined; closeOverlays(); return saved; }
 
 // ---------- spelare ----------
 export let P = null;
@@ -784,12 +785,13 @@ function dropHold(cur) {
 }
 function reload(play) { if (!P) return; const v = $('#vid', P.el); if (v) load(v.currentTime || 0, { play: play ?? (!v.paused || !v.currentTime) }); }
 
-function sendProgress(final = false) {
+/** wait: vanligt anrop i stället för sendBeacon, så att anroparen kan vänta in svaret (ger löftet) */
+function sendProgress(final = false, wait = false) {
   if (!P) return;
   const cur = P, v = $('#vid', cur.el); if (!v || !v.duration || v.currentTime < 1) return;
   cur.lastSent = Date.now();
   // uid, 409 och 401: postProgress i core.js (en annan flik bytte profil → omladdning, utloggad → inloggningen)
-  postProgress(`/api/items/${cur.it.id}/progress`, { position: v.currentTime, duration: cur.it.duration || v.duration }, { beacon: final })
+  return postProgress(`/api/items/${cur.it.id}/progress`, { position: v.currentTime, duration: cur.it.duration || v.duration }, { beacon: final && !wait, keepalive: wait })
     .then(d => {
       if (!d) return;
       if (d.screenTime) { screenBadge(d.screenTime); if (P === cur) showScreenLeft(cur.el, d.screenTime); }
@@ -839,11 +841,12 @@ async function goNext(nextId) {
   if (party) api(`/party/${party}/state`, { method: 'POST', body: { itemId: nextId, playing: true, position: 0 }, bg: true }).catch(() => {});
 }
 
-/** cast: uppspelningen fortsätter på Chromecast – stoppa bara webbspelarens egen session (pid) */
-export function closePlayer(refresh = true, { cast = false } = {}) {
+/** cast: uppspelningen fortsätter på Chromecast – stoppa bara webbspelarens egen session (pid). wait: ger ett löfte
+ *  som uppfylls när den sista positionen har sparats */
+export function closePlayer(refresh = true, { cast = false, wait = false } = {}) {
   if (!P) return;
   if (P.es) { P.es.close(); P.es = null; }
-  sendProgress(true);
+  const saved = sendProgress(true, wait);
   clearInterval(P.nextTimer); clearInterval(P.skipTimer);
   if (P.hls) { P.hls.destroy(); P.hls = null; }
   const el = P.el, v = $('#vid', el), id = P.it.id, P0 = P;
@@ -867,6 +870,7 @@ export function closePlayer(refresh = true, { cast = false } = {}) {
   overlayClose(el);
   musicSession();
   if (refresh) route();
+  return saved;
 }
 // Sidan stängs (fliken, webbläsaren, en annan adress): stoppa den egna strömmen direkt – annars kodar servern vidare
 // i upp till en minut och tar kraft från andra strömmar. Inte när sidan bara läggs undan (bfcache, e.persisted) och

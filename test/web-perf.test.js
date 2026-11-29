@@ -119,7 +119,7 @@ test('stora svar komprimeras asynkront (brotli/gzip), små som förut, ETag ofö
   } finally { srv.close(); }
 });
 
-test('webben: startsidan laddar bara sina egna moduler – spelaren och övriga vyer laddas vid behov', async () => {
+test('webben: startsidan laddar bara sina egna moduler – spelaren och övriga vyer laddas vid behov', async (tc) => {
   const web = path.join(import.meta.dirname, '..', 'web');
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
   const relOf = (f) => path.relative(web, f).split(path.sep).join('/');
@@ -131,14 +131,17 @@ test('webben: startsidan laddar bara sina egna moduler – spelaren och övriga 
   // Startens moduler = det app.js importerar statiskt. Varje modul är en förfrågan och HTTP/1.1 tar sex åt gången –
   // håll mängden liten. Spelaren, ljudspelaren och musikens moduler hör aldrig dit (fasaderna i js/lazy.js).
   assert.ok(PRELOAD_FILES.length <= 12, `${PRELOAD_FILES.length} moduler vid start: ${PRELOAD_FILES.join(' ')}`);
-  // …och deras storlek (okomprimerat, med app.js): 139 kB när gränsen sattes
+  // …och deras storlek (okomprimerat, med app.js): 139 kB när gränsen sattes, 160 kB innan biblioteksvyerna och
+  // kortkommandona flyttades ut (2026-11-29: 141 080 byte). Höj inte gränsen – flytta ut det som inte behövs vid start.
   const bytes = [...PRELOAD_FILES, 'app.js'].reduce((a, f) => a + fs.statSync(path.join(web, f)).size, 0);
+  tc.diagnostic(`${bytes} byte JavaScript vid start (gräns 160 000)`);
   assert.ok(bytes <= 160_000, `${bytes} byte JavaScript vid start`);
-  // Kortmenyn och bibliotekets filter laddas vid behov (app.js kopplar korten, views.lib hämtar filtret)
-  for (const f of ['js/ui/cardmenu.js', 'js/ui/libfilter.js']) assert.ok(!start.has(f), `${f} laddas vid start`);
+  // Kortmenyn, bibliotekets vyer och filter och listan med kortkommandon laddas vid behov (app.js kopplar korten,
+  // router.js öppnar listan)
+  for (const f of ['js/ui/cardmenu.js', 'js/ui/libfilter.js', 'js/views/lib.js', 'js/ui/shortcuts.js']) assert.ok(!start.has(f), `${f} laddas vid start`);
   for (const f of ['js/core.js', 'js/router.js', 'js/lazy.js', 'js/views/home.js', 'js/ui/cards.js']) assert.ok(start.has(f), f);
   for (const f of PRELOAD_FILES) assert.ok(!/^js\/(player\/|audio|sonic|musicinfo|views\/(?!home\.js))/.test(f), `${f} laddas vid start`);
-  for (const m of ['admin', 'admin-ops', 'stats', 'wrapped', 'requests', 'streaming', 'live', 'item', 'music', 'books', 'search', 'account', 'login'])
+  for (const m of ['lib', 'admin', 'admin-ops', 'stats', 'wrapped', 'requests', 'streaming', 'live', 'item', 'music', 'books', 'search', 'account', 'login'])
     assert.ok(lazy.has(`js/views/${m}.js`), m);
   // En @lazy-modul får inte nås statiskt från app.js (då laddas den ändå direkt) – kedjan anges i felet
   for (const f of lazy) assert.ok(!start.has(f), `${f} är märkt @lazy men laddas vid start`);

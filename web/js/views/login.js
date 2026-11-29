@@ -1,7 +1,7 @@
 // Vyer: inloggning, första kontot och profilval ("Vem tittar?")
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, esc, hue, main, me, pageAfterLogin, safeColor, store, switchingHere, toast, views, t, locale, lang, setLang } from '../core.js';
-import { closeAllPlayers, stopAudio } from '../lazy.js';
+import { stopPlayersSaved } from '../lazy.js';
 import { passkeyLogin, passkeyOk } from '../passkeys.js';
 import { boot } from '../router.js';
 import { promptDialog } from '../ui/dialog.js';
@@ -203,7 +203,11 @@ views.profiles = async () => {
     if (id === me.id) { $('#top').hidden = false; location.hash = '#/'; return; }
     const body = { id };
     const attempt = async () => {
-      // Bytet görs här: spelarnas sista sparningar får 409 (fel profil) och ska inte ladda om fliken (core.js)
+      // Spelarna är oftast redan stängda (route() stänger dem när #/profiles öppnas). Spelar något ändå stoppas det här
+      // och dess sista sparning väntas in (högst 3 s) före bytet: efter bytet hör kakan till den nya profilen och
+      // sparningen nekas med 409 (test/web-progress-profile.test.js, profilbyte i samma flik)
+      await stopPlayersSaved();
+      // Bytet görs här: sena anrop med den gamla profilen får 409 och ska inte ladda om fliken (core.js)
       switchingHere(true);
       const r = await fetch('/api/profiles/switch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
       if (!r?.ok) switchingHere(false);
@@ -219,7 +223,6 @@ views.profiles = async () => {
         if (!pw) return; body.password = pw; return attempt();
       }
       if (!r.ok) return toast(j.error || t('Kunde inte byta profil'));
-      stopAudio(); closeAllPlayers(); // framsteg ska inte sparas på den nya profilen (och spelaren inte fortsätta)
       try { await boot(); } finally { switchingHere(false); }
       location.hash = '#/';
     };

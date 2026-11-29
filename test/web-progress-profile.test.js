@@ -240,3 +240,65 @@ tw('utloggad mitt i filmen: framsteget får 401, filmen stoppas och inloggningen
   assert.match(r.toast, /loggats ut|signed out/i, `inget besked om varför (toast: "${r.toast}")`);
   await ctx.close();
 });
+
+// ---------- profilbyte i samma flik (profilväljaren, #/profiles) ----------
+// Spelarna stoppas och deras sista sparning väntas in innan bytet skickas – annars går den med den nya profilens kaka
+// och nekas med 409 (uid/X-Profile), och det man sett sedan förra sparningen försvinner. Två vägar: som vanligt via
+// #/profiles (route() stänger spelarna redan där) och med profilväljaren ritad medan spelaren är kvar – då är det
+// stoppet i login.js som måste spara före bytet (filmens sista sparning gick förut med sendBeacon efter bytet).
+function conflicts(p) {
+  const bad = [];
+  p.on('response', r => { if (r.status() === 409) bad.push(r.request().method() + ' ' + new URL(r.url()).pathname); });
+  return bad;
+}
+/** Byter till Pelle i profilväljaren och ger spelarens position precis innan */
+async function switchHere(p, posOf, direct) {
+  const pos = await p.evaluate(posOf);
+  if (direct) await p.evaluate(async () => { const lz = await import('/m/js/lazy.js'); await lz.need('views/login.js'); await (await import('/m/js/core.js')).views.profiles(); });
+  else await p.evaluate(() => { location.hash = '#/profiles'; });
+  await p.waitForSelector(`[data-pid="${S.pelleId}"]`, { state: 'attached', timeout: 15000 });
+  await p.evaluate((id) => document.querySelector(`[data-pid="${id}"]`).click(), S.pelleId); // spelaren kan ligga över
+  await p.waitForFunction(async () => { try { const c = await import('/m/js/core.js'); return c.me?.name === 'Pelle'; } catch { return false; } }, null, { timeout: 20000, polling: 200 });
+  await sleep(1500);
+  return pos;
+}
+
+for (const [way, direct] of [['via profilväljaren', false], ['profilväljaren ritad medan den spelar', true]]) {
+  tw(`profilbyte i samma flik mitt i en film (${way}): positionen sparas på den gamla profilen, inget 409`, async () => {
+    clearAll();
+    const ctx = await browserCtx(), p = await ctx.newPage(), bad = conflicts(p);
+    await p.goto(B + '/#/item/' + S.film);
+    await p.waitForSelector('#main h1', { timeout: 15000 });
+    await installProbes(p);
+    const f = await p.evaluate(async (id) => { window.__L.play(id, 0); return window.__frame(t => t > 6, 30000); }, S.film);
+    assert.ok(f.ms != null, `filmen startade inte: ${f.state}`);
+    db.exec('DELETE FROM progress'); // bara det som sparas vid bytet räknas
+    const pos = await switchHere(p, () => document.querySelector('#vid')?.currentTime || 0, direct);
+    assert.ok(pos > 5, 'förutsättning: filmen spelade: ' + pos);
+    const r = filmRow(S.adminId);
+    assert.ok(r, 'filmens position sparades inte på den gamla profilen');
+    assert.ok(Math.abs(r.position - pos) < 3, `fel position sparad: ${r.position} (spelaren stod på ${pos.toFixed(1)})`);
+    assert.equal(filmRow(S.pelleId), null, 'filmen sparades på den nya profilen');
+    assert.deepEqual(bad, [], 'servern svarade 409');
+    assert.equal(await p.evaluate(() => !!document.querySelector('#vid')), false, 'filmen spelar vidare efter bytet');
+    await ctx.close();
+  });
+
+  tw(`profilbyte i samma flik mitt i en ljudbok (${way}): platsen sparas på den gamla profilen, inget 409`, async () => {
+    clearAll();
+    const ctx = await browserCtx(), p = await ctx.newPage(), bad = conflicts(p);
+    await p.goto(B + '/#/book/' + S.book);
+    await p.waitForSelector('#bp', { timeout: 15000 });
+    await p.click('#bp');
+    await p.waitForFunction(() => { const el = document.querySelector('#maudio'); return !!el && !el.paused && el.currentTime > 8; }, null, { timeout: 30000 });
+    db.exec('DELETE FROM book_progress');
+    const pos = await switchHere(p, () => document.querySelector('#maudio')?.currentTime || 0, direct);
+    const r = bookRow(S.adminId);
+    assert.ok(r, 'ljudbokens plats sparades inte på den gamla profilen');
+    assert.ok(Math.abs(r.position - pos) < 3, `fel plats sparad: ${r.position} (spelaren stod på ${pos.toFixed(1)})`);
+    assert.equal(bookRow(S.pelleId), null, 'boken sparades på den nya profilen');
+    assert.deepEqual(bad, [], 'servern svarade 409');
+    assert.equal(await p.evaluate(() => { const el = document.querySelector('#maudio'); return !!el && !el.paused; }), false, 'boken spelar vidare efter bytet');
+    await ctx.close();
+  });
+}

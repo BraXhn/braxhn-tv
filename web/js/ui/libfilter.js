@@ -1,4 +1,4 @@
-// Bibliotekets filter och sortering (views.lib i views/home.js): filterpanelen (popover från ui/menu.js – ark nerifrån
+// Bibliotekets filter och sortering (views.lib i views/lib.js): filterpanelen (popover från ui/menu.js – ark nerifrån
 // på telefon), aktiva filter som chips som går att ta bort, och filtret som adressdel (#/lib/1?genre=Drama&sort=year).
 // Servern normaliserar och vitlistar allt (server/libfilter.js) – här byggs bara adressdelen och texterna.
 import { api, esc, t, lang } from '../core.js';

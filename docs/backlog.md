@@ -349,6 +349,24 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   att skicka `/download` i takt som `/direct` valdes bort: en nedladdning i 4× takt kostar bara en fjärdedel av
   filmens längd och ger sedan obegränsat tittande. `test/screentime-nedladdning.test.js`.
 
+- 2026-11-29: Startkodens storlek (punkt 10 i *Näst på tur* på grenen `team/backlogg5-2026-11-29`), gren
+  `team/webb-profilbyte-2026-11-29`. Biblioteket, hemvideorna, *Min lista* och samlingarna (`views.lib`,
+  `views.watchlist`, `views.collection`) flyttade från `views/home.js` till `views/lib.js` (@lazy, i `LAZY` i
+  `router.js`), och listan med kortkommandon från `router.js` till `ui/shortcuts.js`. `ui/buttons.js` behövs då inte
+  heller vid start. Startens JavaScript 159 992 → 141 080 byte (11 moduler i stället för 12), gränsen kvar på 160 000.
+  Playwright, startsidan i Chrome, median av 7 (före/efter, samma maskin under last): 274/289 ms och med CPU×4
+  609/602 ms – inom bruset; djuplänk till ett bibliotek 404/334 ms (CPU×4: 766/837 ms), en modul mer men inget som
+  syns i bruset. Provat i Chrome: `?`, *Kortkommandon* i menyn, `/`, användarmenyn, biblioteket med och utan filter i
+  adressen, *Min lista*. Samlingssidan (`#/collection/<id>`) är inte provad (testdata saknar TMDB-samlingar).
+- 2026-11-29: Profilbyte i samma flik (punkt 5 i *Näst på tur* på grenen `team/backlogg5-2026-11-29`), gren
+  `team/webb-profilbyte-2026-11-29`. Felet fanns, men bara när profilväljaren ritas medan något spelar: vanliga vägen
+  (`#/profiles`) stänger spelarna i `route()` innan väljaren visas, och då går den sista sparningen med den gamla
+  profilen. `login.js` stoppade spelarna först efter bytet, och filmens sista sparning gick med `sendBeacon` som inte
+  går att vänta på. Nu väntar `stopPlayersSaved()` i `lazy.js` in filmens (vanligt anrop i stället för beacon,
+  `closeAllPlayers({ wait })`), ljudbokens/poddens och köns sista sparning (högst 3 s) före bytet. Fyra Chrome-test
+  (film och ljudbok, via `#/profiles` och med väljaren ritad medan spelaren går): på `main` föll de två senare
+  (positionen saknades på den gamla profilen), nu gröna 3 av 3 körningar, inget 409. Inte gjort: att ett avbrutet byte
+  lämnar spelaren pausad – profilväljaren stänger spelaren redan när den öppnas, det är en designfråga.
 - 2026-11-29: Fälten längst ner i webben staplas utan att täcka varandra (förut punkt 4 i *Näst på tur*), gren
   `team/webb-falt-2026-11-29`. Musikfältet och filmens lilla fönster låg på samma plats (`bottom: 58px`, båda
   `z-index: 40`), fjärrkontrollen lades 132 px upp som om musikfältet vore 74 px (det är 130 px på en telefon),

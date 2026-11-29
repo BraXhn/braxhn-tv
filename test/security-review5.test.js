@@ -94,7 +94,7 @@ test('GET /api/libraries: sökvägarna (path, paths) bara för administratörer'
 });
 
 test('GET /api/libraries: andra än administratörer får bara fälten klienterna läser (vitlista)', async () => {
-  // anime, nfo och kids är administratörens inställningar; home_video behövs i webbens bibliotekssida (home.js)
+  // anime, nfo och kids är administratörens inställningar; home_video behövs i webbens bibliotekssida (views/lib.js)
   D.run('UPDATE libraries SET anime=1, nfo=0, kids=1 WHERE id=?', S.F);
   try {
     const a = (await req('/api/libraries')).data.find(l => l.id === S.F);
