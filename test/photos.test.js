@@ -157,6 +157,7 @@ before(async () => {
   fs.writeFileSync(path.join(PICS, '2021', 'IMG_0003.jpg'), jpegWithExif(jpg, phoneExif({ date: '2021:07:01 09:00:00' })));
   const [m, d] = todayMD();
   fs.writeFileSync(path.join(PICS, '2022', 'minne.jpg'), jpegWithExif(jpg, phoneExif({ date: `${MEMORY_YEAR}:${String(m).padStart(2, '0')}:${String(d).padStart(2, '0')} 12:00:00` })));
+  fs.writeFileSync(path.join(PICS, '2022', 'skottdag.jpg'), jpegWithExif(jpg, phoneExif({ date: '2020:02:29 10:00:00' })));
   fs.writeFileSync(path.join(PICS, 'skärm.png'), pngWithExif(still(path.join(ROOT, 'b.png'), '320x240'), phoneExif({ date: '2024:12:24 15:00:00' })));
   fs.writeFileSync(path.join(PICS, 'webb.webp'), webpWithExif(still(path.join(ROOT, 'b.webp'), '320x240'), phoneExif({ date: '2023:07:01 12:00:00' })));
   still(path.join(PICS, 'anim.gif'), '160x120');
@@ -193,7 +194,7 @@ t('förberedelse: konto, fotobibliotek och filmbibliotek skannas', async () => {
 
 t('skanningen: datum ur EXIF, mappar, storlek efter orienteringen, GPS och videoklipp', async () => {
   const tl = (await req(`/api/photos/lib/${S.P}/timeline`)).data;
-  assert.equal(tl.total, 8, 'sju bilder och ett videoklipp – HEIC hoppas över');
+  assert.equal(tl.total, 9, 'åtta bilder och ett videoklipp – HEIC hoppas över');
   // GIF:en saknar EXIF – filens tid (i dag) gäller; nyast först
   assert.deepEqual(tl.days.slice(0, 2).map(d => d[0]).slice(1), ['2024-12-24']);
   assert.deepEqual(tl.days.find(d => d[0] === '2021-06-15'), ['2021-06-15', 2]);
@@ -223,7 +224,7 @@ t('skanningen: datum ur EXIF, mappar, storlek efter orienteringen, GPS och video
   assert.equal(pb.status, 200, JSON.stringify(pb.data));
   // … men syns inte bland filmerna: inte i biblioteket, inte på startsidan och inte i sök
   const libs = (await req('/api/libraries', { cookie: webCookie })).data;
-  assert.equal(libs.find(l => l.id === S.P).count, 8);
+  assert.equal(libs.find(l => l.id === S.P).count, 9);
   const home = (await req('/api/home')).data;
   assert.ok(!home.rows.some(r => r.library.id === S.P), 'ingen "Nytt i Foton"-rad');
   assert.ok(!home.rows.flatMap(r => r.items).some(i => i.id === S.clipItem));
@@ -246,6 +247,13 @@ t('album = mappar, Den här dagen och startsidans minnen', async () => {
   assert.equal((await req('/api/photos/memories?date=2021-06-15')).data.groups.length, 0, 'bara tidigare år');
   assert.equal((await req('/api/photos/memories?date=2022-06-15')).data.groups[0].count, 2);
   assert.equal((await req('/api/photos/memories?date=igår')).status, 400);
+  // 29 februari: på skottår sin egen dag, andra år den 28 februari (sista dagen i februari)
+  const leapDay = async (d) => (await req('/api/photos/memories?date=' + d)).data.groups.map(g => `${g.day}:${g.count}`);
+  assert.deepEqual(await leapDay('2025-02-28'), ['2020-02-29:1'], 'vanligt år: skottdagens bilder den 28 februari');
+  assert.deepEqual(await leapDay('2025-03-01'), [], 'inte den 1 mars');
+  assert.deepEqual(await leapDay('2024-02-29'), ['2020-02-29:1'], 'skottår: på sin egen dag');
+  assert.deepEqual(await leapDay('2024-02-28'), [], 'skottår: inte dagen före');
+  assert.deepEqual(await leapDay('2100-02-28'), ['2020-02-29:1'], '2100 är inget skottår');
   // Startsidan: nytt fält för webben, inte för appar
   const web = (await req('/api/home', { cookie: webCookie })).data;
   assert.equal(web.photoMemories.length, 1);
@@ -317,7 +325,7 @@ t('behörighet: bibliotek, barnprofiler (standard nej), nedladdning och appar', 
   assert.equal((await req(`/api/items/${S.clipItem}`, { tok: kt })).status, 403);
   assert.ok(!(await req('/api/libraries', { cookie: kidCookie })).data.some(l => l.id === S.P));
   assert.equal((await req(`/api/libraries/${S.P}`, { method: 'PUT', body: { kids: true } })).status, 200);
-  assert.equal((await req(`/api/photos/lib/${S.P}/timeline`, { tok: kt })).data.total, 8);
+  assert.equal((await req(`/api/photos/lib/${S.P}/timeline`, { tok: kt })).data.total, 9);
   assert.equal((await req(`/api/photos/${S.img}/img?w=160`, { tok: kt })).status, 200);
   assert.equal((await req(`/api/items/${S.clipItem}`, { tok: kt })).status, 200, 'klippet går att spela när biblioteket tillåts');
   assert.ok((await req('/api/libraries', { cookie: kidCookie })).data.some(l => l.id === S.P));

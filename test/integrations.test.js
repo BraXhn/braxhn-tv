@@ -93,6 +93,19 @@ test('notiser: ntfy får titel och meddelande', async () => {
   assert.equal(await n.notify('security', 'X', 'Y'), false);
 });
 
+test('notiser: ntfy på egen server under en undersökväg skickar till den, med ämnet sist', async () => {
+  const n = await import('../server/notify.js');
+  const got = [];
+  const post = async (url, body) => { got.push([url, JSON.parse(body).topic]); };
+  for (const url of ['https://ntfy.sh/mitt-ämne', 'https://hem.example/ntfy/mitt-ämne', 'https://hem.example/a/b/mitt-ämne/', 'https://hem.example:8443/ntfy/mitt-ämne?x=1'])
+    await n.sendPersonal({ kind: 'ntfy', url }, 'T', 'M', post);
+  assert.deepEqual(got, [
+    ['https://ntfy.sh', 'mitt-ämne'],
+    ['https://hem.example/ntfy/', 'mitt-ämne'],
+    ['https://hem.example/a/b/', 'mitt-ämne'],
+    ['https://hem.example:8443/ntfy/', 'mitt-ämne']]);
+});
+
 test('streamingtjänster: var kan jag se den (från cache, utan nät)', async () => {
   const s = await import('../server/streaming.js');
   run('INSERT OR REPLACE INTO watch_cache(kind,tmdb_id,data,fetched) VALUES(?,?,?,?)', 'movie', 603, JSON.stringify({ SE: { link: 'https://www.themoviedb.org/movie/603/watch?locale=SE',

@@ -335,12 +335,20 @@ export function album(lib, uid, folder) {
   const photos = all(`${SEL} WHERE p.library_id=? AND p.folder=? ORDER BY p.taken DESC, p.id DESC LIMIT 20000`, uid, lib.id, folder).map(compact);
   return { folder, name: folder ? folder.split('/').at(-1) : lib.name, parent: folder ? folder.split('/').slice(0, -1).join('/') : null, folders, photos };
 }
+const leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+/** Dagarna (MM-DD) som "Den här dagen" visar för ett datum. Bilder från 29 februari visas den 28 februari de år som
+ *  inte är skottår – sista dagen i februari, så att de stannar i samma månad (som på skottår) och inte hamnar bland
+ *  mars-minnena. På skottår visas de på sin egen dag. */
+export function memoryDays(date) {
+  const md = date.slice(5);
+  return md === '02-28' && !leap(+date.slice(0, 4)) ? ['02-28', '02-29'] : [md];
+}
 /** "Den här dagen": foton från dagens datum tidigare år, per år (nyast först). withPhotos = alla foton (vyn), annars bara omslag och antal (startsidan). */
 export function memories(uid, date = today(), { withPhotos = false, perYear = 300 } = {}) {
   const libs = photoLibs(uid);
   if (!libs.length) return [];
-  const rows = all(`${SEL} WHERE p.md=? AND p.day < ? AND p.library_id IN (SELECT value FROM json_each(?)) ORDER BY p.day DESC, p.taken DESC LIMIT 5000`,
-    uid, date.slice(5), date.slice(0, 4) + '-01-01', JSON.stringify(libs.map(l => l.id)));
+  const rows = all(`${SEL} WHERE p.md IN (SELECT value FROM json_each(?)) AND p.day < ? AND p.library_id IN (SELECT value FROM json_each(?)) ORDER BY p.day DESC, p.taken DESC LIMIT 5000`,
+    uid, JSON.stringify(memoryDays(date)), date.slice(0, 4) + '-01-01', JSON.stringify(libs.map(l => l.id)));
   const year = +date.slice(0, 4), groups = new Map();
   for (const r of rows) {
     const y = +r.day.slice(0, 4);

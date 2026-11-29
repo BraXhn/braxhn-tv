@@ -1,0 +1,162 @@
+// Feedback-knappen (#fbbox, web/js/feedback.js) på en telefon (390×844) får aldrig ligga bakom flikraden, musikfältet,
+// filmens lilla fönster, fjärrkontrollen eller varandra: knappen ritas ovanför alla fält som syns samtidigt, och
+// punkten mitt på knappen träffar knappen. Riktiga fält: musikkön återställs, en film spelas i litet fönster och en
+// andra webbläsare styrs med "Spela på…". Hoppas över om ffmpeg eller Playwright saknas.
+// SHOTS=<mapp> sparar skärmbilder.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { freePort } from './helpers/port.js';
+
+const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+let chromium = null;
+for (const p of [process.env.PLAYWRIGHT, '/opt/node22/lib/node_modules/playwright/index.mjs'].filter(Boolean)) {
+  try { ({ chromium } = await import(p)); break; } catch {}
+}
+const skip = !hasFfmpeg ? 'ffmpeg saknas' : (!chromium ? 'Playwright saknas' : false);
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-fbbox-'));
+const MEDIA = path.join(ROOT, 'media'), CONFIG = path.join(ROOT, 'config');
+const PORT = await freePort();
+const B = `http://127.0.0.1:${PORT}`;
+const PW = 'Testlösen-2026!';
+const SHOTS = process.env.SHOTS || '';
+let srv, browser, tok = '', film = 0;
+const L = [];
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const ff = (...a) => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a]);
+async function req(p, { method = 'GET', body } = {}) {
+  const h = { authorization: 'Bearer ' + tok };
+  if (body !== undefined) h['content-type'] = 'application/json';
+  const r = await fetch(B + p, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
+  return { status: r.status, data: (r.headers.get('content-type') || '').includes('json') ? await r.json() : null };
+}
+const login = async (app) => fetch(B + '/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: PW, app }) });
+const webCookie = async () => /kt=([0-9a-f]+)/.exec((await login(false)).headers.get('set-cookie'))[1];
+
+before(async () => {
+  if (skip) return;
+  const alb = path.join(MEDIA, 'Musik', 'Testaren', 'Lugna'), mov = path.join(MEDIA, 'Filmer');
+  fs.mkdirSync(alb, { recursive: true }); fs.mkdirSync(mov, { recursive: true });
+  for (let i = 0; i < 2; i++) ff('-f', 'lavfi', '-i', `sine=f=${330 + i * 50}:r=44100:d=20`, '-ac', '1', '-c:a', 'flac', '-metadata', `title=Lugna ${i + 1}`,
+    '-metadata', 'artist=Testaren', '-metadata', 'album=Lugna', '-metadata', `track=${i + 1}`, path.join(alb, `0${i + 1} Lugna ${i + 1}.flac`));
+  ff('-f', 'lavfi', '-i', 'testsrc2=size=640x360:rate=25', '-f', 'lavfi', '-i', 'sine=f=440', '-t', '30', '-c:v', 'libx264', '-preset', 'ultrafast',
+    '-pix_fmt', 'yuv420p', '-g', '50', '-c:a', 'aac', '-shortest', path.join(mov, 'Provfilm (2020).mp4'));
+  srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
+    env: { ...process.env, PORT: String(PORT), CONFIG_DIR: CONFIG, MEDIA_ROOT: MEDIA, TRANSCODE_DIR: path.join(ROOT, 'tc'), HTTPS_PORT: String(PORT + 1), TMDB_API_KEY: '',
+      WATCH_FILES: '0', MUSIC_SONIC: '0', MUSIC_LOUDNESS: '0' },
+    stdio: ['ignore', 'ignore', 'inherit']
+  });
+  for (let i = 0; i < 50; i++) { try { await fetch(B + '/api/health'); break; } catch { await sleep(200); } }
+  browser = await chromium.launch(fs.existsSync('/usr/bin/google-chrome') ? { executablePath: '/usr/bin/google-chrome' } : {});
+  assert.equal((await fetch(B + '/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'admin', password: PW }) })).status, 200);
+  tok = (await (await login(true)).json()).token;
+  assert.equal((await req('/api/libraries', { method: 'POST', body: { name: 'Musik', type: 'music', path: path.join(MEDIA, 'Musik') } })).status, 200);
+  assert.equal((await req('/api/libraries', { method: 'POST', body: { name: 'Filmer', type: 'movie', path: mov } })).status, 200);
+  const db = new DatabaseSync(path.join(CONFIG, 'braxhn-tv.db'));
+  db.exec('PRAGMA busy_timeout=5000');
+  for (let i = 0; i < 240; i++) {
+    await sleep(500);
+    const r = (await req('/api/scan')).data;
+    if (!r.running && r.last && db.prepare('SELECT COUNT(*) AS n FROM tracks').get().n === 2 && db.prepare("SELECT COUNT(*) AS n FROM items WHERE kind='movie'").get().n === 1) break;
+  }
+  for (const r of db.prepare('SELECT id FROM tracks ORDER BY track_no').all()) L.push(r.id);
+  film = db.prepare("SELECT id FROM items WHERE kind='movie'").get()?.id;
+  db.close();
+});
+after(async () => { await browser?.close(); srv?.kill(); fs.rmSync(ROOT, { recursive: true, force: true }); });
+
+async function page(viewport = { width: 390, height: 844 }) {
+  const ctx = await browser.newContext({ viewport, bypassCSP: true, hasTouch: true, isMobile: true });
+  await ctx.addCookies([{ name: 'kt', value: await webCookie(), url: B }]);
+  const p = await ctx.newPage();
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  return { ctx, p, errors };
+}
+/** Var knappen ligger och vilka synliga fält den överlappar eller ligger bakom */
+const where = (p) => p.evaluate(() => {
+  const fab = document.querySelector('#fbfab');
+  if (!fab || !fab.offsetParent) return { shown: false };
+  const f = fab.getBoundingClientRect();
+  const bars = ['#tabbar', '#mbar', '#player.mini', '#rbar', '#castbar'].map(s => document.querySelector(s))
+    .filter(e => e && !e.hidden && getComputedStyle(e).display !== 'none' && e.offsetHeight);
+  const over = bars.filter(e => { const r = e.getBoundingClientRect(); return r.top < f.bottom && r.bottom > f.top && r.left < f.right && r.right > f.left; })
+    .map(e => '#' + e.id + (e.classList.contains('mini') ? '.mini' : ''));
+  const hit = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2);
+  const tops = Object.fromEntries(bars.map(e => ['#' + e.id, Math.round(e.getBoundingClientRect().top)]));
+  return { shown: true, top: Math.round(f.top), bottom: Math.round(f.bottom), over, hit: !!hit && fab.contains(hit), tops, H: innerHeight };
+});
+
+test('feedback-knappen ligger ovanför flikraden, musikfältet, filmens lilla fönster och fjärrkontrollen (390×844)', { skip, timeout: 120000 }, async () => {
+  assert.ok(film, 'filmen skannades'); assert.equal(L.length, 2);
+  assert.equal((await req('/api/me/queue', { method: 'PUT', body: { ids: L, idx: 0, pos: 2 } })).status, 200);
+  // En andra webbläsare (TV:n) som går att styra
+  const tv = await page({ width: 1280, height: 800 });
+  await tv.p.goto(B + '/'); await tv.p.waitForSelector('#userbtn');
+  await tv.p.evaluate(async () => { (await import('/m/js/lazy.js')).startRemote(); });
+  const A = await page();
+  await A.p.goto(B + '/');
+  await A.p.waitForFunction(() => document.querySelector('#mbar') && !document.querySelector('#mbar').hidden && document.querySelector('#fbfab'), null, { timeout: 20000 });
+  await sleep(500);
+  const res = {};
+  const look = async (name) => {
+    res[name] = await where(A.p);
+    if (SHOTS) await A.p.screenshot({ path: path.join(SHOTS, `fbbox-${name}-390x844.png`) });
+  };
+  await look('musik');
+  // Filmen i litet fönster samtidigt som musikfältet
+  await A.p.evaluate(async (id) => { const l = await import('/m/js/lazy.js'); await l.play(id); }, film);
+  await A.p.waitForSelector('#player:not([hidden]) #vid', { timeout: 20000 });
+  await A.p.evaluate(async () => { (await import('/m/js/player/overlay.js')).setMini(true); });
+  await A.p.waitForFunction(() => document.body.classList.contains('hasmini'));
+  await sleep(500);
+  await look('musik-film');
+  // Fjärrkontrollen för TV:n dessutom
+  await A.p.evaluate(async () => { (await import('/m/js/lazy.js')).openRemotePicker(document.querySelector('#fbfab')); });
+  const dev = A.p.locator('[role=menu] [role=menuitem]').first();
+  await dev.waitFor({ timeout: 15000 });
+  await dev.click();
+  await A.p.waitForSelector('#rbar', { timeout: 15000 });
+  await sleep(800);
+  await look('musik-film-fjarr');
+  // Bara fjärrkontrollen och musiken (filmen stängd)
+  await A.p.evaluate(async () => { (await import('/m/js/lazy.js')).closeAllPlayers(); });
+  await A.p.waitForFunction(() => !document.body.classList.contains('hasmini'));
+  await sleep(300);
+  await look('musik-fjarr');
+  for (const [name, r] of Object.entries(res)) {
+    assert.ok(r.shown, `${name}: knappen syns`);
+    assert.deepEqual(r.over, [], `${name}: knappen ligger över ${r.over.join(', ')} (${JSON.stringify(r)})`);
+    assert.ok(r.hit, `${name}: mitten av knappen träffar inte knappen (${JSON.stringify(r)})`);
+    assert.ok(r.top >= 60, `${name}: knappen är för högt upp (${r.top})`);
+  }
+  assert.deepEqual(A.errors, []);
+  // Stängd fjärrkontroll och musik: tillbaka till platsen ovanför flikraden
+  await A.p.click('#rx'); await A.p.click('#mx');
+  await A.p.waitForFunction(() => document.querySelector('#mbar').hidden && !document.querySelector('#rbar'));
+  await sleep(300);
+  const tab = await A.p.evaluate(() => [Math.round(document.querySelector('#fbfab').getBoundingClientRect().bottom), Math.round(document.querySelector('#tabbar').getBoundingClientRect().top)]);
+  assert.ok(tab[0] < tab[1] && tab[1] - tab[0] <= 30, `ovanför flikraden, nära den: ${tab}`);
+  await A.ctx.close(); await tv.ctx.close();
+});
+
+test('feedback-knappen på datorn (1280×800): ovanför musikfältet, och 18 px från kanten utan fält', { skip, timeout: 60000 }, async () => {
+  assert.equal((await req('/api/me/queue', { method: 'PUT', body: { ids: L, idx: 0, pos: 2 } })).status, 200);
+  const A = await page({ width: 1280, height: 800 });
+  await A.p.goto(B + '/');
+  await A.p.waitForFunction(() => document.querySelector('#mbar') && !document.querySelector('#mbar').hidden && document.querySelector('#fbfab'), null, { timeout: 20000 });
+  await sleep(500);
+  const r = await where(A.p);
+  if (SHOTS) await A.p.screenshot({ path: path.join(SHOTS, 'fbbox-musik-1280x800.png') });
+  assert.deepEqual(r.over, [], JSON.stringify(r)); assert.ok(r.hit, JSON.stringify(r));
+  await A.p.click('#mx');
+  await A.p.waitForFunction(() => document.querySelector('#mbar').hidden);
+  await sleep(300);
+  assert.equal(await A.p.evaluate(() => Math.round(innerHeight - document.querySelector('#fbfab').getBoundingClientRect().bottom)), 18);
+  assert.deepEqual(A.errors, []);
+  await A.ctx.close();
+});

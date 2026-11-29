@@ -73,9 +73,15 @@ async function deliver(c, title, message, priority, post = fetchPost) {
   const J = { 'Content-Type': 'application/json' };
   switch (c.kind) {
     case 'ntfy': {
-      // url = https://ntfy.sh/mitt-hemliga-ämne (eller egen ntfy-server). JSON-publicering klarar å, ä, ö i rubriken.
-      const u = new URL(c.url), topic = u.pathname.replace(/^\/+|\/+$/g, '');
-      return post(u.origin, json({ topic, title, message, priority, tags: ['tv'] }), { ...J, ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}) });
+      // url = https://ntfy.sh/mitt-hemliga-ämne (eller egen ntfy-server, även under en undersökväg som
+      // https://värd/ntfy/ämne). Ämnet är sista delen av sökvägen; JSON-publiceringen går till servern (allt före ämnet).
+      // JSON-publicering klarar å, ä, ö i rubriken.
+      const u = new URL(c.url), parts = u.pathname.split('/').filter(Boolean);
+      const last = parts.pop() || '';
+      let topic = last;
+      try { topic = decodeURIComponent(last); } catch {}
+      const to = u.origin + (parts.length ? `/${parts.join('/')}/` : '');
+      return post(to, json({ topic, title, message, priority, tags: ['tv'] }), { ...J, ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}) });
     }
     case 'pushover':
       return post('https://api.pushover.net/1/messages.json', new URLSearchParams({ token: c.token, user: c.user, title, message, priority: String(Math.max(-1, Math.min(1, priority - 3))) }));

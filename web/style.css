@@ -233,7 +233,8 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 body:has(#tabbar:not([hidden])) #toast,body.hasbar #toast{bottom:calc(96px + env(safe-area-inset-bottom))}
 
 /* Feedback: knappen nere till höger (js/feedback.js), dialogen och Mina ärenden (js/views/support.js). Knappen ligger
-   under bottenmenyn och minispelarna i djupled och flyttas upp över dem; den visas inte på inloggningssidan (menyraden
+   under bottenmenyn och minispelarna i djupled; feedback.js (place) flyttar upp den över dem efter deras uppmätta
+   höjd (inline bottom). Den visas inte på inloggningssidan (menyraden
    dold), i spelaren, läsaren, bildvisningen eller när låttexterna är öppna. */
 #fbbox{position:fixed;right:calc(18px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));z-index:34}
 #fbfab{display:inline-flex;align-items:center;gap:6px;
@@ -241,16 +242,8 @@ body:has(#tabbar:not([hidden])) #toast,body.hasbar #toast{bottom:calc(96px + env
 #fbfab:hover{background:var(--accent2)}
 #fbfab:focus-visible{outline:3px solid #fff;outline-offset:2px}
 body:has(#top[hidden]) #fbbox,body:has(#player:not([hidden]):not(.mini)) #fbbox,body:has(.pv,.rd,.dlplayer) #fbbox,body:has(#lyrics:not([hidden])) #fbbox,html.kbd-open #fbbox{display:none}
-body.hasbar #fbbox,body.hasmini #fbbox,body.hasrbar #fbbox,body.hascast #fbbox{bottom:calc(104px + env(safe-area-inset-bottom))}
 .fbn{display:inline-block;min-width:18px;height:18px;line-height:18px;padding:0 5px;border-radius:9px;background:#1a0d08;color:#fff;font-size:.6875rem;font-weight:700;text-align:center}
 #usermenu .fbn{background:var(--accent);color:#1a0d08}
-@media (max-width:760px){
-  body:has(#tabbar:not([hidden])) #fbbox{bottom:calc(70px + env(safe-area-inset-bottom))}
-  body.hasbar:has(#tabbar:not([hidden])) #fbbox,body.hasmini:has(#tabbar:not([hidden])) #fbbox{bottom:calc(154px + env(safe-area-inset-bottom))}
-  body.hasrbar:has(#tabbar:not([hidden])) #fbbox{bottom:calc(270px + env(safe-area-inset-bottom))}
-  body.hasrbar.hasbar:has(#tabbar:not([hidden])) #fbbox,body.hasrbar.hasmini:has(#tabbar:not([hidden])) #fbbox{bottom:calc(346px + env(safe-area-inset-bottom))}
-  body.hascast:has(#tabbar:not([hidden])) #fbbox{bottom:calc(var(--casth,170px) + 70px + env(safe-area-inset-bottom))}
-}
 .fbkind{border:0;padding:0;margin:var(--sp-2) 0 var(--sp-3);min-width:0;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
 .fbopt{display:flex!important;gap:10px;align-items:flex-start;margin:0;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--text);cursor:pointer}
 .fbopt:has(input:checked){border-color:var(--accent);background:rgba(255,107,74,.1)}

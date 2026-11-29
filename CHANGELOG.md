@@ -1,6 +1,13 @@
 # Ändringar
 
 ## Ej utgiven
+- **Foton: *Den här dagen* glömmer inte skottdagen.** Bilder från 29 februari visades bara på skottår. Nu visas de den
+  28 februari andra år (sista dagen i februari, så att de stannar i samma månad) och på sin egen dag på skottår.
+- **Notiser: ntfy på egen server under en undersökväg.** Med en adress som `https://värd/ntfy/ämne` skickades notisen
+  till `https://värd` med ämnet `ntfy/ämne` och kom aldrig fram. Nu går den till `https://värd/ntfy/` med ämnet `ämne`.
+- **Webben: Feedback-knappen hamnar inte bakom musikfältet på telefonen.** Musikfältet är två rader på en telefon, och
+  knappen låg till hälften bakom det. Nu mäts fälten längst ner (flikraden, musikfältet, filmens lilla fönster,
+  fjärrkontrollen och Chromecast-fältet) och knappen läggs ovanför det översta. `test/web-fbbox.test.js`.
 - **Säkerhet: fjärråtkomst av stoppar inte längre filmen hemma.** Stängde administratören av *Får titta utanför
   hemmet* togs hushållets alla strömlänkar och bildlänkar bort, även de som användes hemma: en Chromecast eller app i
   vardagsrummet tappade strömmen vid nästa segment och apparnas omslag blev tomma. Nu fortsätter allt hemma, medan

@@ -52,6 +52,95 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett test med två uppspelningar (olika `pid`) av samma titel och profil visar att stopp av den ena
   inte påverkar den andras skärmtid eller aktivitet.
 
+### 4. Telefon: filmens lilla fönster hamnar bakom musikfältet, och fjärrkontrollen täcker musikfältet
+
+- **Vad:** på en telefon med flikraden ligger musikfältet (`#mbar`) och filmens lilla fönster (`#player.mini`) på samma
+  plats (`bottom: calc(58px …)` och båda `z-index: 40` i `web/style.css`). Med en sparad musikkö (pausad, återställd
+  efter omladdning) och en film i litet fönster syns bara musikfältet – filmen och dess knappar ligger bakom. Uppmätt i
+  Chrome 390×844 (`test/web-fbbox.test.js`, skärmbild): musikfältet är två rader, 130 px högt (656–786), men
+  fjärrkontrollen (`#rbar`, *Spela på…*) läggs `132px` upp, som om fältet vore 74 px, så den (572–712, `z-index: 41`)
+  täcker musikfältets översta rad (titel, *Kö*, ✕).
+- **Varför:** en familj som har musik i kön och startar en film på telefonen kan inte pausa eller stänga filmen i det
+  lilla fönstret, och med *Spela på…* öppet går musiken inte att stänga.
+- **Filer:** `web/style.css` (`#player.mini`, `#rbar`, `hasbar`/`hasmini`/`hasrbar`), `web/js/player/overlay.js`
+  `setMini`, `web/js/audio.js`; jämför `place()` i `web/js/feedback.js` som mäter fälten.
+- **Klart när:** ett test i Chrome 390×844 och 1280×800 med musikfält, litet fönster och fjärrkontroll samtidigt visar
+  att inget fält täcker ett annat och att varje fälts knappar träffas (`elementFromPoint`); kontrollera samtidigt att
+  sidans sista rad går att rulla fram ovanför fälten (`main` har fasta `padding-bottom` per body-klass).
+
+### 5. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
+
+- **Vad:** framstegen och musikkön tar emot `uid` och nekar en annan profil (`otherProfile` i
+  `server/http/context.js`, `save` i `server/musicqueue.js`), men inte `PUT /api/items/:id/rating`
+  (`server/routes/ratings.js`), `POST /api/items/:id/watched` och `POST /api/items/:id/watchlist`
+  (`server/routes/library.js`) eller ljudbokens bokmärken (`POST /api/audiobooks/book/:bid/bookmarks`,
+  `server/routes/books.js`). Byter någon profil i en annan flik får hela webbläsaren den nya kakan, och ett klick i den
+  gamla fliken (barnets sida) skrivs på den nya profilen (förälderns), eller tvärtom.
+- **Varför:** fel betyg och "sedd" förstör rekommendationer, *Fortsätt titta* och Trakt för en annan i familjen.
+- **Filer:** de fyra routerna ovan, `web/js/ui/rating.js`, webbens anrop för sedd/bevakningslista/bokmärken (skicka
+  `uid: me.id`), `test/` (som framstegens fall i `test/web-progress-profile.test.js`).
+- **Klart när:** varje skrivning med `uid` för en annan profil svarar 409 med `code: 'other_profile'` och sparar inget,
+  utan `uid` (apparna) fungerar som förut, och webben laddar om fliken som den nya profilen.
+
+### 6. Musikkön svarar 409 utan `code`, så en gammal flik laddas inte om
+
+- **Vad:** `save` i `server/musicqueue.js` ger `{ status: 409, error }` och `PUT /api/me/queue` skickar det med `fail()`
+  utan `code` (`server/routes/music.js`). Webben laddar bara om fliken som den nya profilen när svaret har
+  `code: 'other_profile'` (`api()` i `web/js/core.js`), så en flik från före ett profilbyte fortsätter spela och försöka
+  spara kön, och anropet blir ett vanligt fel.
+- **Varför:** samma skydd som för framstegen; barnets gamla flik ska inte fortsätta som om inget hänt.
+- **Filer:** `server/musicqueue.js`, `server/routes/music.js`, `test/web-musicqueue.test.js` (fallet med 409 finns,
+  utan `code`).
+- **Klart när:** testet kräver `code: 'other_profile'` och en Chrome-flik med musik som får svaret laddas om som den
+  nya profilen.
+
+### 7. Nedladdning räknar ingen skärmtid för barn som får ladda ner
+
+- **Vad:** `/direct` och HLS-segmenten bromsas och räknas för profiler med skärmtid (`directPace`, `segPace`,
+  `countStream`), men `GET /api/stream/:id/download` och `/api/stream/:id/offline-file` undantas med flit i
+  `mediaItem` (`server/http/context.js`: *nedladdningar för offline räknas inte som tittande*) – ingen broms, ingen
+  räkning och ingen spärr när dagens tid är slut. En barnprofil med rätt att ladda ner kan alltså hämta hela filmen
+  efter att tiden tagit slut och titta i en annan spelare (webbens `/download` är originalfilen). Kräver ett beslut:
+  neka nedladdning när tiden är slut, bromsa som `/direct`, eller lita på att apparna räknar offlinetittandet (punkt 1;
+  kontrollera först vad Android och Expo gör i dag).
+- **Varför:** skärmtiden är ett löfte till föräldrarna; nedladdning är vägen runt den.
+- **Filer:** `server/http/context.js` `mediaItem`, `server/routes/playback.js`, `server/offline.js`, `server/screentime.js`,
+  `test/screentime-*.test.js`.
+- **Klart när:** ett test med en barnprofil med rätt att ladda ner och slut på dagens tid får 403 (eller bromsad
+  hämtning) på båda adresserna, och en profil utan skärmtid hämtar som förut.
+
+### 8. Inspelning som startar sent räknas inte som "saknas"
+
+- **Vad:** `gapOf(parts, until)` i `server/dvr.js` räknar uppehållen mellan delarna och slutet när inspelningen tog slut
+  i förtid, men inte början: startar första delen efter programmets start (tunern upptagen, `late` i `dvrplan.js`, eller
+  servern startade om mitt i programmet) blir `gap` 0, ingen notis *Inspelningen blev avbruten* och listan säger inget.
+- **Varför:** man tror att hela programmet finns och upptäcker först i soffan att början saknas.
+- **Filer:** `server/dvr.js` (`gapOf`, `finalize`), `test/dvr-avbrott.test.js`.
+- **Klart när:** ett test där första delen börjar efter `rec.start` (programmets start, inte utfyllnaden före) räknar
+  skillnaden i `gap` och notisen, och en inspelning som startar i tid fortfarande ger 0.
+
+### 9. DVR-listan visar fel och planeringens text på svenska för engelska profiler
+
+- **Vad:** `recordings.error` sparas som svensk text (`gapText`, *Avbröts av omstart*, *Kanalen finns inte längre* i
+  `server/dvr.js`) och `planText` är svensk (`outcomeText` i `server/dvrplan.js`); `web/js/views/dvr.js` visar båda
+  rakt av (`esc(r.error)`, `title="${esc(r.planText)}"`). Nycklarna finns redan i `web/i18n/en.js` (t.ex. *Avbruten
+  {min} min – resten är inspelad*, *börjar sent – alla tuners är upptagna …*), men används inte.
+- **Varför:** engelsktalande i hushållet (eller gäster) ser blandat språk just när något gått fel.
+- **Filer:** `server/dvr.js`, `server/dvrplan.js`, `server/i18n.js` (`msg`), `web/js/views/dvr.js`, `test/web-i18n.test.js`.
+- **Klart när:** servern skickar en kod eller `msg()`-nyckel med variabler (inte färdig svensk text) och listan visar
+  engelska för en profil med engelska; gamla rader med svensk text visas som förut.
+
+### 10. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
+
+- **Vad:** `joinParts` i `server/dvr.js` skriver delarna till `<namn>.hel.ts` och byter namn efteråt. Filen tas bort när
+  ffmpeg misslyckas, men dödas processen under ihopläggningen (Docker som stoppas med SIGKILL efter tidsgränsen, strömavbrott)
+  ligger den kvar – inget städar `.hel.ts` eller `.delar.txt` vid start. Kontrollera först om skanningen tar med filen
+  som en egen titel och hur stor den kan bli (hela inspelningen).
+- **Varför:** gigabyte som ingen ser på disken, och kanske en dubblett i biblioteket.
+- **Filer:** `server/dvr.js` (`joinParts`, starten), `test/dvr-avbrott.test.js`.
+- **Klart när:** en `.hel.ts`/`.delar.txt` som ligger kvar vid start tas bort (eller används om den är hel) och ett
+  test visar det.
+
 ## Idéer
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
@@ -65,14 +154,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   stängs av `dropLive`, `req.on('close')` i `server/remote.js`). Bara en inloggning som går ut av sig själv, eller
   rensas utan `endSessions` (taket och de utgångna i `createSession`, `server/auth.js`), väntar på städningen var 30:e
   sekund (`sweep`). Kontrollera först om det är det dagens agenter såg.
-- Foton: *Den här dagen* hittar bilder från 29 februari bara på skottår (`memories` i `server/photos.js` söker exakt
-  `md`); Google Foto visar dem 28 februari eller 1 mars.
-- Notiser: ntfy med egen server under en undersökväg (`https://värd/ntfy/ämne`) skickar till `u.origin` med ämnet
-  `ntfy/ämne` (`deliver` i `server/notify.js`) – kontrollera först om någon kör ntfy så.
-
-**Från genomgången 2026-11-28 (backlogg, sett i koden men inte gjort)**
-- Feedback-knappen ligger enligt dagens agenter bakom minispelaren på telefon (kontrollera först: `#fbbox` flyttas
-  upp med `hasbar`/`hasmini` i `web/style.css`, men inte provat med flikraden, radiobaren och musikfältet samtidigt i 390 px).
 
 **Från arbetspasset 2026-11-25 (sett men inte gjort)**
 - Skärmtid: hls.js hämtar segment i upp till 60 s framåt även när filmen är pausad, och varje segment är ett
@@ -175,6 +256,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-29: Tre småfel ur *Idéer*, gren `team/smafel2-2026-11-29`. (1) *Den här dagen* visar bilder från 29 februari
+  den 28 februari de år som inte är skottår (`memoryDays` i `server/photos.js`; sista dagen i februari, så de stannar i
+  samma månad); på skottår på sin egen dag. (2) ntfy på egen server under en undersökväg (`https://värd/ntfy/ämne`)
+  skickar nu till `https://värd/ntfy/` med ämnet `ämne` (förut till `https://värd` med ämnet `ntfy/ämne`). (3)
+  Feedback-knappen låg bakom musikfältet på telefon (fältet är 130 px, knappen 154 px upp inklusive flikraden); nu
+  mäter `place()` i `web/js/feedback.js` fälten längst ner och lägger knappen 14 px ovanför det översta.
+  `test/photos.test.js`, `test/integrations.test.js`, `test/web-fbbox.test.js` (Chrome 390×844 och 1280×800); alla
+  nya fall föll före ändringen utom datorns, som är ett skydd.
 - 2026-11-29: Behörighet, tre rester, gren `team/behorighet-rest-2026-11-29`. (1) *Får titta utanför hemmet* av tog
   bort hushållets alla media- och bildtoken, så Chromecast, apparna och omslagen hemma tappade strömmen (401); nu tas
   inga token bort – `remoteDenied` nekar dem utifrån (403) och pågående förfrågningar utifrån stängs som förut.
