@@ -14,6 +14,18 @@
   Fortsätt titta i filer med öppen GOP), men behöver inte gissa spelaren. Testsamlingens profiler för iPhone-, Apple
   TV- och Android-appen skickar nu samma förmågor som apparna (`avp=1`, `exo=1`), och ett test jämför dem med appernas
   kod. `test/conformance.test.js`, `test/contracts/apps.json`.
+- **Inspelningar: en inspelning som startar sent säger att början saknas.** Började inspelningen efter programmets
+  start (alla tuners upptagna, eller servern avstängd eller omstartad när programmet började) stod inget i listan och
+  notisen sa *Inspelning klar*. Nu står *Började X min för sent – resten är inspelad* i listan, notisen säger
+  *Inspelningen började X min för sent … men början saknas*, och det som saknas räknas med i `missing` i webhooken.
+  En start inom några sekunder, eller i marginalen före programmet, räknas som i tid. `test/dvr-avbrott.test.js`.
+- **Inspelningar: fel och varningar på engelska för engelska profiler.** Listans fel (*Avbruten 3 min – resten är
+  inspelad*, *Avbröts av omstart*, *Väntar på ledig tuner* …) och varningen om tunrar som inte räcker visades på
+  svenska. Nu översätts de när listan skickas, även för inspelningar gjorda före uppdateringen. `test/dvr-sprak.test.js`.
+- **Inspelningar: ingen dold kopia av hela inspelningen blir kvar.** Stoppades servern medan delarna av en avbruten
+  inspelning lades ihop, och togs inspelningen sedan bort, låg en dold `.hel.ts` (lika stor som inspelningen) och en
+  `.delar.txt` kvar i inspelningsmappen. Nu tas de bort vid start och när inspelningen tas bort. Skannern hoppar över
+  dolda filer, så de syntes aldrig i biblioteket. `test/dvr-rester.test.js`, `test/dvr-avbrott.test.js`.
 - **Foton: *Den här dagen* glömmer inte skottdagen.** Bilder från 29 februari visades bara på skottår. Nu visas de den
   28 februari andra år (sista dagen i februari, så att de stannar i samma månad) och på sin egen dag på skottår.
 - **Notiser: ntfy på egen server under en undersökväg.** Med en adress som `https://värd/ntfy/ämne` skickades notisen

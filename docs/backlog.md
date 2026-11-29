@@ -29,6 +29,8 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 ### 3. DVR-listan visar fel och planeringens text på svenska för engelska profiler
 ### 4. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
 
+## Idéer
+
 ### 5. Profilbyte i samma flik: den sista positionen i filmen eller kön sparas inte
 
 - **Vad:** i profilväljaren (`web/js/views/login.js`) görs `POST /api/profiles/switch` först, och `stopAudio()` och
@@ -241,6 +243,19 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   `start`, `force=hls` och `prev`). (4) Det ostadiga bildtestet: ingen förväxling mellan storlekar – originalet
   skickas när skalningen tar mer än 300 ms (`WAIT_MS`), men med dygnslång cache. Återskapat med sex upptagna
   processer (500×750 i stället för 240×360); nu `Cache-Control: no-store` för det svaret och testet frågar igen.
+- 2026-11-29: Tre DVR-fel (förut punkt 2–4 i *Näst på tur*), gren `team/dvr-smafel-2026-11-29`. (1) Sen start räknas
+  som saknad: `lateOf`/`gapOf(parts, until, from)` i `server/dvr.js` räknar början när första delen startade ≥ 10 s
+  efter programmets `start` (inte marginalen före; 10 s för att kontrollen går var 5:e sekund), sparas i
+  `recordings.gap_start` (ny kolumn), listan säger *Började X min för sent – resten är inspelad* och notisen
+  *Inspelningen började X min för sent … men början saknas*. Uppmätt: programmet började 70 s före bokningen → `gap` och
+  `gap_start` 70 s; avbrottet och omstarten i samma testfil ger fortfarande *Avbruten*. (2) `GET /api/dvr` översätter
+  `error` och `planText` för engelska profiler (`listIn`/`errorIn`; "… Kunde inte göra MP4: <ffmpeg>" i två delar,
+  ffmpegs text lämnas); 14 nya nycklar i `web/i18n/en.js` (11 fel, 3 notiser). Texten sparas fortfarande på svenska, så gamla rader
+  översätts också. (3) Kontrollerat: skannern hoppar över dolda filer (`util.js`), så `.hel.ts` blev aldrig en titel,
+  och en omstart mitt i ihopläggningen gör om den med `-y`. Resten blev kvar när inspelningen togs bort innan den
+  gjorts om (eller när en del försvunnit så att ingen ny ihopläggning görs): nu tas `.hel.ts`/`.delar.txt` bort vid start
+  och i `removeRecording`, och `joinParts` slutar om inspelningen tagits bort under tiden. Tester:
+  `test/dvr-avbrott.test.js` (3 nya), `test/dvr-sprak.test.js`, `test/dvr-rester.test.js` – alla 6 nya föll före.
 - 2026-11-29: Fälten längst ner i webben staplas utan att täcka varandra (förut punkt 4 i *Näst på tur*), gren
   `team/webb-falt-2026-11-29`. Musikfältet och filmens lilla fönster låg på samma plats (`bottom: 58px`, båda
   `z-index: 40`), fjärrkontrollen lades 132 px upp som om musikfältet vore 74 px (det är 130 px på en telefon),

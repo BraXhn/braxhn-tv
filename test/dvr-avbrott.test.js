@@ -81,6 +81,50 @@ test('det som saknas: uppehåll mellan delarna och slutet om tiden tog slut, kor
   assert.deepEqual(dvr.partsOf({ file: '/r/x.mp4', parts: 'trasig' }), []);
 });
 
+test('början som saknas: första delen efter programmets start räknas, en start i tid eller i utfyllnaden ger 0', () => {
+  const late = [{ f: 'a', from: 190, to: 600 }];
+  assert.equal(dvr.lateOf(late, 100), 90, 'började 90 s efter programmets start');
+  assert.equal(dvr.gapOf(late, null, 100), 90);
+  assert.equal(dvr.gapOf(late, 660, 100), 150, 'början och slutet');
+  assert.equal(dvr.gapOf([{ f: 'a', from: 106, to: 600 }], null, 100), 0, 'inom kontrollens intervall (var 5:e sekund) är i tid');
+  assert.equal(dvr.gapOf([{ f: 'a', from: 40, to: 600 }], null, 100), 0, 'startade i utfyllnaden före programmet');
+  assert.equal(dvr.gapOf(late), 0, 'utan programmets start som förut');
+  assert.equal(dvr.gapText(90, 90), 'Började 2 min för sent – resten är inspelad');
+  assert.equal(dvr.gapText(90 + 180, 90), 'Började 2 min för sent och avbröts 3 min – resten är inspelad');
+  assert.equal(dvr.gapText(180, 0), 'Avbruten 3 min – resten är inspelad', 'utan sen start som förut');
+});
+
+test('inspelningen startar efter programmets början: listan och notisen säger att början saknas', { skip: !hasFfmpeg, timeout: 90000 }, async (t) => {
+  setSetting('notify_kind', 'webhook'); setSetting('notify_url', base + '/hook'); setSetting('notify_events', 'dvr');
+  const ch = channel();
+  // Programmet började för 70 s sedan (tunern var upptagen eller servern avstängd) – inspelningen startar nu
+  const id = dvr.scheduleManual({ channelId: ch, start: now() - 70, stop: now() + 8, title: 'Sent', format: 'ts' }, { id: 1 });
+  let r;
+  for (let i = 0; i < 60; i++) { await sleep(1000); r = get('SELECT * FROM recordings WHERE id=?', id); if (['done', 'failed'].includes(r.status)) break; }
+  assert.equal(r.status, 'done', r.error || '');
+  t.diagnostic(`saknas ${r.gap} s, varav ${r.gap_start} s i början: ${r.error}`);
+  assert.ok(r.gap_start >= 65 && r.gap_start <= 80, `början som saknas (${r.gap_start} s)`);
+  assert.ok(r.gap >= r.gap_start);
+  assert.match(r.error || '', /^Började 1 min för sent/, 'listan säger att början saknas');
+  const n = notify.sent.filter(x => x.event === 'dvr').pop();
+  assert.match(n?.title || '', /Inspelningen började 1 min för sent/);
+  assert.match(n.message, /början saknas/);
+  assert.doesNotMatch(n.title, /klar/);
+  dvr.removeRecording(id);
+  setSetting('notify_kind', 'none');
+});
+
+test('borttagen inspelning: en avbruten ihopläggnings dolda .hel.ts och .delar.txt tas bort med delarna', () => {
+  const dir = path.join(process.env.DVR_DIR, 'Rester');
+  fs.mkdirSync(dir, { recursive: true });
+  const f = (n) => path.join(dir, n);
+  for (const n of ['.Rester.ts', '.Rester.del2.ts', '.Rester.hel.ts', '.Rester.delar.txt']) fs.writeFileSync(f(n), 'x');
+  const parts = [{ f: f('.Rester.ts'), from: 1, to: 2 }, { f: f('.Rester.del2.ts'), from: 3, to: 4 }];
+  const id = Number(run("INSERT INTO recordings(title,start,stop,status,file,parts,created) VALUES('Rester',1,4,'processing',?,?,0)", parts[0].f, JSON.stringify(parts)).lastInsertRowid);
+  dvr.removeRecording(id);
+  assert.deepEqual(fs.existsSync(dir) ? fs.readdirSync(dir) : [], [], 'inget ligger kvar');
+});
+
 test('strömmen bryts mitt i: inspelningen fortsätter efteråt, blir en fil och notisen säger att en bit saknas', { skip: !hasFfmpeg, timeout: 150000 }, async (t) => {
   setSetting('notify_kind', 'webhook'); setSetting('notify_url', base + '/hook'); setSetting('notify_events', 'dvr');
   const ch = channel();

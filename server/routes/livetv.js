@@ -94,7 +94,7 @@ route('GET', '/api/live/:cid/seg-:n.ts', liveStream, (c) => {
 const mine = (c, r) => c.user.is_admin || r.created_by === c.user.id;
 /** Listan för profilen: barnprofiler ser bara inspelningar och regler för kanaler inom åldersgränsen (och egna regler utan kanal) */
 function dvrFor(c) {
-  const l = dvr.list();
+  const l = dvr.listIn(reqLang(c.req), dvr.list()); // felen och planeringens text på profilens språk
   if (!kidRec(c)) return l;
   const scheduled = l.scheduled.filter(r => recOk(c, r));
   return { ...l, scheduled, done: l.done.filter(r => recOk(c, r)), conflicts: scheduled.filter(r => r.plan !== 'ok').length,

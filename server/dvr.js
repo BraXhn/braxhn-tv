@@ -17,7 +17,7 @@ import * as comskip from './comskip.js';
 import * as growing from './dvrlive.js';
 import { simulate, inWindow, episodeKey, outcomeText, worse } from './dvrplan.js';
 import { notify } from './notify.js';
-import { msg } from './i18n.js';
+import { msg, tr, trMessage } from './i18n.js';
 import * as webhooks from './webhooks.js';
 import { fail, streamFile, localDate } from './util.js';
 import * as jobs from './jobs.js';
@@ -410,16 +410,31 @@ export function partsOf(r) {
   if (!p.length && r?.file?.endsWith('.ts')) p = [{ f: r.file, from: r.start, to: null }];
   return p;
 }
-/** Sekunder som saknas: uppehållen mellan delarna, och slutet om inspelningen tog slut i förtid (until) */
-export function gapOf(parts, until = null) {
-  let g = 0;
+const LATE_MIN = 10; // s – en inspelning som startar inom kontrollens intervall (var 5:e sekund) har inte börjat sent
+/** Sekunder som saknas i början: första delen startade efter programmets start (from, utan utfyllnaden före) –
+ *  tunern var upptagen, eller servern var avstängd eller startades om när programmet började */
+export function lateOf(parts, from = null) {
+  const d = from != null && parts.length ? parts[0].from - from : 0;
+  return d >= LATE_MIN ? Math.round(d) : 0;
+}
+/** Sekunder som saknas: början (from = programmets start), uppehållen mellan delarna, och slutet om inspelningen
+ *  tog slut i förtid (until) */
+export function gapOf(parts, until = null, from = null) {
+  let g = lateOf(parts, from);
   for (let i = 1; i < parts.length; i++) { const d = parts[i].from - parts[i - 1].to; if (d >= MIN_GAP) g += d; }
   const last = parts[parts.length - 1];
   if (until != null && last && until - last.to >= MIN_GAP) g += until - last.to;
   return Math.round(g);
 }
 const gapMin = (g) => Math.max(1, Math.round(g / 60));
-export const gapText = (g) => `Avbruten ${gapMin(g)} min – resten är inspelad`;
+/** Texten i listan: g = sekunder som saknas totalt, late = av dem i början */
+export function gapText(g, late = 0) {
+  if (!(late > 0)) return `Avbruten ${gapMin(g)} min – resten är inspelad`;
+  if (g - late < MIN_GAP) return `Började ${gapMin(late)} min för sent – resten är inspelad`;
+  return `Började ${gapMin(late)} min för sent och avbröts ${gapMin(g - late)} min – resten är inspelad`;
+}
+// Texter som visar att en bit saknas (sparas med raden och ska finnas kvar efter efterbearbetningen)
+const KEEP_ERR = /Avbröts|Avbruten|Började/;
 const saveParts = (id, parts) => run('UPDATE recordings SET parts=? WHERE id=?', parts.length ? JSON.stringify(parts) : null, id);
 
 function startRecording(rec, tries = 0) {
@@ -543,19 +558,24 @@ function finalize(id, { early = false, why = null, spawnErr = false } = {}) {
     notify('dvr', msg('Inspelning misslyckades'), `${r.title}: ${spawnErr ? e : (why || 'tom fil')}`, { priority: 4 });
     return;
   }
-  const gap = gapOf(parts, early ? untilOf(r) : null);
-  const error = gap ? gapText(gap) : r.error && /Avbröts/.test(r.error) ? r.error : null;
-  run("UPDATE recordings SET status='processing', file=?, size=?, parts=?, gap=?, error=? WHERE id=?", parts[0].f, parts.reduce((s, p) => s + sizeOf(p.f), 0), JSON.stringify(parts), gap || null, error, id);
+  const late = lateOf(parts, r.start), gap = gapOf(parts, early ? untilOf(r) : null, r.start);
+  const error = gap ? gapText(gap, late) : r.error && /Avbröts/.test(r.error) ? r.error : null;
+  run("UPDATE recordings SET status='processing', file=?, size=?, parts=?, gap=?, gap_start=?, error=? WHERE id=?", parts[0].f, parts.reduce((s, p) => s + sizeOf(p.f), 0), JSON.stringify(parts), gap || null, late || null, error, id);
   postProcess(id, parts[0].f);
 }
 /** Delarna i följd till den första delens fil (ffmpegs concat: tidsstämplarna fortsätter där förra delen slutade).
  *  Går det inte läggs filerna efter varandra (MPEG-TS tål det, spolningen kan bli ojämn vid skarven). */
+/** Ihopläggningens egna filer bredvid första delen: den hela filen medan den skrivs och listan till ffmpeg */
+const joinFiles = (first) => [first.replace(/\.ts$/, '.hel.ts'), first.replace(/\.ts$/, '.delar.txt')];
+/** Rester efter en ihopläggning som avbröts (servern dödades, inspelningen togs bort): görs om från delarna */
+const dropJoinFiles = (parts) => { if (parts[0]?.f?.endsWith('.ts')) for (const f of joinFiles(parts[0].f)) fs.rmSync(f, { force: true }); };
 async function joinParts(id, parts) {
   const first = parts[0].f;
-  const tmp = first.replace(/\.ts$/, '.hel.ts'), lst = first.replace(/\.ts$/, '.delar.txt');
+  const [tmp, lst] = joinFiles(first);
   fs.writeFileSync(lst, parts.map(p => `file '${p.f.replace(/'/g, "'\\''")}'`).join('\n') + '\n');
   const r = await proc(id, 'ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-map', '0', '-c', 'copy', '-f', 'mpegts', tmp]);
   fs.rmSync(lst, { force: true });
+  if (!['processing', 'recording'].includes(recStatus(id))) { fs.rmSync(tmp, { force: true }); return false; } // borttagen under tiden
   if (r.code !== 0 || sizeOf(tmp) < MIN_PART) {
     if (shuttingDown) { fs.rmSync(tmp, { force: true }); return false; }
     console.warn('[dvr] kunde inte lägga ihop delarna, lägger dem efter varandra:', lastLine(r.err, String(r.code)));
@@ -641,10 +661,10 @@ function postProcess(id, ts) {
 }
 async function doPost(id, ts) {
   // Borttagen medan den väntade i kön
-  if (!['processing', 'recording'].includes(recStatus(id))) { for (const p of [{ f: ts }, ...partsOf(get('SELECT * FROM recordings WHERE id=?', id))]) fs.rmSync(p.f, { force: true }); return; }
+  if (!['processing', 'recording'].includes(recStatus(id))) { const all = [{ f: ts }, ...partsOf(get('SELECT * FROM recordings WHERE id=?', id))]; for (const p of all) fs.rmSync(p.f, { force: true }); dropJoinFiles(all); return; }
   // Avbruten inspelning: delarna blir en fil först
   const parts = partsOf(get('SELECT * FROM recordings WHERE id=?', id)).filter(p => fs.existsSync(p.f));
-  if (parts.length > 1 && !(await joinParts(id, parts))) return; // servern stängs: görs om vid nästa start
+  if (parts.length > 1 && !(await joinParts(id, parts))) return; // servern stängs (görs om vid nästa start) eller borttagen
   if (!['processing', 'recording'].includes(recStatus(id))) { fs.rmSync(ts, { force: true }); return; } // borttagen medan delarna lades ihop
   const rec = get('SELECT * FROM recordings WHERE id=?', id);
   const fmt = fmtOf(rec), tc = tcOf(rec);
@@ -677,7 +697,7 @@ async function doPost(id, ts) {
       const vis = base + '.ts';
       try { if (vis !== ts) fs.renameSync(ts, vis); } catch { }
       const file = fs.existsSync(vis) ? vis : ts;
-      run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", file, fs.existsSync(file) ? fs.statSync(file).size : null, `${rec.gap >= MIN_GAP ? gapText(rec.gap) + '. ' : ''}Kunde inte göra ${fmt.toUpperCase()}: ${error}`.slice(0, 300), id);
+      run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", file, fs.existsSync(file) ? fs.statSync(file).size : null, `${rec.gap >= MIN_GAP ? gapText(rec.gap, rec.gap_start) + '. ' : ''}Kunde inte göra ${fmt.toUpperCase()}: ${error}`.slice(0, 300), id);
       notify('dvr', msg('Inspelning sparad som TS'), `${rec.title}: ${error}`, { priority: 3 });
       return;
     }
@@ -687,10 +707,13 @@ async function doPost(id, ts) {
   if (gone()) return cleanup();
   writeNfo(rec, out);
   const st = fs.statSync(out);
-  run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", out, st.size, error ? error.slice(0, 300) : (rec.error && /Avbröts|Avbruten/.test(rec.error) ? rec.error : null), id);
+  run("UPDATE recordings SET status='done', file=?, size=?, error=? WHERE id=?", out, st.size, error ? error.slice(0, 300) : (rec.error && KEEP_ERR.test(rec.error) ? rec.error : null), id);
   const what = { title: `${rec.title}${rec.subtitle ? ' – ' + rec.subtitle : ''}`, channel: rec.channel_name };
   // Saknas en bit (strömmen bröts, servern startades om) säger notisen det i stället för "klar"
-  if (rec.gap >= MIN_GAP) notify('dvr', msg('Inspelningen blev avbruten {min} min', { min: gapMin(rec.gap) }), msg('{title} ({channel}) finns att titta på, men en del saknas.', what), { priority: 3 });
+  // Början saknas (sen start): det sägs först, så att ingen sätter sig och tror att hela programmet finns
+  if (rec.gap_start >= MIN_GAP) notify('dvr', msg('Inspelningen började {min} min för sent', { min: gapMin(rec.gap_start) }),
+    msg(rec.gap - rec.gap_start >= MIN_GAP ? '{title} ({channel}) finns att titta på, men början och en bit till saknas.' : '{title} ({channel}) finns att titta på, men början saknas.', what), { priority: 3 });
+  else if (rec.gap >= MIN_GAP) notify('dvr', msg('Inspelningen blev avbruten {min} min', { min: gapMin(rec.gap) }), msg('{title} ({channel}) finns att titta på, men en del saknas.', what), { priority: 3 });
   else notify('dvr', msg('Inspelning klar'), msg('{title} ({channel}) finns att titta på.', what), { priority: 2 });
   webhooks.emit('recording.done', { recording: { id: rec.id, title: rec.title, subtitle: rec.subtitle || null, channel: rec.channel_name || null, start: rec.start, stop: rec.stop, size: st.size, missing: rec.gap || 0 } });
   comskip.enqueue(id); // reklamavbrott letas i bakgrunden
@@ -719,6 +742,7 @@ export function removeRecording(id) {
   for (const p of partsOf(r)) fs.rmSync(p.f, { force: true });
   const c = converting.get(id);
   if (c) try { c.kill('SIGKILL'); } catch {}
+  dropJoinFiles(partsOf(r)); // en ihopläggning som avbröts (eller just avbryts) lämnar annars en dold kopia av hela inspelningen
   if (r.file) {
     const dir = path.dirname(r.file);
     const b = path.basename(r.file).replace(MEDIA_EXT, '').replace(/^\./, '');
@@ -798,7 +822,9 @@ setTimeout(() => { try { comskip.resume(); } catch (e) { console.warn('[dvr] rek
 // Avbrutna inspelningar vid omstart
 // Pågår programmet fortfarande fortsätter inspelningen i en ny del (tick), annars efterbearbetas det som hann spelas in.
 // Delen som skrevs när servern stängdes slutar där filen senast ändrades.
+// En ihopläggning som avbröts (processen dödades) görs om från delarna: dess halva fil och lista tas bort först.
 for (const r of all("SELECT * FROM recordings WHERE status IN ('recording','processing')")) {
+  dropJoinFiles(partsOf(r));
   const parts = partsOf(r).map(p => ({ ...p, to: p.to ?? mtimeOf(p.f) })).filter(p => sizeOf(p.f) >= MIN_PART);
   if (r.status === 'processing' && parts.length) { postProcess(r.id, parts[0].f); continue; } // efterbearbetningen avbröts
   saveParts(r.id, parts);
@@ -858,6 +884,20 @@ export const list = () => {
     defaults: { format: fmtOf(null), transcode: tcOf(null), padBefore: globalPad().before, padAfter: globalPad().after }
   };
 };
+/** Inspelningens fel på språket: texterna sparas på svenska (se gapText och övriga ovan) och översätts när listan
+ *  skickas. "<det som saknas>. Kunde inte göra MP4: <ffmpegs fel>" översätts i två delar; ffmpegs egen text lämnas. */
+export function errorIn(lang, s) {
+  if (lang !== 'en' || typeof s !== 'string' || !s) return s;
+  const i = s.indexOf('Kunde inte göra ');
+  if (i > 0 && s.slice(i - 2, i) === '. ') return trMessage(lang, s.slice(0, i - 2)) + '. ' + trMessage(lang, s.slice(i));
+  return trMessage(lang, s);
+}
+/** list() på mottagarens språk: felen och planeringens text (outcomeText) */
+export function listIn(lang, l) {
+  if (lang !== 'en') return l;
+  const loc = (r) => ({ ...r, error: errorIn(lang, r.error), ...(r.planText ? { planText: tr(lang, r.planText) } : {}) });
+  return { ...l, scheduled: l.scheduled.map(loc), done: l.done.map(loc) };
+}
 export const removeRule = (id) => { run("DELETE FROM recordings WHERE rule_id=? AND status IN ('scheduled','cancelled')", id); run('DELETE FROM dvr_rules WHERE id=?', id); };
 /** Avboka: en schemalagd blir en gravsten (bokas inte om av serieinspelningen), en pågående stoppas och sparas. */
 export const cancel = (id) => {
