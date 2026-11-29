@@ -2,7 +2,7 @@
 // och lämnar över. Medan mpv spelar sköter webben det som rör servern – framsteg (Fortsätt titta, historik, skärmtid),
 // stopp och nästa avsnitt – från appens meddelanden. Kan appen inte spela (av, mpv saknas, fel) spelar webbspelaren
 // som vanligt. Utanför Windows-appen gör modulen ingenting.
-import { api, status, t, toast, toastErr } from '../core.js';
+import { api, postProgress, status, t, toast, toastErr } from '../core.js';
 import { lastBandwidth, measureBandwidth, saveData } from './caps.js';
 import { screenBadge, timeUp } from '../screentime.js';
 import { route } from '../router.js';
@@ -83,17 +83,17 @@ export function stopNative() {
 
 function sendProgress(pos, final = false) {
   const cur = N; if (!cur || !(pos >= 1)) return;
-  const body = progressBody(pos, cur.duration);
-  if (final && navigator.sendBeacon) { navigator.sendBeacon(`/api/items/${cur.id}/progress`, new Blob([body], { type: 'application/json' })); return; }
-  fetch(`/api/items/${cur.id}/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
-    .then(r => r.json()).then(d => {
+  // Profilen byttes i en annan flik eller utloggad (postProgress i core.js): mpv spelar utanför sidan och stoppas först
+  postProgress(`/api/items/${cur.id}/progress`, JSON.parse(progressBody(pos, cur.duration)), { beacon: final, onLost: () => { if (N === cur) { stopNative(); N = null; } } })
+    .then(d => {
+      if (!d) return;
       if (d.screenTime) screenBadge(d.screenTime);
       if (d.stop && N === cur) {
         stopNative();
         if (d.screenTime && !d.screenTime.allowed) timeUp();
         else toast(t('Uppspelningen stoppades av administratören'));
       }
-    }).catch(() => {});
+    });
 }
 
 function finish(pos) {

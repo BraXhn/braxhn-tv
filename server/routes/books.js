@@ -15,7 +15,7 @@ import * as pace from '../pace.js';
 import { reqLang } from '../i18n.js';
 import { sized } from '../imgsize.js';
 import { route, user, img, admin, feed, remoteDenied, isTrusted } from '../http/router.js';
-import { screenBlock, ctx, libOk, canDownload } from '../http/context.js';
+import { screenBlock, ctx, libOk, canDownload, otherProfile } from '../http/context.js';
 import { libraryView } from '../libpaths.js';
 
 // ---------- Ljudböcker ----------
@@ -47,7 +47,8 @@ route('GET', '/api/audiobooks/book/:bid', user, (c) => {
   send(c.res, 200, b);
 });
 route('POST', '/api/audiobooks/book/:bid/progress', user, async (c) => {
-  const { position, speed, at } = await readJson(c.req);
+  const { position, speed, at, uid } = await readJson(c.req);
+  if (otherProfile(c, uid)) return;
   const r = books.saveProgress(c.user.id, +c.p.bid, position, speed, at); if (!r) return fail(c.res, 404, 'Finns inte');
   if (r.stale || syncAt(at)) return send(c.res, 200, r); // offline-synk: ingen skärmtid
   const sc = screen.heartbeat(c.user.id, 'b:' + (+c.p.bid), +position, { audio: true });
@@ -232,7 +233,8 @@ route('GET', '/api/podcasts/:pid/image', img, async (c) => {
 });
 route('POST', '/api/podcasts/episodes/:eid/progress', user, async (c) => {
   if (kidPods(c)) return;
-  const { position, played, at } = await readJson(c.req);
+  const { position, played, at, uid } = await readJson(c.req);
+  if (otherProfile(c, uid)) return;
   const r = pods.saveProgress(c.user.id, +c.p.eid, position, played, at); if (!r) return fail(c.res, 404, 'Finns inte');
   if (r.stale || syncAt(at)) return send(c.res, 200, r); // offline-synk: ingen skärmtid
   const sc = played ? null : screen.heartbeat(c.user.id, 'p:' + (+c.p.eid), +position, { audio: true });

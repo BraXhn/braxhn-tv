@@ -1,5 +1,5 @@
 // Videospelaren: start, laddning (direkt/HLS), framsteg, nästa avsnitt och stängning
-import { $, $$, api, esc, fmtTime, imgUrl, locale, me, status, store, sxe, toast, toastErr, t } from '../core.js';
+import { $, $$, api, esc, fmtTime, imgUrl, locale, me, postProgress, status, store, sxe, toast, toastErr, t } from '../core.js';
 import { M, musicSession, videoSession } from '../audio.js';
 import { canAirPlay, capsQuery, lastBandwidth, measureBandwidth, nativeHls, noteBandwidth, saveData } from './caps.js';
 import { watchStall } from './stall.js';
@@ -788,13 +788,13 @@ function sendProgress(final = false) {
   if (!P) return;
   const cur = P, v = $('#vid', cur.el); if (!v || !v.duration || v.currentTime < 1) return;
   cur.lastSent = Date.now();
-  const body = JSON.stringify({ position: v.currentTime, duration: cur.it.duration || v.duration });
-  if (final && navigator.sendBeacon) navigator.sendBeacon(`/api/items/${cur.it.id}/progress`, new Blob([body], { type: 'application/json' }));
-  else fetch(`/api/items/${cur.it.id}/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
-    .then(r => r.json()).then(d => {
+  // uid, 409 och 401: postProgress i core.js (en annan flik bytte profil → omladdning, utloggad → inloggningen)
+  postProgress(`/api/items/${cur.it.id}/progress`, { position: v.currentTime, duration: cur.it.duration || v.duration }, { beacon: final })
+    .then(d => {
+      if (!d) return;
       if (d.screenTime) { screenBadge(d.screenTime); if (P === cur) showScreenLeft(cur.el, d.screenTime); }
       if (d.stop && P === cur) { if (d.screenTime && !d.screenTime.allowed) { closePlayer(false); timeUp(); } else { toast(me?.kid ? t('En vuxen stoppade uppspelningen') : t('Uppspelningen stoppades av administratören')); closePlayer(); } }
-    }).catch(() => {});
+    });
 }
 
 function onEnded() {

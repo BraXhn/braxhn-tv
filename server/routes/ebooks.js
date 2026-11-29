@@ -23,7 +23,7 @@ import { imageType } from '../ebooks/formats.js';
 import { sized } from '../imgsize.js';
 import { parseQuery } from '../search.js';
 import { route, user, img, opds as opdsRoute, isTrusted, remoteDenied, has2fa } from '../http/router.js';
-import { ctx, householdRoot, canDownload } from '../http/context.js';
+import { ctx, householdRoot, canDownload, otherProfile } from '../http/context.js';
 
 const json = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 const ebookLib = (c, id = c.p.lib) => {
@@ -140,6 +140,7 @@ route('GET', '/api/ebooks/:id/pdf', user, (c) => {
 route('POST', '/api/ebooks/:id/progress', user, async (c) => {
   const r = bookOf(c); if (!r) return;
   const b = await readJson(c.req);
+  if (otherProfile(c, b.uid)) return;
   send(c.res, 200, eb.saveProgress(c.user.id, r.id, { locator: b.locator, percent: b.percent, finished: b.finished, at: b.at }));
 });
 // Börja om / markera som oläst

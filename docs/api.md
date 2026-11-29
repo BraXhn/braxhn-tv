@@ -664,6 +664,11 @@ Bara tillägg – apparna påverkas inte.
   annars sparas positionen med `updated = at`. Ett `at` i framtiden räknas som nu, och `0`, negativa tal eller text som
   inget `at`. Anrop med `at` räknas inte som "spelas nu" eller skärmtid – tiden lämnas in med
   `POST /api/screentime/offline` (nedan).
+- `uid` (tillägg, bakåtkompatibelt) i `POST /api/items/:id/progress`, `POST /api/audiobooks/book/:id/progress`,
+  `POST /api/podcasts/episodes/:eid/progress`, `POST /api/ebooks/:id/progress` och `POST /api/iptv/progress`: profilen
+  som spelar. Är det någon annan än den inloggade svarar servern **409** `{ error, code: 'other_profile' }` och sparar
+  inget (en webbflik från före ett profilbyte i en annan flik – kakan gäller hela webbläsaren). Utan `uid` som förut.
+  Webben laddar om som den nya profilen på 409 och visar inloggningen på 401 (`postProgress` i `web/js/core.js`).
 
 ## Skärmtid utan nät: `POST /api/screentime/offline`
 
@@ -863,7 +868,7 @@ Bara webben (apparna får inte bibliotekstypen `ebook` i `/api/libraries`, och `
 | `GET /api/ebooks/:id/page/:n` | serietidningens sida `n` (0 = första) som bild |
 | `GET /api/ebooks/:id/pdf` | PDF:en `inline` (webbläsarens läsare) |
 | `GET /api/ebooks/:id/file` | originalfilen som nedladdning – kräver rätten att ladda ner (403) |
-| `POST /api/ebooks/:id/progress` | `{ locator, percent, finished?, at? }` – `locator` är klientens position (JSON-objekt ≤ 2000 tecken: EPUB `{ ch, p }`, serietidning `{ page }`), `at` = när den sparades (ett äldre läge skriver inte över ett nyare, svaret har då `stale: true`). ≥ 99,5 % = utläst |
+| `POST /api/ebooks/:id/progress` | `{ locator, percent, finished?, at?, uid? }` – `locator` är klientens position (JSON-objekt ≤ 2000 tecken: EPUB `{ ch, p }`, serietidning `{ page }`), `at` = när den sparades (ett äldre läge skriver inte över ett nyare, svaret har då `stale: true`), `uid` = profilen som läser (409 om det inte är den inloggade, se ovan). ≥ 99,5 % = utläst |
 | `DELETE /api/ebooks/:id/progress` | börja om / oläst |
 | `POST /api/ebooks/:id/marks` | `{ kind: bookmark\|highlight, locator, text, note, color (yellow\|green\|blue\|pink) }` – markeringens `locator` = `{ ch, start, end }` (textposition i kapitlet) |
 | `PUT\|DELETE /api/ebooks/marks/:mid` | ändra `note`/`color`, ta bort (bara egna) |

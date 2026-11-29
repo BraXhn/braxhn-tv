@@ -16,7 +16,7 @@ import * as ADM from '../iptv/admin.js';
 import * as PB from '../iptv/playback.js';
 import { catchupUrl, catchupWindow } from '../iptv/catchup.js';
 import { cleanHeaders } from '../iptv/net.js';
-import { screenBlock, ctx, allowUnrated } from '../http/context.js';
+import { screenBlock, ctx, allowUnrated, otherProfile } from '../http/context.js';
 import { route, user, img, admin } from '../http/router.js';
 import { sendPersonal, PERSONAL_KINDS, userLang } from '../notify.js';
 
@@ -197,6 +197,7 @@ route('GET', '/api/iptv/episodes/:eid/file', epFile, (c) => serveFile(c, 'episod
 route('HEAD', '/api/iptv/episodes/:eid/file', epFile, (c) => serveFile(c, 'episode', +c.p.eid));
 route('POST', '/api/iptv/progress', user, async (c) => {
   const b = await readJson(c.req);
+  if (otherProfile(c, b.uid)) return;
   const kind = b.kind === 'episode' ? 'episode' : 'movie', id = +b.id;
   if (!VOD.playable(c.user, kind, id)) return fail(c.res, 404, 'Finns inte');
   VOD.saveProgress(c.user, kind, id, b.position, b.duration);

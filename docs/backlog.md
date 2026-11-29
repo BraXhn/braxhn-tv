@@ -265,6 +265,11 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   (hinken 24 s i testet), en spelare i realtid väntar högst 60 ms och räknas 24 av 24 s. Live-TV och IPTV (catch-up,
   VOD) stoppar ffmpeg direkt vid `endSessions` (`noteRoot`/`rootsGone` i `auth.js`, `test/iptv.test.js`, rött före).
   Webbens skärmtidstext nämner musik och tid utan nät. **Inte provat:** riktiga appar och Chromecast mot takten för HLS.
+- 2026-11-29: Framsteg sparas inte längre på fel profil, gren `team/framsteg-profil-2026-11-29` (punkten *Framsteg kan
+  sparas på fel profil, och tappas tyst efter utloggning* från backloggen 2026-11-29). Webben skickar `uid` med
+  framstegen (`postProgress` i `web/js/core.js`: video.js, native.js, audio.js; läsaren, IPTV och knapparna via `api()`,
+  synken utan nät i offline.js), servern svarar 409 `other_profile` (`otherProfile` i `server/http/context.js`) och fliken laddas
+  om som den nya profilen; 401 ger inloggningen. `test/web-progress-profile.test.js` (7 fall, 5 röda före).
 - 2026-11-29: Återkallad inloggning slår igenom direkt, gren `team/session-tok-2026-11-29`. `DELETE /api/me/sessions/:sid`,
   utloggning och profilbyte lämnade enhetens mediatoken (24 h) och bildtoken (7 dygn) kvar; pågående strömmar
   (originalfilen) fortsatte efter alla sätt att logga ut, även borttaget konto; hemadressens engångskod gick att lösa in

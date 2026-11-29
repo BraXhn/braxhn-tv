@@ -44,6 +44,15 @@
 - **Webben: skärmtidens förklaring stämmer.** Texten i föräldrarnas skärmtidsdialog nämner nu musikvideor, att ljud
   räknas när regeln gäller ljud – musik från att låten börjar tills den tar slut, även om den pausas – och att tid
   utan nät i apparna räknas när appen får kontakt igen. Förut stod det att tid utan nät inte räknas.
+- **Webben: framsteg hamnar inte längre på fel profil efter ett profilbyte i en annan flik.** Bytte någon profil i
+  en annan flik fick hela webbläsaren den nya profilens inloggning, och filmen, avsnittet, ljudboken, podden eller
+  e-boken som var öppen i den första fliken sparade sedan sin position hos den nya profilen – barnets film kunde bli
+  "påbörjad" hos en vuxen och den vuxnas position skrivas över. Var man utloggad spelade filmen vidare utan att något
+  sparades. Nu skickar webben vilken profil som spelar (`uid`) med framstegen, servern svarar 409 och sparar inget när
+  det inte är den inloggade profilen, och fliken laddas om som den nya profilen med beskedet *Profilen byttes i en
+  annan flik*. Utloggad: spelaren stoppas och inloggningen visas med ett besked. Gäller även IPTV-filmer, knapparna
+  *Markera som läst/lyssnad* och positioner som sparats utan nät. Apparna skickar inget `uid` och fungerar som förut.
+  `test/web-progress-profile.test.js` (7 fall, 5 röda före).
 - **Säkerhet: en enhet du loggar ut slutar strömma direkt.** Tog du bort en enhet under *Mitt konto*, loggade ut
   eller bytte profil fanns enhetens strömlänkar (mediatoken, 24 timmar) och bildlänkar (7 dagar) kvar, så enheten kunde
   fortsätta titta. Strömmar som redan var igång fortsatte också efter *Logga ut alla andra enheter*, nytt lösenord,

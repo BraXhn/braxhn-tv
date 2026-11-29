@@ -115,6 +115,8 @@ function afterLogin(st) {
   // "Spela på…": den här webbläsaren blir en enhet som kan styras och styra. Laddar spelaren – när sidan är ritad.
   idle(startRemote);
   idle(restoreQueue);
+  // Fliken laddades om för att en annan flik bytte profil (reloadAsOther i core.js): säg varför
+  if (sessionStorageGet('bx_other')) { try { sessionStorage.removeItem('bx_other'); } catch {} toast(t('Profilen byttes i en annan flik – nu visas {name}.', { name: me.name }), { ms: 8000 }); }
   if (me.adminHere && me.update && !sessionStorageGet('upd' + me.update)) { sessionStorageSet('upd' + me.update); toast(t('Version {update} av BraXhn TV finns – se Administration', { update: me.update })); }
 }
 export async function boot({ fast = false } = {}) {

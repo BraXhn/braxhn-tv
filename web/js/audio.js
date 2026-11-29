@@ -1,7 +1,7 @@
 // Ljudspelaren (följer med mellan sidor): musik, ljudböcker och poddar, mediesession, lyssningsinställningar och jämn ljudnivå.
 // Musik spelas glapplöst/med övertoning av Web Audio-motorn (audioengine.js) när det går, annars av <audio id="maudio">.
 // M.audio är en fasad med samma gränssnitt som ett ljudelement (paused, play(), pause(), currentTime …) för resten av webben.
-import { $, $$, act, api, esc, fmtTime, imgUrl, keyClick, me, mediaKey, routeGen, status, store, toast, t } from './core.js';
+import { $, $$, act, api, esc, fmtTime, imgUrl, keyClick, me, mediaKey, postProgress, routeGen, status, store, toast, t } from './core.js';
 import { SLEEP, ensureLyricsPanel, loadLyrics, lyricsTick, setSleep, showLyrics, sleepDialog, toggleLyrics } from './audio-extras.js';
 import { audioCaps, lastBandwidth, measureBandwidth, saveData } from './player/caps.js';
 import { castAudio, castReady } from './player/cast.js';
@@ -295,8 +295,9 @@ function spokenSave(final) {
   const position = final ? s.duration : spokenPos();
   if (!final && position < 5) return;
   const url = s.kind === 'book' ? `/api/audiobooks/book/${s.id}/progress` : `/api/podcasts/episodes/${s.id}/progress`;
-  fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ position, speed: s.speed }), keepalive: true })
-    .then(r => r.json()).then(d => { if (d.screenTime) screenBadge(d.screenTime); if (d.stop && M.spoken === s && !M.audio.paused) { M.audio.pause(); toast(d.screenTime?.message || t('Tiden är slut för idag')); } }).catch(() => {});
+  // uid, 409 och 401: postProgress i core.js (en annan flik bytte profil → omladdning, utloggad → inloggningen)
+  postProgress(url, { position, speed: s.speed }, { keepalive: true, onLost: () => M.audio?.pause() })
+    .then(d => { if (!d) return; if (d.screenTime) screenBadge(d.screenTime); if (d.stop && M.spoken === s && !M.audio.paused) { M.audio.pause(); toast(d.screenTime?.message || t('Tiden är slut för idag')); } });
 }
 function spokenEnded() {
   const s = M.spoken, i = s.files.indexOf(M.sfile);

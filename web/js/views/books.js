@@ -82,8 +82,8 @@ views.book = async (id) => {
     const note = await promptDialog(t('Anteckning (valfri)'), { title: t('Bokmärke vid {pos}', { pos: fmtTime(pos) }), maxlength: 200, okLabel: t('Spara bokmärke') }); if (note === null) return;
     await api(`/audiobooks/book/${b.id}/bookmarks`, { method: 'POST', body: { position: pos, note } }); route();
   });
-  if ($('#bdone')) $('#bdone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/progress`, { method: 'POST', body: { position: b.duration } }); route(); });
-  if ($('#bundone')) $('#bundone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/progress`, { method: 'POST', body: { position: 0 } }); toast(t('Markerad som oläst')); route(); });
+  if ($('#bdone')) $('#bdone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/progress`, { method: 'POST', body: { position: b.duration, uid: me?.id } }); route(); });
+  if ($('#bundone')) $('#bundone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/progress`, { method: 'POST', body: { position: 0, uid: me?.id } }); toast(t('Markerad som oläst')); route(); });
   if ($('#bfeed')) $('#bfeed').onclick = () => feedDialog({ book: b.id, title: b.title });
   const playing = () => M.spoken?.kind === 'book' && M.spoken.id === b.id ? spokenPos() : null;
   if ($('#bchap')) $('#bchap').onclick = () => chapterEditor(b, { pos: playing, onSaved: () => route() });
@@ -156,7 +156,7 @@ const epRows = (eps, showPod) => `<table class="tracks">${eps.map((e, i) => `<tr
   <td class="r" style="white-space:nowrap">${iconButton({ icon: '▶', label: t('Spela {title}', { title: e.title }), data: { epplay: i } })} ${iconButton({ icon: e.played ? '↺' : '✓', label: `${e.played ? t('Markera som ej lyssnad') : t('Markera som lyssnad')}: ${e.title}`, data: { epdone: i } })}</td></tr>`).join('')}</table>`;
 function bindEps(eps) {
   $$('[data-epplay]').forEach(b => b.onclick = () => playSpoken(episodeSpoken(eps[+b.dataset.epplay])));
-  $$('[data-epdone]').forEach(b => b.onclick = act(async () => { const e = eps[+b.dataset.epdone]; await api(`/podcasts/episodes/${e.id}/progress`, { method: 'POST', body: { position: 0, played: !e.played } }); route(); }));
+  $$('[data-epdone]').forEach(b => b.onclick = act(async () => { const e = eps[+b.dataset.epdone]; await api(`/podcasts/episodes/${e.id}/progress`, { method: 'POST', body: { position: 0, played: !e.played, uid: me?.id } }); route(); }));
 }
 views.podcasts = async () => {
   store.set('pods', '1');

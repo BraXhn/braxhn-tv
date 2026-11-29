@@ -229,7 +229,7 @@ export function playVod(kind, id, { title = '', sub = '', duration = null, posit
     title, sub, kind, key: (kind === 'episode' ? 'e:' : 'v:') + id, duration, position,
     open: (ss) => api(`${base}?ss=${Math.floor(ss)}`, { method: 'POST', bg: true }),
     openHls: (ss) => api(`${base}?hls=1&ss=${Math.floor(ss)}`, { method: 'POST', bg: true }),
-    save: (pos, dur) => api('/iptv/progress', { method: 'POST', body: { kind, id, position: Math.round(pos), duration: dur ? Math.round(dur) : null }, bg: true }).catch(() => {}),
+    save: (pos, dur) => api('/iptv/progress', { method: 'POST', body: { kind, id, position: Math.round(pos), duration: dur ? Math.round(dur) : null, uid: me?.id }, bg: true }).catch(() => {}),
   }).catch(toastErr);
 }
 

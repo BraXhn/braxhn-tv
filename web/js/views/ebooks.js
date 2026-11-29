@@ -1,6 +1,6 @@
 // Vyer: e-böcker och serietidningar – biblioteket (alla böcker eller per serie) och bokens sida. Läsaren: views/reader.js.
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, fmtDate, libs, main, store, t, tn, toast, views } from '../core.js';
+import { $, $$, act, api, esc, fmtDate, libs, main, me, store, t, tn, toast, views } from '../core.js';
 import { route } from '../router.js';
 import { ebookCard, ebookCover, ebookFormat, shelfHtml } from '../ui/cards.js';
 import { iconButton } from '../ui/buttons.js';
@@ -90,7 +90,7 @@ views.ebook = async (id) => {
   });
   $('#ebdone').onclick = act(async () => {
     if (b.finished) await api(`/ebooks/${+b.id}/progress`, { method: 'DELETE' });
-    else await api(`/ebooks/${+b.id}/progress`, { method: 'POST', body: { percent: 100, finished: true } });
+    else await api(`/ebooks/${+b.id}/progress`, { method: 'POST', body: { percent: 100, finished: true, uid: me?.id } });
     toast(b.finished ? t('Markerad som oläst') : t('Markerad som utläst'));
     route();
   });
@@ -99,5 +99,5 @@ views.ebook = async (id) => {
     await api(`/ebooks/marks/${+x.dataset.mdel}`, { method: 'DELETE' }); route();
   }));
   // PDF: att öppna den räknas som påbörjad (sidan i webbläsarens läsare kan inte följas)
-  if (isPdf && !pc && !b.finished) $('#ebread').addEventListener('click', () => { api(`/ebooks/${+b.id}/progress`, { method: 'POST', body: { percent: 1 }, bg: true }).catch(() => {}); });
+  if (isPdf && !pc && !b.finished) $('#ebread').addEventListener('click', () => { api(`/ebooks/${+b.id}/progress`, { method: 'POST', body: { percent: 1, uid: me?.id }, bg: true }).catch(() => {}); });
 };

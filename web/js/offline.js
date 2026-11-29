@@ -386,8 +386,9 @@ export async function syncPositions() {
       const sent = e.pending;
       const path = e.kind === 'book' ? `/api/audiobooks/book/${e.id}/progress` : `/api/items/${e.file || e.id}/progress`;
       const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ position: sent.pos, at: sent.at, ...(e.duration ? { duration: e.duration } : {}) }) });
-      if (r.status === 401) break; // inte inloggad – nästa gång
+        body: JSON.stringify({ uid, position: sent.pos, at: sent.at, ...(e.duration ? { duration: e.duration } : {}) }) });
+      // 401 inte inloggad, 409 kakan hör nu till en annan profil (en annan flik bytte): nästa gång profilen är inloggad
+      if (r.status === 401 || r.status === 409) break;
       // Klart (eller titeln finns inte/får inte ses längre): ta bort ur kön, om ingen ny position sparats under tiden
       if (r.ok || r.status === 403 || r.status === 404) update(e.key, x => { if (x.pending?.at === sent.at && x.pending?.pos === sent.pos) delete x.pending; }, uid);
     }

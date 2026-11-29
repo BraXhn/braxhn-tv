@@ -4,7 +4,7 @@
 // lämnar läsaren; den syns som "Fortsätt läsa" på startsidan. Tangentbord, pekskärm och TV-fjärr: ← → byter sida
 // (vänds för manga), ↑ når verktygsfältet, Esc går tillbaka till boken.
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, main, onLeave, store, t, toast, toastErr, views } from '../core.js';
+import { $, $$, act, api, esc, main, me, onLeave, postProgress, store, t, toast, toastErr, views } from '../core.js';
 import { iconButton } from '../ui/buttons.js';
 import { openDialog, promptDialog } from '../ui/dialog.js';
 import { closeMenu, openMenu } from '../ui/menu.js';
@@ -74,9 +74,10 @@ views.read = async (id) => {
   function save(keepalive = false) {
     if (!R.dirty || !R.st) return;
     R.dirty = false;
-    const body = JSON.stringify({ locator: R.st.locator, percent: R.st.percent });
-    if (keepalive) { fetch(`/api/ebooks/${+b.id}/progress`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true }).catch(() => {}); return; }
-    api(`/ebooks/${+b.id}/progress`, { method: 'POST', body, bg: true }).catch(() => { R.dirty = true; });
+    // uid = profilen som läser: efter ett profilbyte i en annan flik svarar servern 409 och fliken laddas om (core.js)
+    const body = { locator: R.st.locator, percent: R.st.percent };
+    if (keepalive) { postProgress(`/api/ebooks/${+b.id}/progress`, body, { keepalive: true }); return; }
+    api(`/ebooks/${+b.id}/progress`, { method: 'POST', body: { ...body, uid: me?.id }, bg: true }).catch(() => { R.dirty = true; });
   }
   const toggleUi = (on = !R.ui) => { R.ui = on; rd.classList.toggle('noui', !on); };
   const onTap = (z) => {

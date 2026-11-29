@@ -32,7 +32,7 @@ import * as photos from '../photos.js';
 import * as ebooks from '../ebooks.js';
 import * as prestart from '../prestart.js';
 import { route, user, admin, img, adminAnywhere, isTrusted, curate } from '../http/router.js';
-import { forgetPhotoLibs, insideMedia, MEDIA_ROOT, ctx, listItems, itemsByIds, ageFilter, PROG, FROM, MAIN_ONLY, allowedFor, oneItem, similarTo, chaptersOf, groupNewEpisodes, invalidateProfile, screenBlock, libOk, restricted } from '../http/context.js';
+import { forgetPhotoLibs, insideMedia, MEDIA_ROOT, ctx, listItems, itemsByIds, ageFilter, PROG, FROM, MAIN_ONLY, allowedFor, oneItem, similarTo, chaptersOf, groupNewEpisodes, invalidateProfile, screenBlock, libOk, restricted, otherProfile } from '../http/context.js';
 
 // Bibliotek. Fälten i svaret (l.*: id, name, type, path, anime, nfo, home_video, count) läses av apparna – bara tillägg.
 // paths = alla bibliotekets mappar (path är den första).
@@ -324,7 +324,8 @@ route('GET', '/api/items/:id', user, (c) => {
   send(c.res, 200, out);
 });
 route('POST', '/api/items/:id/progress', user, async (c) => {
-  const { position, duration, at: atRaw } = await readJson(c.req);
+  const { position, duration, at: atRaw, uid } = await readJson(c.req);
+  if (otherProfile(c, uid)) return;
   let it = get('SELECT id, kind, parent_id, version_of, age, duration, title, tmdb_id, season, episode, credits_start FROM items WHERE id=? AND kind!=\'show\'', c.p.id);
   if (!it) return fail(c.res, 404, 'Finns inte');
   const credits = it.credits_start; // eftertexterna i filen som spelades (versioner kan skilja sig)

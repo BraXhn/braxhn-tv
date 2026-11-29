@@ -104,6 +104,8 @@ self.BX_I18N = {
   "Servern svarar inte – kontrollera att BraXhn TV körs": "The server is not responding – check that BraXhn TV is running",
   "Inte inloggad": "Not signed in",
   "Du har loggats ut – logga in igen för att fortsätta.": "You have been signed out – sign in again to continue.",
+  "Profilen byttes i en annan flik – nu visas {name}.": "The profile was switched in another tab – now showing {name}.",
+  "Framstegen hör till en annan profil": "The progress belongs to another profile",
   "Något gick fel – försök igen.": "Something went wrong – try again.",
   "Fel {status}": "Error {status}",
   "Idag": "Today",

@@ -175,6 +175,14 @@ export function insideMedia(p) {
   } catch { return null; }
 }
 export const ctx = (c) => ({ user: c.user, ip: clientIp(c.req) });
+// Framsteg (filmer, avsnitt, ljudböcker, poddar, e-böcker, IPTV): uid = profilen spelaren spelar för (webben skickar det).
+// Byter någon profil i en annan flik får hela webbläsaren en ny kaka, och en flik från före bytet får då inte spara på
+// den nya profilen: 409 med code other_profile, inget sparas. Utan uid (apparna, äldre webbflikar) som förut.
+export function otherProfile(c, uid) {
+  if (uid == null || Number(uid) === c.user.id) return false;
+  send(c.res, 409, { error: 'Framstegen hör till en annan profil', code: 'other_profile' });
+  return true;
+}
 
 // Installationsguiden (server/routes/setup.js): inte klar sedan första kontot skapades (setup_done=0).
 // Äldre installationer har ingen inställning – där räknas guiden som klar om det redan finns bibliotek.
