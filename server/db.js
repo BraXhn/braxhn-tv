@@ -226,6 +226,10 @@ addCol('items', 'version_of', 'INTEGER REFERENCES items(id) ON DELETE SET NULL')
 addCol('items', 'ep_guess', 'INTEGER NOT NULL DEFAULT 0');
 // Webbinloggning: 1 = håll inloggad i 30 dagar, 0 = bara tills webbläsaren stängs (och högst 12 h utan aktivitet)
 addCol('sessions', 'remember', 'INTEGER NOT NULL DEFAULT 1');
+// Media- och bildtoken: vilken inloggning (web/app, sessions.rowid) som begärde dem. När inloggningen tas bort, loggas
+// ut eller byter profil försvinner de med den (auth.js endSessions). NULL = äldre token eller utan inloggning bakom.
+addCol('sessions', 'parent', 'INTEGER');
+db.exec('CREATE INDEX IF NOT EXISTS sessions_parent ON sessions(parent) WHERE parent IS NOT NULL');
 // Delindex (bara versionerna): som vanligt index räknade statistiken (sqlite_stat1) NULL som många olika värden, så
 // med några hundra versioner trodde SQLite att version_of IS NULL gav ~200 rader och valde indexet för alla listor –
 // hela items i stället för bibliotekets index (5 000 filmer: 31 → 7 ms för id-listan). version_of=? använder det ändå.

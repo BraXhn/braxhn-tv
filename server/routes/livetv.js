@@ -78,7 +78,7 @@ route('GET', '/api/live/search', user, (c) => { if (liveOk(c, true)) send(c.res,
 route('POST', '/api/live/:cid/play', user, (c) => {
   if (!liveOk(c) || screenBlock(c)) return;
   if (!get('SELECT 1 FROM channels WHERE id=?', +c.p.cid)) return fail(c.res, 404, 'Kanalen finns inte');
-  const t = c.user.via !== 'cookie' || c.q.get('cast') === '1' ? createSession(c.user.id, 'media', { item: LIVE_SCOPE + (+c.p.cid), ip: clientIp(c.req) }) : null;
+  const t = c.user.via !== 'cookie' || c.q.get('cast') === '1' ? createSession(c.user.id, 'media', { from: c.user, item: LIVE_SCOPE + (+c.p.cid), ip: clientIp(c.req) }) : null;
   send(c.res, 200, { url: `/api/live/${+c.p.cid}/live.m3u8${t ? '?t=' + t : ''}`, token: t });
 });
 route('GET', '/api/live/:cid/live.m3u8', liveStream, async (c) => { if (liveOk(c) && !screenBlock(c)) await live.servePlaylist(c.res, +c.p.cid, c.q.get('t')); });
@@ -185,7 +185,7 @@ route('POST', '/api/dvr/recordings/:rid/stop', user, (c) => {
 route('POST', '/api/dvr/recordings/:rid/play', user, (c) => {
   if (!liveOk(c) || screenBlock(c)) return;
   const r = recFor(c); if (!r) return;
-  const t = c.user.via !== 'cookie' || c.q.get('cast') === '1' ? createSession(c.user.id, 'media', { item: REC_SCOPE + (+c.p.rid), ip: clientIp(c.req) }) : null;
+  const t = c.user.via !== 'cookie' || c.q.get('cast') === '1' ? createSession(c.user.id, 'media', { from: c.user, item: REC_SCOPE + (+c.p.rid), ip: clientIp(c.req) }) : null;
   const q = t ? '?t=' + t : '';
   if (r.status === 'recording') return send(c.res, 200, { url: `/api/dvr/recordings/${+c.p.rid}/live.m3u8${q}`, live: true });
   send(c.res, 200, { url: `/api/dvr/recordings/${+c.p.rid}/stream${q}` });

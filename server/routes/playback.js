@@ -51,7 +51,7 @@ route('GET', '/api/items/:id/offline', user, (c) => {
   const st = offline.status(it, q, c.user.id);
   if (st.status === 'missing') return fail(c.res, 404, st.error);
   if (st.status === 'ready') {
-    const t = createSession(c.user.id, 'media', { item: it.id, ip: clientIp(c.req) });
+    const t = createSession(c.user.id, 'media', { from: c.user, item: it.id, ip: clientIp(c.req) });
     st.url = `/api/stream/${it.id}/offline-file?q=${encodeURIComponent(q)}&t=${t}`;
     // Tillägg (webbappen, subs=1): textundertexterna som WebVTT med samma kortlivade token (titelns scope).
     // Bildundertexter och kommentarsspår följer inte med.
@@ -210,7 +210,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // Strömlänkar får en egen kortlivad token som bara gäller den här titeln (aldrig kontots token i URL:er)
   let token = null;
   const needTok = c.q.get('cast') === '1' || c.user.via !== 'cookie';
-  if (c.q.get('info') !== '1' && !warm && needTok) token = createSession(c.user.id, 'media', { item: it.id, ip: clientIp(c.req) });
+  if (c.q.get('info') !== '1' && !warm && needTok) token = createSession(c.user.id, 'media', { from: c.user, item: it.id, ip: clientIp(c.req) });
   const tq = token ? `?t=${token}` : '';
   const base = `/api/stream/${it.id}`;
   const hp = d.mode === 'direct' ? null : st.hlsParams(d, o, token);
@@ -313,7 +313,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
 async function prerollFor(c, movie, needTok) {
   const prefs = cinema.getPrefs(c.user.id);
   if (!cinema.enabled(prefs)) return [];
-  const tok = (scope) => needTok ? 't=' + createSession(c.user.id, 'media', { item: scope, ip: clientIp(c.req) }) : '';
+  const tok = (scope) => needTok ? 't=' + createSession(c.user.id, 'media', { from: c.user, item: scope, ip: clientIp(c.req) }) : '';
   const list = cinema.pickTrailers(c.user.id, movie, prefs.trailers, { age: ageFilter(c.user.id), taste: genreProfile(c.user.id) }).map(t => {
     const q = tok(TRAILER_SCOPE + t.tid);
     return { kind: 'trailer', itemId: t.itemId, trailerId: t.tid, title: t.title, url: `/api/trailers/${t.tid}/stream${q ? '?' + q : ''}`,

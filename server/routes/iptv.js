@@ -27,7 +27,7 @@ const liveOk = (c) => {
   return true;
 };
 const vodOk = (c) => { if (!VOD.vodAllowed(c.user)) { fail(c.res, 403, 'Filmer och serier från IPTV är inte tillgängliga i barnprofiler'); return false; } return true; };
-const mediaToken = (c, scope) => c.user.via !== 'cookie' || c.q.get('cast') === '1' ? createSession(c.user.id, 'media', { item: scope, ip: clientIp(c.req) }) : null;
+const mediaToken = (c, scope) => c.user.via !== 'cookie' || c.q.get('cast') === '1' ? createSession(c.user.id, 'media', { from: c.user, item: scope, ip: clientIp(c.req) }) : null;
 
 // ---------- kanaler och guide ----------
 route('GET', '/api/iptv/channels', user, (c) => {

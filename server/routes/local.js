@@ -1,7 +1,7 @@
 // Hemma via den publika adressen (server/localaddr.js): serverns adresser på hemnätet, provanropet som bara svarar på
 // hemnätet, och webbens byte till hemadressen med en engångskod. Inget här ändrar vad som räknas som hemma – det
 // avgörs som förut av isTrusted/isLocalReq för varje förfrågan.
-import { get } from '../db.js';
+import { get, now } from '../db.js';
 import { send, fail, readJson, clientIp, isHttps, isLocalReq } from '../util.js';
 import { audit, cookieHeader, createSession } from '../auth.js';
 import { route, pub, user } from '../http/router.js';
@@ -29,7 +29,7 @@ route('POST', '/api/local/handoff', user, (c) => {
   if (c.user.kind !== 'web') return fail(c.res, 400, 'Bara för webben');
   const addrs = local.addresses();
   if (!addrs.length) return fail(c.res, 404, 'Servern känner inte till någon adress på hemnätet. Administratören kan ange den under Administration → Hemadressen.');
-  send(c.res, 200, { code: local.newCode(c.user.id, !!c.user.remember), addrs, ttl: local.TTL }, NOSTORE);
+  send(c.res, 200, { code: local.newCode(c.user.id, !!c.user.remember, c.user.sid), addrs, ttl: local.TTL }, NOSTORE);
 });
 
 // På hemadressen: koden blir en vanlig webbinloggning för samma profil. Bara från hemnätet, en gång, inom två minuter.
@@ -39,7 +39,9 @@ route('POST', '/api/local/redeem', pub, async (c) => {
   if (!isLocalReq(c.req)) return fail(c.res, 403, 'Det här fungerar bara på hemnätverket');
   const { code } = await readJson(c.req, 4096);
   const v = local.takeCode(code);
-  const u = v && get('SELECT id, name FROM users WHERE id=?', v.uid);
+  // Inloggningen som begärde koden måste finnas kvar (utloggad, borttagen eller utgången: koden gäller inte)
+  const alive = v && (v.sid == null || get('SELECT 1 FROM sessions WHERE rowid=? AND user_id=? AND expires > ?', v.sid, v.uid, now()));
+  const u = alive && get('SELECT id, name FROM users WHERE id=?', v.uid);
   if (!u) return fail(c.res, 400, 'Länken har redan använts eller gått ut – öppna den igen från Mitt konto');
   audit('login_ok', { ip, user: u, detail: 'webb, hemadressen' });
   const token = createSession(u.id, 'web', { ua: c.req.headers['user-agent'], ip, remember: v.remember });

@@ -11,7 +11,7 @@
 // /api/music/albums/:aid) ligger i samma fil och i samma inbördes ordning.
 import { getSetting, get, dbProblem, DB_TEXT } from '../db.js';
 import { clientIp, isPrivate, inCidr, fail, isHttps, send, viaRelay } from '../util.js';
-import { userFromReq, calendarUser, require2faRemote, audit, cookieHeader } from '../auth.js';
+import { userFromReq, calendarUser, require2faRemote, audit, cookieHeader, rootOf, trackLive, AUTH_ROOT } from '../auth.js';
 import * as acme from '../acme.js';
 import * as pk from '../passkeys.js';
 import { mfaTrusted } from '../sso.js';
@@ -216,6 +216,12 @@ export async function handle(req, res) {
     // utan kaka nekas också från annan origin (skyddar mot inloggnings-CSRF).
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && c.user?.via === 'cookie' && !sameOrigin(req)) return fail(res, 403, 'Förfrågan från annan webbplats nekades');
     if (!c.user && !['GET', 'HEAD'].includes(req.method) && !sameOrigin(req) && r.method === 'POST' && /\/api\/(login|setup|passkey\/login|invite\/[^/]+|sso\/link\/[^/]+|local\/redeem)$/.test(url.pathname) && req.headers.origin) return fail(res, 403, 'Förfrågan från annan webbplats nekades');
+    // Pågående förfrågan med inloggning: stängs direkt om inloggningen återkallas eller behörigheten ändras (auth.js endSessions)
+    if (c.user && c.user.sid != null) {
+      const root = rootOf(c.user);
+      req[AUTH_ROOT] = root;
+      trackLive({ res, req, uid: c.user.id, root, item: r.media && /^\/api\/stream\/\d+\//.test(url.pathname) ? +p.id : null });
+    }
     // Fel med e.status är avsedda för användaren; övriga loggas och ger "Internt fel"
     try { return await r.fn(c); }
     catch (e) {

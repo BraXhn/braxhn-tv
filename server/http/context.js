@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting, get, all } from '../db.js';
 import { clientIp, fail, send, isLocalReq } from '../util.js';
+import { dropLive } from '../auth.js';
 import * as act from '../activity.js';
 import * as ver from '../versions.js';
 import * as screen from '../screentime.js';
@@ -82,6 +83,19 @@ export function allowedFor(uid, it) {
   if (age == null && from) age = get('SELECT age FROM items WHERE id=?', from)?.age;
   return age == null ? allowUnrated() : age <= max;
 }
+/**
+ * Behörigheten har minskat för profilerna uids (lägre åldersgräns, färre bibliotek): pågående strömmar av titlar de inte
+ * längre får se stängs direkt och omkodningarna av dem stoppas. Nya förfrågningar nekas ändå (mediaItem), men en ström
+ * som redan var igång (originalfilen) fortsatte annars tills filen var slut. Tillåtna titlar fortsätter.
+ */
+export function recheckStreams(uids) {
+  const set = new Set(uids), cache = new Map();
+  const ok = (uid, id) => { const k = uid + ':' + id; if (!cache.has(k)) cache.set(k, allowedFor(uid, get('SELECT * FROM items WHERE id=?', id))); return cache.get(k); };
+  dropLive(e => set.has(e.uid) && e.item != null && !ok(e.uid, e.item));
+  for (const a of act.listActive()) if (set.has(a.userId) && !ok(a.userId, a.itemId)) st.stopUserSessions(a.itemId, a.userId);
+}
+/** Pågående strömmar (originalfilen, HLS) av titlarna itemIds för användaren stängs – administratörens och föräldrarnas stopp */
+export const dropStreams = (uid, itemIds) => { const ids = new Set(itemIds); return dropLive(e => e.uid === uid && ids.has(e.item)); };
 /** Begränsad på något sätt (åldersgräns eller bibliotek)? Då kontrolleras även bilder och liknande billiga routes. */
 export const restricted = (uid) => { const pm = permsOf(uid); return pm.maxAge != null || pm.libs != null; };
 // Fotobibliotekens id → kids (libraries.kids), en kort stund i minnet (allowedFor anropas per titel i listor)

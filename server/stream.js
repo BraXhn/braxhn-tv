@@ -12,6 +12,7 @@ import * as jobs from './jobs.js';
 import { SubReader, vttParser } from './subreader.js';
 import { ffcaps, ffReady, vulkanDevice } from './ffcaps.js';
 import { autoMaxTranscodes } from './envcheck.js';
+import { AUTH_ROOT, onSessionsEnded } from './auth.js';
 import { dropLeading } from './tslead.js';
 import * as opengop from './opengop.js';
 
@@ -1609,6 +1610,7 @@ export function claimWarm(it, query, userId) {
 export async function serveInit(req, res, it, query, userId) {
   if (wasDropped(query, userId)) return fail(res, 409, 'Uppspelningen har startats om på ett annat ställe');
   const s = sessionFor(it, query, userId);
+  noteRoot(s, req);
   if (s.d.fmt !== 'fmp4') return fail(res, 404, 'Inget initsegment');
   const t0 = Date.now();
   // Remux (HLS-muxern): initfilen är färdigskriven när första mediasegmentet finns.
@@ -1688,6 +1690,7 @@ export async function serveSegment(req, res, it, n, query, userId) {
   if (!(Number.isInteger(n) && n >= 0 && n < total)) return fail(res, 404, 'Segment finns inte');
   let waitMs = 0;
   s.reqN = n; s.reqAt = Date.now(); s.ip = clientIp(req); // ip: vilken enhet som hämtar (stopUserSessions)
+  noteRoot(s, req);
   if (!complete(s, n)) {
     s.waiting++;
     const w0 = Date.now();
@@ -1866,6 +1869,20 @@ export function dropPlayback(itemIds, userId, pid) {
   noteDropped(userId, pid);
   return n;
 }
+// Inloggningarna (auth.js rootOf) som hämtat från omkodningen. När alla har loggats ut eller tagits bort stoppas ffmpeg
+// direkt (endSessions) – deras förfrågningar nekas ändå, men omkodningen gick annars vidare tills städningen.
+function noteRoot(s, req) {
+  const r = req?.[AUTH_ROOT];
+  if (r == null) return;
+  if (!s.roots) s.roots = new Set();
+  if (s.roots.size < 16) s.roots.add(r);
+}
+onSessionsEnded((gone) => {
+  for (const s of sessions.values()) {
+    if (!s.roots?.size || ![...s.roots].every(r => gone.has(r))) continue;
+    s.stoppedAt = Date.now(); s.warm = 0; stopProc(s);
+  }
+});
 const dropped = new Map(); // "användare:pid" → när uppspelningen startades om på ett annat ställe eller stoppades
 function noteDropped(userId, pid) {
   if (dropped.size > 1000) dropped.clear();

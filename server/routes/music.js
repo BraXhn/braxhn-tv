@@ -54,7 +54,7 @@ route('GET', '/api/music/albums/:aid/offline', user, (c) => {
   send(c.res, 200, { id: a.id, title: a.title, artist: a.artist, artistId: a.artistId, year: a.year, cover: a.cover, duration: a.duration,
     tracks: a.trackList.map(t => ({ id: t.id, title: t.title, track: t.track, disc: t.disc, duration: t.duration, artist: t.artist, codec: t.codec, gain: t.gain, peak: t.peak,
       albumGain: t.albumGain, albumPeak: t.albumPeak, gapless: t.gapless,
-      url: `/api/music/tracks/${t.id}/stream?a=${caps}&t=${createSession(c.user.id, 'media', { item: -t.id, ip })}` })) });
+      url: `/api/music/tracks/${t.id}/stream?a=${caps}&t=${createSession(c.user.id, 'media', { from: c.user, item: -t.id, ip })}` })) });
 });
 route('GET', '/api/music/artists/:arid', user, (c) => {
   const a = music.artist(+c.p.arid, c.user.id);
@@ -92,7 +92,7 @@ route('HEAD', '/api/music/videos/:vid/stream', mvStream, serveMv);
 route('GET', '/api/music/videos/:vid/play', user, (c) => {
   const v = mvRow(c); if (!v) return;
   if (screenBlock(c)) return;
-  const token = c.user.via !== 'cookie' ? createSession(c.user.id, 'media', { item: mvideo.MV_SCOPE + v.id, ip: clientIp(c.req) }) : null;
+  const token = c.user.via !== 'cookie' ? createSession(c.user.id, 'media', { from: c.user, item: mvideo.MV_SCOPE + v.id, ip: clientIp(c.req) }) : null;
   const q = token ? '?t=' + token : '';
   send(c.res, 200, { url: `/api/music/videos/${v.id}/stream${q}`, mp4: `/api/music/videos/${v.id}/stream${q ? q + '&' : '?'}mp4=1`, mime: MIME[path.extname(v.path).toLowerCase()] || 'video/mp4' });
 });
@@ -177,7 +177,7 @@ route('HEAD', '/api/music/tracks/:tid/stream', audio, (c) => { const t = trackRo
 // Kortlivad länk till ett spår (för appar, Chromecast och AirPlay)
 route('GET', '/api/music/tracks/:tid/play', user, (c) => {
   const t = trackRow(c); if (!t || screenBlock(c, { audio: true })) return;
-  const tok = createSession(c.user.id, 'media', { item: -t.id, ip: clientIp(c.req) });
+  const tok = createSession(c.user.id, 'media', { from: c.user, item: -t.id, ip: clientIp(c.req) });
   send(c.res, 200, { url: `/api/music/tracks/${t.id}/stream?t=${tok}` });
 });
 route('POST', '/api/music/tracks/:tid/played', user, (c) => {

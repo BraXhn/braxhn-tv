@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import { get, getSetting, setSetting, run, now, all, tx } from '../db.js';
 import * as privacy from '../privacy.js';
 import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, isLocalReq } from '../util.js';
-import { weakPassword, hashPw, audit, cookieHeader, createSession, ipBlocked, userLocked, noteFail, checkPw, dummyCheck, require2faRemote, verifyTotp, useRecoveryCode, clearFails, clearCookies, newTotpSecret, totpUri, newRecoveryCodes, listSessions, ipKey,
+import { weakPassword, hashPw, audit, cookieHeader, createSession, ipBlocked, userLocked, noteFail, checkPw, dummyCheck, require2faRemote, verifyTotp, useRecoveryCode, clearFails, clearCookies, newTotpSecret, totpUri, newRecoveryCodes, listSessions, ipKey, endSessions,
   quickConnectOn, qcCreate, qcFind, qcFindCode, qcApprove, qcRemove, QC_TTL } from '../auth.js';
 import { hasTmdb } from '../scanner.js';
 import * as pk from '../passkeys.js';
@@ -20,7 +20,7 @@ import * as family from '../familyfilter.js';
 import * as sso from '../sso.js';
 import * as localaddr from '../localaddr.js';
 import { route, pub, isTrusted, adminAnywhere, user, has2fa, curateHere, curateAnywhere } from '../http/router.js';
-import { ctx, householdRoot, canManage, setupPending, canDownload } from '../http/context.js';
+import { ctx, householdRoot, canManage, setupPending, canDownload, recheckStreams } from '../http/context.js';
 
 // Hälsokontroll (Docker HEALTHCHECK): databasen måste svara, annars startas containern om
 route('GET', '/api/health', pub, (c) => {
@@ -184,12 +184,15 @@ route('POST', '/api/invite/:token', pub, async (c) => {
   const keep = remember !== false;
   send(c.res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(createSession(uid, 'web', { ...meta, remember: keep }), isHttps(c.req), keep) });
 });
+// Alla andra inloggningar i kontot (och dess profiler) med deras media- och bildtoken – den egna enhetens token
+// (t.ex. en pågående Chromecast) får vara kvar (auth.js endSessions)
+const OTHERS = 'user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1) AND rowid != ?2 AND (parent IS NULL OR parent != ?2)';
 route('POST', '/api/logout', user, (c) => {
-  run('DELETE FROM sessions WHERE token=?', c.user.tokenHash);
+  endSessions('rowid=?', [c.user.sid], { except: c.res });
   send(c.res, 200, { ok: true }, { 'Set-Cookie': clearCookies() });
 });
 // Bildtoken för appar (bilder laddas via URL och kan inte skicka Authorization-header)
-route('POST', '/api/media-token', user, (c) => send(c.res, 200, { token: createSession(c.user.id, 'img'), ttl: 7 * 86400 }));
+route('POST', '/api/media-token', user, (c) => send(c.res, 200, { token: createSession(c.user.id, 'img', { from: c.user }), ttl: 7 * 86400 }));
 
 route('POST', '/api/me/password', user, async (c) => {
   const { current, password } = await readJson(c.req);
@@ -200,7 +203,7 @@ route('POST', '/api/me/password', user, async (c) => {
   run('UPDATE users SET pass=?, pw_changed=? WHERE id=?', await hashPw(password), now(), c.user.id);
   // Logga ut alla andra enheter
   // alla andra, även media/bildtoken och profilernas sessioner (en profil kan byta tillbaka till kontot)
-  run('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1) AND token != ?2', c.user.id, c.user.tokenHash);
+  endSessions(OTHERS, [c.user.id, c.user.sid]);
   // Lösenord för musikappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
   revokeSubsonicHousehold(c.user.parent_id || c.user.id);
   audit('password_changed', ctx(c));
@@ -231,7 +234,7 @@ route('POST', '/api/me/2fa/enable', user, async (c) => {
   if (step < 0) return fail(c.res, 400, 'Koden stämmer inte – kontrollera att klockan i telefonen går rätt');
   const rc = newRecoveryCodes();
   run('UPDATE users SET totp_secret=totp_pending, totp_pending=NULL, totp_enabled=1, totp_last=?, recovery=? WHERE id=?', step, JSON.stringify(rc.hashes), c.user.id);
-  run('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1) AND token != ?2', c.user.id, c.user.tokenHash);
+  endSessions(OTHERS, [c.user.id, c.user.sid]);
   // Lösenord för musikappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
   revokeSubsonicHousehold(c.user.parent_id || c.user.id);
   audit('2fa_enabled', ctx(c));
@@ -263,12 +266,13 @@ route('POST', '/api/me/2fa/recovery', user, async (c) => {
 // Inloggade enheter
 route('GET', '/api/me/sessions', user, (c) => send(c.res, 200, listSessions(c.user.id, c.user.tokenHash)));
 route('DELETE', '/api/me/sessions/:sid', user, (c) => {
-  run('DELETE FROM sessions WHERE rowid=? AND user_id=?', +c.p.sid, c.user.id);
+  // Enhetens media- och bildtoken och pågående strömmar följer med (andra enheter påverkas inte)
+  endSessions('rowid=? AND user_id=?', [+c.p.sid, c.user.id], { except: c.res });
   audit('session_revoked', ctx(c));
   send(c.res, 200, { ok: true });
 });
 route('POST', '/api/me/sessions/revoke-others', user, (c) => {
-  run('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1) AND token != ?2', c.user.id, c.user.tokenHash);
+  endSessions(OTHERS, [c.user.id, c.user.sid]);
   // Lösenord för musikappar (hushållets) återkallas också – nytt lösenord betyder ofta att det gamla läckt
   revokeSubsonicHousehold(c.user.parent_id || c.user.id);
   audit('sessions_revoked_all', ctx(c));
@@ -452,6 +456,8 @@ route('PUT', '/api/profiles/:pid', user, async (c) => {
   }
   if (color !== undefined) run('UPDATE users SET color=? WHERE id=?', color ? String(color).slice(0, 20) : null, p.id);
   if (familyFilter !== undefined) family.setMode(p.id, familyFilter || '');
+  // Lägre åldersgräns: pågående strömmar av titlar över den nya gränsen stoppas direkt
+  if (maxAge !== undefined && p.id !== root) recheckStreams([p.id]);
   audit('profile_updated', { ...ctx(c), detail: p.name });
   send(c.res, 200, { ok: true });
 });
@@ -460,6 +466,8 @@ route('DELETE', '/api/profiles/:pid', user, (c) => {
   const p = get('SELECT * FROM users WHERE id=? AND parent_id=?', +c.p.pid, root);
   if (!p) return fail(c.res, 404, 'Finns inte');
   if (!canManage(c, root)) return fail(c.res, 403, 'Bara huvudkontot kan ta bort profiler');
+  // Profilens inloggningar, token och pågående strömmar först (raderna skulle annars bara försvinna med ON DELETE CASCADE)
+  endSessions('user_id=?', [p.id], { except: c.res });
   tx(() => { privacy.eraseTraces([p.id]); run('DELETE FROM users WHERE id=?', p.id); });
   audit('profile_deleted', { ...ctx(c), detail: `#${p.id}` });
   send(c.res, 200, { ok: true });
@@ -502,7 +510,8 @@ route('POST', '/api/profiles/switch', user, async (c) => {
     if (needs) switchFails.delete(t.id);
   }
   const meta = { ua: c.req.headers['user-agent'], ip };
-  run('DELETE FROM sessions WHERE token=?', c.user.tokenHash);
+  // Förra profilens media- och bildtoken på enheten följer med (en barnprofil ärver dem inte)
+  endSessions('rowid=?', [c.user.sid], { except: c.res });
   audit('profile_switched', { ip, user: t, detail: `från ${me.name}` });
   if (c.user.kind === 'app') return send(c.res, 200, { ok: true, token: createSession(t.id, 'app', meta), user: { id: t.id, name: t.name, is_admin: t.is_admin } });
   // Profilbyte behåller valet "Håll mig inloggad" från inloggningen

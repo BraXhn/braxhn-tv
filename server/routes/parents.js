@@ -12,7 +12,7 @@ import * as act from '../activity.js';
 import * as ver from '../versions.js';
 import * as parents from '../parents.js';
 import { route, user } from '../http/router.js';
-import { ctx, itemsByIds } from '../http/context.js';
+import { ctx, itemsByIds, dropStreams } from '../http/context.js';
 
 const viewer = (c) => get('SELECT id, parent_id, max_age FROM users WHERE id=?', c.user.id);
 /** Barnprofilen i adressen, eller 404 (samma svar för andra hushåll som för profiler som inte finns) */
@@ -44,10 +44,12 @@ route('POST', '/api/parents/:pid/stop', user, (c) => {
     n++;
     // Alla versioner av titeln (strömmen kan gälla en annan fil än huvudraden) – samma som administratörens stopp
     const main = get('SELECT * FROM items WHERE id=?', s.itemId);
-    for (const id of main ? ver.versionsOf(main).map(x => x.id) : [s.itemId]) {
+    const ids = main ? ver.versionsOf(main).map(x => x.id) : [s.itemId];
+    for (const id of ids) {
       st.stopUserSessions(id, k.id);
       run("DELETE FROM sessions WHERE user_id=? AND kind='media' AND scope_item=?", k.id, id);
     }
+    dropStreams(k.id, ids); // originalfilen som redan skickas
   }
   if (n) audit('stream_stopped', { ...ctx(c), detail: `${k.name}: ${n} (föräldraöversikten)` });
   send(c.res, 200, { stopped: n });

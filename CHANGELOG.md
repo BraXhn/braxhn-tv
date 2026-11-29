@@ -1,6 +1,19 @@
 # Ändringar
 
 ## Ej utgiven
+- **Säkerhet: en enhet du loggar ut slutar strömma direkt.** Tog du bort en enhet under *Mitt konto*, loggade ut
+  eller bytte profil fanns enhetens strömlänkar (mediatoken, 24 timmar) och bildlänkar (7 dagar) kvar, så enheten kunde
+  fortsätta titta. Strömmar som redan var igång fortsatte också efter *Logga ut alla andra enheter*, nytt lösenord,
+  tvåstegsverifiering och när administratören tog bort kontot, och engångskoden till hemadressen gick att lösa in i
+  två minuter efter att webbsessionen som begärde den loggats ut. Nu minns varje media- och bildtoken vilken inloggning
+  som begärde den (`sessions.parent`), och allt som avslutar en inloggning tar bort dess token och koder, stänger dess
+  pågående förfrågningar och stoppar omkodningar som bara den hämtade från (`endSessions` i `server/auth.js`). Andra
+  enheter i samma konto påverkas inte, och *Logga ut alla andra enheter* låter numera den egna enhetens Chromecast
+  fortsätta. Stänger administratören av fjärråtkomst stoppas pågående strömmar utifrån, och sänks en profils
+  åldersgräns eller tas ett bibliotek bort stoppas strömmar som inte längre är tillåtna (förut nekades bara nya
+  förfrågningar). Administratörens och föräldrarnas *Stoppa* och slut på skärmtiden stänger nu även originalfilen som
+  redan skickas. Token som skapats före uppdateringen saknar koppling och gäller som förut tills de går ut.
+  `test/security-review6.test.js` (12 fall).
 - **Windows-appen: spelarraden kommer fram när du rör musen.** Sedan 1.4.3 syntes raderna i den inbyggda spelaren
   bara vid paus. Felet: appen kontrollerar att fönstret under muspekaren är appens eget, och det osynliga lagret som
   tar emot musen över bilden räknades som ett annat programs fönster – så ingen rörelse över filmen räknades, och

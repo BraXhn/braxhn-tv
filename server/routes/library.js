@@ -735,7 +735,7 @@ route('HEAD', '/api/trailers/:tid/stream', trailerStream, serveTrailer);
 route('GET', '/api/trailers/:tid/play', user, (c) => {
   const t = trailerFor(c); if (!t) return;
   if (screenBlock(c)) return; // skärmtid gäller även trailers
-  const token = c.user.via !== 'cookie' ? createSession(c.user.id, 'media', { item: TRAILER_SCOPE + t.id, ip: clientIp(c.req) }) : null;
+  const token = c.user.via !== 'cookie' ? createSession(c.user.id, 'media', { from: c.user, item: TRAILER_SCOPE + t.id, ip: clientIp(c.req) }) : null;
   send(c.res, 200, { url: `/api/trailers/${t.id}/stream${token ? '?t=' + token : ''}`, mime: MIME[path.extname(t.path).toLowerCase()] || 'video/mp4' });
 });
 // Temamusik: theme.mp3/theme.m4a i titelns mapp (bara titlar profilen får se). Webben spelar den svagt på titelsidan.

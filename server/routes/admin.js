@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE } from '../db.js';
 import { send, readJson, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate } from '../util.js';
-import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn } from '../auth.js';
+import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
 import * as st from '../stream.js';
 import * as act from '../activity.js';
@@ -22,7 +22,7 @@ import * as metrics from '../metrics.js';
 import * as dlna from '../dlna.js';
 import * as mediaImport from '../mediaimport.js';
 import { route, admin, user, adminAnywhere, curateAnywhere, curate2fa, trustVpn, isTrusted } from '../http/router.js';
-import { ctx, MEDIA_ROOT, allowUnrated, invalidateProfile, insideMedia } from '../http/context.js';
+import { ctx, MEDIA_ROOT, allowUnrated, invalidateProfile, insideMedia, recheckStreams, dropStreams } from '../http/context.js';
 import * as cinema from '../cinema.js';
 import * as jobs from '../jobs.js';
 import * as subsonic from '../subsonic.js';
@@ -99,6 +99,8 @@ function savePerms(uid, p) {
   if ('maxStreams' in p) run('UPDATE users SET max_streams=? WHERE id=?', p.maxStreams, uid);
   // Korta cacher per användare (smarta listor) räknas om direkt – titlar och strömmar kontrolleras alltid på nytt
   listen.clearSmartCache();
+  // Färre bibliotek: pågående strömmar från bibliotek kontot (och profilerna, som ärver) inte längre når stoppas direkt
+  if ('libraries' in p) recheckStreams(all('SELECT id FROM users WHERE id=?1 OR parent_id=?1', uid).map(r => r.id));
 }
 const permsText = (p) => [p.libraries !== undefined && (p.libraries == null ? 'alla bibliotek' : `bibliotek ${p.libraries.join(',') || 'inga'}`),
   p.canDownload !== undefined && (p.canDownload ? 'nedladdning på' : 'nedladdning av'),
@@ -117,6 +119,8 @@ route('POST', '/api/users', admin, async (c) => {
   audit('user_created', { ...ctx(c), detail: `${name.trim()}${isAdmin ? ' (admin)' : ''}` });
   send(c.res, 200, { ok: true, id: uid });
 });
+// Kontot och dess profiler (sessions.user_id), för endSessions
+const HOUSEHOLD = 'user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1)';
 route('PUT', '/api/users/:id', admin, async (c) => {
   const b = await readJson(c.req);
   const { password, isAdmin, remoteAllowed, reset2fa, logoutAll } = b;
@@ -130,16 +134,22 @@ route('PUT', '/api/users/:id', admin, async (c) => {
   if (password) {
     const weak = weakPassword(password, target.name); if (weak) return fail(c.res, 400, weak);
     run('UPDATE users SET pass=?, pw_changed=? WHERE id=?', await hashPw(password), now(), target.id);
-    run('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1)', target.id); subsonic.revokeHousehold(target.id); changes.push('nytt lösenord');
+    // Alla inloggningar, media- och bildtoken och pågående strömmar i hushållet (auth.js endSessions)
+    endSessions(HOUSEHOLD, [target.id], { except: c.res }); subsonic.revokeHousehold(target.id); changes.push('nytt lösenord');
   }
   if (isAdmin != null && target.id !== c.user.id) { run('UPDATE users SET is_admin=? WHERE id=?', isAdmin ? 1 : 0, target.id); changes.push(isAdmin ? 'admin' : 'ej admin'); }
   if (remoteAllowed != null) {
     // Profilerna ärver kontots fjärråtkomst
     run('UPDATE users SET remote_allowed=?1 WHERE id=?2 OR parent_id=?2', remoteAllowed ? 1 : 0, target.id); changes.push(remoteAllowed ? 'fjärråtkomst på' : 'fjärråtkomst av');
-    if (!remoteAllowed) run("DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1) AND kind IN ('media','img')", target.id);
+    if (!remoteAllowed) {
+      endSessions(HOUSEHOLD + " AND kind IN ('media','img')", [target.id]);
+      // Pågående förfrågningar utifrån (strömmar, SSE) stängs – nya nekas av remoteDenied, hemma fortsätter allt
+      const hh = new Set(all('SELECT id FROM users WHERE id=?1 OR parent_id=?1', target.id).map(r => r.id));
+      dropLive(e => hh.has(e.uid) && !isTrusted(e.req));
+    }
   }
   if (reset2fa) { run('UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_pending=NULL, recovery=NULL WHERE id=?', target.id); changes.push('2FA återställd'); }
-  if (logoutAll) { run('DELETE FROM sessions WHERE user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1) AND token != ?2', target.id, c.user.tokenHash); subsonic.revokeHousehold(target.id); changes.push('utloggad överallt'); }
+  if (logoutAll) { endSessions(HOUSEHOLD + ' AND rowid != ?2 AND (parent IS NULL OR parent != ?2)', [target.id, c.user.sid]); subsonic.revokeHousehold(target.id); changes.push('utloggad överallt'); }
   audit('user_updated', { ...ctx(c), detail: `${target.name}: ${changes.join(', ')}` });
   send(c.res, 200, { ok: true });
 });
@@ -164,6 +174,8 @@ route('DELETE', '/api/users/:id', admin, (c) => {
   const t = get('SELECT name FROM users WHERE id=?', +c.p.id);
   // Profilerna försvinner med kontot (deras sessioner tas bort via ON DELETE CASCADE)
   // Historik, loggrader och liknande som inte följer med automatiskt rensas först (privacy.js)
+  // Inloggningar, token och pågående strömmar först – med ON DELETE CASCADE försvann raderna men strömmarna fortsatte
+  endSessions(HOUSEHOLD, [+c.p.id]);
   tx(() => { privacy.eraseTraces(privacy.householdIds(+c.p.id)); run('DELETE FROM users WHERE parent_id=?', +c.p.id); run('DELETE FROM users WHERE id=?', +c.p.id); });
   audit('user_deleted', { ...ctx(c), detail: t ? `#${+c.p.id}` : null });
   send(c.res, 200, { ok: true });
@@ -288,10 +300,12 @@ route('POST', '/api/activity/:key/stop', admin, (c) => {
   if (!s) return fail(c.res, 404, 'Uppspelningen finns inte längre');
   // Alla versioner av filmen (strömmen kan gälla en annan fil än huvudraden)
   const main = get('SELECT * FROM items WHERE id=?', s.itemId);
-  for (const id of main ? ver.versionsOf(main).map(v => v.id) : [s.itemId]) {
+  const ids = main ? ver.versionsOf(main).map(v => v.id) : [s.itemId];
+  for (const id of ids) {
     st.stopUserSessions(id, s.userId);
     run("DELETE FROM sessions WHERE user_id=? AND kind='media' AND scope_item=?", s.userId, id);
   }
+  dropStreams(s.userId, ids); // originalfilen som redan skickas
   audit('stream_stopped', { ...ctx(c), detail: `${s.user}: ${s.itemId}` });
   send(c.res, 200, { ok: true });
 });

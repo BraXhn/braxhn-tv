@@ -24,6 +24,7 @@ import os from 'node:os';
 import net from 'node:net';
 import { getSetting, setSetting } from './db.js';
 import { isPrivate, viaRelay, peerIp } from './util.js';
+import { onSessionsEnded } from './auth.js';
 
 export const TTL = 120;      // sekunder som ett prov (n) och en engångskod gäller
 export const MAX_ADDRS = 4;  // klienten provar alla samtidigt
@@ -108,17 +109,18 @@ export function proof(n) {
 }
 
 // ---------- engångskoder för webben ----------
-const codes = new Map(); // sha256(kod) → { uid, remember, exp }
+const codes = new Map(); // sha256(kod) → { uid, remember, exp, sid } (sid = webbinloggningen som begärde koden)
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 function sweep() { const t = now(); for (const [k, v] of codes) if (v.exp < t) codes.delete(k); }
-/** Ny engångskod för användaren (högst fem samtidigt per användare, de äldsta tas bort) */
-export function newCode(uid, remember) {
+/** Ny engångskod för användaren (högst fem samtidigt per användare, de äldsta tas bort). sid = inloggningen som
+ *  begär den: när den loggas ut eller tas bort slutar koden gälla (endSessions i auth.js). */
+export function newCode(uid, remember, sid = null) {
   sweep();
   const mine = [...codes].filter(([, v]) => v.uid === uid);
   for (const [k] of mine.slice(0, Math.max(0, mine.length - 4))) codes.delete(k);
   if (codes.size >= 1000) codes.delete(codes.keys().next().value);
   const code = rand(32);
-  codes.set(sha(code), { uid, remember: !!remember, exp: now() + TTL });
+  codes.set(sha(code), { uid, remember: !!remember, exp: now() + TTL, ...(sid != null ? { sid } : {}) });
   return code;
 }
 /** Löser in en kod (en gång): { uid, remember } eller null */
@@ -129,5 +131,7 @@ export function takeCode(code) {
   codes.delete(k);
   return v.exp >= now() ? v : null;
 }
+// En utloggad eller borttagen inloggning tar med sig sina koder – annars kunde en återkallad enhet bli inloggad igen
+onSessionsEnded((gone) => { for (const [k, v] of codes) if (v.sid != null && gone.has(v.sid)) codes.delete(k); });
 /** Bara för testerna */
 export function _reset() { codes.clear(); seen = null; }

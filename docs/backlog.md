@@ -185,6 +185,12 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-29: Återkallad inloggning slår igenom direkt, gren `team/session-tok-2026-11-29`. `DELETE /api/me/sessions/:sid`,
+  utloggning och profilbyte lämnade enhetens mediatoken (24 h) och bildtoken (7 dygn) kvar; pågående strömmar
+  (originalfilen) fortsatte efter alla sätt att logga ut, även borttaget konto; hemadressens engångskod gick att lösa in
+  efter utloggning. Nu `sessions.parent` + `endSessions`/`trackLive`/`onSessionsEnded` (`server/auth.js`), ffmpeg stoppas
+  när alla inloggningar som hämtat från den är borta, `recheckStreams` vid lägre åldersgräns och färre bibliotek,
+  strömmar utifrån stängs när fjärråtkomst stängs av. `test/security-review6.test.js` (12 fall, 0 av 11 gröna före).
 - 2026-11-29: Windows-appen: spelarraden kom bara fram vid paus (sedan 1.4.3), gren `team/windows-rad-2026-11-29`.
   Orsaken (kodgranskning, inte provad i Windows): `WindowAt.BelongsTo` jämförde `GetAncestor(GA_ROOTOWNER)` med
   appens fönster, men GA_ROOTOWNER följer bara ägaren för WS_POPUP-fönster och WinForms-fönster är aldrig WS_POPUP

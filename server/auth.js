@@ -68,11 +68,17 @@ const SHORT = 12 * 3600; // webbinloggning utan "Håll mig inloggad": utgår eft
 const ttlOf = (kind, remember) => kind === 'web' && !remember ? SHORT : TTL[kind];
 export const sha = (t) => createHash('sha256').update(String(t)).digest('hex');
 
+/** Inloggningen (rowid för web-/appsessionen) som förfrågan hör till: den egna för web/app, för media- och bildtoken
+ *  den som begärde dem (äldre token utan koppling: sin egen). null utan inloggning. */
+export const rootOf = (u) => !u || u.sid == null ? null : u.kind === 'web' || u.kind === 'app' ? u.sid : (u.parent ?? u.sid);
+
 let lastCleanup = 0;
-export function createSession(userId, kind = 'web', { item = null, ua = null, ip = null, remember = true } = {}) {
+/** from: inloggningen som begär en media- eller bildtoken (c.user) – token försvinner när den gör det (endSessions) */
+export function createSession(userId, kind = 'web', { item = null, ua = null, ip = null, remember = true, from = null } = {}) {
   const token = randomBytes(32).toString('hex');
-  run(`INSERT INTO sessions(token,user_id,created,kind,expires,scope_item,ua,ip,last_seen,remember) VALUES(?,?,?,?,?,?,?,?,?,?)`,
-    sha(token), userId, now(), kind, now() + ttlOf(kind, remember), item, ua ? String(ua).slice(0, 200) : null, ip, now(), remember ? 1 : 0);
+  const parent = CAP[kind] && from?.id === userId ? rootOf(from) : null;
+  run(`INSERT INTO sessions(token,user_id,created,kind,expires,scope_item,ua,ip,last_seen,remember,parent) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+    sha(token), userId, now(), kind, now() + ttlOf(kind, remember), item, ua ? String(ua).slice(0, 200) : null, ip, now(), remember ? 1 : 0, parent);
   // Bild- och medietoken kan inte återanvändas (bara hashen sparas): de äldsta utöver taket tas bort.
   // Bild: apparna förnyar en gång per dygn och token gäller 7 dygn, så taket räcker gott för hushållets alla enheter.
   // Media: en ny token per uppspelningsanrop – utan tak kunde en app i en slinga fylla tabellen under ett dygn.
@@ -103,7 +109,7 @@ export function userFromReq(req, query, allowQuery = false) {
   const t = tokenFromReq(req, query, allowQuery);
   if (!t || !/^[a-f0-9]{64}$/.test(t.token)) return null;
   const h = sha(t.token);
-  const u = get(`SELECT u.id,u.name,u.is_admin,u.remote_allowed,u.totp_enabled,u.parent_id,u.max_age,u.lang,s.kind,s.scope_item,s.last_seen,s.remember,s.rowid AS sid
+  const u = get(`SELECT u.id,u.name,u.is_admin,u.remote_allowed,u.totp_enabled,u.parent_id,u.max_age,u.lang,s.kind,s.scope_item,s.last_seen,s.remember,s.rowid AS sid,s.parent
     FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token=? AND s.expires > ?`, h, now());
   if (!u) return null;
   if (t.via === 'query' && !['media', 'img'].includes(u.kind)) return null;
@@ -120,6 +126,51 @@ export function userFromReq(req, query, allowQuery = false) {
   }
   u.token = t.token; u.tokenHash = h; u.via = t.via;
   return u;
+}
+
+// ---------------- återkallade inloggningar ----------------
+// Allt som avslutar en inloggning (borttagen enhet, utloggning, profilbyte, nytt lösenord, tvåstegsverifiering på,
+// administratörens "logga ut överallt", borttaget konto) går genom endSessions: inloggningen och de media- och
+// bildtoken den begärt tas bort, och förfrågningar som fortfarande pågår med dem (strömmar, SSE) stängs direkt.
+// Utan det kunde en återkallad enhet strömma vidare i upp till 24 timmar med sina mediatoken, och en ström som redan
+// var igång fortsatte tills filen var slut. Andra enheter för samma konto påverkas inte.
+const live = new Set(); // pågående förfrågningar med inloggning: { res, req, uid, root, item }
+/** Förfrågans inloggning (rootOf) på req – omkodningen (stream.js) minns vilka inloggningar som hämtar från den */
+export const AUTH_ROOT = Symbol('inloggning');
+const endHooks = [];
+/** Förfrågan pågår med inloggningen root (router.js). item = titeln en ström under /api/stream/:id gäller. */
+export function trackLive(e) {
+  live.add(e);
+  e.res.once('close', () => live.delete(e));
+}
+/** Stänger pågående förfrågningar som pred(e) väljer. Returnerar antalet. */
+export function dropLive(pred) {
+  let n = 0;
+  for (const e of [...live]) {
+    if (!pred(e)) continue;
+    live.delete(e); n++;
+    try { e.res.destroy(); } catch {}
+  }
+  return n;
+}
+export const liveCount = () => live.size;
+/** fn(gone): körs när inloggningar tagits bort – gone = Set med deras rowid (även media- och bildtoken) */
+export const onSessionsEnded = (fn) => { endHooks.push(fn); };
+/**
+ * Tar bort inloggningarna som where väljer (SQL mot sessions, med args) och de media- och bildtoken de begärt, stänger
+ * deras pågående förfrågningar och meddelar onSessionsEnded (omkodningar, engångskoder). except = svaret på förfrågan
+ * som gör det (utloggningen och profilbytet ska få sitt svar). Returnerar antalet borttagna rader.
+ */
+export function endSessions(where, args = [], { except = null } = {}) {
+  const ids = all(`SELECT rowid AS id FROM sessions WHERE ${where}`, ...args).map(r => r.id);
+  if (!ids.length) return 0;
+  const J = JSON.stringify(ids);
+  const kids = all('SELECT rowid AS id FROM sessions WHERE parent IN (SELECT value FROM json_each(?))', J).map(r => r.id);
+  run('DELETE FROM sessions WHERE rowid IN (SELECT value FROM json_each(?1)) OR parent IN (SELECT value FROM json_each(?1))', J);
+  const gone = new Set([...ids, ...kids]);
+  dropLive(e => gone.has(e.root) && e.res !== except);
+  for (const h of endHooks) { try { h(gone); } catch (e) { console.error(e); } }
+  return gone.size;
 }
 
 // ---------------- kalenderprenumeration (iCal) ----------------

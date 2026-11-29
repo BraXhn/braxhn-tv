@@ -154,7 +154,7 @@ route('HEAD', '/api/audiobooks/files/:fid/stream', bookStream, (c) => { const f 
 route('GET', '/api/audiobooks/book/:bid/play', user, (c) => {
   const b = books.book(+c.p.bid, c.user.id); if (!b) return fail(c.res, 404, 'Finns inte');
   if (screenBlock(c, { audio: true })) return;
-  const t = createSession(c.user.id, 'media', { item: BOOK_SCOPE + b.id, ip: clientIp(c.req) });
+  const t = createSession(c.user.id, 'media', { from: c.user, item: BOOK_SCOPE + b.id, ip: clientIp(c.req) });
   const a = encodeURIComponent(String(c.q.get('a') || 'mp3,aac,flac'));
   send(c.res, 200, { ...b, token: t, files: b.files.map(f => ({ ...f, url: `/api/audiobooks/files/${f.id}/stream?a=${a}&t=${t}` })) });
 });
@@ -163,7 +163,7 @@ route('GET', '/api/audiobooks/book/:bid/play', user, (c) => {
 route('GET', '/api/audiobooks/book/:bid/offline', user, (c) => {
   if (!canDownload(c.user.id)) return fail(c.res, 403, 'Ditt konto får inte ladda ner');
   const b = books.book(+c.p.bid, c.user.id); if (!b) return fail(c.res, 404, 'Finns inte');
-  const t = createSession(c.user.id, 'media', { item: BOOK_SCOPE + b.id, ip: clientIp(c.req) });
+  const t = createSession(c.user.id, 'media', { from: c.user, item: BOOK_SCOPE + b.id, ip: clientIp(c.req) });
   const a = encodeURIComponent(String(c.q.get('a') || 'mp3,aac,flac').replace(/[^a-z0-9,]/g, '').slice(0, 60));
   send(c.res, 200, { id: b.id, title: b.title, author: b.author, narrator: b.narrator, cover: b.cover, duration: b.duration, position: b.position, speed: b.speed, chapters: b.chapters,
     files: b.files.map(f => ({ id: f.id, offset: f.offset, duration: f.duration, url: `/api/audiobooks/files/${f.id}/stream?a=${a}&t=${t}` })) });
@@ -251,7 +251,7 @@ const podEp = (c) => { if (kidPods(c)) return null; const e = pods.episodeRow(+c
 route('GET', '/api/podcasts/episodes/:eid/play', user, (c) => {
   const e = podEp(c); if (!e) return;
   if (screenBlock(c, { audio: true })) return;
-  send(c.res, 200, { url: `/api/podcasts/episodes/${e.id}/stream?t=${createSession(c.user.id, 'media', { item: POD_SCOPE + e.id, ip: clientIp(c.req) })}` });
+  send(c.res, 200, { url: `/api/podcasts/episodes/${e.id}/stream?t=${createSession(c.user.id, 'media', { from: c.user, item: POD_SCOPE + e.id, ip: clientIp(c.req) })}` });
 });
 route('GET', '/api/podcasts/episodes/:eid/stream', podStream, async (c) => { const e = podEp(c); if (e && !screenBlock(c, { audio: true })) await pods.stream(c.req, c.res, e, (file, f) => spokenPace(c, file, f)).catch(er => fail(c.res, 502, er.message)); });
 route('HEAD', '/api/podcasts/episodes/:eid/stream', podStream, async (c) => { const e = podEp(c); if (e && !screenBlock(c, { audio: true })) await pods.stream(c.req, c.res, e).catch(er => fail(c.res, 502, er.message)); });

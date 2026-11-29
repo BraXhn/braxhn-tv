@@ -9,7 +9,7 @@ import * as screen from '../screentime.js';
 import { reqLang } from '../i18n.js';
 import * as follows from '../follows.js';
 import { route, user, adminAnywhere, isTrusted } from '../http/router.js';
-import { allowedFor, ctx, householdRoot, canManage, listItems, itemsByIds, canDownload } from '../http/context.js';
+import { allowedFor, ctx, householdRoot, canManage, listItems, itemsByIds, canDownload, dropStreams } from '../http/context.js';
 
 // ---------- Titta tillsammans ----------
 route('POST', '/api/party', user, async (c) => {
@@ -44,7 +44,11 @@ route('DELETE', '/api/party/:rid', user, (c) => {
 });
 // ---------- Skärmtid, följda serier och automatisk offline-synk ----------
 // Stoppa pågående omkodningar när tiden tar slut (övriga förfrågningar nekas av screenBlock)
-function stopScreenStreams(uid) { for (const a of act.listActive()) if (a.userId === uid) st.stopUserSessions(a.itemId, uid); }
+function stopScreenStreams(uid) {
+  const ids = [];
+  for (const a of act.listActive()) if (a.userId === uid) { st.stopUserSessions(a.itemId, uid); ids.push(a.itemId); }
+  if (ids.length) dropStreams(uid, ids); // originalfilen som redan skickas
+}
 screen.setOnBlocked((uid) => stopScreenStreams(uid));
 // Även utan rapporter (t.ex. när tillåten tid tar slut) – kollas var 30:e sekund för den som tittar
 setInterval(() => {
