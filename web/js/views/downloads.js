@@ -172,11 +172,16 @@ async function openPlayer(e) {
   el.querySelector('#dlclose').onclick = () => closePlayer();
   el.querySelector('#dlclose').focus();
   const msg = (t) => { const m = el.querySelector('#dlmsg'); if (m) m.textContent = t; };
-  screenMeter(P, !video);
+  const p = P;
+  screenMeter(p, !video, msg);
   // Servern svarade att skärmtiden är slut (offline.js syncScreen): spelaren stannar
   P.stop = (ev) => { media.pause(); msg(ev.detail); };
   off.bus.addEventListener('screenstop', P.stop);
   media.addEventListener('error', () => msg(video ? t('Webbläsaren kan inte spela filen. Ta bort den och ladda ned igen i en lägre kvalitet (omkodad MP4).') : t('Webbläsaren kan inte spela filen.')));
+  // Skärmtiden är redan slut (eller utanför tiderna): filen laddas inte alls
+  const g = await off.checkScreen(!video);
+  if (P !== p) return;
+  if (!g.allowed) { msg(g.message); return; }
   try {
     if (video) await playVideo(P);
     else if (e.kind === 'book') await playBook(P);
@@ -185,14 +190,32 @@ async function openPlayer(e) {
 }
 /**
  * Skärmtiden: väggklockan medan spelaren spelar (inte pausad), högst 45 s åt gången, lämnas till offline.js var 10:e
- * sekund, vid paus och när spelaren stängs. audio = ljudbok eller album.
+ * sekund, vid paus och när spelaren stängs. audio = ljudbok eller album. Varje sekund, och när uppspelningen startar,
+ * jämförs tiden med den senaste statusen (off.screenGate, fungerar utan kontakt): är tiden slut stannar spelaren med
+ * ett meddelande. Är profilen inloggad frågas servern först (en vuxen kan ha gett mer tid) – säger den ja fortsätter
+ * spelaren.
  */
-function screenMeter(p, audio) {
-  let last = null, acc = 0;
+function screenMeter(p, audio, msg) {
+  let last = null, acc = 0, checked = 0, asking = false;
   const take = () => { const n = performance.now(); if (last != null) acc += Math.min(45, (n - last) / 1000); last = n; };
   const flush = () => { if (acc >= 1) { off.notePlayed(acc, audio); acc = 0; } };
+  const blocked = () => {
+    const g = off.screenGate(audio, acc);
+    if (g.allowed) return false;
+    p.media.pause(); msg(g.message);
+    if (!asking) {
+      asking = true;
+      off.checkScreen(audio, acc).then(r => { asking = false; if (r.allowed && P === p) { msg(''); p.media.play().catch(() => {}); } });
+    }
+    return true;
+  };
+  p.media.addEventListener('play', () => { checked = performance.now(); blocked(); });
   p.media.addEventListener('playing', () => { last = performance.now(); });
-  p.media.addEventListener('timeupdate', () => { if (p.media.paused) return; take(); if (acc >= 10) flush(); });
+  p.media.addEventListener('timeupdate', () => {
+    if (p.media.paused) return;
+    take(); if (acc >= 10) flush();
+    if (performance.now() - checked >= 1000) { checked = performance.now(); blocked(); }
+  });
   p.media.addEventListener('pause', () => { if (last != null) take(); last = null; flush(); });
   p.flushScreen = () => { if (last != null && !p.media.paused) take(); last = null; flush(); };
 }

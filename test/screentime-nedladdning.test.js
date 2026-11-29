@@ -135,3 +135,52 @@ test('webben: kroppen och svaret – det servern listar tas bort, en post som vu
   const many = Array.from({ length: 250 }, (_, i) => ({ id: 'p' + i, at: 1000 + i * 100, seconds: 10, audio: false }));
   assert.equal(scr.requestBody(many, 'x').entries.length, 200);
 });
+
+test('webben utan kontakt: gate följer senaste statusen minus det som spelats här – tid kvar, klockslag, ny dag och ljud', () => {
+  const at = (h, m = 0, day = 26) => new Date(2026, 10, day, h, m, 0).getTime();
+  const st = { limited: true, day: '2026-11-26', daily: 60, used: 1800, extra: 0, remaining: 1800, from: '07:00', until: '19:00', audio: false, allowed: true };
+  const yes = { allowed: true, left: null, reason: null, from: null, to: null };
+  assert.deepEqual(scr.gate(null, [], at(12)), yes, 'ingen status: ingen gräns');
+  assert.deepEqual(scr.gate({ limited: false }, [], at(12)), yes, 'profil utan skärmtid');
+  assert.deepEqual(scr.gate({ limited: false }, [{ id: 'a', at: at(11) / 1000, seconds: 99999 }], at(12)), yes, 'profil utan skärmtid: det spelade spelar ingen roll');
+  assert.equal(scr.gate(st, [], at(12)).left, 1800);
+  // 20 minuter spelade här, och 30 s som inte sparats än
+  let plays = [];
+  for (let i = 1; i <= 40; i++) plays = scr.addTime(plays, at(12) + i * 30000, 30);
+  assert.equal(scr.offlineSeconds(st, plays, at(12)), 1200);
+  assert.equal(scr.gate(st, plays, at(12, 20)).left, 600);
+  assert.equal(scr.gate(st, plays, at(12, 20), false, 30).left, 570);
+  // Det servern redan har (sent) räknas inte två gånger
+  assert.equal(scr.gate(st, plays.map(p => ({ ...p, sent: 600 })), at(12, 20)).left, 1200);
+  for (let i = 41; i <= 60; i++) plays = scr.addTime(plays, at(12) + i * 30000, 30);
+  assert.deepEqual(scr.gate(st, plays, at(12, 30)), { allowed: false, left: 0, reason: 'limit', from: null, to: null });
+  // Klockslag: före 07 och efter 19 nej; nära 19 begränsar klockan tiden kvar
+  assert.deepEqual(scr.gate(st, [], at(6, 30)), { allowed: false, left: 0, reason: 'window', from: '07:00', to: '19:00' });
+  assert.equal(scr.gate(st, [], at(19, 5)).reason, 'window');
+  assert.equal(scr.gate(st, [], at(18, 50)).left, 600);
+  assert.deepEqual(scr.gate({ ...st, from: null }, [], at(19, 5)), { allowed: false, left: 0, reason: 'window', from: null, to: '19:00' });
+  // Ny dag utan kontakt: samma dagliga gräns, tiden från början, extra tid gäller inte
+  const ex = { ...st, remaining: 0, extra: 30, until: '19:30', allowed: false, reason: 'limit' };
+  assert.equal(scr.gate(ex, [], at(12)).allowed, false, 'samma dag: slut');
+  assert.deepEqual(scr.gate(ex, [], at(12, 0, 27)), { ...yes, left: 3600 }, 'nästa dag: en ny timme');
+  assert.equal(scr.gate(ex, [], at(19, 10, 27)).to, '19:00', 'nästa dag: ingen extra tid på kvällen');
+  // Tid som spelats här i går påverkar inte i dag
+  const y = scr.addTime([], at(12), 40);
+  assert.equal(scr.gate(st, y, at(12, 1)).left, 1760);
+  assert.equal(scr.gate(st, y, at(12, 0, 27)).left, 3600);
+  // Ljud räknas bara när regeln gäller ljud
+  const zero = { ...st, remaining: 0 };
+  assert.equal(scr.gate(zero, [], at(12), true).allowed, true);
+  assert.equal(scr.gate({ ...zero, audio: true }, [], at(12), true).allowed, false);
+  assert.equal(scr.gate(st, scr.addTime([], at(12), 40, true), at(12, 1)).left, 1800, 'ljudposter räknas inte när regeln inte gäller ljud');
+  // Fönster över midnatt (20:00–02:00)
+  const night = { ...st, from: '20:00', until: '02:00', remaining: null, daily: null };
+  assert.equal(scr.gate(night, [], at(23)).allowed, true);
+  assert.equal(scr.gate(night, [], at(1)).allowed, true);
+  assert.equal(scr.gate(night, [], at(12)).allowed, false);
+  // Sommartid slutar 25 oktober 2026: dygnet har 25 timmar, en post från natten räknas till rätt dag
+  const dst = { ...st, day: '2026-10-25', remaining: 3600, from: null, until: null };
+  const late = new Date(2026, 9, 25, 23, 0).getTime();
+  assert.equal(scr.gate(dst, scr.addTime([], late, 40), late + 1000).left, 3560);
+  assert.equal(scr.gate(dst, scr.addTime([], new Date(2026, 9, 24, 23, 59, 30).getTime(), 40), late).left, 3600, 'i går räknas inte');
+});

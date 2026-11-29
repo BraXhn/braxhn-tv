@@ -19,9 +19,12 @@
 //
 // Skärmtid: det som spelas från Nedladdat räknas lokalt (store 'dlst.<profil-id>', offlinescreen.js) och lämnas in
 // med POST /api/screentime/offline när servern svarar – även när den svarar under uppspelningen, eftersom servern inte
-// ser när en sparad fil spelas. Säger svaret att tiden är slut stoppar spelaren (händelsen 'screenstop').
+// ser när en sparad fil spelas. Säger svaret att tiden är slut stoppar spelaren (händelsen 'screenstop'). Utan kontakt
+// följer Nedladdat den senaste statusen från servern (dl.last.screen.status, sparas av screentime.js keepScreen och här)
+// minus det som spelats och inte lämnats in (screenGate) – som apparna.
 import { api, esc, fmtSize, me, resumeAt, store, toast, toastErr, t } from './core.js';
 import * as scr from './offlinescreen.js';
+import { keepScreen } from './screentime.js';
 import { audioCaps, capsQuery } from './player/caps.js';
 import { confirmDialog, openDialog } from './ui/dialog.js';
 
@@ -35,8 +38,13 @@ export const bus = new EventTarget();
 // ---------- lista per profil ----------
 /** Profilen vars nedladdningar gäller: den inloggade, annars (servern svarar inte) den senast inloggade */
 export const lastProfile = () => store.get('dl.last', null);
-// screen: profilens skärmtid när den senast var inloggad (null = ingen; saknas = okänt, tiden räknas ändå)
-const rememberProfile = () => store.set('dl.last', { id: me.id, name: me.name, kid: !!me.kid, screen: me.screenTime ? { audio: !!me.screenTime.audio } : null });
+// screen: profilens skärmtid när den senast var inloggad (null = ingen; saknas = okänt, tiden räknas ändå), med den
+// senaste statusen från servern (status). En sparad status för samma profil behålls: me kan komma från startcachen.
+const rememberProfile = () => {
+  const prev = lastProfile(), st = me.screenTime;
+  const status = (prev?.id === me.id && prev.screen?.status) || st;
+  store.set('dl.last', { id: me.id, name: me.name, kid: !!me.kid, screen: st ? { audio: !!status.audio, status } : null });
+};
 export const profileId = () => me?.id ?? lastProfile()?.id ?? null;
 const listKey = (uid) => 'dl.' + uid;
 export function list(uid = profileId()) { const l = uid == null ? [] : store.get(listKey(uid), []); return Array.isArray(l) ? l : []; }
@@ -441,6 +449,29 @@ export async function syncScreen() {
     const d = await r.json();
     if (me?.id !== uid) return;
     store.set(screenKey(uid), scr.ack(store.get(screenKey(uid), []), body.entries, d.done));
+    if ('screenTime' in d) keepScreen(d.screenTime || { limited: false });
     if (d.stop) bus.dispatchEvent(new CustomEvent('screenstop', { detail: d.screenTime?.message || t('Skärmtiden är slut') }));
   } catch { /* ingen kontakt: när nätet kommer tillbaka */ } finally { screenSyncing = false; }
+}
+/**
+ * Får profilen spela från Nedladdat nu? Efter den senaste statusen från servern minus det som spelats här och inte
+ * lämnats in (extra = sekunder som spelats men inte sparats än). Profiler utan skärmtid: alltid ja.
+ * Returnerar { allowed, left, message }.
+ */
+export function screenGate(audio = false, extra = 0) {
+  const uid = profileId(), l = lastProfile(), own = l?.id === uid;
+  // Den sparade statusen (null = ingen skärmtid), annars inloggningens (äldre dl.last utan status)
+  const status = own && l.screen === null ? null : (own && l.screen?.status) || (me?.id === uid ? me.screenTime : null);
+  const g = scr.gate(status, store.get(screenKey(uid), []), Date.now(), audio, extra);
+  if (g.allowed) return { allowed: true, left: g.left, message: '' };
+  if (g.reason === 'limit') return { allowed: false, left: 0, message: t('Tiden är slut för i dag. Fråga en vuxen om du behöver mer tid.') };
+  const win = g.from && g.to ? t('mellan {from} och {to}', { from: g.from, to: g.to }) : g.from ? t('från {from}', { from: g.from }) : t('fram till {to}', { to: g.to });
+  return { allowed: false, left: 0, message: t('Det går inte att titta just nu. I dag går det att titta {win}.', { win }) };
+}
+/** Som screenGate, men frågar servern först när svaret är nej och profilen är inloggad (en vuxen kan ha gett mer tid) */
+export async function checkScreen(audio = false, extra = 0) {
+  const g = screenGate(audio, extra);
+  if (g.allowed || me?.id == null || me.id !== profileId()) return g;
+  try { keepScreen(await api('/screentime', { bg: true })); } catch { return g; }
+  return screenGate(audio, extra);
 }
