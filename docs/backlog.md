@@ -78,9 +78,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 - Öppen GOP i ExoPlayer (Expo-appen och Android-appen, båda `exo=1`): Fortsätt titta och spolning remuxas mitt i en
   fil med öppen GOP. Media3 börjar avkoda på nyckelbilden (random access indicator i TS) – prova på en riktig telefon
   och Google TV. Android-appen spelar oftast sådana MKV-filer direkt; remux bara vid ljud den inte kan, nattläge m.m.
-- Bilder: originalet skickas med `no-store` när varianten inte hunnit bli klar (`sizedFile` i `server/imgsize.js`) i
-  bibliotekets och musikens bildvägar, men inte i ljudböcker, e-böcker, Subsonic och API-nycklarnas bilder
-  (`server/routes/books.js`, `ebooks.js`, `subsonic.js`, `apikeys.js`) – där sparas originalet fortfarande lika länge.
 - Testsamlingens Android-profil saknar `atrack=1`, som appen skickar (ljudspår väljs i spelaren vid direktuppspelning).
   Läggs den till blir `android audio=4` i hela matrisen direktuppspelning i stället för remux – kontrollera
   kontrollerna för direktuppspelning med `CONFORMANCE=full` först (`test/conformance.test.js`).

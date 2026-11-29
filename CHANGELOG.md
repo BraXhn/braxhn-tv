@@ -6,6 +6,11 @@
   nedskalade bilden. Webbläsaren och apparna visade då bilden i full storlek i upp till ett dygn (personbilder en
   vecka), fast den mindre bilden blev klar strax efter. Nu sparas ett sådant svar inte, och nästa visning får den mindre
   bilden. Gäller filmer, serier, samlingar, personer och musik. `test/images.test.js`.
+- **Bilder: omslag i full storlek sparas inte heller i ett dygn i ljudböcker, e-böcker, poddar och musikappar.** Samma
+  fel som ovan fanns kvar för ljudboks- och e-boksomslag, läsapparnas omslag (OPDS), poddbilder, omslag och artistbilder
+  i musikappar (Subsonic, en vecka) och bilderna i API:t för andra system. Nu skickar alla bildvägar bilden på samma
+  sätt (`sendSized` i `server/imgsize.js`), och ett test ser till att en ny bildväg inte kan glömma det.
+  `test/image-cache.test.js`.
 - **Safari: spolning bakåt till filmens första sekunder kodar inte om i onödan.** I en fil med öppen GOP som Safari
   remuxar startade en spolning utanför bufferten alltid om strömmen med omkodning – även till början av filmen, som går
   att spela utan. Nu gäller samma regel som i apparna (`tcRestart` i `web/js/player/hlsconfig.js`, som

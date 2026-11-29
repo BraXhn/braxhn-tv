@@ -31,7 +31,7 @@ import * as mmeta from '../musicmeta.js';
 import * as sonic from '../sonic.js';
 import * as scrobble from '../scrobble.js';
 import * as screen from '../screentime.js';
-import { sized } from '../imgsize.js';
+import { sendSized } from '../imgsize.js';
 import { status as scanStatus } from '../scanner.js';
 
 const E = (code, msg, http) => new S.SubsonicError(code, msg, http);
@@ -572,27 +572,21 @@ api('download', (c, P) => {
   raw(c, t, true);
 }, { head: true });
 api('getCoverArt', async (c, P) => {
-  const v = need(P, 'id'), r = idOf(v);
+  const v = need(P, 'id'), r = idOf(v), size = int(P.get('size'), 0, 0, 4000);
   let alb = null;
   if (r?.kind === 'al') alb = r.id;
   else if (r?.kind === 'tr') alb = get('SELECT album_id FROM tracks WHERE id=?', r.id)?.album_id;
   else if (r?.kind === 'ar') {
     // Artistbilden (från nätet eller artist.jpg) går före albumomslaget
     const photo = mmeta.photoPath(r.id);
-    if (photo) {
-      const data = await fs.promises.readFile(await sized(photo, int(P.get('size'), 0, 0, 4000) ? String(int(P.get('size'), 0, 0, 4000)) : null)).catch(() => null);
-      if (data) return send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' });
-    }
+    if (photo && await sendSized(c.res, photo, size ? String(size) : null, 'private, max-age=604800')) return;
     alb = get('SELECT id FROM albums WHERE artist_id=? AND cover=1 ORDER BY year DESC LIMIT 1', r.id)?.id;
   }
   else if (r?.kind === 'pl') alb = get(`SELECT al.id FROM playlists p JOIN playlist_items i ON i.playlist_id=p.id JOIN tracks t ON t.id=i.track_id JOIN albums al ON al.id=t.album_id AND al.cover=1
     WHERE p.id=? AND p.user_id=? ORDER BY i.pos LIMIT 1`, r.id, c.user.id)?.id;
   const f = alb && rowOk(c.user.id, 'albums', alb) ? music.coverPath(alb) : null;
   if (!f) throw E(70, 'Omslaget finns inte', 404);
-  const size = int(P.get('size'), 0, 0, 4000);
-  const data = await fs.promises.readFile(await sized(f, size ? String(size) : null)).catch(() => null);
-  if (!data) throw E(70, 'Omslaget finns inte', 404);
-  send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' });
+  if (!await sendSized(c.res, f, size ? String(size) : null, 'private, max-age=604800')) throw E(70, 'Omslaget finns inte', 404);
 }, { head: true });
 api('getLyrics', async (c, P) => {
   const a = String(P.get('artist') || '').trim(), ti = String(P.get('title') || '').trim();

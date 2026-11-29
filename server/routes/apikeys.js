@@ -7,12 +7,11 @@
 //   GET /api/v1/image/:ref?w=                    – affisch (v<titel>), albumomslag (a<album>), ljudboksomslag (b<bok>)
 //   GET /api/v1/support, POST /api/v1/support/:id – felrapporter för teamet (behörigheten support): routes/support.js
 // /api/v1/* får aldrig någon inloggning från routern (routealternativet apikey) – bara nyckeln gäller där.
-import fs from 'node:fs';
 import { send, fail, readJson, clientIp } from '../util.js';
 import { audit } from '../auth.js';
 import * as keys from '../apikeys.js';
 import { imageFile } from '../localmeta.js';
-import { sized } from '../imgsize.js';
+import { sendSized } from '../imgsize.js';
 import * as music from '../music.js';
 import * as books from '../audiobooks.js';
 import { VERSION } from '../updates.js';
@@ -76,6 +75,5 @@ route('GET', '/api/v1/image/:ref', apikey, async (c) => {
   const f = m[1] === 'v' ? imageFile(id, 'poster') : m[1] === 'a' ? music.coverPath(id) : books.coverPath(id);
   if (!f) return fail(c.res, 404, 'Ingen bild');
   const w = Math.max(60, Math.min(600, parseInt(c.q.get('w')) || 300));
-  fs.readFile(await sized(f, String(w)), (e, data) => e ? fail(c.res, 404, 'Ingen bild')
-    : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }));
+  if (!await sendSized(c.res, f, String(w), 'private, max-age=86400')) fail(c.res, 404, 'Ingen bild');
 });
