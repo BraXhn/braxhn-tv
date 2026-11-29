@@ -134,15 +134,62 @@ function end(s, at = now()) {
   saveRow(s, Math.min(at, Math.max(s.last, s.started)));
   fire('media.stop', s);
 }
-/** Spelaren stängdes (POST /api/stream/:id/stop). Stoppet väntar några sekunder: startar samma titel igen är det samma uppspelning. */
-export function clientStop(userId, itemId, at = now()) {
+// Uppspelningarna av en titel per användare (pid) med enhetens adress: två enheter med samma profil (två barn på
+// samma barnprofil) delar sessionen ovan, men ett stopp från den ena ska inte avsluta den andras. Strömmens förfrågningar
+// (http/context.js mediaItem) anmäler sig med notePlayer; en uppspelning räknas som igång medan ett svar till den pågår
+// (originalfilen är ett långt svar) och PLAYER_IDLE sekunder efter det senaste (HLS-segmenten, en spelare med full buffert).
+const players = new Map(); // `${userId}-${itemId}` -> Map(pid -> { ip, t, open })
+/** Samma tid som stream.js använder för en annan enhets omkodning vid stopp utan pid (OTHER_DEVICE_MS) */
+export const PLAYER_IDLE = 60;
+/** En förfrågan till titelns ström från uppspelningen pid (adress ip). res: svaret – uppspelningen är igång tills det stängs. */
+export function notePlayer(userId, itemId, pid, ip, res = null, at = now()) {
+  if (!pid) return;
+  const key = keyOf(userId, itemId);
+  let m = players.get(key);
+  if (!m) { m = new Map(); players.set(key, m); if (players.size > 2000) players.delete(players.keys().next().value); }
+  let p = m.get(pid);
+  if (!p) { p = { ip: ip || '', t: at, open: 0 }; m.set(pid, p); if (m.size > 20) m.delete(m.keys().next().value); }
+  p.t = Math.max(p.t, at); if (ip) p.ip = ip;
+  if (res) { p.open++; res.once('close', () => { p.open = Math.max(0, p.open - 1); p.t = Math.max(p.t, now()); }); }
+}
+/** Uppspelningen pid används inte längre (stoppad, eller ersatt av en ny efter en spolning – /playback med prev=) */
+export function dropPlayer(userId, itemId, pid) {
+  const m = players.get(keyOf(userId, itemId));
+  if (m && pid) m.delete(pid);
+}
+/**
+ * Stoppet (pid eller, utan pid, adressen ip) gäller bara den egna uppspelningen: tar bort den och svarar om en annan
+ * enhet fortfarande spelar titeln – en uppspelning från en annan adress, och med pid även ett annat pid vars svar pågår.
+ * Utan pid (apparna) är det samma regel som stream.js stopUserSessions. Två enheter bakom samma adress som hämtar
+ * segment (HLS) går inte att skilja från samma enhets förra ström.
+ */
+function othersPlaying(userId, itemId, { pid = '', ip = '' } = {}, at = now()) {
+  const m = players.get(keyOf(userId, itemId));
+  if (!m) return false;
+  for (const [k, p] of [...m]) {
+    if (pid ? k === pid : ip && p.ip === ip) m.delete(k);
+    else if (!p.open && at - p.t > PLAYER_IDLE) m.delete(k);
+  }
+  // Med pid och samma adress räknas bara ett pågående svar: en stängd ström från samma enhet är troligen dess egen
+  // förra (kvalitetsbyte), som annars hindrade stoppet i en minut
+  for (const p of m.values()) if (ip && p.ip && p.ip !== ip ? true : pid && p.open > 0) return true;
+  return false;
+}
+/**
+ * Spelaren stängdes (POST /api/stream/:id/stop). Stoppet väntar några sekunder: startar samma titel igen är det samma
+ * uppspelning. from = { pid, ip }: vilken uppspelning som stängdes – spelar en annan enhet titeln fortsätter sessionen.
+ * Returnerar false när en annan enhet spelar (då ska inte heller skärmtiden se det som ett stopp), annars true.
+ */
+export function clientStop(userId, itemId, at = now(), from = {}) {
+  if (othersPlaying(userId, itemId, from, at)) return false;
   const s = active.get(keyOf(userId, itemId));
-  if (!s || s.stopTimer) return;
+  if (!s || s.stopTimer) return true;
   s.last = at;
-  if (stopGrace() <= 0) return end(s, at);
+  if (stopGrace() <= 0) { end(s, at); return true; }
   // Hämtas strömmen ändå under väntan (webben lämnade över till Chromecast) fortsätter uppspelningen
   s.stopTimer = setTimeout(() => { s.stopTimer = null; if (s.last > at + 1) return; end(s, now()); }, stopGrace() * 1000);
   s.stopTimer.unref?.();
+  return true;
 }
 /** Pausa sessioner där framstegen slutat komma och avsluta de som varit tysta för länge (körs var 10:e sekund) */
 export function sweep(at = now()) {
@@ -175,6 +222,11 @@ export function householdStreams(root, exceptItem = null) {
 }
 // Stopp-markeringar behövs bara i två minuter – rensa gamla så att kartan inte växer
 setInterval(() => { for (const [k, t] of stopped) if (now() - t > 86400) stopped.delete(k); }, 3600e3).unref();
+// Uppspelningar som inte hämtat något på länge (ingen stoppade dem) – så att kartan inte växer
+setInterval(() => {
+  const at = now();
+  for (const [k, m] of players) { for (const [pid, p] of m) if (!p.open && at - p.t > 3600) m.delete(pid); if (!m.size) players.delete(k); }
+}, 600e3).unref();
 const view = ({ meta, stopTimer, lastProgress, playId, scrobbled, played, ...s }, m) => ({ ...s,
   title: m ? (m.kind === 'episode' ? `${m.show_title} – S${String(m.season).padStart(2, '0')}E${String(m.episode).padStart(2, '0')} ${m.title}` : m.title) : '?', duration: m?.duration });
 export function listActive() {

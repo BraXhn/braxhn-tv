@@ -25,32 +25,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 ## Näst på tur
 
 ### 1. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
-### 2. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
-
-- **Vad:** medietoken räknas per användare och de äldsta utöver 300 tas bort (`MEDIA_MAX` och `CAP` i
-  `server/auth.js` `createSession`). Expo- och Android-appen tar en ny token för varje låt
-  (`/api/music/tracks/:tid/play`), och ett album för offline tar en per spår vid varje anrop
-  (`/api/music/albums/:aid/offline` i `server/routes/music.js`). En profil som lyssnar mycket samma dygn kan knuffa ut
-  en films token på en annan enhet, och strömmen svarar då 401. Kontrollera först hur många låtar som behövs i
-  praktiken och om spelarna hämtar en ny adress själva; lösningen kan vara en token per album/kö eller ett eget tak per
-  sorts token (`scope_item`).
-- **Varför:** familjen lyssnar och tittar samtidigt med samma profil; en film som stannar mitt i är värre än en låt.
-- **Filer:** `server/auth.js`, `server/routes/music.js`, `server/routes/books.js`, `test/security-review6.test.js`
-  eller ett nytt test.
-- **Klart när:** ett test som skapar 300 låttoken efter en filmtoken visar att filmens token fortfarande gäller, och
-  taket hindrar fortfarande en app i en slinga från att fylla tabellen.
-
-### 3. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
-
-- **Vad:** `/stop` avslutar aktiviteten och markerar skärmtidens ström per profil och titel (`act.clientStop`,
-  `screen.stopped` i `server/routes/playback.js`), inte per enhet (`pid`). Stänger telefonen sin film medan TV:n med
-  samma profil spelar samma titel räknas TV:ns nästa livstecken inte i skärmtiden, och aktiviteten kan avslutas om
-  inga framsteg kommer under väntetiden. Kontrollera först om det märks i praktiken; nyckla i så fall per `pid`.
-- **Varför:** två barn på samma barnprofil (vanligt i en familj) ska inte kunna få gratis skärmtid av varandra, och
-  *Pågår nu* i administrationen ska stämma.
-- **Filer:** `server/routes/playback.js`, `server/screentime.js`, `server/activity.js`, `test/screentime-*.test.js`.
-- **Klart när:** ett test med två uppspelningar (olika `pid`) av samma titel och profil visar att stopp av den ena
-  inte påverkar den andras skärmtid eller aktivitet.
 
 ### 4. Telefon: filmens lilla fönster hamnar bakom musikfältet, och fjärrkontrollen täcker musikfältet
 
@@ -264,6 +238,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   mäter `place()` i `web/js/feedback.js` fälten längst ner och lägger knappen 14 px ovanför det översta.
   `test/photos.test.js`, `test/integrations.test.js`, `test/web-fbbox.test.js` (Chrome 390×844 och 1280×800); alla
   nya fall föll före ändringen utom datorns, som är ett skydd.
+- 2026-11-29: Medietoken och stopp per enhet, gren `team/token-enhet-2026-11-29` (punkt 2 och 3 i backloggen).
+  (1) Felet fanns: 300 låttoken (`/api/music/tracks/:tid/play`) från en annan inloggning efter filmens start gjorde
+  filmens token ogiltig (401). Nu har ljudets medietoken (musik, ljudböcker, poddar) ett eget tak på 300 per användare
+  (`auth.js` `AUDIO_SQL`); taket mot slingor finns kvar (högst 600 per användare) och `endSessions` tar bort som förut.
+  (2) Felet fanns: telefonens stopp avslutade TV:ns *Pågår nu* och skärmtiden räknade inte TV:ns nästa livstecken
+  efter 15 s utan data. Nu gäller stoppet bara uppspelningen (`pid`, för apparna adressen; `activity.js`
+  `notePlayer`/`clientStop`). `test/medietoken-tak.test.js` (3 fall, 1 rött före) och `test/screentime-enhet.test.js`
+  (4 fall, 3 röda före).
 - 2026-11-29: Behörighet, tre rester, gren `team/behorighet-rest-2026-11-29`. (1) *Får titta utanför hemmet* av tog
   bort hushållets alla media- och bildtoken, så Chromecast, apparna och omslagen hemma tappade strömmen (401); nu tas
   inga token bort – `remoteDenied` nekar dem utifrån (403) och pågående förfrågningar utifrån stängs som förut.

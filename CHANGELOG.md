@@ -8,6 +8,17 @@
 - **Webben: Feedback-knappen hamnar inte bakom musikfältet på telefonen.** Musikfältet är två rader på en telefon, och
   knappen låg till hälften bakom det. Nu mäts fälten längst ner (flikraden, musikfältet, filmens lilla fönster,
   fjärrkontrollen och Chromecast-fältet) och knappen läggs ovanför det översta. `test/web-fbbox.test.js`.
+- **Filmen stannar inte när någon lyssnar på musik med samma profil.** Apparna hämtar en ny strömlänk för varje låt, och
+  servern sparar högst 300 sådana per användare. Efter ungefär 300 låtar samma dygn (eller några album för offline)
+  slutade därför en film som startat tidigare att gälla, på vilken enhet som helst, och strömmen svarade 401 mitt i
+  filmen. Nu har ljud (musik, ljudböcker, poddar) ett eget tak, så musiken tar aldrig bort filmens länk. Taket som
+  hindrar en app i en slinga från att fylla databasen finns kvar, och utloggning tar bort länkarna som förut.
+  `test/medietoken-tak.test.js`.
+- **Stopp på en enhet påverkar inte samma profil på en annan.** Tittade TV:n och telefonen på samma film med samma
+  profil och telefonen stängde sin spelare, försvann TV:ns uppspelning ur *Pågår nu* (och webhooken *media.stop*
+  skickades), och skärmtiden räknade inte TV:ns nästa stund om spelaren hade fullt i bufferten. Nu gäller stoppet bara
+  den uppspelning som stängdes. Webbspelaren skiljs åt med uppspelningens id, apparna med enhetens adress (två enheter
+  bakom samma adress går inte att skilja åt, som förut). `test/screentime-enhet.test.js`.
 - **Säkerhet: fjärråtkomst av stoppar inte längre filmen hemma.** Stängde administratören av *Får titta utanför
   hemmet* togs hushållets alla strömlänkar och bildlänkar bort, även de som användes hemma: en Chromecast eller app i
   vardagsrummet tappade strömmen vid nästa segment och apparnas omslag blev tomma. Nu fortsätter allt hemma, medan

@@ -128,7 +128,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // prev=<pid>: webbspelaren startar om samma uppspelning på ett annat ställe (spolning utanför bufferten i en
   // omkodning, se video.js) – den förra strömmen stoppas först, så att processorn går till starten vid målet
   const prevPid = /^[0-9a-f]{8}$/.test(c.q.get('prev') || '') ? c.q.get('prev') : '';
-  if (prevPid && !warm && c.q.get('info') !== '1') st.dropPlayback(ver.versionsOf(main).map(v => v.id), c.user.id, prevPid);
+  if (prevPid && !warm && c.q.get('info') !== '1') { st.dropPlayback(ver.versionsOf(main).map(v => v.id), c.user.id, prevPid); act.dropPlayer(c.user.id, main.id, prevPid); }
   // Användarens uppspelningsval (Mitt konto): gäller när klienten inte själv valt kvalitet eller ljudspår
   const prefs = pp.getPrefs(c.user.id);
   const adminCap = getSetting('remote_quality', process.env.REMOTE_QUALITY || '1080');
@@ -417,7 +417,10 @@ route('POST', '/api/stream/:id/stop', user, (c) => {
   // Statistik och webhooks (media.stop): uppspelningen räknas på filmen/huvudraden. replaced=1 (webbspelaren): bara
   // en ström som ersatts av en nyare i samma uppspelning (flera spolningar i rad) – uppspelningen fortsätter
   // Skärmtiden: nästa start av samma titel är en ny uppspelning – tiden emellan räknas inte (screentime.js heartbeat)
-  if (row && !(pid && c.q.get('replaced') === '1')) { act.clientStop(c.user.id, ver.mainOf(row).id); screen.stopped(c.user.id, 'i:' + ver.mainOf(row).id); }
+  // Spelar en annan enhet med samma profil titeln (annat pid, eller för apparna en annan adress, activity.js
+  // clientStop) fortsätter dess "Pågår nu", och skärmtiden ser inget stopp – annars räknades inte dess nästa livstecken.
+  const main = row && ver.mainOf(row).id;
+  if (row && !(pid && c.q.get('replaced') === '1') && act.clientStop(c.user.id, main, undefined, { pid, ip })) screen.stopped(c.user.id, 'i:' + main);
   send(c.res, 200, { ok: true });
 });
 
