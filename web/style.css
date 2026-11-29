@@ -221,11 +221,11 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
   padding:4px 10px;border-radius:999px;pointer-events:none;z-index:3}
 
 /* Toast: role=status (fel: role=alert), ev. med en knapp som "Ångra" */
-#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(140px);background:var(--bg3);border:1px solid var(--line);
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(calc(140px + var(--vv-shift,0px)));background:var(--bg3);border:1px solid var(--line);
   padding:8px 8px 8px 18px;min-height:var(--touch);border-radius:var(--r-pill);transition:transform .25s,visibility 0s .25s;z-index:70;max-width:min(560px,92vw);
   display:flex;align-items:center;gap:var(--sp-3);visibility:hidden;box-shadow:var(--shadow)}
 #toast span{padding:4px 10px 4px 0}
-#toast.on{transform:translateX(-50%) translateY(0);visibility:visible;transition:transform .25s}
+#toast.on{transform:translateX(-50%) translateY(var(--vv-shift,0px));visibility:visible;transition:transform .25s}
 #toast.err{border-color:var(--err)}
 #toast.err span::before{content:"⚠ ";color:var(--err)}
 .toast-act{background:none;border:0;color:var(--accent);font-weight:700;padding:8px 12px;border-radius:var(--r-pill);min-height:36px;white-space:nowrap}
@@ -396,6 +396,11 @@ tr.warnrow td{background:rgba(255,93,108,.06)}
 #mbar .mseek{display:flex;align-items:center;gap:10px;width:100%}
 #mbar .track{flex:1;height:5px;background:rgba(255,255,255,.2);border-radius:3px;position:relative;cursor:pointer}
 #mbar .track i{position:absolute;left:0;top:0;bottom:0;background:var(--accent);border-radius:3px}
+/* Tidslinjen är ett reglage (audio.js bindTrack): dras med finger och mus, tar emot fingret 12 px ovanför och under linjen */
+#mbar .track{touch-action:none}
+#mbar .track::before{content:"";position:absolute;left:0;right:0;top:-12px;bottom:-12px}
+#mbar .track:focus-visible{outline:3px solid var(--focus,#fff);outline-offset:6px}
+#mbar #mexp{display:none}
 #mbar .mright{display:flex;gap:8px;align-items:center;justify-content:flex-end}
 #mbar #mvol{width:100px;padding:0;accent-color:var(--accent)}
 #mbar .mctl svg,#mbar .mic svg{width:20px;height:20px;display:block;flex:none} /* knapparna är SVG (ICON) – samma ikoner som videospelaren */
@@ -496,6 +501,17 @@ button.card.mvcard{background:none;border:0;padding:0;color:inherit;text-align:l
   #mbar .mctl{gap:4px}
   #mbar .mic{width:34px;height:34px} /* nio knappar ryms på 360 px */
   #mbar .mseek span{display:none}
+  /* Med filmens lilla fönster eller fjärrkontrollen ovanpå: en rad med titel, spela/pausa, fäll ut och stäng.
+     Knappen (#mexp) fäller ut fältet till två rader igen (#mbar.open). */
+  body:is(.hasmini,.hasrbar) #mbar #mexp{display:inline-flex}
+  body:is(.hasmini,.hasrbar) #mbar #mexp svg{transition:transform .2s}
+  body:is(.hasmini,.hasrbar) #mbar.open #mexp svg{transform:rotate(180deg)}
+  body:is(.hasmini,.hasrbar) #mbar:not(.open){grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"l m r";padding:6px 8px 6px 12px}
+  body:is(.hasmini,.hasrbar) #mbar:not(.open) .mseek,
+  body:is(.hasmini,.hasrbar) #mbar:not(.open) .mctl > :not(#mplay),
+  body:is(.hasmini,.hasrbar) #mbar:not(.open) .mright > :not(#mexp,#mx){display:none}
+  body:is(.hasmini,.hasrbar) #mbar:not(.open) .cover.small{width:40px;height:40px}
+  body:is(.hasmini,.hasrbar) #mbar:not(.open) #mplay{width:40px;height:40px}
   .mhero{flex-direction:column;align-items:flex-start}
   .cover.big{width:160px;height:160px;flex:none}
 }
@@ -634,7 +650,11 @@ dialog.trailer video{width:100%;max-height:70vh;background:#000;border-radius:8p
 #player .ctl button.big:hover{background:var(--accent,#e5a00d);color:#111}
 #player .vol{display:flex;align-items:center}
 #player .vol input{width:0;opacity:0;transition:width .2s,opacity .2s;padding:0;margin:0;accent-color:var(--accent,#e5a00d)}
-#player .vol:hover input,#player .vol input:focus{width:90px;opacity:1;margin-left:4px}
+#player .vol:hover input,#player .vol input:focus,#player .vol.open input{width:90px;opacity:1;margin-left:4px}
+/* Pekskärm: ingen hovring – ett tryck på högtalaren öppnar reglaget (.open, player/controls.js). Ett tryck på
+   skärmen räknas som :hover i Chrome och skulle visa reglaget till hälften: bara .open och fokus gäller där. */
+@media (hover:none){#player .vol:hover:not(.open) input:not(:focus){width:0;opacity:0;margin-left:0}}
+#player .vol input[hidden]{display:none}
 #player .setp{position:absolute;right:18px;bottom:78px;z-index:6;display:flex;flex-direction:column;gap:10px;min-width:260px;max-width:90vw;
   background:rgba(20,20,24,.96);border:1px solid var(--line);border-radius:12px;padding:14px}
 #player .setp label{display:flex;flex-direction:column;gap:4px;font-size:.75rem;color:#aab}
@@ -871,7 +891,9 @@ button[aria-pressed=true].iconbtn{color:var(--accent)}
 @media (hover:none) and (max-width:760px){.shelf-nav{display:none}.section.has-nav h2{padding-right:0}}
 
 /* Fasta element i nederkant följer den synliga ytan på iPhone (se fitBottom i router.js) */
-#tabbar,#mbar{transform:translateY(var(--vv-shift,0px))}
+/* Alla fält som staplas (js/ui/bars.js), Feedback-knappen och meddelandet flyttas lika mycket, så att de inte hamnar
+   isär (#rbar har sin transform i sin egen regel, meddelandet i #toast) */
+#tabbar,#mbar,#player.mini,#castbar,#fbbox{transform:translateY(var(--vv-shift,0px))}
 html.kbd-open #tabbar{display:none!important}
 
 /* Kortkommandon */

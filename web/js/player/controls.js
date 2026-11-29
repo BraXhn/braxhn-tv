@@ -106,10 +106,34 @@ export function bindControls(cur, v) {
   q('#cstop').onclick = () => closePlayer();
   q('#cmini').onclick = () => setMini(!cur.mini);
   q('#cset').onclick = (e) => { e.stopPropagation(); q('#chlist').hidden = true; q('#setp').hidden = !q('#setp').hidden; };
-  muteBtn.onclick = () => { if (cur.ff?.muted) { cur.ff.user = !cur.ff.user; return syncVol(); } v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; say(el, v.muted ? t('Ljudet av') : t('Ljudet på')); };
+  // Pekskärm (ingen hovring): ett tryck på högtalaren öppnar volymreglaget, ett till eller ett tryck utanför stänger
+  // det. Går volymen inte att ändra (iPhone/iPad: iOS bestämmer själv) visas inget reglage, bara ljud av/på.
+  const box = muteBtn.parentElement;
+  if (fixedVolume()) vol.hidden = true;
+  let touchTap = false;
+  muteBtn.addEventListener('pointerdown', (e) => { touchTap = e.pointerType === 'touch' || e.pointerType === 'pen'; });
+  const outside = (e) => { if (!box.contains(e.target)) volOpen(false); };
+  const volOpen = (on) => {
+    box.classList.toggle('open', on);
+    muteBtn.setAttribute('aria-expanded', String(on));
+    document[on ? 'addEventListener' : 'removeEventListener']('pointerdown', outside, true);
+  };
+  muteBtn.onclick = () => {
+    if (touchTap && !vol.hidden) { touchTap = false; return volOpen(!box.classList.contains('open')); }
+    touchTap = false;
+    if (cur.ff?.muted) { cur.ff.user = !cur.ff.user; return syncVol(); }
+    v.muted = !v.muted; if (!v.muted && v.volume === 0) v.volume = 0.5; say(el, v.muted ? t('Ljudet av') : t('Ljudet på'));
+  };
   vol.oninput = () => { v.volume = +vol.value; v.muted = v.volume === 0; store.set('pvol', v.volume); };
   const volText = () => vol.setAttribute('aria-valuetext', v.muted ? t('Ljudet av') : Math.round(v.volume * 100) + ' %');
   v.addEventListener('volumechange', volText); volText();
+}
+
+let fixedVol = null;
+/** Går volymen inte att ändra från sidan? (iOS: video.volume står kvar på 1 vad man än sätter) */
+function fixedVolume() {
+  if (fixedVol == null) { try { const a = document.createElement('audio'); a.volume = 0.5; fixedVol = a.volume !== 0.5; } catch { fixedVol = false; } }
+  return fixedVol;
 }
 
 /** Läser upp spelarens läge (role=status i spelaren, töms så att samma text kan sägas igen) */

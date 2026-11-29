@@ -42,6 +42,20 @@
   samma flik stoppades spelaren först efter bytet, och den sista positionen skickades då med den nya profilen och
   nekades. Nu stoppas film och ljud före bytet och deras sparning väntas in (högst 3 sekunder). Vanligtvis märktes det
   inte, eftersom *Byt profil* stänger spelarna redan när profilväljaren öppnas. `test/web-progress-profile.test.js`.
+- **Webben: musikens tidslinje går att använda med tangentbord, skärmläsare och genom att dra.** Tidslinjen i
+  musikfältet tog bara emot ett klick på en punkt. Nu är den ett reglage: den nås med Tab, skärmläsaren läser *1:23 av
+  4:05*, ← och → spolar 5 sekunder (i en ljudbok eller podd lika långt som hoppknapparna), Home och End går till början
+  och slutet, och den går att dra med fingret eller musen. TV-fjärrens pilar spolar på samma sätt, och ← i början
+  går vidare till nästa knapp. `test/web-bars-touch.test.js`.
+- **Webben: filmens volym går att ändra på pekskärm.** Volymreglaget visades bara när muspekaren låg över högtalaren,
+  så på en surfplatta eller Android-telefon gick ljudet bara att stänga av helt. Nu öppnar ett tryck på högtalaren
+  reglaget, och ett till tryck eller ett tryck utanför stänger det. Där sidan inte får ändra volymen (iPhone och iPad)
+  visas bara ljud av/på. Med mus och tangentbord är allt som förut. `test/web-bars-touch.test.js`.
+- **Webben: musikfältet tar mindre plats på telefonen när en film eller fjärrkontrollen syns.** Musikfältet är två
+  rader på en telefon, och med filmens lilla fönster eller *Spela på…* ovanpå blev nästan halva skärmen fält. Nu fälls
+  det ihop till en rad (titel, spela/pausa och stäng) och fälls ut med pilknappen. Filmens lilla fönster,
+  Chromecast-fältet, Feedback-knappen och meddelandet flyttas nu också med när iPhone har tangentbordet uppe, så att
+  de inte hamnar isär från fälten under dem (kontrollerat i Chrome; på iPhone inte provat). `test/web-bars-touch.test.js`.
 - **Foton: *Den här dagen* glömmer inte skottdagen.** Bilder från 29 februari visades bara på skottår. Nu visas de den
   28 februari andra år (sista dagen i februari, så att de stannar i samma månad) och på sin egen dag på skottår.
 - **Notiser: ntfy på egen server under en undersökväg.** Med en adress som `https://värd/ntfy/ämne` skickades notisen

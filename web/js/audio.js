@@ -65,10 +65,61 @@ function timeUI() {
   lyricsTick();
   // Omkodad ström som startats om vid spolning börjar på 0 – lägg till startpositionen
   const a = M.audio, t = a.currentTime + (M.offset || 0);
-  $('#mcurt').textContent = fmtTime(t); $('#mbar').dataset.t = t.toFixed(1);
-  const d = M.cur?.duration || a.duration; if (d) { $('#mfill').style.width = Math.min(100, t / d * 100) + '%'; $('#mdur').textContent = fmtTime(d); }
+  $('#mbar').dataset.t = t.toFixed(1);
+  showPos(t, M.cur?.duration || a.duration);
   if (!a.paused && Date.now() - Q.saved > QUEUE_EVERY) saveQueue();
 }
+// Tiden, linjen och reglagets värden för skärmläsaren (t och d i sekunder). Medan fingret eller musen drar visar
+// linjen platsen man drar till (TRACK.drag), inte låtens
+const TRACK = { drag: null };
+function showPos(t, d) {
+  if (TRACK.drag != null) return;
+  d = d && isFinite(d) ? d : 0;
+  $('#mcurt').textContent = fmtTime(t);
+  if (d) { $('#mfill').style.width = Math.min(100, t / d * 100) + '%'; $('#mdur').textContent = fmtTime(d); }
+  trackAria(t, d);
+}
+function trackAria(at, d) {
+  const s = $('#mtrack'); if (!s) return;
+  const D = Math.round(d), pos = Math.max(0, Math.min(D || Infinity, Math.round(at)));
+  s.setAttribute('aria-valuemax', String(D)); s.setAttribute('aria-valuenow', String(pos));
+  s.setAttribute('aria-valuetext', t('{pos} av {dur}', { pos: fmtTime(pos), dur: fmtTime(D) }));
+}
+const trackDur = () => M.spoken?.duration || M.cur?.duration || M.audio?.duration || 0;
+const trackPos = () => M.spoken ? spokenPos() : curPos();
+/** Tidslinjen som reglage (som filmens, player/controls.js): ←/→ spolar 5 s (tal: ljudbokens hopp), Home/End,
+ *  Page Up/Down en minut, och den går att dra med finger och mus (spolar när man släpper). ↑/↓ och ← i början
+ *  lämnas åt navigeringen (router.js), så att TV-fjärrens pilar kommer vidare. */
+function bindTrack(el) {
+  el.addEventListener('keydown', (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    const d = trackDur(), now = trackPos(); if (!d) return;
+    const back = M.spoken ? LPREFS.skipBack : 5, fwd = M.spoken ? LPREFS.skipForward : 5;
+    const to = { ArrowLeft: now - back, ArrowRight: now + fwd, Home: 0, End: d - 1, PageUp: now + 60, PageDown: now - 60 }[e.key];
+    if (to == null) return;
+    if (e.key === 'ArrowLeft' && now < 0.5) return; // i början: pilen går vidare (aria-valuenow = aria-valuemin)
+    e.preventDefault();
+    const t = Math.max(0, Math.min(d - 1, to));
+    seekTo(t); showPos(t, d);
+  });
+  const at = (x) => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(1, (x - r.left) / r.width)) * trackDur(); };
+  const draw = (t) => { const d = trackDur(); $('#mfill').style.width = Math.min(100, t / d * 100) + '%'; $('#mcurt').textContent = fmtTime(t); trackAria(t, d); };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !trackDur()) return;
+    e.preventDefault(); // ingen markering av text, och fokus stannar där det var (musen)
+    try { el.setPointerCapture(e.pointerId); } catch {}
+    TRACK.drag = at(e.clientX); draw(TRACK.drag);
+  });
+  el.addEventListener('pointermove', (e) => { if (TRACK.drag == null) return; TRACK.drag = at(e.clientX); draw(TRACK.drag); });
+  const end = (e, ok) => {
+    if (TRACK.drag == null) return;
+    const t = ok ? at(e.clientX) : null; TRACK.drag = null;
+    if (t != null) { seekTo(t); showPos(t, trackDur()); } else timeUI();
+  };
+  el.addEventListener('pointerup', (e) => end(e, true));
+  el.addEventListener('pointercancel', (e) => end(e, false));
+}
+const CHEVRON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M7.4 15.4 12 10.8l4.6 4.6L18 14l-6-6-6 6z"/></svg>';
 // Motorns krokar: nästa låt i kön, byte till den, slut, förlopp, spelar/pausad och att elementet ska tystna
 const HOOKS = {
   upcoming: () => upcoming(),
@@ -147,8 +198,8 @@ function ensureBar() {
     <div class="mleft"><div id="mcov"></div><div class="mtxt"><b id="mtitle"></b><a id="martist" class="muted small"></a></div></div>
     <div class="mmid"><div class="row mctl"><button class="ghost small mic" id="mprev" aria-label="${t('Föregående')}" title="${t('Föregående')}">${ICON.prev}</button><button class="primary" id="mplay" aria-label="${t('Pausa')}" title="${t('Pausa')}">${ICON.pause}</button><button class="ghost small mic" id="mnext" aria-label="${t('Nästa')}" title="${t('Nästa')}">${ICON.next}</button>
       <button class="ghost small mic" id="mrep" title="${t('Upprepa')}" aria-label="${t('Upprepa')}" aria-pressed="false">${ICON.repeat}</button><button class="ghost small mic" id="mset" title="${t('Ljudinställningar')}" aria-label="${t('Ljudinställningar')}" aria-haspopup="menu">${ICON.gear}</button><button class="ghost small mic" id="msleep" title="${t('Sovtimer')}" aria-label="${t('Sovtimer')}" aria-haspopup="dialog">${ICON.moon}</button><button class="ghost small mic" id="mlyr" title="${t('Låttext')}" aria-label="${t('Låttext')}" aria-pressed="false">${ICON.lyrics}</button><button class="ghost small mic castbtn" id="mcast" title="${t('Casta till Chromecast')}" aria-label="${t('Casta till Chromecast')}" ${castReady ? '' : 'hidden'}>${ICON.cast}</button><button class="ghost small mic" id="mradio" title="${t('Starta låtradio från låten')}" aria-label="${t('Starta låtradio från låten')}" aria-pressed="false">${ICON.radio}</button></div>
-      <div class="mseek"><span id="mcurt" class="small muted">0:00</span><div class="track" id="mtrack"><i id="mfill"></i></div><span id="mdur" class="small muted">0:00</span></div></div>
-    <div class="mright"><select id="mspeed" title="${t('Hastighet')}" aria-label="${t('Uppspelningshastighet')}" hidden>${[0.75, 1, 1.1, 1.25, 1.5, 1.75, 2].map(v => `<option value="${v}">${String(v).replace('.', ',')}×</option>`).join('')}</select><input type="range" id="mvol" aria-label="${t('Volym')}" min="0" max="1" step="0.05" value="${store.get('mvol', 1)}"><button class="ghost small" id="mq" aria-haspopup="dialog">${t('Kö')}</button><button class="ghost small mic" id="mx" title="${t('Stäng spelaren')}" aria-label="${t('Stäng spelaren')}">${ICON.close}</button></div>`;
+      <div class="mseek"><span id="mcurt" class="small muted">0:00</span><div class="track" id="mtrack" role="slider" tabindex="0" aria-label="${t('Tidslinje')}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00"><i id="mfill"></i></div><span id="mdur" class="small muted">0:00</span></div></div>
+    <div class="mright"><select id="mspeed" title="${t('Hastighet')}" aria-label="${t('Uppspelningshastighet')}" hidden>${[0.75, 1, 1.1, 1.25, 1.5, 1.75, 2].map(v => `<option value="${v}">${String(v).replace('.', ',')}×</option>`).join('')}</select><input type="range" id="mvol" aria-label="${t('Volym')}" min="0" max="1" step="0.05" value="${store.get('mvol', 1)}"><button class="ghost small" id="mq" aria-haspopup="dialog">${t('Kö')}</button><button class="ghost small mic" id="mexp" aria-expanded="false" aria-label="${t('Visa alla knappar')}" title="${t('Visa alla knappar')}">${CHEVRON}</button><button class="ghost small mic" id="mx" title="${t('Stäng spelaren')}" aria-label="${t('Stäng spelaren')}">${ICON.close}</button></div>`;
   document.body.append(bar);
   const a = M.el = $('#maudio');
   M.audio = FACADE;
@@ -171,7 +222,12 @@ function ensureBar() {
   $('#msleep').onclick = sleepDialog;
   $('#mlyr').onclick = toggleLyrics;
   $('#mradio').onclick = act(() => M.cur?.id ? startRadio({ trackId: M.cur.id }, M.cur.title) : null);
-  $('#mtrack').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(), d = M.spoken?.duration || M.cur?.duration || M.audio.duration; if (d) seekTo((e.clientX - r.left) / r.width * d); };
+  bindTrack($('#mtrack'));
+  // Telefon med filmens lilla fönster eller fjärrkontrollen: fältet är ihopfällt till en rad (style.css), knappen fäller ut det
+  $('#mexp').onclick = () => {
+    const open = bar.classList.toggle('open'), b = $('#mexp');
+    b.setAttribute('aria-expanded', String(open)); b.title = open ? t('Färre knappar') : t('Visa alla knappar'); b.setAttribute('aria-label', b.title);
+  };
   $('#mx').onclick = () => { queueForget(); stopAudio(); }; // stängd spelare = ingen kö att fortsätta med
   $('#mq').onclick = showQueue;
   $('#mcast').onclick = castAudio;
@@ -286,8 +342,7 @@ export async function spokenSeek(t) {
 }
 function spokenTick() {
   const s = M.spoken, t = spokenPos();
-  $('#mcurt').textContent = fmtTime(t); $('#mdur').textContent = fmtTime(s.duration || 0);
-  if (s.duration) $('#mfill').style.width = Math.min(100, t / s.duration * 100) + '%';
+  showPos(t, s.duration || 0);
   const ch = (s.chapters || []).filter(c => c.start <= t).pop();
   if (ch && s.chapters.length > 1) $('#martist').textContent = `${s.sub ? s.sub + ' · ' : ''}${ch.title}`;
   if (Date.now() - s.lastSave > 15000 && !M.audio.paused) spokenSave();

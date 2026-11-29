@@ -367,6 +367,20 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   (film och ljudbok, via `#/profiles` och med väljaren ritad medan spelaren går): på `main` föll de två senare
   (positionen saknades på den gamla profilen), nu gröna 3 av 3 körningar, inget 409. Inte gjort: att ett avbrutet byte
   lämnar spelaren pausad – profilväljaren stänger spelaren redan när den öppnas, det är en designfråga.
+- 2026-11-29: Pekskärm, tangentbord och telefon i fälten längst ner (punkt 6, 7 och 8 i *Näst på tur* på grenen
+  `team/backlogg5-2026-11-29`), gren `team/webb-tillganglig-2026-11-29`. (8) Musikens tidslinje `#mtrack`
+  (`web/js/audio.js` `bindTrack`) är ett reglage: `role="slider"`, `tabindex`, `aria-valuenow`/`aria-valuetext`
+  (*0:02 av 0:20*), ←/→ 5 s (tal: ljudbokens hopp), Home/End, Page Up/Down, dragning med `pointer`-händelser och
+  `touch-action: none`, och fingret träffar 12 px ovanför och under linjen; i början går ← vidare till navigeringen
+  (`router.js`). (7) Filmens `#cvol` på pekskärm: ett tryck på `#cmute` (pekaren `touch`/`pen`) öppnar
+  reglaget (`.vol.open`), ett till eller ett tryck utanför stänger; `@media (hover:none)` stänger av den halva
+  hovringen Chrome ger efter ett tryck; där `volume` inte går att ändra (iOS, provas med ett ljudelement) döljs
+  reglaget och knappen växlar ljudet. (6) Musikfältet under 760 px är en rad (titel, spela/pausa, `#mexp`, ✕; 130 px →
+  ≤ 70 px) när `hasmini` eller `hasrbar` är satt, `#mexp` fäller ut; `#player.mini`, `#castbar`, `#fbbox` och `#toast`
+  flyttas med `--vv-shift` som flikraden, musikfältet och fjärrkontrollen. `test/web-bars-touch.test.js` (7 fall,
+  Chrome 390×844 och 1280×800): alla sju föll före ändringen (datorns fall bara för att tidslinjen saknade roll).
+  iPhone/iPad (Safari, riktiga tangentbordet och fast volym) är inte provade – iOS härmas i testet.
+
 - 2026-11-29: Fälten längst ner i webben staplas utan att täcka varandra (förut punkt 4 i *Näst på tur*), gren
   `team/webb-falt-2026-11-29`. Musikfältet och filmens lilla fönster låg på samma plats (`bottom: 58px`, båda
   `z-index: 40`), fjärrkontrollen lades 132 px upp som om musikfältet vore 74 px (det är 130 px på en telefon),
