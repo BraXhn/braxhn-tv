@@ -29,6 +29,21 @@
   nedladdad fil, så nedladdade filmer borde inte heller ha gått att spela (inte provat på en enhet). JVM-test:
   `AudioDownloadCoreTest.kt` (7 fall) och ett nytt fall i `OfflineCoreTest.kt`. Inte byggt eller provat på en enhet
   här (ingen Android SDK).
+- **Skärmtiden går inte längre att komma runt genom att hämta filmen i förväg.** Ett eget program kunde hämta en hel
+  film som HLS, eller en musikvideo, på några sekunder och se den ur en egen kopia: skärmtiden räknade bara de
+  sekunderna (uppmätt: 100 s film på 0,2 s räknades som 0 s, en musikvideo på 10 minuter kom på 0,7 s). Rapporter om
+  att filmen står still strax före varje segment fick också klockan att börja om. Nu får en profil med skärmtid
+  video i takt: först två minuter direkt, och sedan fyra sekunder video för varje sekund som räknas som skärmtid – det
+  gäller originalfilen, HLS, färdiga inspelningar och musikvideor, och alla titlar och förfrågningar delar på samma
+  takt. Väntan på takten räknas som tittande. En kopia kostar därför minst en fjärdedel av filmens längd i skärmtid,
+  hur programmet än gör. Vanlig uppspelning märker inget och räknas som förut (uppmätt: en spelare i realtid fick
+  vänta högst 60 ms på ett segment och 24 av 24 sekunder räknades). `test/screentime-takt.test.js`.
+- **Live-TV och IPTV slutar direkt när enheten loggas ut.** Svaren stängdes redan, men live-TV:ns, catch-upens och
+  IPTV-filmernas omkodning gick vidare i upp till en minut och höll en anslutning hos källan. Nu stoppas de direkt när
+  ingen inloggning som tittar på dem finns kvar; en kanal som en annan enhet också tittar på går vidare.
+- **Webben: skärmtidens förklaring stämmer.** Texten i föräldrarnas skärmtidsdialog nämner nu musikvideor, att ljud
+  räknas när regeln gäller ljud – musik från att låten börjar tills den tar slut, även om den pausas – och att tid
+  utan nät i apparna räknas när appen får kontakt igen. Förut stod det att tid utan nät inte räknas.
 - **Säkerhet: en enhet du loggar ut slutar strömma direkt.** Tog du bort en enhet under *Mitt konto*, loggade ut
   eller bytte profil fanns enhetens strömlänkar (mediatoken, 24 timmar) och bildlänkar (7 dagar) kvar, så enheten kunde
   fortsätta titta. Strömmar som redan var igång fortsatte också efter *Logga ut alla andra enheter*, nytt lösenord,

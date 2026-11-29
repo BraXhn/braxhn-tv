@@ -84,7 +84,7 @@ route('POST', '/api/live/:cid/play', user, (c) => {
   const t = c.user.via !== 'cookie' || c.q.get('cast') === '1' ? createSession(c.user.id, 'media', { from: c.user, item: LIVE_SCOPE + (+c.p.cid), ip: clientIp(c.req) }) : null;
   send(c.res, 200, { url: `/api/live/${+c.p.cid}/live.m3u8${t ? '?t=' + t : ''}`, token: t });
 });
-route('GET', '/api/live/:cid/live.m3u8', liveStream, async (c) => { if (liveOk(c) && !screenBlock(c)) await live.servePlaylist(c.res, +c.p.cid, c.q.get('t')); });
+route('GET', '/api/live/:cid/live.m3u8', liveStream, async (c) => { if (liveOk(c) && !screenBlock(c)) await live.servePlaylist(c.res, +c.p.cid, c.q.get('t'), c.req); });
 route('GET', '/api/live/:cid/seg-:n.ts', liveStream, (c) => {
   if (!liveOk(c) || screenBlock(c)) return;
   screen.heartbeat(c.user.id, 'l:' + (+c.p.cid)); // live-TV räknas som tittande så länge segment hämtas
@@ -200,7 +200,7 @@ route('GET', '/api/dvr/recordings/:rid/stream', recStream, (c) => {
   const r = recFor(c); if (!r || screenBlock(c)) return;
   const uid = c.user.id, paced = screen.rulesFor(uid);
   if (r.status === 'done') countStream(c, 'r:' + r.id);
-  dvr.serveRecording(c.req, c.res, r.id, paced ? (x, size) => () => pace.pacer(uid, { id: 'r' + x.id, size, duration: x.duration }) : null);
+  dvr.serveRecording(c.req, c.res, r.id, paced ? (x, size) => () => pace.pacer(uid, { size, duration: x.duration }, { key: 'r:' + x.id }) : null);
 });
 route('HEAD', '/api/dvr/recordings/:rid/stream', recStream, (c) => { if (liveOk(c) && recFor(c) && !screenBlock(c)) dvr.serveRecording(c.req, c.res, +c.p.rid); });
 route('GET', '/api/dvr/recordings/:rid/live.m3u8', recStream, async (c) => { if (liveOk(c) && recFor(c) && !screenBlock(c)) await dvr.serveGrowing(c.res, +c.p.rid, c.q.get('t')); });

@@ -11,6 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
+import { pipeline } from 'node:stream';
 import { get, all, run, tx, now } from './db.js';
 import { underFailed } from './util.js';
 import { relOf, rootsOf, removable } from './libpaths.js';
@@ -179,7 +180,8 @@ const vcodecOf = (file) => new Promise(ok => execFile('ffprobe', ['-v', 'error',
 /** Antal pågående omgörningar (tester) */
 export const remuxCount = () => remuxJobs.size;
 /** Skickar filen som fragmenterad MP4 (utan spolning). false = för många samtidigt. */
-export async function serveRemux(req, res, file) {
+// through: funktion som ger en Transform för takten (musikvideor till profiler med skärmtid, server/pace.js), annars null
+export async function serveRemux(req, res, file, through = null) {
   if (remuxJobs.size >= MAX_REMUX) return false;
   // HEAD: bara rubrikerna – ingen ffmpeg
   if (req.method === 'HEAD') { res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'private, no-transform' }); res.end(); return true; }
@@ -200,7 +202,8 @@ export async function serveRemux(req, res, file) {
   p.on('error', done);
   res.on('close', done);
   res.writeHead(200, { 'Content-Type': 'video/mp4', 'Cache-Control': 'private, no-transform' });
-  p.stdout.pipe(res);
+  if (through) pipeline(p.stdout, through(), res, () => {});
+  else p.stdout.pipe(res);
   return true;
 }
 

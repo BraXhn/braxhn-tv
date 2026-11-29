@@ -156,6 +156,19 @@ export function dropLive(pred) {
 export const liveCount = () => live.size;
 /** fn(gone): körs när inloggningar tagits bort – gone = Set med deras rowid (även media- och bildtoken) */
 export const onSessionsEnded = (fn) => { endHooks.push(fn); };
+// Det som kör i bakgrunden för en ström (omkodningen i stream.js, live-TV:ns och IPTV:ns ffmpeg) minns vilka
+// inloggningar som hämtat från den, så att den kan stoppas direkt när ingen av dem finns kvar (onSessionsEnded)
+const ROOTS_MAX = 16;
+/** Förfrågans inloggning (req[AUTH_ROOT]) hämtar från holder (lagras i holder.roots, högst ROOTS_MAX) */
+export function noteRoot(holder, req) {
+  const r = req?.[AUTH_ROOT];
+  if (r == null || !holder) return;
+  if (!holder.roots) holder.roots = new Set();
+  if (holder.roots.has(r)) return;
+  if (holder.roots.size < ROOTS_MAX) holder.roots.add(r); else holder.rootsFull = true; // fler än så: stoppas aldrig av regeln
+}
+/** Har alla inloggningar som hämtat från holder tagits bort? (false om ingen inloggning hämtat, eller fler än taket) */
+export const rootsGone = (holder, gone) => !!holder?.roots?.size && !holder.rootsFull && [...holder.roots].every(r => gone.has(r));
 /**
  * Tar bort inloggningarna som where väljer (SQL mot sessions, med args) och de media- och bildtoken de begärt, stänger
  * deras pågående förfrågningar och meddelar onSessionsEnded (omkodningar, engångskoder). except = svaret på förfrågan

@@ -101,7 +101,7 @@ route('POST', '/api/iptv/programs/:pid/catchup', user, async (c) => {
   const url = catchupUrl({ ...ch, tz: ctxS.tz }, { start: p.start + offset, stop: p.stop });
   if (!url) return fail(c.res, 400, 'Kanalens catch-up-adress kan inte byggas');
   try {
-    const s = await PB.start({ user: c.user, kind: 'catchup', ref: p.id, url, headers: cleanHeaders({ ...ctxS.headers, ...json(ch.ch_headers, {}) }), pol: ctxS.pol,
+    const s = await PB.start({ user: c.user, req: c.req, kind: 'catchup', ref: p.id, url, headers: cleanHeaders({ ...ctxS.headers, ...json(ch.ch_headers, {}) }), pol: ctxS.pol,
       tunerId: ch.tuner_id, title: p.title, duration: len - offset, offset });
     const t = mediaToken(c, PB.PLAY_SCOPE + s.sid);
     send(c.res, 200, { sid: s.sid, url: sessionUrl(s, t), token: t, offset, duration: len, start: p.start, stop: p.stop, title: p.title, channel: ch.name, channelId: ch.id });
@@ -111,7 +111,7 @@ const playStream = { auth: true, media: true, scope: (p) => PB.PLAY_SCOPE + (+p.
 route('GET', '/api/iptv/play/:sid/index.m3u8', playStream, async (c) => {
   const s = PB.session(+c.p.sid, c.user.id); if (!s) return fail(c.res, 404, 'Uppspelningen har avslutats');
   if (screenBlock(c)) return;
-  await PB.servePlaylist(c.res, s, c.q.get('t'));
+  await PB.servePlaylist(c.res, s, c.q.get('t'), c.req);
 });
 route('GET', '/api/iptv/play/:sid/seg-:n.ts', playStream, (c) => {
   const s = PB.session(+c.p.sid, c.user.id); if (!s) return fail(c.res, 404, 'Finns inte');
@@ -178,7 +178,7 @@ async function playVod(c, kind, id) {
     return send(c.res, 200, { direct: true, url: `${base}/file${t ? '?t=' + t : ''}`, hls: `${base}/play?hls=1`, token: t, duration: v.duration, title: v.title, position: prog?.position || 0 });
   }
   try {
-    const s = await PB.start({ user: c.user, kind, ref: id, url: v.url, headers: v.headers, pol: v.pol, tunerId: v.tunerId, title: v.title, duration: v.duration ? v.duration - ss : null, offset: ss, seek: ss });
+    const s = await PB.start({ user: c.user, req: c.req, kind, ref: id, url: v.url, headers: v.headers, pol: v.pol, tunerId: v.tunerId, title: v.title, duration: v.duration ? v.duration - ss : null, offset: ss, seek: ss });
     const t = mediaToken(c, PB.PLAY_SCOPE + s.sid);
     send(c.res, 200, { direct: false, sid: s.sid, url: sessionUrl(s, t), token: t, offset: ss, duration: v.duration || (s.duration ? s.duration + ss : null), title: v.title, position: prog?.position || 0 });
   } catch (e) { fail(c.res, e.status || 502, e.message); }

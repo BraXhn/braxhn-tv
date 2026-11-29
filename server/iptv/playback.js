@@ -12,6 +12,7 @@ import { TRANSCODE, liveEncoder } from '../stream.js';
 import { getSetting } from '../db.js';
 import { fail, send, streamFile } from '../util.js';
 import { ffHeaders, assertStream, redact, iptvFetch, ffGuard } from './net.js';
+import { onSessionsEnded, noteRoot, rootsGone } from '../auth.js';
 
 export const PLAY_SCOPE = 9e9; // mediatoken för en session: 9e9 + sessionens nummer (docs/arkitektur.md: scope-intervall)
 const DIR = path.join(TRANSCODE, 'iptv');
@@ -55,7 +56,8 @@ function probe(url, headers, pol) {
   });
 }
 
-/** Startar en session. o: { user, kind: 'catchup'|'movie'|'episode', ref, url, headers, pol, tunerId, title, duration, offset, seek } */
+/** Startar en session. o: { user, req, kind: 'catchup'|'movie'|'episode', ref, url, headers, pol, tunerId, title, duration, offset, seek }
+ *  req: förfrågan som startar – sessionen minns vilka inloggningar som använder den (auth.js noteRoot) */
 export async function start(o) {
   for (const [id, s] of [...sessions]) if (s.uid === o.user.id && s.kind === o.kind && s.ref === o.ref) stop(id);
   const mine = [...sessions.values()].filter(s => s.uid === o.user.id).sort((a, b) => a.last - b.last);
@@ -67,6 +69,7 @@ export async function start(o) {
     throw Object.assign(new Error('Alla anslutningar till källan används just nu (live-TV, inspelningar eller annan uppspelning)'), { status: 409 });
   const s = { sid, uid: o.user.id, kind: o.kind, ref: o.ref, tunerId: o.tunerId, key, dir: path.join(DIR, String(sid)), proc: null, error: null, done: false,
     last: Date.now(), offset: o.offset || 0, duration: o.duration || null, title: o.title || '' };
+  noteRoot(s, o.req);
   sessions.set(sid, s);
   try {
     fs.mkdirSync(s.dir, { recursive: true });
@@ -105,8 +108,8 @@ export const session = (sid, uid) => { const s = sessions.get(+sid); return s &&
 export const active = () => [...sessions.values()].map(s => ({ sid: s.sid, uid: s.uid, kind: s.kind, title: s.title, since: s.sid }));
 export function stopFor(uid) { for (const s of [...sessions.values()]) if (s.uid === uid) stop(s.sid); }
 
-export async function servePlaylist(res, s, token = null) {
-  s.last = Date.now();
+export async function servePlaylist(res, s, token = null, req = null) {
+  s.last = Date.now(); noteRoot(s, req);
   const f = path.join(s.dir, 'index.m3u8');
   for (let i = 0; i < 125 && !fs.existsSync(f); i++) { if (s.error || s.done) break; await new Promise(r => setTimeout(r, 200)); }
   if (!fs.existsSync(f)) return fail(res, 502, 'Programmet kunde inte startas' + (s.error ? ': ' + s.error : ''));
@@ -116,7 +119,7 @@ export async function servePlaylist(res, s, token = null) {
 }
 export function serveSegment(req, res, s, name) {
   if (!SEG_RE.test(name)) return fail(res, 404, 'Finns inte');
-  s.last = Date.now();
+  s.last = Date.now(); noteRoot(s, req);
   const f = path.join(s.dir, name);
   fs.stat(f, (err, st) => {
     if (err) return fail(res, 404, 'Finns inte');
@@ -153,4 +156,7 @@ export async function proxyFile(req, res, { url, headers, pol, tunerId, key }) {
 }
 
 setInterval(() => { for (const s of [...sessions.values()]) if (Date.now() - s.last > IDLE_MS) stop(s.sid); }, 15000).unref();
+// Alla inloggningar som använt sessionen har loggats ut eller tagits bort (endSessions): ffmpeg stoppas och
+// anslutningen hos källan släpps direkt – annars gick omkodningen tills tomgångsstädningen (en minut)
+onSessionsEnded((gone) => { for (const s of [...sessions.values()]) if (rootsGone(s, gone)) stop(s.sid); });
 export function shutdown() { for (const s of [...sessions.values()]) stop(s.sid); }

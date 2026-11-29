@@ -12,7 +12,7 @@ import * as jobs from './jobs.js';
 import { SubReader, vttParser } from './subreader.js';
 import { ffcaps, ffReady, vulkanDevice } from './ffcaps.js';
 import { autoMaxTranscodes } from './envcheck.js';
-import { AUTH_ROOT, onSessionsEnded } from './auth.js';
+import { onSessionsEnded, noteRoot, rootsGone } from './auth.js';
 import { dropLeading } from './tslead.js';
 import * as opengop from './opengop.js';
 
@@ -1690,7 +1690,8 @@ export function hevcTag(buf, tag) {
   return buf;
 }
 
-export async function serveSegment(req, res, it, n, query, userId) {
+// pace: (sekunder video) => Promise<boolean> för profiler med skärmtid (server/pace.js take), annars null
+export async function serveSegment(req, res, it, n, query, userId, pace = null) {
   if (wasDropped(query, userId)) return fail(res, 409, 'Uppspelningen har startats om på ett annat ställe');
   const s = sessionFor(it, query, userId);
   const d = s.d;
@@ -1719,6 +1720,9 @@ export async function serveSegment(req, res, it, n, query, userId) {
     s.firstLogged = true;
     console.log(`[hls] ${s.title}: första segmentet klart ${((Date.now() - s.created) / 1000).toFixed(1)} s efter start${s.warmed ? ' (förvärmd)' : ''} (${d.mode}${d.mode === 'transcode' ? ', ' + (HW === 'none' ? 'processor' : HW) : ''})`);
   }
+  // Takt för profiler med skärmtid: segmentet kostar sin längd ur profilens hink (väntar annars). Avbröt spelaren
+  // under tiden skickas inget; tog tiden slut stängs svaret.
+  if (pace && req.method !== 'HEAD' && !await pace(segmentsOf(it, d)[n].dur)) { if (!res.headersSent && !res.destroyed) res.destroy(); return; }
   throttle(s, n);
   const file = segFile(s, n);
   const ready = d.mode === 'transcode' ? readyHeader(s) : null;
@@ -1878,17 +1882,11 @@ export function dropPlayback(itemIds, userId, pid) {
   noteDropped(userId, pid);
   return n;
 }
-// Inloggningarna (auth.js rootOf) som hämtat från omkodningen. När alla har loggats ut eller tagits bort stoppas ffmpeg
+// Inloggningarna (auth.js noteRoot) som hämtat från omkodningen. När alla har loggats ut eller tagits bort stoppas ffmpeg
 // direkt (endSessions) – deras förfrågningar nekas ändå, men omkodningen gick annars vidare tills städningen.
-function noteRoot(s, req) {
-  const r = req?.[AUTH_ROOT];
-  if (r == null) return;
-  if (!s.roots) s.roots = new Set();
-  if (s.roots.size < 16) s.roots.add(r);
-}
 onSessionsEnded((gone) => {
   for (const s of sessions.values()) {
-    if (!s.roots?.size || ![...s.roots].every(r => gone.has(r))) continue;
+    if (!rootsGone(s, gone)) continue;
     s.stoppedAt = Date.now(); s.warm = 0; stopProc(s);
   }
 });

@@ -367,15 +367,17 @@ route('POST', '/api/items/:id/wake', user, (c) => {
 });
 // Profiler med skärmtid får originalfilen i några gånger filens bithastighet (server/pace.js): en spelare märker inget,
 // men hela filen går inte att hämta på några sekunder och ses ur en egen kopia utan att skärmtiden går
-const directPace = (c, it) => screen.rulesFor(c.user.id) ? () => pace.pacer(c.user.id, it) : null;
+const directPace = (c, it) => screen.rulesFor(c.user.id) ? () => pace.pacer(c.user.id, it, { key: 'i:' + ver.mainIdOf(it) }) : null;
+// HLS-segmenten på samma sätt: varje segment kostar sin längd ur profilens hink (pace.take, samma hink som /direct)
+const segPace = (c, it) => screen.rulesFor(c.user.id) ? (secs) => pace.take(c.user.id, 'i:' + ver.mainIdOf(it), secs, () => !c.res.destroyed && !c.req.destroyed) : null;
 route('GET', '/api/stream/:id/direct', media, (c) => { const it = mediaItem(c); if (it && !familyBlock(c, it)) st.serveDirect(c.req, c.res, it, directPace(c, it)); });
 route('HEAD', '/api/stream/:id/direct', media, (c) => { const it = mediaItem(c); if (it && !familyBlock(c, it)) st.serveDirect(c.req, c.res, it); });
 route('GET', '/api/stream/:id/download', user, (c) => { const it = mediaItem(c); if (it && !familyBlock(c, it)) st.serveDownload(c.req, c.res, it); });
 route('GET', '/api/stream/:id/hls/master.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.serveMaster(c.res, it, c.q); });
 route('GET', '/api/stream/:id/hls/index.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.servePlaylist(c.res, it, c.q); });
 route('GET', '/api/stream/:id/hls/init.mp4', media, async (c) => { const it = mediaItem(c); if (it) await st.serveInit(c.req, c.res, it, c.q, c.user.id); });
-route('GET', '/api/stream/:id/hls/seg-:n.m4s', media, async (c) => { const it = mediaItem(c); if (it) await st.serveSegment(c.req, c.res, it, +c.p.n, c.q, c.user.id); });
-route('GET', '/api/stream/:id/hls/seg-:n.ts', media, async (c) => { const it = mediaItem(c); if (it) await st.serveSegment(c.req, c.res, it, +c.p.n, c.q, c.user.id); });
+route('GET', '/api/stream/:id/hls/seg-:n.m4s', media, async (c) => { const it = mediaItem(c); if (it) await st.serveSegment(c.req, c.res, it, +c.p.n, c.q, c.user.id, segPace(c, it)); });
+route('GET', '/api/stream/:id/hls/seg-:n.ts', media, async (c) => { const it = mediaItem(c); if (it) await st.serveSegment(c.req, c.res, it, +c.p.n, c.q, c.user.id, segPace(c, it)); });
 // Vad servern har klart eller kodar just nu för uppspelningen (pid) – för appar som inte ser X-Seg-Ready på segmenten
 // (Expo). Samma behörighet som strömmen; startar aldrig ffmpeg och skapar ingen session (stream.js readyInfo).
 route('GET', '/api/stream/:id/hls/ready', media, (c) => {

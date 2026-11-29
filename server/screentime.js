@@ -6,6 +6,7 @@
 import { db, get, all, run } from './db.js';
 import { tr } from './i18n.js';
 import { localDate } from './util.js';
+import { useScreen } from './pace.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS screen_usage(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   day TEXT NOT NULL, seconds REAL NOT NULL DEFAULT 0, extra INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(user_id, day));
@@ -105,12 +106,13 @@ export function resetToday(uid, d = new Date()) {
   u.seconds = 0; u.offline = 0; saveUsage(uid, u);
 }
 
-// Per användare: hur långt tiden är räknad (t), när data senast skickades (flow) och per ström senaste position och
+// Per användare: hur långt tiden är räknad (t), när data senast skickades (flow), hur mycket som räknats sedan
+// servern startade (done, ms – takten i server/pace.js fylls på med det) och per ström senaste position och
 // positionsrapport (pos, last), senaste livstecken av alla slag (seen) och när spelaren stängdes (stop)
-const beats = new Map(); // uid -> { t (ms), flow (ms), pos, last, seen, stop: Map(key -> …) }
+const beats = new Map(); // uid -> { t (ms), flow (ms), done (ms), pos, last, seen, stop: Map(key -> …) }
 function beatsOf(uid) {
   let b = beats.get(uid);
-  if (!b) { b = { t: 0, pos: new Map(), last: new Map(), seen: new Map(), stop: new Map(), flow: 0 }; beats.set(uid, b); if (beats.size > 2000) beats.delete(beats.keys().next().value); }
+  if (!b) { b = { t: 0, pos: new Map(), last: new Map(), seen: new Map(), stop: new Map(), flow: 0, done: 0 }; beats.set(uid, b); if (beats.size > 2000) beats.delete(beats.keys().next().value); }
   return b;
 }
 const trim = (m) => { if (m.size > 20) m.delete(m.keys().next().value); };
@@ -127,6 +129,9 @@ export function streamFlow(uid, at = Date.now()) {
   const b = beatsOf(uid);
   if (at > b.flow) b.flow = at;
 }
+/** Millisekunder tittande som räknats för användaren sedan servern startade (bara heartbeat, inte tid utan nät).
+ *  Växer bara – utom om användarens livstecken glömts (fler än 2000 användare), då börjar det om från 0. */
+export const countedMs = (uid) => beats.get(uid)?.done || 0;
 export let onBlocked = null; // sätts av routes/social.js: stoppar pågående strömmar
 export const setOnBlocked = (fn) => { onBlocked = fn; };
 
@@ -178,7 +183,7 @@ export function heartbeat(uid, key, position = null, { audio = false, at = Date.
       const u = usageOf(uid, localDay(new Date(at)));
       u.seconds += gap;
       saveUsage(uid, u);
-      b.t = at;
+      b.t = at; b.done += gap * 1000;
     }
   }
   const s = status(uid, new Date(at));
@@ -384,3 +389,6 @@ setInterval(() => {
     run('DELETE FROM screen_offline WHERE end < ?', Date.now() / 1000 - (OFFLINE_DAYS + 1) * 86400);
   } catch {}
 }, 12 * 3600e3).unref();
+
+// Takten för video (server/pace.js) fylls på med räknad skärmtid
+useScreen({ countedMs, rulesFor, heartbeat });

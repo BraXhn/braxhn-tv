@@ -14,6 +14,8 @@ import * as mmeta from '../musicmeta.js';
 import * as mvideo from '../musicvideos.js';
 import * as mqueue from '../musicqueue.js';
 import { serveRemux } from '../trailers.js';
+import * as screen from '../screentime.js';
+import * as pace from '../pace.js';
 import { sized } from '../imgsize.js';
 import { route, user, img, audio, admin, pub } from '../http/router.js';
 import { screenBlock, libOk, ctx, canDownload, countStream, countListen } from '../http/context.js';
@@ -83,8 +85,10 @@ const serveMv = (c) => {
   fs.stat(v.path, async (e, s) => {
     if (e || !s.isFile()) return fail(c.res, 404, 'Filen finns inte längre');
     countStream(c, 'mv:' + v.id); // skärmtiden räknas medan data skickas (samma nyckel som webbens ping)
-    if (c.q.get('mp4') === '1') { if (!await serveRemux(c.req, c.res, v.path)) fail(c.res, 503, 'Servern gör redan om andra filer – försök igen om en stund'); return; }
-    streamFile(c.req, c.res, v.path, s.size, { 'Content-Type': MIME[path.extname(v.path).toLowerCase()] || 'video/mp4', 'Cache-Control': 'private, no-transform' });
+    // I takt för profiler med skärmtid (server/pace.js, som /direct): annars räknade countStream bara hämtningstiden
+    const through = screen.rulesFor(c.user.id) ? () => pace.pacer(c.user.id, { size: s.size, duration: v.duration }, { key: 'mv:' + v.id }) : null;
+    if (c.q.get('mp4') === '1') { if (!await serveRemux(c.req, c.res, v.path, through)) fail(c.res, 503, 'Servern gör redan om andra filer – försök igen om en stund'); return; }
+    streamFile(c.req, c.res, v.path, s.size, { 'Content-Type': MIME[path.extname(v.path).toLowerCase()] || 'video/mp4', 'Cache-Control': 'private, no-transform' }, { through });
   });
 };
 route('GET', '/api/music/videos/:vid/stream', mvStream, serveMv);

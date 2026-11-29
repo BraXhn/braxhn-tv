@@ -12,6 +12,7 @@ import { searchKey, compactKey } from './searchkey.js';
 import { ranked, parseQuery } from './search.js';
 import { TRANSCODE, liveEncoder } from './stream.js';
 import { send, fail, streamFile } from './util.js';
+import { onSessionsEnded, noteRoot, rootsGone } from './auth.js';
 import { listSize, rewritePlaylist, enforceCap, SEG_RE, segNum } from './timeshift.js';
 import * as iptv from './iptv/live.js'; // IPTV: listor/Xtream, flera guider, rubriker, reservström (server/iptv/)
 
@@ -671,12 +672,13 @@ async function startWithFallback(ch) {
   }
   throw err;
 }
-export async function servePlaylist(res, chId, token = null) {
+// req: förfrågan – kanalen minns vilka inloggningar som hämtar från den (auth.js noteRoot)
+export async function servePlaylist(res, chId, token = null, req = null) {
   const ch = get('SELECT * FROM channels WHERE id=?', chId);
   if (!ch) return fail(res, 404, 'Kanalen finns inte');
   let s;
   try { s = await ensureLive(ch); } catch (e) { return fail(res, e.status || 500, e.message); }
-  s.last = Date.now();
+  s.last = Date.now(); noteRoot(s, req);
   const f = path.join(s.dir, 'live.m3u8');
   for (let i = 0; i < 100 && !fs.existsSync(f); i++) { if (s.error || !s.proc) break; await new Promise(r => setTimeout(r, 200)); }
   if (!fs.existsSync(f)) { const e = s.error; stopLive(ch.id); return fail(res, 502, 'Kanalen kunde inte startas' + (e ? ': ' + e : '')); }
@@ -687,7 +689,7 @@ export async function servePlaylist(res, chId, token = null) {
 export function serveSegment(req, res, chId, name) {
   const s = sessions.get(+chId);
   if (!s || !SEG_RE.test(name) || segNum(name) < s.minSeg) return fail(res, 404, 'Finns inte');
-  s.last = Date.now();
+  s.last = Date.now(); noteRoot(s, req);
   const f = path.join(s.dir, name);
   fs.stat(f, (err, st) => {
     if (err) return fail(res, 404, 'Finns inte');
@@ -696,6 +698,10 @@ export function serveSegment(req, res, chId, name) {
     streamFile(req, res, f, st.size, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store' }, { ranges: false });
   });
 }
+// Alla inloggningar som hämtat från kanalen har loggats ut eller tagits bort (endSessions): ffmpeg stoppas och tunern
+// släpps direkt – annars gick den tills tomgångsstädningen (45 s). En kanal som ingen inloggning hämtat från (förvärmd)
+// eller som fler än taket hämtar från rörs inte.
+onSessionsEnded((gone) => { for (const [id, s] of [...sessions]) if (rootsGone(s, gone)) stopLive(id); });
 export const activeLive = () => [...sessions.entries()].map(([id, s]) => ({ channelId: id, since: s.started, error: s.error }));
 export const stopChannel = stopLive;
 

@@ -409,3 +409,26 @@ t('filmer och serier från Xtream: lista, detaljer, direktuppspelning med Range 
   const g = (await api('/api/iptv/admin')).data.movieGroups.find(x => x.name === 'XXX Adult');
   assert.equal(g.age, 18); assert.equal(g.auto, true);
 });
+
+t('utloggning: live-TV:ns och catch-upens ffmpeg stoppas direkt när ingen inloggning som hämtar finns kvar', async () => {
+  // Förut stängdes bara svaren (auth.js endSessions); ffmpeg gick till tomgångsstädningen (45 s live, 60 s catch-up)
+  const a = await srv.appToken(), b = await srv.appToken(), check = await srv.appToken();
+  const running = async (id) => (await api('/api/live/channels', { tok: check })).data.active.some(x => x.channelId === id);
+  const playing = async () => (await api('/api/iptv/admin', { tok: check })).data.playing;
+  // Barnkanalen hämtas bara av a, Kanal Ett av både a och b
+  assert.equal((await api(`/api/live/${S.barn}/live.m3u8`, { tok: a })).status, 200);
+  assert.equal((await api(`/api/live/${S.k1}/live.m3u8`, { tok: a })).status, 200);
+  assert.equal((await api(`/api/live/${S.k1}/live.m3u8`, { tok: b })).status, 200);
+  const p = (await api(`/api/iptv/epg?ids=${S.k1}&from=${T0 - 4 * 3600}&to=${T0}`, { tok: a })).data.programs[S.k1].find(x => x.title === 'Morgonnytt');
+  const cu = await api(`/api/iptv/programs/${p.id}/catchup`, { method: 'POST', tok: a });
+  assert.equal(cu.status, 200, JSON.stringify(cu.data));
+  assert.equal((await api(cu.data.url, { tok: '' })).status, 200);
+  assert.ok(await running(S.barn)); assert.ok(await running(S.k1));
+  const before = await playing();
+  assert.ok(before >= 1);
+  assert.equal((await api('/api/logout', { method: 'POST', tok: a })).status, 200);
+  assert.equal(await running(S.barn), false, 'kanalen som bara den utloggade enheten hämtade stoppades direkt');
+  assert.equal(await running(S.k1), true, 'en kanal som en annan inloggning också hämtar går vidare');
+  assert.equal(await playing(), before - 1, 'catch-upens ffmpeg stoppades direkt');
+  assert.equal((await api(`/api/live/${S.k1}/live.m3u8`, { tok: b })).status, 200, 'den andra enheten tittar vidare');
+});

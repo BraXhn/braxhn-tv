@@ -257,6 +257,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   `avp=1` (ny parameter från Apple-appen, behövs för Apple TV): bild vid 14,0 s efter 0,7–0,9 s. Appens seek efter `xs` flyttade
   starten bakåt till nyckelbilden före (12,0 s i stället för 14,0 s i stängd GOP); `SeekCore.needsSeek` hoppar nu över den
   när spellistan själv börjar vid positionen.
+- 2026-11-29: Skärmtiden kan inte kringgås med en egen klient (punkt 3 i *Näst på tur*), gren
+  `team/skarmtid-rest-2026-11-29`. Uppmätt före rättningen med en egen klient (`test/screentime-takt.test.js`): 100 s
+  HLS hämtat i förväg på 0,2 s räknades som 0 s, samma sak med "står still" före varje segment, och en musikvideo på
+  200 MB (10 min) kom på 0,7 s. Nu en hink per profil i sekunder video som fylls på med räknad skärmtid (`pace.js`
+  `take`/`pacer`, `screentime.js` `countedMs`) för `/direct`, HLS, inspelningar och musikvideor: 100 s kostar 19–20 s
+  (hinken 24 s i testet), en spelare i realtid väntar högst 60 ms och räknas 24 av 24 s. Live-TV och IPTV (catch-up,
+  VOD) stoppar ffmpeg direkt vid `endSessions` (`noteRoot`/`rootsGone` i `auth.js`, `test/iptv.test.js`, rött före).
+  Webbens skärmtidstext nämner musik och tid utan nät. **Inte provat:** riktiga appar och Chromecast mot takten för HLS.
 - 2026-11-29: Återkallad inloggning slår igenom direkt, gren `team/session-tok-2026-11-29`. `DELETE /api/me/sessions/:sid`,
   utloggning och profilbyte lämnade enhetens mediatoken (24 h) och bildtoken (7 dygn) kvar; pågående strömmar
   (originalfilen) fortsatte efter alla sätt att logga ut, även borttaget konto; hemadressens engångskod gick att lösa in
