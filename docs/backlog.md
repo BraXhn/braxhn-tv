@@ -24,129 +24,14 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Telefon: filmens lilla fönster hamnar bakom musikfältet, och fjärrkontrollen täcker musikfältet
-
-- **Vad:** på en telefon med flikraden ligger musikfältet (`#mbar`) och filmens lilla fönster (`#player.mini`) på samma
-  plats (`bottom: calc(58px …)` och båda `z-index: 40` i `web/style.css`). Med en sparad musikkö (pausad, återställd
-  efter omladdning) och en film i litet fönster syns bara musikfältet – filmen och dess knappar ligger bakom. Uppmätt i
-  Chrome 390×844 (`test/web-fbbox.test.js`, skärmbild): musikfältet är två rader, 130 px högt (656–786), men
-  fjärrkontrollen (`#rbar`, *Spela på…*) läggs `132px` upp, som om fältet vore 74 px, så den (572–712, `z-index: 41`)
-  täcker musikfältets översta rad (titel, *Kö*, ✕).
-- **Varför:** en familj som har musik i kön och startar en film på telefonen kan inte pausa eller stänga filmen i det
-  lilla fönstret, och med *Spela på…* öppet går musiken inte att stänga.
-- **Filer:** `web/style.css` (`#player.mini`, `#rbar`, `hasbar`/`hasmini`/`hasrbar`), `web/js/player/overlay.js`
-  `setMini`, `web/js/audio.js`; jämför `place()` i `web/js/feedback.js` som mäter fälten.
-- **Klart när:** ett test i Chrome 390×844 och 1280×800 med musikfält, litet fönster och fjärrkontroll samtidigt visar
-  att inget fält täcker ett annat och att varje fälts knappar träffas (`elementFromPoint`); kontrollera samtidigt att
-  sidans sista rad går att rulla fram ovanför fälten (`main` har fasta `padding-bottom` per body-klass).
-### 2. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
-### 1. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
-### 2. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
-
-- **Vad:** medietoken räknas per användare och de äldsta utöver 300 tas bort (`MEDIA_MAX` och `CAP` i
-  `server/auth.js` `createSession`). Expo- och Android-appen tar en ny token för varje låt
-  (`/api/music/tracks/:tid/play`), och ett album för offline tar en per spår vid varje anrop
-  (`/api/music/albums/:aid/offline` i `server/routes/music.js`). En profil som lyssnar mycket samma dygn kan knuffa ut
-  en films token på en annan enhet, och strömmen svarar då 401. Kontrollera först hur många låtar som behövs i
-  praktiken och om spelarna hämtar en ny adress själva; lösningen kan vara en token per album/kö eller ett eget tak per
-  sorts token (`scope_item`).
-- **Varför:** familjen lyssnar och tittar samtidigt med samma profil; en film som stannar mitt i är värre än en låt.
-- **Filer:** `server/auth.js`, `server/routes/music.js`, `server/routes/books.js`, `test/security-review6.test.js`
-  eller ett nytt test.
-- **Klart när:** ett test som skapar 300 låttoken efter en filmtoken visar att filmens token fortfarande gäller, och
-  taket hindrar fortfarande en app i en slinga från att fylla tabellen.
-
-### 3. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
-
-- **Vad:** `/stop` avslutar aktiviteten och markerar skärmtidens ström per profil och titel (`act.clientStop`,
-  `screen.stopped` i `server/routes/playback.js`), inte per enhet (`pid`). Stänger telefonen sin film medan TV:n med
-  samma profil spelar samma titel räknas TV:ns nästa livstecken inte i skärmtiden, och aktiviteten kan avslutas om
-  inga framsteg kommer under väntetiden. Kontrollera först om det märks i praktiken; nyckla i så fall per `pid`.
-- **Varför:** två barn på samma barnprofil (vanligt i en familj) ska inte kunna få gratis skärmtid av varandra, och
-  *Pågår nu* i administrationen ska stämma.
-- **Filer:** `server/routes/playback.js`, `server/screentime.js`, `server/activity.js`, `test/screentime-*.test.js`.
-- **Klart när:** ett test med två uppspelningar (olika `pid`) av samma titel och profil visar att stopp av den ena
-  inte påverkar den andras skärmtid eller aktivitet.
-
-### 4. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
-
-- **Vad:** framstegen och musikkön tar emot `uid` och nekar en annan profil (`otherProfile` i
-  `server/http/context.js`, `save` i `server/musicqueue.js`), men inte `PUT /api/items/:id/rating`
-  (`server/routes/ratings.js`), `POST /api/items/:id/watched` och `POST /api/items/:id/watchlist`
-  (`server/routes/library.js`) eller ljudbokens bokmärken (`POST /api/audiobooks/book/:bid/bookmarks`,
-  `server/routes/books.js`). Byter någon profil i en annan flik får hela webbläsaren den nya kakan, och ett klick i den
-  gamla fliken (barnets sida) skrivs på den nya profilen (förälderns), eller tvärtom.
-- **Varför:** fel betyg och "sedd" förstör rekommendationer, *Fortsätt titta* och Trakt för en annan i familjen.
-- **Filer:** de fyra routerna ovan, `web/js/ui/rating.js`, webbens anrop för sedd/bevakningslista/bokmärken (skicka
-  `uid: me.id`), `test/` (som framstegens fall i `test/web-progress-profile.test.js`).
-- **Klart när:** varje skrivning med `uid` för en annan profil svarar 409 med `code: 'other_profile'` och sparar inget,
-  utan `uid` (apparna) fungerar som förut, och webben laddar om fliken som den nya profilen.
-
-### 3. Musikkön svarar 409 utan `code`, så en gammal flik laddas inte om
-### 5. Musikkön svarar 409 utan `code`, så en gammal flik laddas inte om
-
-- **Vad:** `save` i `server/musicqueue.js` ger `{ status: 409, error }` och `PUT /api/me/queue` skickar det med `fail()`
-  utan `code` (`server/routes/music.js`). Webben laddar bara om fliken som den nya profilen när svaret har
-  `code: 'other_profile'` (`api()` i `web/js/core.js`), så en flik från före ett profilbyte fortsätter spela och försöka
-  spara kön, och anropet blir ett vanligt fel.
-- **Varför:** samma skydd som för framstegen; barnets gamla flik ska inte fortsätta som om inget hänt.
-- **Filer:** `server/musicqueue.js`, `server/routes/music.js`, `test/web-musicqueue.test.js` (fallet med 409 finns,
-  utan `code`).
-- **Klart när:** testet kräver `code: 'other_profile'` och en Chrome-flik med musik som får svaret laddas om som den
-  nya profilen.
-
-### 4. Nedladdning räknar ingen skärmtid för barn som får ladda ner
-### 6. Nedladdning räknar ingen skärmtid för barn som får ladda ner
-
-- **Vad:** `/direct` och HLS-segmenten bromsas och räknas för profiler med skärmtid (`directPace`, `segPace`,
-  `countStream`), men `GET /api/stream/:id/download` och `/api/stream/:id/offline-file` undantas med flit i
-  `mediaItem` (`server/http/context.js`: *nedladdningar för offline räknas inte som tittande*) – ingen broms, ingen
-  räkning och ingen spärr när dagens tid är slut. En barnprofil med rätt att ladda ner kan alltså hämta hela filmen
-  efter att tiden tagit slut och titta i en annan spelare (webbens `/download` är originalfilen). Kräver ett beslut:
-  neka nedladdning när tiden är slut, bromsa som `/direct`, eller lita på att apparna räknar offlinetittandet (punkt 1;
-  kontrollera först vad Android och Expo gör i dag).
-- **Varför:** skärmtiden är ett löfte till föräldrarna; nedladdning är vägen runt den.
-- **Filer:** `server/http/context.js` `mediaItem`, `server/routes/playback.js`, `server/offline.js`, `server/screentime.js`,
-  `test/screentime-*.test.js`.
-- **Klart när:** ett test med en barnprofil med rätt att ladda ner och slut på dagens tid får 403 (eller bromsad
-  hämtning) på båda adresserna, och en profil utan skärmtid hämtar som förut.
-
-### 5. Inspelning som startar sent räknas inte som "saknas"
-### 7. Inspelning som startar sent räknas inte som "saknas"
-
-- **Vad:** `gapOf(parts, until)` i `server/dvr.js` räknar uppehållen mellan delarna och slutet när inspelningen tog slut
-  i förtid, men inte början: startar första delen efter programmets start (tunern upptagen, `late` i `dvrplan.js`, eller
-  servern startade om mitt i programmet) blir `gap` 0, ingen notis *Inspelningen blev avbruten* och listan säger inget.
-- **Varför:** man tror att hela programmet finns och upptäcker först i soffan att början saknas.
-- **Filer:** `server/dvr.js` (`gapOf`, `finalize`), `test/dvr-avbrott.test.js`.
-- **Klart när:** ett test där första delen börjar efter `rec.start` (programmets start, inte utfyllnaden före) räknar
-  skillnaden i `gap` och notisen, och en inspelning som startar i tid fortfarande ger 0.
-
-### 6. DVR-listan visar fel och planeringens text på svenska för engelska profiler
-### 8. DVR-listan visar fel och planeringens text på svenska för engelska profiler
-
-- **Vad:** `recordings.error` sparas som svensk text (`gapText`, *Avbröts av omstart*, *Kanalen finns inte längre* i
-  `server/dvr.js`) och `planText` är svensk (`outcomeText` i `server/dvrplan.js`); `web/js/views/dvr.js` visar båda
-  rakt av (`esc(r.error)`, `title="${esc(r.planText)}"`). Nycklarna finns redan i `web/i18n/en.js` (t.ex. *Avbruten
-  {min} min – resten är inspelad*, *börjar sent – alla tuners är upptagna …*), men används inte.
-- **Varför:** engelsktalande i hushållet (eller gäster) ser blandat språk just när något gått fel.
-- **Filer:** `server/dvr.js`, `server/dvrplan.js`, `server/i18n.js` (`msg`), `web/js/views/dvr.js`, `test/web-i18n.test.js`.
-- **Klart när:** servern skickar en kod eller `msg()`-nyckel med variabler (inte färdig svensk text) och listan visar
-  engelska för en profil med engelska; gamla rader med svensk text visas som förut.
-
-### 7. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
-### 9. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
-
-- **Vad:** `joinParts` i `server/dvr.js` skriver delarna till `<namn>.hel.ts` och byter namn efteråt. Filen tas bort när
-  ffmpeg misslyckas, men dödas processen under ihopläggningen (Docker som stoppas med SIGKILL efter tidsgränsen, strömavbrott)
-  ligger den kvar – inget städar `.hel.ts` eller `.delar.txt` vid start. Kontrollera först om skanningen tar med filen
-  som en egen titel och hur stor den kan bli (hela inspelningen).
-- **Varför:** gigabyte som ingen ser på disken, och kanske en dubblett i biblioteket.
-- **Filer:** `server/dvr.js` (`joinParts`, starten), `test/dvr-avbrott.test.js`.
-- **Klart när:** en `.hel.ts`/`.delar.txt` som ligger kvar vid start tas bort (eller används om den är hel) och ett
-  test visar det.
-
+### 1. Nedladdning räknar ingen skärmtid för barn som får ladda ner
+### 2. Inspelning som startar sent räknas inte som "saknas"
+### 3. DVR-listan visar fel och planeringens text på svenska för engelska profiler
+### 4. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
 ## Idéer
+
+- Ostadigt test under last (2026-11-29): `?w= skalas till närmaste fasta bredd uppåt` i `test/images.test.js` gav 1280×720
+  i stället för 720×406 en gång i hela sviten; ensamt 3 av 3 gröna. Kontrollera om bildcachen kan svara med fel storlek.
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
