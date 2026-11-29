@@ -24,67 +24,8 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Fortsätt titta på iPhone: mät startpositionen med Apples spelare
-
-- **Vad:** lägg till ett fall med startposition (`start=` och `EXT-X-START`) i `test/media/AVPlayerCheck.swift` och
-  `test/media/apple-check.mjs`, som redan körs på macOS i `conformance.yml`. I dag provar de inte startposition.
-- **Varför:** rättningen för iPhone och iPad (1.2.1) och Apple TV (*Ej utgiven*) är inte provad med Apples spelare.
-  Att filmen fortsätter där man slutade är grundläggande på telefon och surfplatta.
-- **Filer:** `test/media/AVPlayerCheck.swift`, `test/media/apple-check.mjs`, `.github/workflows/conformance.yml`,
-  `server/stream.js` (bara om mätningen visar fel).
-- **Klart när:** körningen på macOS visar att uppspelningen börjar inom två sekunder från begärd position utan att
-  segment 0 hämtas först.
-
-### 2. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
-### 1. Ljudböcker och poddar för nedladdning i Android- och iOS/tvOS-appen, med skärmtid utan nät
-
-- **Vad:** bara filmer och avsnitt kan laddas ner i iOS-appen (`Offline.swift`; inget i `Listen.swift`). Android-appen
-  (2026-11-29, `OfflineAudio.kt`, `AudioDownloadCore.kt`, `MusicService.kt`) och Expo-appen har nedladdade böcker;
-  Android även poddavsnitt. När det byggs: räkna skärmtid utan nät för ljud (`audio = true` i posterna till
-  `POST /api/screentime/offline`). Kontrollera först att `team/apple-skarmtid-2026-11-28` är ihopslagen: i dag skickar
-  iOS `audio` som false.
-- **Varför:** ljudböcker i bilen och på resor är en av de vanligaste användningarna utan nät; Audiobookshelf och Plexamp
-  har det. Med en profil där ljud räknas som skärmtid får tiden inte försvinna.
-- **Filer:** `apps/apple/Shared/Offline.swift`, `Listen.swift`, `OfflineCore.swift`, `test/contracts/apps.json`.
-- **Klart när:** en bok och ett poddavsnitt går att ladda ner och spela utan nät i iOS-appen, `test/apple-offline.test.js`
-  har en post med `audio: true` från en nedladdad bok, och bygget i GitHub Actions går igenom. Android: bygget i GitHub
-  Actions och ett prov på en enhet (bilen eller Android Auto) återstår – koden är inte kompilerad här.
-
-### 2. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
-
-- **Vad:** två sätt att få `heartbeat` (`server/screentime.js`) att räkna nästan inget, båda lästa i koden men inte
-  uppmätta med en riktig klient: (1) en klient som rapporterar att positionen står still strax efter varje HLS-segment
-  (inom `PAUSE_SLACK` 5 s, före nästa) får pausregeln att börja om klockan (`b.t = at`) varje gång; (2) en klient som
-  hämtar mer än `CAP` (45 s) segment åt gången och sedan väntar får glappet att räknas som paus. Webbspelaren gör inget
-  av det. `/direct` har redan takt (`server/pace.js`), HLS inte.
-- **Varför:** skärmtiden är det som skiljer BraXhn TV från Plex och Jellyfin för en barnfamilj; den ska inte gå att
-  komma runt med en enkel nedladdare. Risken är liten (kräver en egen klient), därför längre ner.
-- **Filer:** `server/screentime.js` (`heartbeat`), `server/http/context.js` (`countStream`), `server/pace.js`,
-  `server/stream.js`, `test/screentime-*.test.js`.
-- **Klart när:** ett test som hämtar segment i förväg och skickar "står still" efter varje segment får minst så mycket
-  skärmtid som innehållet det hämtat (räknat per segmentets längd för HLS, som takten för `/direct`), och
-  webbspelarens vanliga paus räknas fortfarande inte (`test/web-chrome-playback.test.js` eller skärmtidens test).
-
-### 4. Framsteg kan sparas på fel profil, och tappas tyst efter utloggning
-
-- **Vad:** framstegen skickas med vanlig `fetch` och svaret kontrolleras inte: `sendProgress` i
-  `web/js/player/video.js` och `web/js/player/native.js`, `spokenSave` i `web/js/audio.js` (ljudbok, podd) och läsarens
-  sparning i `web/js/views/reader.js`. Byter någon profil i en annan flik (`POST /api/profiles/switch` i
-  `server/routes/auth.js` sätter en ny kaka för hela webbläsaren) går nästa rapport från den första fliken in på den
-  nya profilen med 200 – `api()` i `web/js/core.js` hjälper inte, den kontrollerar bara vid 401. Är man utloggad blir
-  det 401 och filmen spelar vidare utan att något sparas. Kön har redan ett skydd: webben skickar `uid` och
-  `mqueue.save` svarar 409 för fel profil (`server/musicqueue.js`). Gör samma sak för framstegen
-  (`/api/items/:id/progress` i `server/routes/library.js`, ljudbokens och poddens progress i `server/routes/books.js`,
-  `/api/ebooks/:id/progress`), och låt spelaren reagera på 401/409 som `api()` gör (även `sendBeacon`).
-- **Varför:** *Fortsätt titta* är det familjen använder mest. Barnets film ska inte hamna som "påbörjad" hos en vuxen,
-  och den vuxnas position ska inte skrivas över. Plex och Jellyfin binder framstegen till spelarens session.
-- **Filer:** `web/js/player/video.js`, `web/js/player/native.js`, `web/js/audio.js`, `web/js/views/reader.js`,
-  `server/routes/library.js`, `server/routes/books.js`, `server/routes/ebooks.js`, `test/web-session-401.test.js`.
-- **Klart när:** ett test med två flikar (eller två anrop med samma kaka efter profilbyte) visar att framsteg med fel
-  `uid` nekas och inte sparas på någon profil, och att spelaren stängs eller laddar om som den nya profilen i stället
-  för att spela vidare; framsteg utan `uid` (äldre appar) fungerar som i dag.
-
-### 5. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
+### 1. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
+### 2. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
 
 - **Vad:** medietoken räknas per användare och de äldsta utöver 300 tas bort (`MEDIA_MAX` och `CAP` i
   `server/auth.js` `createSession`). Expo- och Android-appen tar en ny token för varje låt
@@ -99,7 +40,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett test som skapar 300 låttoken efter en filmtoken visar att filmens token fortfarande gäller, och
   taket hindrar fortfarande en app i en slinga från att fylla tabellen.
 
-### 6. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
+### 3. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
 
 - **Vad:** `/stop` avslutar aktiviteten och markerar skärmtidens ström per profil och titel (`act.clientStop`,
   `screen.stopped` i `server/routes/playback.js`), inte per enhet (`pid`). Stänger telefonen sin film medan TV:n med
