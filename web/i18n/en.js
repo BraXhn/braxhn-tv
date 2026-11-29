@@ -479,6 +479,7 @@ self.BX_I18N = {
   "en annan enhet": "another device",
   "Spela här i stället": "Play here instead",
   "Visa fjärrkontrollen": "Show the remote",
+  "Letar efter enheter …": "Looking for devices …",
   "Inga andra enheter är anslutna": "No other devices are connected",
   "Öppna BraXhn TV i webbläsaren på TV:n eller datorn": "Open BraXhn TV in the browser on the TV or computer",
   "Den här enheten: {v}": "This device: {v}",
