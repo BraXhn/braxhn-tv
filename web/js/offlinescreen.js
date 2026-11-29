@@ -3,6 +3,8 @@
 // spelar (en ny post efter en paus och minst varje timme). Posterna lämnas in med POST /api/screentime/offline när
 // servern svarar (server/screentime.js addOffline räknar bara varje verklig sekund en gång, även om samma post skickas
 // igen) och tas bort när svaret listar dem i done. Samma regler som apparna (apps/expo/src/offlinecore.ts).
+// Utan kontakt med servern följer Nedladdat den senaste statusen (GET /api/screentime, sparad i dl.last) minus det som
+// spelats här och inte lämnats in (gate, som screenGate i apparna).
 // Rena funktioner utan import, så att de kan testas i Node (test/screentime-nedladdning.test.js).
 
 /** Högst så här mycket räknas per gång (som serverns glapp), så lång blir en post högst, högst så många per anrop
@@ -52,4 +54,51 @@ export function ack(plays, sent, done) {
     const s = was.get(p.id);
     return p.seconds <= s ? [] : [{ ...p, sent: Math.max(p.sent || 0, s) }];
   });
+}
+
+const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const toMin = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '')); return m ? +m[1] * 60 + +m[2] : null; };
+const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+
+/** Sekunder som spelats här och som servern inte har, den dag nowMs är (posterna delas vid midnatt; ljud bara när regeln gäller ljud) */
+export function offlineSeconds(status, plays, nowMs) {
+  const d = new Date(nowMs);
+  const from = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 1000;
+  const to = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime() / 1000;
+  let sum = 0;
+  for (const p of readPlays(plays)) {
+    if (p.audio && !status?.audio) continue;
+    sum += Math.max(0, Math.min(to, p.at + p.seconds) - Math.max(from, p.at + (p.sent || 0)));
+  }
+  return sum;
+}
+
+/**
+ * Får profilen spela nu, utan kontakt med servern? status = senaste svaret från /api/screentime (null eller utan
+ * limited = ingen skärmtid: alltid ja), plays = posterna som inte lämnats in, extra = sekunder som spelats men inte
+ * sparats än. Samma dag som statusen gäller dess tid kvar och klockslag (med extra tid); en ny dag samma dagliga gräns
+ * och klockslag utan extra tid. Returnerar { allowed, left (sekunder, null = ingen gräns), reason: 'limit' | 'window'
+ * | null, from, to } – from/to är klockslagen för meddelandet.
+ */
+export function gate(status, plays, nowMs = Date.now(), audio = false, extra = 0) {
+  const ok = { allowed: true, left: null, reason: null, from: null, to: null };
+  const s = status;
+  if (!s || typeof s !== 'object' || !s.limited || (audio && !s.audio)) return ok;
+  const d = new Date(nowMs), same = s.day === localDay(d);
+  const off = offlineSeconds(s, plays, nowMs) + Math.max(0, extra || 0);
+  const remaining = same ? (s.remaining == null ? null : s.remaining - off) : s.daily == null ? null : s.daily * 60 - off;
+  const from = toMin(s.from);
+  let until = toMin(s.until);
+  if (until != null && !same) until = Math.max(0, until - (s.extra || 0)); // statusens sluttid har dagens extra tid
+  const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  let inWindow = true, windowLeft = null;
+  if (from != null || until != null) {
+    const f = from ?? 0, e = until ?? 1440;
+    if (f <= e) { inWindow = nowMin >= f && nowMin < e; if (inWindow && until != null) windowLeft = Math.round((e - nowMin) * 60); }
+    else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = Math.round(((nowMin >= f ? e + 1440 : e) - nowMin) * 60); }
+  }
+  if (remaining != null && remaining <= 0) return { ...ok, allowed: false, left: 0, reason: 'limit' };
+  if (!inWindow) return { ...ok, allowed: false, left: 0, reason: 'window', from: from != null ? s.from : null, to: until != null ? hhmm(until) : null };
+  const left = remaining == null ? windowLeft : windowLeft == null ? Math.round(remaining) : Math.min(Math.round(remaining), windowLeft);
+  return { ...ok, left };
 }

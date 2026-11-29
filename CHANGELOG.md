@@ -1,6 +1,12 @@
 # Ändringar
 
 ## Ej utgiven
+- **Webben: Nedladdat stannar när skärmtiden är slut, även utan kontakt med servern.** Förut stoppade webbens egen
+  spelare för sparade filer först när servern svarade, så en profil med skärmtid kunde titta vidare utan nät. Nu sparar
+  webben den senaste skärmtiden från servern och räknar av det som spelats från Nedladdat (samma regler som apparna):
+  när tiden är slut, eller utanför de tillåtna klockslagen, stannar spelaren och går inte att starta igen, med ett
+  meddelande om varför. Är servern nåbar frågas den först, så extra tid från en vuxen gäller direkt. Profiler utan
+  skärmtid påverkas inte. `test/offline-web.test.js`, `test/screentime-nedladdning.test.js`.
 - **Bilder: affischer i full storlek sparas inte längre i ett dygn.** Hann servern inte skala ned en bild på 0,3 s
   (många nya affischer på en gång, eller en upptagen server) skickades originalet – med samma cache-tid som den
   nedskalade bilden. Webbläsaren och apparna visade då bilden i full storlek i upp till ett dygn (personbilder en

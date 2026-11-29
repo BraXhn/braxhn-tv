@@ -623,6 +623,11 @@ self.BX_I18N = {
   "Välj profil": "Choose profile",
   "Skapa konto": "Create account",
   "Skärmtiden är slut": "Screen time is up",
+  // offline.js screenGate: Nedladdat utan kontakt med servern
+  "Tiden är slut för i dag. Fråga en vuxen om du behöver mer tid.": "Time is up for today. Ask an adult if you need more time.",
+  "Det går inte att titta just nu. I dag går det att titta {win}.": "You can't watch right now. Today you can watch {win}.",
+  "mellan {from} och {to}": "between {from} and {to}",
+  "fram till {to}": "until {to}",
   "{name} – konto och meny": "{name} – account and menu",
   "Version {update} av BraXhn TV finns – se Administration": "Version {update} of BraXhn TV is available – see Administration",
   "Överallt": "Everywhere",

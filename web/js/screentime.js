@@ -1,5 +1,5 @@
 // Skärmtid för profiler
-import { $, $$, act, api, esc, later, main, me, toast, views, t } from './core.js';
+import { $, $$, act, api, esc, later, main, me, store, toast, views, t } from './core.js';
 import { route } from './router.js';
 import { need } from './lazy.js';
 import { emptyState } from './ui/states.js';
@@ -17,14 +17,19 @@ export function screenBadge(s) {
   b.title = screenText(s);
   b.classList.toggle('low', !s.allowed || (s.left != null && s.left < 600));
 }
+// Senaste statusen till Nedladdat utan nät (offline.js)
+export function keepScreen(s) {
+  const l = store.get('dl.last', null);
+  if (s && l && l.id === me?.id) store.set('dl.last', { ...l, screen: s.limited ? { audio: !!s.audio, status: s } : null });
+}
 export function refreshScreen() {
   if (!me || !(me.screenTime || me.kid || screenSt)) return;
-  api('/screentime', { bg: true }).then(screenBadge).catch(() => {});
+  api('/screentime', { bg: true }).then(s => { screenBadge(s); keepScreen(s); }).catch(() => {});
 }
 export function timeUp() { if (location.hash === '#/timeup') route(); else location.hash = '#/timeup'; }
 views.timeup = async () => {
   const s = await api('/screentime');
-  screenBadge(s);
+  screenBadge(s); keepScreen(s);
   if (!s.limited) { main.innerHTML = emptyState({ icon: '⏱', title: t('Ingen skärmtid är inställd'), action: { label: t('Till startsidan'), href: '#/', kind: 'ghost' } }); return; }
   if (s.allowed) {
     main.innerHTML = `<div class="timeup"><div class="big">⏱</div><h1>${s.left != null ? t('{left} kvar idag', { left: fmtMin(s.left) }) : t('Du kan titta')}</h1>

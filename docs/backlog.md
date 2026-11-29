@@ -39,10 +39,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Idéer
 
-- Webbens *Nedladdat* stoppar för skärmtid först när servern svarar (2026-11-29). Apparna stoppar utan nät efter
-  senaste status (`screenGate` i `apps/expo/src/offlinecore.ts`); webben kunde göra samma sak med `/api/screentime`
-  sparad i `dl.last` och tiden i `dlst.<profil>` (`web/js/offlinescreen.js`).
-
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).

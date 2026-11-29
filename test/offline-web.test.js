@@ -408,3 +408,69 @@ w('webben: profil med skärmtid – tiden från Nedladdat räknas när servern s
   await until(() => page.evaluate(() => { const k = Object.keys(localStorage).find(x => /^braxhn-tv\.dlst\.\d+$/.test(x)); return !k || JSON.parse(localStorage.getItem(k)).length === 0; }), 'kön tom');
   await ctx.close();
 });
+
+// Skärmtid utan kontakt med servern: Nedladdat följer den senaste statusen (dl.last) minus det som spelats här och inte
+// lämnats in (dlst.<profil>) – spelaren stannar när tiden är slut och går inte att starta igen (som apparna, screenGate).
+w('webben: profil med skärmtid – Nedladdat stannar utan kontakt när tiden är slut och går inte att starta igen', async (tc) => {
+  assert.equal((await req('/api/profiles', { method: 'POST', body: { name: 'Ella' } })).status, 200);
+  const ella = (await req('/api/profiles')).data.profiles.find(p => p.name === 'Ella').id;
+  assert.equal((await req(`/api/screentime/${ella}`, { method: 'PUT', body: { daily: 1 } })).status, 200); // 1 minut per dag
+  const lr = await req('/api/login', { method: 'POST', body: { name: 'admin', password: PW }, auth: '', raw: true });
+  const own = /kt=([0-9a-f]+)/.exec(lr.headers.get('set-cookie'))[1];
+  const sw = await req('/api/profiles/switch', { method: 'POST', body: { id: ella }, auth: '', raw: true, headers: { cookie: 'kt=' + own, origin: B } });
+  assert.equal(sw.status, 200, await sw.clone().text());
+  const kc = /kt=([0-9a-f]+)/.exec(sw.headers.get('set-cookie'))[1];
+  await clearMusicQueue(req);
+  if (!browser) browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addCookies([{ name: 'kt', value: kc, url: B }]);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto(B + '/');
+  await page.waitForSelector('#libnav a');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.goto(B + `/#/item/${S.movie}`);
+  await page.click('#dloff');
+  await page.waitForSelector('dialog .dlq');
+  await page.check('dialog input[value=src]');
+  await page.click('dialog .dlg-actions .primary');
+  await until(async () => (await dlList(page)).find(e => e.key === 'v' + S.movie)?.state === 'done', 'filmen sparad');
+  // Ett par steg till i appen (statusen hämtas när vyn byts), sedan 50 s som redan spelats offline i dag: 10 s kvar
+  await page.goto(B + '/#/downloads');
+  await page.waitForSelector(`[data-dl="v${S.movie}"] [data-a=play]`);
+  await page.evaluate((uid) => {
+    const now = Math.round(Date.now() / 1000);
+    localStorage.setItem('braxhn-tv.dlst.' + uid, JSON.stringify([{ id: 'wtest-1', at: now - 55, seconds: 50, audio: false }]));
+  }, ella);
+  await ctx.setOffline(true);
+  await page.goto(B + '/');
+  await page.waitForSelector(`[data-dl="v${S.movie}"] [data-a=play]`, { timeout: 20000 });
+  await page.click(`[data-dl="v${S.movie}"] [data-a=play]`);
+  await page.waitForSelector('.dlplayer video');
+  await page.evaluate(() => { const v = document.querySelector('#dlmedia'); v.muted = true; return v.play().catch(() => {}); });
+  const st = () => page.evaluate(() => { const v = document.querySelector('#dlmedia'); return { t: v?.currentTime || 0, paused: !v || v.paused, msg: document.querySelector('#dlmsg')?.textContent || '' }; });
+  await until(async () => /Tiden är slut/.test((await st()).msg), 'spelaren stannar när tiden är slut', 40000);
+  let s = await st();
+  assert.equal(s.paused, true, 'pausad');
+  tc.diagnostic(`stannade vid ${s.t.toFixed(1)} s (10 s kvar när den startade)`);
+  assert.ok(s.t < 20, `stannade efter ungefär 10 s, inte vid filmens slut (${s.t} s)`);
+  // Spela igen: går inte
+  await page.evaluate(() => document.querySelector('#dlmedia').play().catch(() => {}));
+  await sleep(1500);
+  const t0 = (await st()).t;
+  await sleep(1500);
+  s = await st();
+  assert.equal(s.paused, true, 'går inte att starta igen');
+  assert.ok(s.t - t0 < 0.5, 'tiden står still');
+  // Stäng och öppna igen: spelaren startar inte
+  await page.click('#dlclose');
+  await page.click(`[data-dl="v${S.movie}"] [data-a=play]`);
+  await until(async () => /Tiden är slut/.test((await st()).msg), 'meddelandet direkt', 10000);
+  await sleep(1500);
+  s = await st();
+  assert.equal(s.paused, true); assert.ok(s.t < 0.5, 'spelar inte: ' + s.t);
+  await shot(page, 'offline-skarmtid-slut-1280');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
