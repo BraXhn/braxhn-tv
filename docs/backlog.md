@@ -24,13 +24,130 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
+### 1. Musiken i iPhone- och iPad-appen spelar en låt i taget
+
+- **Vad:** `MusicPlayer.load` i `apps/apple/Shared/Music.swift` hämtar spårets adress (`/api/music/tracks/:id/play`) och
+  skapar en ny `AVPlayerItem` först när förra låten slutat (`trackEnded` → `next()`). Inget laddas i förväg och appen
+  använder ingen `AVQueuePlayer` (sökt i `apps/apple/`). Misslyckas hämtningen stannar musiken tyst (`playing = false`).
+  Kön delas inte heller med webben: `/api/me/queue` används inte i `apps/apple/` (Expo-appen och webben gör det).
+  Pausen mellan låtarna och om iOS hinner stoppa appen med låst skärm innan nästa låt laddats är inte uppmätt
+  (kontrollera först på riktig iPhone).
+- **Varför:** musik i telefonen är det familjen använder mest i appen, och ett glapp eller tystnad mellan varje låt
+  märks direkt – Plexamp och Expo-appen (`preloadNext` i `apps/expo/src/music.ts`) laddar nästa låt i förväg.
+- **Filer:** `apps/apple/Shared/Music.swift`, gärna en ren kärna med test som `AudioOfflineCore.swift`.
+- **Klart när:** nästa låt ligger klar (förladdad eller i en `AVQueuePlayer`) före slutet, ett fel visas i stället för
+  tystnad, kön sparas och hämtas med `/api/me/queue` som i Expo-appen, och glappet är uppmätt i macOS-jobbet eller på
+  en riktig iPhone.
+
+### 2. Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (kontrollera först)
+
+- **Vad:** låsskärmen har bara spola ±10 s för musik (`setActiveForLockScreen` i `apps/expo/src/music.ts`). `expo-audio`
+  ger knapparna bara för `AudioPlaylist` (kontrollera först i paketets version), så kön behöver matas in där. Lyft från
+  *Idéer* (förut punkt 2 här); provet med låst skärm på riktig telefon står under *Bara Anton kan göra*.
+- **Varför:** att byta låt utan att låsa upp telefonen, med hörlurarna eller i bilens Bluetooth, är grundläggande i
+  alla musikappar.
+- **Filer:** `apps/expo/src/music.ts`, `apps/expo/package.json` (paketets version).
+- **Klart när:** nästa/föregående på låsskärmen och i hörlurarna byter låt i kön (även med låtradio), böcker och poddar
+  behåller spola ±15/30 s, och ett test med `test/helpers/expo-fakes.mjs` visar vilka knappar som skickas.
+
+### 3. Musikappar (Subsonic): okända anrop, låtradio och delad kö
+
+- **Vad:** en metod som inte finns svarar HTTP 404 med serverns vanliga JSON-fel, inte ett Subsonic-svar (uppmätt
+  2026-11-29: `/rest/getPlayQueue` och `/rest/getSimilarSongs2` → 404). Subsonic-API:t svarar annars med
+  `status="failed"`. Saknas helt (listan `api('…')` i `server/routes/subsonic.js`): `getSimilarSongs`/`getSimilarSongs2`
+  (låtradio, *Instant mix* i Symfonium), `getPlayQueue`/`savePlayQueue` (fortsätt kön på en annan enhet) och
+  `getBookmarks`/`createBookmark`. Ljudanalysen har redan `sonic.similarTracks` och `sonic.radio`, och kön finns i
+  `server/musicqueue.js`. Ersätter raden om `savePlayQueue` under *Idéer*.
+- **Varför:** jämförelsen säger att Symfonium och Amperfy är bästa sättet att lyssna i mobilen i dag. Låtradio och att
+  fortsätta kön mellan telefonen och webben är det Plexamp gör bäst; hur apparna hanterar 404 är inte provat.
+- **Filer:** `server/routes/subsonic.js`, `server/subsonic.js`, `server/sonic.js`, `server/musicqueue.js`,
+  `test/subsonic.test.js`.
+- **Klart när:** okända metoder svarar som Subsonic (fel 0 i XML och JSON), `getSimilarSongs2` ger låtar från
+  ljudanalysen som profilen får se, `savePlayQueue`/`getPlayQueue` läser och skriver samma kö som webben, och testerna
+  täcker alla tre.
+
+### 4. Somnar man framför: sovtimer för video i apparna och *Tittar du fortfarande?*
+
+- **Vad:** webbspelaren har sovtimer, men ingen av apparna har det för video (inget om sovtimer i
+  `apps/apple/Shared/Player.swift`, `apps/automotive/.../PlayerScreen.kt` eller `apps/expo/src/screens/Player.tsx`).
+  *Spela nästa avsnitt automatiskt* (`autoNext` i `server/playprefs.js`) fortsätter dessutom utan slut – ingen fråga
+  efter några avsnitt i rad i webben (sökt i `web/js/player/`) eller apparna. Lyft från raden om sovtimern under *Idéer*.
+- **Varför:** barnen somnar med iPaden och vuxna framför TV:n; då spelas avsnitt efter avsnitt hela natten, framsteget
+  hamnar långt fram och skärmtiden räknas. Netflix frågar *Tittar du fortfarande?*.
+- **Filer:** `web/js/player/video.js` (`onEnded`), `server/playprefs.js` (en inställning, t.ex. fråga efter 3 avsnitt),
+  apparnas spelare ovan.
+- **Klart när:** efter N automatiska avsnitt utan att någon rört kontrollerna pausar spelaren med *Tittar du
+  fortfarande?* (webben och apparna, samma inställning), apparna har sovtimer för video som webben, och ett
+  webbtest visar att fjärde avsnittet inte startar av sig självt.
+
+### 5. Ladda ner musik i apparna
+
+- **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
+  och podd (`AudioDownloadCore.kt`, `OfflineAudio.kt`), Expo-appen `'movie' | 'episode' | 'book'` (`Kind` i
+  `apps/expo/src/offlinecore.ts`) och iPhone-appen böcker och poddar (`OfflineAudio.swift`). Servern har redan
+  `GET /api/music/albums/:aid/offline` (spår med egna mediatoken, kräver rätten att ladda ner) som webbens offline
+  använder (`web/js/offline.js`).
+- **Varför:** musik i bilen och på resan utan nät är det Plexamp är mest omtyckt för; i dag måste familjen ta en
+  Subsonic-app för det.
+- **Filer:** `apps/automotive/app/src/main/java/net/braxhn/tv/AudioDownloadCore.kt`, `OfflineAudio.kt`,
+  `MusicService.kt` (spela nedladdat), sedan `apps/expo/src/offlinecore.ts` och `apps/apple/Shared/OfflineAudio.swift`.
+- **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
+  med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
+
+### 6. Blanda en serie
+
+- **Vad:** seriesidan har *Spela/Fortsätt*, men ingen *Blanda* (`showView` i `web/js/views/item.js`). *Blanda* finns bara
+  i biblioteket och ger en enda slumpad titel (`/api/libraries/:id/shuffle`, `libfilter.shuffle`); efter det avsnittet
+  spelas nästa i ordning (`nextId` i `server/routes/library.js`).
+- **Varför:** barnen ser om korta avsnitt (Bamse, Babblarna) i valfri ordning varje dag. Plex har *Blanda* på serien och
+  fortsätter i slumpad ordning.
+- **Filer:** `web/js/views/item.js`, `web/js/player/video.js` (nästa avsnitt), `server/routes/library.js`; apparna
+  efteråt.
+- **Klart när:** *Blanda* på seriesidan (och säsongen) startar ett slumpat avsnitt, nästa avsnitt fortsätter i samma
+  slumpade ordning utan upprepning, *Fortsätt titta* rubbas inte för resten av serien, och ett webbtest visar ordningen.
+
+### 7. Låttexter i apparna
+
+- **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
+  har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
+- **Varför:** Plexamp visar synkade texter; barnen sjunger med i köket och i baksätet.
+- **Filer:** `apps/expo/src/screens/NowPlaying.tsx`, `apps/apple/Shared/Music.swift`; serverns låttextväg
+  `GET /api/music/tracks/:tid/lyrics` (`server/routes/music.js`). Android-appens musik spelas i bilens mediaspelare och
+  Android Auto (`MusicService.kt`), där text inte kan visas under körning.
+- **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
+  när den saknas.
+
+### 8. Expo-appen: ladda ner poddavsnitt
+
+- **Vad:** Expo-appen laddar ner filmer, avsnitt och ljudböcker men inte poddavsnitt (`Kind` i
+  `apps/expo/src/offlinecore.ts`); Android- och iPhone-appen gör det redan (`AudioDownloadCore.kt`, `OfflineAudio.swift`).
+- **Varför:** poddar lyssnar man på i bilen och på promenaden utan nät; Audiobookshelfs app laddar ner dem.
+- **Filer:** `apps/expo/src/offlinecore.ts`, `apps/expo/src/offline.ts`, `apps/expo/src/music.ts`,
+  `test/expo-offline.test.js`.
+- **Klart när:** ett poddavsnitt går att ladda ner, spelas utan nät och skickar framsteget när nätet kommer tillbaka,
+  med test som för böckerna.
+
 ## Idéer
+
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
 
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
+
+**Från arbetspasset 2026-11-29 kväll (sett men inte gjort)**
+- Bilder: ett svar `304` på en ETag sätter alltid `no-store` (`send` i `server/util.js`). För bilder med ETag
+  (`/api/image`) kan en kontroll om bilden ändrats då ta bort den långa cachen – kontrollera först i Chrome.
+- "Spela på…": servern kunde skicka en händelse när en enhet ansluter eller kopplar ner (`server/remote.js`), så att
+  menyn slipper fråga var 1,5:e sekund och TV:n syns direkt. Efter ett fel som stänger anslutningen väntar webben 15 s
+  innan den ansluter igen (`startRemote` i `web/js/player/remote.js`) – kortare första väntan gör listan tom kortare.
+- Webbens Nedladdat visar inte hur mycket skärmtid som är kvar (`screenGate().left` finns, `views/downloads.js`), och
+  `checkScreen` i `web/js/offline.js` har ingen tidsgräns när servern inte svarar.
+- Ljudbokens feed-omslag (`/api/feeds/:token/cover/:file` i `server/routes/books.js`) strömmar utan felkontroll:
+  försvinner filen avbryts svaret efter `200` i stället för 404.
+- Apparna: knappen *Nästa avsnitt* vid eftertexterna säger troligen inte vilket avsnitt (webben gör det nu) –
+  kontrollera först i `apps/`.
 
 **Från genomgången 2026-11-29 (backlogg, sett i koden men inte gjort)**
 - "Spela på…": en utloggad enhet försvinner redan direkt när inloggningen tas bort med `endSessions` (SSE-anslutningen
@@ -43,7 +160,7 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   livstecken – kort efter start eller spolning, och med en långsam omkodning, kan några sekunder av pausen räknas
   (inte uppmätt med omkodning; remux hemma fyllde bufferten på 6 s och räknade 0 s).
 - Sovtimern i videospelaren tonar ner med `video.volume`; med Nattläge/Tydligare dialog (Web Audio, `player/comfort.js`)
-  är nedtoningen inte provad, och apparna (iOS, Android, Expo) har ingen sovtimer för video.
+  är nedtoningen inte provad (apparnas sovtimer för video är punkt 5 i *Näst på tur*).
 - Engelska i servern, det som är kvar: fel med variabler som saknar nyckel i `web/i18n/en.js` (t.ex. bibliotekets
   mappfel i `server/routes/library.js`, Sonarr/Radarr i `server/routes/health.js`), administratörens tekniska fel
   (ffmpeg, nätet, IPTV) och diskens namn i disklarmet (`server/diskmon.js`, *Konfiguration*). Fältet `weekday` i
@@ -69,12 +186,9 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   remux har bara fMP4 för HEVC).
 - Öppen GOP: åtta prov per fil missar ungefär var tionde fil med många felande nyckelbilder; ett ffmpeg-anrop med
   flera `-ss` skulle halvera provets kostnad (`server/opengop.js`). Chromecast (också MSE) är inte provad med öppen GOP.
-- Musik: Subsonic-appar kunde dela kön med webben via `savePlayQueue`/`getPlayQueue` (`server/subsonic.js`,
-  `server/musicqueue.js`).
-- Musik: en bok eller podd återställs inte i minispelaren efter omladdning (`playSpoken` i `web/js/audio.js`).
 - Musik: spolning i elementet efter att nästa buffert startat tappas tyst (`web/js/audio.js`).
 - Musikfältets knappar är 34 px på telefon, under 44 px som rekommenderas för fingrar (`.mic` i `web/style.css`).
-- Expo-appen: jämn ljudnivå (ReplayGain, fälten `gain`/`albumGain` finns i spåren), övertoning, sovtimer, låttexter,
+- Expo-appen: jämn ljudnivå (ReplayGain, fälten `gain`/`albumGain` finns i spåren), övertoning, sovtimer,
   bokmärken, favoriter och spellistor går inte att ändra i appen än (`apps/expo/src/music.ts`, `screens/Music.tsx`).
 - Expo-appen saknas i `test/contracts/apps.json`: testet känner bara `ios` och `android` (`APPS`, typnamnens slut,
   `TOK` per app i `test/api-contract.test.js`), så en tredje app kräver ändringar i testet.
@@ -97,11 +211,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 - Expo-appen hämtar hela serien (`/api/items/<serie>` med alla avsnitt) för att hitta nästa avsnitt, vid varje start
   (och för nedladdade avsnitt när nästa inte är nedladdat; `apps/expo/src/screens/Player.tsx`). Svaret från
   `/api/items/:id` har redan `nextId` (`server/routes/library.js`) – ett anrop mindre och mindre data på mobilnät.
-- Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna saknas – låsskärmen har bara spola ±10 s för musik
-  (`setActiveForLockScreen` i `apps/expo/src/music.ts`). `expo-audio` ger knapparna bara för `AudioPlaylist`
-  (kontrollera först i paketets version), så kön behöver matas in där. Förut punkt 2 i *Näst på tur*; provet med låst
-  skärm på riktig telefon står under *Bara Anton kan göra*.
-- Låttexter finns i webben men inte i någon av apparna (inget om låttext i `apps/`); Plexamp visar synkade texter.
 
 **Från arbetspasset 2026-11-24 (sett men inte gjort)**
 - Rena tidsmätningar av start, spolning och kvalitetsbyte på en obelastad maskin (skriptet från passet mätte under last).
