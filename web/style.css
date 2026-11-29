@@ -301,6 +301,7 @@ body:has(#top[hidden]) #fbbox,body:has(#player:not([hidden]):not(.mini)) #fbbox,
 }
 #player .skip{position:absolute;right:28px;bottom:96px;padding:12px 20px;border-radius:10px;border:2px solid #fff;
   background:rgba(27,28,31,.85);color:#fff;font-weight:700;font-size:1rem;transition:opacity .3s}
+#player .skip .nxs{display:block;max-width:min(320px,calc(100vw - 96px));margin-top:2px;font-size:.8125rem;font-weight:500;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #player .skip:hover{background:var(--accent);border-color:var(--accent);color:#1a0d08}
 #player .small{font-size:.75rem}
 #player #pmode{font-size:.75rem;color:#ccd;text-shadow:0 1px 2px #000}

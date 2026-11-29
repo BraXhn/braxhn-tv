@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
+  redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
+  nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i
+  titelns svar, så inget extra anrop görs. `test/web-next-card.test.js` provar också kortet med automatiskt nästa
+  avsnitt avstängt (namn och nummer, ingen nedräkning).
 - **Bilder: affischer i full storlek sparas inte längre i ett dygn.** Hann servern inte skala ned en bild på 0,3 s
   (många nya affischer på en gång, eller en upptagen server) skickades originalet – med samma cache-tid som den
   nedskalade bilden. Webbläsaren och apparna visade då bilden i full storlek i upp till ett dygn (personbilder en

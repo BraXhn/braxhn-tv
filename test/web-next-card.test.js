@@ -101,3 +101,57 @@ for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     await close();
   });
 }
+
+// Automatiskt nästa avsnitt avstängt: samma kort, men utan nedräkning – och inget startar av sig självt
+test('kortet utan automatiskt nästa: namn och nummer, ingen nedräkning', { skip }, async () => {
+  assert.equal((await srv.req('/api/me/playback-prefs', { method: 'PUT', body: { autoNext: false } })).status, 200);
+  const { p, close } = await loginPage(browser, srv.base, null, { viewport: { width: 1280, height: 800 }, locale: 'sv-SE' });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  try {
+    await installProbes(p);
+    await p.evaluate(([id, start]) => window.__L.play(id, start), [eps[0], LEN - 3]);
+    await p.waitForSelector('#player .next [data-go]', { timeout: 30000 });
+    const text = await p.evaluate(() => document.querySelector('#player .next').innerText);
+    assert.match(text, /Fortsättningen/, text);
+    assert.match(text, /S1 · A2/, text);
+    assert.doesNotMatch(text, /Nästa avsnitt om/, 'ingen nedräkning: ' + text);
+    assert.match(text, /Stäng/, text);
+    await new Promise(r => setTimeout(r, 2500));
+    assert.equal(await p.evaluate(() => window.__V.P?.it?.id), eps[0], 'nästa avsnitt startar inte av sig självt');
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+    await srv.req('/api/me/playback-prefs', { method: 'PUT', body: { autoNext: true, nextCountdown: 60 } });
+  }
+});
+
+// Knappen Nästa avsnitt när eftertexterna börjar säger också vilket avsnitt som kommer
+for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  test(`knappen vid eftertexterna visar nästa avsnitt (${vp.width}×${vp.height})`, { skip }, async () => {
+    assert.equal((await srv.req(`/api/items/${eps[0]}/markers`, { method: 'PUT', body: { creditsStart: LEN - 6 } })).status, 200);
+    const { p, close } = await loginPage(browser, srv.base, null, { viewport: vp, locale: 'sv-SE' });
+    const errors = [];
+    p.on('pageerror', e => errors.push(e.message));
+    try {
+      await installProbes(p);
+      await p.evaluate(([id, start]) => window.__L.play(id, start), [eps[0], LEN - 5.5]);
+      await p.waitForFunction(() => { const s = document.querySelector('#pskip'); return s && !s.hidden && s.dataset.k === 'credits'; }, null, { timeout: 30000 });
+      await p.evaluate(() => document.querySelector('#vid').pause());
+      const b = await p.evaluate(() => {
+        const s = document.querySelector('#pskip'), r = s.getBoundingClientRect(), W = document.documentElement.clientWidth;
+        return { text: s.innerText, label: s.getAttribute('aria-label') || '', inside: r.left >= 0 && r.right <= W, rect: [r.left, r.top, r.width, r.height].map(Math.round) };
+      });
+      assert.match(b.text, /Nästa avsnitt/, b.text);
+      assert.match(b.text, /S1 · A2/, 'nummer på knappen: ' + b.text);
+      assert.match(b.text, /Fortsättningen/, 'namn på knappen: ' + b.text);
+      assert.match(b.label, /Fortsättningen/, 'skärmläsaren hör namnet: ' + b.label);
+      assert.ok(b.inside, `knappen ryms på skärmen: ${b.rect}`);
+      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, `eftertexter-${vp.width}x${vp.height}.png`) }); }
+      assert.deepEqual(errors, []);
+    } finally {
+      await close();
+      await srv.req(`/api/items/${eps[0]}/markers`, { method: 'PUT', body: { creditsStart: null } });
+    }
+  });
+}

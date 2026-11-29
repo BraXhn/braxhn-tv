@@ -348,6 +348,10 @@ function markers() {
   if (b.dataset.k !== plan.kind) {
     stopSkipCountdown(cur);
     b.dataset.k = plan.kind; b.textContent = SKIP_TEXT[plan.kind][0];
+    // Eftertexterna: knappen säger också vilket avsnitt som kommer (nextEpisode finns redan i svaret, inget nytt anrop)
+    const ne = plan.to === 'next' && cur.it.nextEpisode, what = ne && [epNum(ne), ne.title].filter(Boolean).join(' ');
+    if (what) { const s = document.createElement('span'); s.className = 'nxs'; s.textContent = what; b.append(s); b.setAttribute('aria-label', `${t('Nästa avsnitt')}: ${what}`); }
+    else b.removeAttribute('aria-label');
     b.onclick = () => doSkip(cur, plan);
     // i ett rum styr ingen automatik de andras bild; sovtimern "när avsnittet tar slut" startar inte nästa avsnitt
     if (plan.auto && !cur.party && !(plan.to === 'next' && sleepStopsNext())) startSkipCountdown(cur, plan, v);
@@ -830,8 +834,13 @@ function onEnded() {
 /** Nästa avsnitt på kortet: bild, S1 · A2 och namnet (nextEpisode i /api/items/:id; saknas det visas bara rubriken) */
 function nextCard(ne) {
   if (!ne) return '';
-  const num = ne.season != null && ne.episode != null ? (ne.season === 0 ? t('Specialavsnitt') + ' · ' + ne.episode : t('S{season} · A{episode}', { season: ne.season, episode: ne.episode })) : '';
+  const num = epNum(ne);
   return `<div class="nx">${ne.image ? `<img src="${esc(imgUrl(ne.image, 128))}" alt="" width="128" height="72" decoding="async" data-fb="1">` : ''}<div class="nxt">${num ? `<span class="small muted">${esc(num)}</span>` : ''}<span class="nxn">${esc(ne.title || '')}</span></div></div>`;
+}
+
+/** S1 · A2 (Specialavsnitt · 2 för säsong 0), tom text om numret saknas */
+function epNum(ne) {
+  return ne.season != null && ne.episode != null ? (ne.season === 0 ? t('Specialavsnitt') + ' · ' + ne.episode : t('S{season} · A{episode}', { season: ne.season, episode: ne.episode })) : '';
 }
 
 async function goNext(nextId) {

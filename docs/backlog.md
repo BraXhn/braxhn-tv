@@ -117,8 +117,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 - Expo-appen hämtar hela serien (`/api/items/<serie>` med alla avsnitt) för att hitta nästa avsnitt, vid varje start
   (och för nedladdade avsnitt när nästa inte är nedladdat; `apps/expo/src/screens/Player.tsx`). Svaret från
   `/api/items/:id` har redan `nextId` (`server/routes/library.js`) – ett anrop mindre och mindre data på mobilnät.
-- Webbspelarens kort i slutet säger bara *Nästa avsnitt om N s* (`onEnded` i `web/js/player/video.js`), utan
-  avsnittets namn, nummer eller bild. Plex och Netflix visar vad som kommer, så att man kan välja att stanna.
 - Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna saknas – låsskärmen har bara spola ±10 s för musik
   (`setActiveForLockScreen` i `apps/expo/src/music.ts`). `expo-audio` ger knapparna bara för `AudioPlaylist`
   (kontrollera först i paketets version), så kön behöver matas in där. Förut punkt 2 i *Näst på tur*; provet med låst
