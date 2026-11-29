@@ -189,29 +189,48 @@ async function onCommand(c) {
 // ---------- styrande: välj enhet ----------
 const devLabel = (d) => d.mine ? d.name : `${d.name} (${d.user})`;
 const devHint = (d) => d.playing ? `${d.playing.paused ? t('Pausad') : t('Spelar')}: ${d.playing.title}` : '';
+// Medan menyn är öppen frågas servern igen, så att en TV eller dator som ansluter under tiden dyker upp (en nyss
+// öppnad flik ansluter först när sidan är ritad, och efter en omstart av servern tar det några sekunder)
+const SEARCH = 5000, POLL = 1500, POLL_MAX = 5 * 60e3;
 /**
- * "Spela på…": lista över hushållets anslutna webbläsare.
+ * "Spela på…": lista över hushållets anslutna webbläsare (uppdateras medan menyn är öppen).
  * @param {HTMLElement} anchor
  * @param {{ item?: number, position?: number, audio?: string, sub?: string, fromPlayer?: boolean }} [o]
  *   item = titeln som ska spelas där (utan: bara fjärrkontrollen); fromPlayer = stäng den egna spelaren efteråt
  */
 export async function openRemotePicker(anchor, o = {}) {
   if (!R.es) startRemote();
-  let list;
-  try { list = (await api('/remote/devices?me=' + encodeURIComponent(R.id || ''), { bg: true })).devices; }
-  catch (e) { return toastErr(e); }
-  const others = list.filter(d => !d.self);
-  const items = others.map(d => {
-    const go = () => o.item ? sendPlay(d, o) : controlDevice(d);
-    if (o.item && d.playing) return { label: devLabel(d), hint: devHint(d), icon: '📺', submenu: [
-      { label: t('Spela här i stället'), icon: '▶', onSelect: go }, { label: t('Visa fjärrkontrollen'), icon: '⏯', onSelect: () => controlDevice(d) }] };
-    return { label: devLabel(d), hint: devHint(d), icon: '📺', onSelect: go };
-  });
-  if (!items.length) items.push({ label: t('Inga andra enheter är anslutna'), hint: t('Öppna BraXhn TV i webbläsaren på TV:n eller datorn'), disabled: true });
-  items.push('separator',
-    { label: t('Den här enheten: {v}', { v: R.name || defaultName() }), hint: t('Byt namn'), icon: '✎', onSelect: rename },
-    { label: R.hidden ? t('Låt andra enheter spela här') : t('Dölj den här enheten för andra'), icon: R.hidden ? '👁' : '⊘', onSelect: toggleHidden });
-  openMenu(anchor, items, { title: o.item ? t('Spela på…') : t('Styr en annan enhet'), label: t('Spela på en annan enhet') });
+  const t0 = Date.now();
+  const load = async () => (await api('/remote/devices?me=' + encodeURIComponent(R.id || ''), { bg: true })).devices.filter(d => !d.self);
+  let others;
+  try { others = await load(); } catch (e) { return toastErr(e); }
+  const build = () => {
+    const items = others.map(d => {
+      const go = () => o.item ? sendPlay(d, o) : controlDevice(d);
+      if (o.item && d.playing) return { label: devLabel(d), hint: devHint(d), icon: '📺', submenu: [
+        { label: t('Spela här i stället'), icon: '▶', onSelect: go }, { label: t('Visa fjärrkontrollen'), icon: '⏯', onSelect: () => controlDevice(d) }] };
+      return { label: devLabel(d), hint: devHint(d), icon: '📺', onSelect: go };
+    });
+    if (!items.length) items.push(Date.now() - t0 < SEARCH ? { label: t('Letar efter enheter …'), icon: '⋯', disabled: true }
+      : { label: t('Inga andra enheter är anslutna'), hint: t('Öppna BraXhn TV i webbläsaren på TV:n eller datorn'), disabled: true });
+    items.push('separator',
+      { label: t('Den här enheten: {v}', { v: R.name || defaultName() }), hint: t('Byt namn'), icon: '✎', onSelect: rename },
+      { label: R.hidden ? t('Låt andra enheter spela här') : t('Dölj den här enheten för andra'), icon: R.hidden ? '👁' : '⊘', onSelect: toggleHidden });
+    return items;
+  };
+  const sig = (items) => JSON.stringify(items.map(x => x.label ? [x.label, x.hint, !!x.submenu] : x));
+  let items = build(), last = sig(items), open = true, timer = null;
+  const m = openMenu(anchor, items, { title: o.item ? t('Spela på…') : t('Styr en annan enhet'), label: t('Spela på en annan enhet'),
+    onClose: () => { open = false; clearTimeout(timer); } });
+  const poll = async () => {
+    try { others = await load(); } catch {} // servern startar om: försök igen nästa varv
+    if (!open) return;
+    items = build();
+    const s = sig(items);
+    if (s !== last) { last = s; m.update(items); }
+    if (Date.now() - t0 < POLL_MAX) timer = setTimeout(poll, POLL);
+  };
+  timer = setTimeout(poll, others.length ? POLL : 500);
 }
 async function rename() {
   const n = await promptDialog(t('Namn på den här enheten'), { title: t('Byt namn'), value: R.name || defaultName(), maxlength: 40, hint: t('T.ex. "Vardagsrums-TV" eller "Jobbdatorn". Syns för de andra i hushållet.') });

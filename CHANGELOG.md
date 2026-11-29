@@ -6,6 +6,14 @@
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i
   titelns svar, så inget extra anrop görs. `test/web-next-card.test.js` provar också kortet med automatiskt nästa
   avsnitt avstängt (namn och nummer, ingen nedräkning).
+- **"Spela på…" visar enheter som ansluter medan menyn är öppen.** Listan hämtades en gång när menyn öppnades.
+  Öppnades menyn på telefonen innan TV:n hunnit ansluta stod det *Inga andra enheter är anslutna* tills man stängde och
+  öppnade menyn igen. Nu frågar menyn servern igen var 1,5:e sekund medan den är öppen (högst 5 minuter), TV:n dyker
+  upp i listan och går att välja direkt, och fokus stannar på samma val. De första 5 sekunderna står *Letar efter
+  enheter …* i stället för att ingen enhet finns. Uppmätt i Chrome: en nyss öppnad flik syns i listan 0,2–0,5 s efter
+  att den öppnats (upp till 1,5 s till när webbläsaren är upptagen), efter en omstart av servern är listan tom i
+  drygt 2 s, och en flik som tagits över (`replaced`) kom tillbaka inom 15 ms när den nya fliken stängdes.
+  `test/web-remote-picker.test.js`.
 - **Bilder: affischer i full storlek sparas inte längre i ett dygn.** Hann servern inte skala ned en bild på 0,3 s
   (många nya affischer på en gång, eller en upptagen server) skickades originalet – med samma cache-tid som den
   nedskalade bilden. Webbläsaren och apparna visade då bilden i full storlek i upp till ett dygn (personbilder en

@@ -91,14 +91,15 @@ function popup(anchor, { point, label, title, cls, role, onClose }) {
  * @param {MenuEntry[]} items
  * @param {{ onClose?: () => void, point?: { x: number, y: number }, label?: string, title?: string }} [o]
  *   label = namn för skärmläsare, title = rubrik överst (syns alltid i arket på telefon)
- * @returns {{ el: HTMLElement, close: (restoreFocus?: boolean) => void }}
+ * @returns {{ el: HTMLElement, close: (restoreFocus?: boolean) => void, update: (items: MenuEntry[]) => void }}
+ *   update = byt valen medan menyn är öppen (fokus stannar på samma val; i en undermeny syns de efter "Tillbaka")
  */
 export function openMenu(anchor, items, { onClose, point, label, title } = {}) {
   const p = popup(anchor, { point, label: label || title, title, cls: 'menu-pop', role: 'menu', onClose });
   const { el, close, place } = p;
   const list = document.createElement('div'); list.className = 'menu-list';
   el.append(list);
-  const render = (entries, parent = null) => {
+  const render = (entries, parent = null, keep = null) => {
     const vis = entries.filter(x => isSep(x) || !x.hidden);
     // Inga avdelare först, sist eller två i rad
     const clean = vis.filter((x, i) => !isSep(x) || (i > 0 && i < vis.length - 1 && !isSep(vis[i - 1])));
@@ -117,7 +118,8 @@ export function openMenu(anchor, items, { onClose, point, label, title } = {}) {
       x.onSelect?.(x);
     };
     place();
-    focusAt(0);
+    const k = keep != null && mis().findIndex(b => b.querySelector('.mi-label')?.textContent === keep);
+    if (keep !== false) focusAt(k > 0 ? k : 0);
   };
   const mis = () => [...list.querySelectorAll('.mi')];
   const focusAt = (i) => { const all = mis(); if (all.length) all[(i + all.length) % all.length].focus(); };
@@ -137,7 +139,13 @@ export function openMenu(anchor, items, { onClose, point, label, title } = {}) {
     }
   });
   render(items);
-  return { el, close };
+  const update = (next) => {
+    items = next;
+    if (list.querySelector('[data-back]')) return;
+    const f = document.activeElement;
+    render(items, null, list.contains(f) ? f.querySelector('.mi-label')?.textContent ?? '' : false);
+  };
+  return { el, close, update };
 }
 
 /**

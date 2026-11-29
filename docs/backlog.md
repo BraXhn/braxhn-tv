@@ -24,19 +24,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. "Spela på…" visar en tom lista medan andra enheter ansluter (kontrollera först)
-
-- **Vad:** listan hämtas en gång när menyn öppnas (`openRemotePicker` i `web/js/player/remote.js`) och uppdateras inte
-  medan den är öppen. Servern listar bara enheter med öppen anslutning (`listFor` i `server/remote.js`, `!d.conn`
-  hoppas över), och webben ansluter först när sidan är ritad och webbläsaren är ledig (`idle(startRemote)` i
-  `web/js/router.js`). Öppnas menyn innan TV:n eller datorn hunnit ansluta står bara *Inga andra enheter är anslutna*.
-  Dagens agenter såg felet; exakt i vilket läge (efter omstart av servern, nyss öppnad flik, flik som tagits över med
-  `replaced`) är inte uppmätt.
-- **Varför:** familjen tror att funktionen inte fungerar och ger upp innan TV:n dykt upp.
-- **Filer:** `web/js/player/remote.js` (`openRemotePicker`, `startRemote`), `server/remote.js`, `server/routes/remote.js`.
-- **Klart när:** ett test med två Chrome-sidor visar i vilket läge listan är tom, menyn uppdateras när en enhet ansluter
-  (eller säger *Letar efter enheter …* en kort stund) och den nya enheten går att välja utan att menyn stängs.
-
 ## Idéer
 
 - Webbens *Nedladdat* stoppar för skärmtid först när servern svarar (2026-11-29). Apparna stoppar utan nät efter
