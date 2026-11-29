@@ -733,6 +733,9 @@ sealed class MouseLayer : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x0021 /* WM_MOUSEACTIVATE */) { m.Result = 3 /* MA_NOACTIVATE */; return; }
+        // MainForm sätter läget och storleken (spelarens yta, LayoutPlayer). Flyttas lagret till en skärm med annan
+        // DPI skalar WinForms annars om det efter Windows förslag, och då täcker det inte bilden längre.
+        if (m.Msg == 0x02E0 /* WM_DPICHANGED */) { m.Result = IntPtr.Zero; return; }
         base.WndProc(ref m);
     }
 

@@ -40,6 +40,9 @@ class LayerWindow : Form
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == 0x0021 /* WM_MOUSEACTIVATE */) { m.Result = 3 /* MA_NOACTIVATE */; return; }
+        // Läget och storleken sätts alltid av Present (spelarens yta): Windows förslag vid byte av skärm med annan DPI
+        // skulle skala om fönstret fel
+        if (m.Msg == 0x02E0 /* WM_DPICHANGED */) { m.Result = IntPtr.Zero; return; }
         base.WndProc(ref m);
     }
 
@@ -159,16 +162,33 @@ static class WindowAt
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
-    const uint GA_ROOTOWNER = 3;
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, uint cmd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int max);
+    const uint GA_ROOT = 2, GW_OWNER = 4;
 
-    /// <summary>True om fönstret överst vid skärmpunkten p är owner eller ett av dess fönster (spelarens lager, mpv)</summary>
+    /// <summary>
+    /// True om fönstret överst vid skärmpunkten p är owner, ett av dess barnfönster (mpv, webbvyn) eller ett fönster
+    /// som owner äger (muslagret, raderna). Regeln: Spelarrad.OwnedBy (GA_ROOTOWNER räckte inte, se där).
+    /// </summary>
     public static bool BelongsTo(IntPtr owner, Point p)
+    {
+        try { return Spelarrad.OwnedBy(At(p), owner, h => GetAncestor(h, GA_ROOT), h => GetWindow(h, GW_OWNER)); }
+        catch { return false; }
+    }
+
+    static IntPtr At(Point p) => WindowFromPoint(new POINT { X = p.X, Y = p.Y });
+
+    /// <summary>Fönsterklassen överst vid p (för loggen när musen inte räknas)</summary>
+    public static string ClassAt(Point p)
     {
         try
         {
-            var h = WindowFromPoint(new POINT { X = p.X, Y = p.Y });
-            return h != IntPtr.Zero && (h == owner || GetAncestor(h, GA_ROOTOWNER) == owner);
+            var h = At(p);
+            if (h == IntPtr.Zero) return "inget";
+            var sb = new System.Text.StringBuilder(128);
+            GetClassName(h, sb, sb.Capacity);
+            return sb.ToString();
         }
-        catch { return false; }
+        catch { return "?"; }
     }
 }

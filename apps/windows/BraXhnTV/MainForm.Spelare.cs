@@ -17,6 +17,7 @@ sealed partial class MainForm
     System.Windows.Forms.Timer? progressTimer, barTimer;
     Point mouseAnchor;         // där musen var förra gången en rörelse räknades
     DateTime mouseMoved;
+    bool mouseLoggedWake, mouseLoggedNot; // loggen har fått sina rader om musen för den här titeln
     bool playerStarted;
     bool closingAfterPlayer;
 
@@ -287,13 +288,14 @@ sealed partial class MainForm
             chrome.VideoDoubleClick += () => DoAction(PlayerAction.Fullscreen);
             chrome.VideoWheel += (d) => DoAction(d > 0 ? PlayerAction.VolumeUp : PlayerAction.VolumeDown);
             chrome.VideoRightClick += () => ShowMenu(VideoMenu(), Cursor.Position);
-            chrome.Moved += OnPlayerMouse;
+            chrome.Moved += (p) => OnPlayerMouse(p);
             chrome.Preview = PreviewAt;
             barTimer = new System.Windows.Forms.Timer { Interval = 200 };
             // Musen läses också här, inte bara från muslagret: täcks muslagret av mpv:s fönster eller hamnar det fel
             // (helskärm, en annan skärm med annan DPI) kom inga rörelser fram, och raderna syntes bara vid paus.
             // Samma regel som rörelserna från muslagret (inom spelaren, över appen, längre än skakningsgränsen).
-            barTimer.Tick += (_, _) => { if (!barsShown) OnPlayerMouse(Cursor.Position); BarTick(); };
+            // Varje gång, också när raderna syns: annars tonades de bort mitt i en rörelse om muslagret inte fick den.
+            barTimer.Tick += (_, _) => { OnPlayerMouse(Cursor.Position, fromTimer: true); BarTick(); };
         }
         if (mouseLayer == null || mouseLayer.IsDisposed)
         {
@@ -302,7 +304,7 @@ sealed partial class MainForm
             mouseLayer.DoubleClick1 += () => DoAction(PlayerAction.Fullscreen);
             mouseLayer.Wheel += (d) => DoAction(d > 0 ? PlayerAction.VolumeUp : PlayerAction.VolumeDown);
             mouseLayer.RightClick += () => ShowMenu(VideoMenu(), Cursor.Position);
-            mouseLayer.Moved += OnPlayerMouse;
+            mouseLayer.Moved += (p) => OnPlayerMouse(p);
         }
         var (main, sub) = Spelarrad.SplitTitle(req.Title);
         chrome.Title = main;
@@ -321,6 +323,7 @@ sealed partial class MainForm
         ClearTrickSheets();
         mouseMoved = DateTime.UtcNow;
         mouseAnchor = Cursor.Position;
+        mouseLoggedWake = mouseLoggedNot = false;
         if (!mouseLayer.Visible) mouseLayer.Show(this);
         chrome.SetVisible(true);
         barsShown = false;
@@ -362,13 +365,26 @@ sealed partial class MainForm
     /// bildpunkter räknas (Spelarrad.MouseWakes) – i 1.4.2 räknades varje ändring av muspekaren var som helst på
     /// skärmen, så raderna kom fram så fort musen rördes.
     /// </summary>
-    void OnPlayerMouse(Point p)
+    void OnPlayerMouse(Point p, bool fromTimer = false)
     {
         if (player == null || WindowState == FormWindowState.Minimized) return;
         var area = RectangleToScreen(ClientRectangle);
         var active = ActiveForm == this || ContainsFocus;
         var moved = new Size(p.X - mouseAnchor.X, p.Y - mouseAnchor.Y);
-        if (!Spelarrad.MouseWakes(area, p, active, WindowAt.BelongsTo(Handle, p), moved, Spelarrad.JitterFor(ChromeScale))) return;
+        var result = Spelarrad.MouseCheck(area, p, active, WindowAt.BelongsTo(Handle, p), moved, Spelarrad.JitterFor(ChromeScale));
+        // Högst två rader i loggen per titel (Kopiera felsökningsinformation): första gången musen räknades, och
+        // varifrån, och första gången pekaren var över bilden men inte räknades som över appen
+        if (result == Spelarrad.MouseResult.Wakes && !mouseLoggedWake)
+        {
+            mouseLoggedWake = true;
+            Logg.Write($"spelarraden: musen visar raderna ({(fromTimer ? "klockan" : "muslagret")}, skala {ChromeScale:0.##})");
+        }
+        else if (result == Spelarrad.MouseResult.NotOverApp && !mouseLoggedNot)
+        {
+            mouseLoggedNot = true;
+            Logg.Write($"spelarraden: musen över bilden räknas inte – fönstret under pekaren är {WindowAt.ClassAt(p)} (yta {area}, pekare {p})");
+        }
+        if (result != Spelarrad.MouseResult.Wakes) return;
         mouseAnchor = p;
         mouseMoved = DateTime.UtcNow;
         mouseLayer?.ShowCursor();

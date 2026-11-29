@@ -135,6 +135,25 @@ visar raderna. Bild-i-bild finns inte än.
   tillbaka när du stänger spelaren. Av som standard.
 - Hårdvaruavkodning (`hwdec=auto-safe`) är alltid på.
 
+### Syns inte spelarraden när du rör musen?
+
+I 1.4.3–1.5.1 kom raderna bara fram vid paus: appen trodde att det osynliga muslagret över bilden var ett annat
+programs fönster, så ingen musrörelse räknades. Det är rättat (och muspekaren göms nu också över bilden när raderna
+tonats bort, vilket den inte gjorde då). Syns raderna fortfarande inte:
+
+1. **Klicka en gång på bilden** (filmen pausas och raderna syns), klicka igen och rör sedan musen lite mer än en
+   centimeter över filmen. När appen inte är aktiv krävs en lite längre rörelse.
+2. **Prova i fönster och i helskärm** (dubbelklick eller **F**), och om du har flera skärmar: på den andra skärmen
+   också. Skriv ner var det inte fungerar.
+3. **Ligger ett annat program över bilden** (en överlagring från ett spel, Discord, Teams, en skärminspelare eller en
+   "alltid överst"-ruta)? Rörelser över ett annat fönster räknas inte, med flit. Stäng det och prova igen.
+4. **Tangenterna fungerar alltid:** en pil eller mellanslag visar raderna, och högerklick på bilden ger menyn.
+5. **Skicka loggen:** högerklick i fönstret → *Om den inbyggda spelaren* → *Kopiera felsökningsinformation*, och
+   klistra in det i *Feedback* i webbappen. Loggen har en rad per film om musen: *musen visar raderna* (och om det var
+   muslagret eller klockan som såg rörelsen), eller *musen över bilden räknas inte – fönstret under pekaren är …*
+   med namnet på fönstret som låg i vägen.
+6. Går det inte alls: stäng av *Använd den inbyggda spelaren* i appens meny, så spelar webbspelaren allt.
+
 ### Hämta mpv med ett klick
 
 Följer mpv inte med installationen hämtar appen den själv – men bara när du klickar:

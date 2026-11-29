@@ -27,11 +27,42 @@ public static class Spelarrad
     /// räknas aldrig, inte heller när appens fönster är aktivt. När appen inte är aktiv (pekaren passerar filmen på
     /// väg till ett annat fönster) krävs en dubbelt så lång rörelse.
     /// </summary>
-    public static bool MouseWakes(Rectangle area, Point cursor, bool appActive, bool cursorOverApp, Size moved, int jitter = Jitter)
+    public static bool MouseWakes(Rectangle area, Point cursor, bool appActive, bool cursorOverApp, Size moved, int jitter = Jitter) =>
+        MouseCheck(area, cursor, appActive, cursorOverApp, moved, jitter) == MouseResult.Wakes;
+
+    /// <summary>Varför en musrörelse räknades eller inte (för loggen: en rad per titel)</summary>
+    public enum MouseResult { Wakes, NoArea, OutsideArea, NotOverApp, TooSmall }
+
+    /// <summary>Samma regel som MouseWakes, men säger varför rörelsen inte räknades</summary>
+    public static MouseResult MouseCheck(Rectangle area, Point cursor, bool appActive, bool cursorOverApp, Size moved, int jitter = Jitter)
     {
-        if (area.Width <= 0 || area.Height <= 0 || !area.Contains(cursor) || !cursorOverApp) return false;
+        if (area.Width <= 0 || area.Height <= 0) return MouseResult.NoArea;
+        if (!area.Contains(cursor)) return MouseResult.OutsideArea;
+        if (!cursorOverApp) return MouseResult.NotOverApp;
         var limit = appActive ? jitter : 2 * jitter;
-        return (long)moved.Width * moved.Width + (long)moved.Height * moved.Height >= (long)limit * limit;
+        return (long)moved.Width * moved.Width + (long)moved.Height * moved.Height >= (long)limit * limit ? MouseResult.Wakes : MouseResult.TooSmall;
+    }
+
+    /// <summary>
+    /// Hör fönstret window till appens fönster app? Sant för app själv, dess barnfönster (panelen, mpv:s fönster,
+    /// webbvyn) och fönster som app äger (muslagret, raderna) – och barn och ägda fönster till dem.
+    /// rootOf: fönstrets översta förälder (GetAncestor GA_ROOT, bara föräldrar). ownerOf: ägaren (GetWindow GW_OWNER).
+    /// Ägaren måste läsas med GW_OWNER: GA_ROOTOWNER följer bara ägaren för fönster med WS_POPUP, och WinForms
+    /// fönster (även kantlösa, som muslagret) är inte WS_POPUP – så muslagret räknades aldrig som appens (1.4.3).
+    /// </summary>
+    public static bool OwnedBy(nint window, nint app, Func<nint, nint> rootOf, Func<nint, nint> ownerOf)
+    {
+        if (window == 0 || app == 0) return false;
+        var w = window;
+        // Högst 32 steg: en ägarkedja som går runt (ska inte hända) får inte låsa appen
+        for (var i = 0; i < 32 && w != 0; i++)
+        {
+            if (w == app) return true;
+            var root = rootOf(w);
+            if (root == app) return true;
+            w = ownerOf(root != 0 ? root : w);
+        }
+        return false;
     }
 
     // ---------- storleken ----------

@@ -219,6 +219,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-29: Windows-appen: spelarraden kom bara fram vid paus (sedan 1.4.3), gren `team/windows-rad-2026-11-29`.
+  Orsaken (kodgranskning, inte provad i Windows): `WindowAt.BelongsTo` jämförde `GetAncestor(GA_ROOTOWNER)` med
+  appens fönster, men GA_ROOTOWNER följer bara ägaren för WS_POPUP-fönster och WinForms-fönster är aldrig WS_POPUP
+  (kontrollerat i IL för `Control/Form.CreateParams` i WinForms 8.0.34). Muslagret, som täcker hela bilden, räknades
+  därför som ett annat programs fönster och ingen rörelse räknades – inte heller av reserven i 9ffcc17. Nu
+  `Spelarrad.OwnedBy` (GA_ROOT + GW_OWNER, testad i `MusenTest` med ett påhittat fönsterträd), reserven går varje
+  tick, muslagret och raderna ignorerar `WM_DPICHANGED` (skalades om fel på en skärm med annan DPI) och loggen säger
+  en gång per titel om musen räknades eller vilket fönster som låg i vägen.
 - 2026-11-28: Stängd direktuppspelning stoppade samma titel på profilens andra enheter (punkt 7 i
   `team/backlogg3-2026-11-28`), gren `team/direct-pid-2026-11-28`. `/playback` ger `/direct` ett eget `pid`
   (`…/direct?pid=` eller `?t=…&pid=`), så webbens `closePlayer` (nu med `keepalive`) och `pagehide` stoppar bara den
