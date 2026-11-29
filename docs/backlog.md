@@ -83,65 +83,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   `uid` nekas och inte sparas på någon profil, och att spelaren stängs eller laddar om som den nya profilen i stället
   för att spela vidare; framsteg utan `uid` (äldre appar) fungerar som i dag.
 
-### 5. En inspelning som avbryts fortsätter inte, och notisen säger att den är klar
-
-- **Vad:** ffmpeg i `startRecording` (`server/dvr.js`) försöker bara återansluta i upp till 5 s (`httpOpts` i
-  `server/livetv.js`: `-reconnect_delay_max 5`). Tar strömmen slut tidigare (glapp i IPTV, tunern tappar signalen)
-  efterbearbetas det som hunnit spelas in om filen är minst 100 kB, och notisen blir *Inspelning klar* – resten av
-  programmet spelas inte in. Vid omstart (t.ex. en uppdatering av containern) tas den delvisa filen om hand med
-  *Avbröts av omstart – delvis inspelad* och inspelningen startar inte igen fast programmet pågår. Starta om
-  inspelningen i en ny del så länge `stop + pad_after` inte passerats, slå ihop delarna (eller spara dem som delar), och
-  säg i notisen och listan när något saknas.
-- **Varför:** att inspelningen finns kvar i morgon är hela poängen med DVR. Plex och Jellyfin fortsätter efter avbrott.
-  Hur ofta det händer är inte uppmätt (kontrollera först med en ström som bryts i 10 s).
-- **Filer:** `server/dvr.js` (`startRecording`, `finish`, `doPost`, avsnittet *Avbrutna inspelningar vid omstart*),
-  `server/livetv.js` (`httpOpts`), `server/dvrplan.js` (tunern under uppehållet), `test/dvr-rules.test.js` eller ett
-  nytt `test/dvr-avbrott.test.js`.
-- **Klart när:** ett test med en lokal ström som stängs mitt i och kommer tillbaka ger en inspelning som täcker tiden
-  före och efter avbrottet; en omstart mitt i ett program fortsätter inspelningen; notisen och `error` säger hur mycket
-  som saknas.
-
-### 6. Fjärråtkomst av loggar ut hushållets appar och Chromecast även hemma
-
-- **Vad:** när administratören slår av *Får titta utanför hemmet* (`PUT /api/users/:id` med `remoteAllowed: false` i
-  `server/routes/admin.js`) tas alla hushållets media- och bildtoken bort med
-  `endSessions(HOUSEHOLD + " AND kind IN ('media','img')")`, oavsett var de används. Strömmarna hemma stängs inte
-  (`dropLive` väljer bara `!isTrusted`), men nästa segment med `?t=` svarar 401: en Chromecast, en app eller ett
-  nedladdat musikalbum hemma tappar strömmen, och apparnas omslag blir tomma tills bildtoken förnyas (en gång per
-  dygn). Ta bara bort token som senast använts utifrån (`sessions.ip`), eller låt `remoteDenied` ensam neka dem
-  utifrån.
-- **Varför:** att stänga fjärråtkomsten för ett barn ska inte stoppa filmen på TV:n i vardagsrummet.
-- **Filer:** `server/routes/admin.js`, `server/auth.js` (`endSessions`, `sessions.ip`/`last_seen`),
-  `server/http/router.js` (`remoteDenied`), `test/security-review6.test.js`.
-- **Klart när:** ett test visar att en medietoken som används hemma fortsätter fungera efter att fjärråtkomsten stängts,
-  medan samma token utifrån nekas (403) och en ström utifrån stängs, som i dag.
-
-### 7. Lösenordet för läsappar (OPDS) gäller kvar efter nytt lösenord och "Logga ut överallt"
-
-- **Vad:** nytt lösenord (`/api/me/password`), tvåstegsverifiering på, *Logga ut alla andra enheter*
-  (`/api/me/sessions/revoke-others`) i `server/routes/auth.js` och administratörens nya lösenord / *logga ut överallt*
-  i `server/routes/admin.js` återkallar musikappernas lösenord (`revokeSubsonicHousehold`), men inte läsappernas
-  (`opds_passwords`, `opds.revokePassword` anropas bara från `DELETE /api/me/opds`). En läsplatta med ett läckt
-  lösenord kan alltså fortsätta hämta hushållets e-böcker (och utifrån om fjärråtkomst finns). Kalenderns token
-  (`calendar_tokens`) återkallas inte heller – den visar bara kalendern, så den är mindre viktig.
-- **Varför:** "nytt lösenord" ska betyda att allt gammalt slutar gälla; `docs/sakerhet.md` lovar det för inloggningar.
-- **Filer:** `server/opds.js` (en `revokeHousehold` som i `server/subsonic.js`), `server/routes/auth.js`,
-  `server/routes/admin.js`, `docs/sakerhet.md`, ett test i `test/` för OPDS.
-- **Klart när:** ett test visar att OPDS-lösenordet svarar 401 efter nytt lösenord, 2FA på och *Logga ut överallt*,
-  och att Mitt konto visar att det behöver skapas igen.
-
-### 8. Live-TV: programmets andra sändningar visar kanaler som barnprofilen inte får se
-
-- **Vad:** `GET /api/live/programs/:pid` (`server/routes/livetv.js`) kontrollerar programmets egen kanal med
-  `channelAllowed`, men listan `airings` (kommande sändningar av samma titel) tar alla kanaler. En barnprofil ser då
-  titel, kanalnamn och tid från kanaler som är dolda för den, och kan öppna dem (de svarar 404). Filtrera `airings`
-  med `channelAllowed(c.user, …)` som guiden och sökningen (`/api/live/guide`, `/api/live/search`) redan gör.
-- **Varför:** litet läckage, men barnprofilens kanallista ska gälla överallt. Enkelt att rätta.
-- **Filer:** `server/routes/livetv.js`, ett test för live-TV i barnprofil (`test/`).
-- **Klart när:** ett test med en barnprofil och två kanaler, där bara den ena är tillåten, får `airings` bara från den
-  tillåtna.
-
-### 9. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
+### 5. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
 
 - **Vad:** medietoken räknas per användare och de äldsta utöver 300 tas bort (`MEDIA_MAX` och `CAP` i
   `server/auth.js` `createSession`). Expo- och Android-appen tar en ny token för varje låt
@@ -156,7 +98,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett test som skapar 300 låttoken efter en filmtoken visar att filmens token fortfarande gäller, och
   taket hindrar fortfarande en app i en slinga från att fylla tabellen.
 
-### 10. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
+### 6. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
 
 - **Vad:** `/stop` avslutar aktiviteten och markerar skärmtidens ström per profil och titel (`act.clientStop`,
   `screen.stopped` i `server/routes/playback.js`), inte per enhet (`pid`). Stänger telefonen sin film medan TV:n med
