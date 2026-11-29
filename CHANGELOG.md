@@ -1,6 +1,21 @@
 # Ändringar
 
 ## Ej utgiven
+- **Spolning på iPhone, iPad, Apple TV och i Safari i filer med öppen GOP.** Spolade man i en film som spelades
+  utan omkodning (remux) och som har öppen GOP, kom bilden först 12 s senare medan ljudet spelade – mätt med Apples
+  spelare på macOS: spolning till 20 s direkt efter starten gav bild vid 28,0 s efter 12,5 s, och med kort buffert kom ingen bild
+  alls på 150 s. Inom det som redan hämtats gick det bra (0,3 s). Nu startar Apple-appen, Expo-appen på iPhone och
+  webbspelaren i Safari om strömmen vid målet när man spolar utanför det hämtade, och servern kodar om därifrån: bild
+  vid 20,0 s efter 0,4–0,5 s (iPhone, Apple TV och Safari, båda sorterna av öppen GOP). Servern skickar `gop: 'tc'`
+  i `/playback` även till Apples spelare (`nhls=1`, `avp=1`). Filer med stängd GOP och spolning inom bufferten spolas
+  som förut. `test/apple-seek.test.js`, `test/expo-seek.test.js`, `test/open-gop-seek.test.js` och sju nya fall i
+  macOS-jobbet (`test/media/apple-check.mjs`).
+- **Expo-appen på Android omkodas inte i onödan vid Fortsätt titta.** Appen skickar `nhls=1` (för startpositionen i
+  spellistan) och räknades därför som Apples spelare, så filer med öppen GOP kodades om från positionen. Android-
+  spelaren (ExoPlayer) börjar avkoda på nyckelbilden ändå – TS-remuxen märker den som startpunkt (random access
+  indicator), och ExoPlayer läser den märkningen. Appen skickar nu `exo=1` på Android och `avp=1` på iPhone, och
+  servern omkodar bara för Apples spelare. Äldre Expo-appar utan `exo=1` får omkodning som förut. ExoPlayer är inte
+  provad med en sådan fil på en riktig telefon – slutsatsen bygger på Media3:s källkod (1.9.1, `H264Reader`).
 - **Säkerhet: fjärråtkomst av stoppar inte längre filmen hemma.** Stängde administratören av *Får titta utanför
   hemmet* togs hushållets alla strömlänkar och bildlänkar bort, även de som användes hemma: en Chromecast eller app i
   vardagsrummet tappade strömmen vid nästa segment och apparnas omslag blev tomma. Nu fortsätter allt hemma, medan

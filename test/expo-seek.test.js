@@ -159,3 +159,27 @@ test('beslutet efter en spolning med serverns svar', { skip }, () => {
   // Gammalt svar: som förut
   assert.equal(c.decideSeek(at(700, 760), 1200, { ...far, known: { ...far.known, at: 1_000 } }, 12_000), true);
 });
+
+// TS-remux med öppen GOP på iPhone (pb.gop, AVPlayer): AVPlayers seek utanför bufferten gav bild först 12,5 s senare
+// i macOS-jobbet (eller aldrig med kort buffert); appen startar då om strömmen vid målet och servern kodar om.
+// Samma regel som SeekCore.gopRestart i Apple-appen (test/apple-seek.test.js).
+test('remux med öppen GOP: omstart utanför bufferten och efter första GOP:en, bara på iPhone', { skip }, () => {
+  const prev = { pos: 3, buf: 9.8, at: 0, playing: true };
+  assert.equal(c.gopRestart(prev, 20, 2), true, 'utanför bufferten');
+  assert.equal(c.gopRestart(prev, 8, 2), false, 'inom bufferten: AVPlayer klarar det (0,3–0,5 s)');
+  assert.equal(c.gopRestart(prev, 2.9, 2), false, 'precis före positionen (0,1 s marginal)');
+  assert.equal(c.gopRestart({ ...prev, pos: 20, buf: 26 }, 10, 2), true, 'bakåt före bufferten');
+  assert.equal(c.gopRestart({ ...prev, pos: 20, buf: 26 }, 1.5, 2), false, 'första GOP:en börjar på IDR-bilden');
+  assert.equal(c.gopRestart(prev, NaN, 2), false);
+  assert.equal(c.gopRestartsOn('ios', { mode: 'remux', gop: 'tc' }), true);
+  assert.equal(c.gopRestartsOn('ios', { mode: 'remux', gop: 'ra' }), true);
+  assert.equal(c.gopRestartsOn('ios', { mode: 'remux' }), false, 'stängd GOP eller äldre server');
+  assert.equal(c.gopRestartsOn('ios', { mode: 'transcode', gop: 'tc' }), false, 'omkodningen har egna regler');
+  assert.equal(c.gopRestartsOn('android', { mode: 'remux', gop: 'tc' }), false, 'ExoPlayer klarar öppen GOP');
+  assert.equal(c.gopRestartsOn('web', { mode: 'remux', gop: 'tc' }), false);
+  // Spelaren: bevakningen vid start och efter varje omstart, och beslutet före omkodningens regler
+  const fs = process.getBuiltinModule('node:fs');
+  const pl = fs.readFileSync(new URL('../apps/expo/src/screens/Player.tsx', import.meta.url), 'utf8');
+  assert.equal((pl.match(/else if \(gopRestartsOn\(Platform\.OS, p\)\) watchGop\(p\.url, p\.gopIdr \|\| 0\);/g) || []).length, 2);
+  assert.match(pl, /if \(s\.gopIdr != null\) \{ if \(gopRestart\(prev, pos, s\.gopIdr\)\) restartAt\(pos, prev\.playing \|\| player\.playing\); return; \}/);
+});

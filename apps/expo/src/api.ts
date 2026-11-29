@@ -275,6 +275,9 @@ export interface Playback {
   /** Kontots val (/api/me/playback-prefs): hoppa över av sig själv, och nästa avsnitt efter nedräkningen */
   recap?: { start: number; end: number } | null; autoSkip?: { intro?: boolean; recap?: boolean; credits?: boolean } | null;
   autoNext?: { enabled: boolean; countdown: number } | null;
+  /** TS-remux av en fil med öppen GOP (bara till AVPlayer, avp=1): spolning utanför bufferten startar om strömmen
+   *  (seekcore.ts gopRestart). gopIdr: andra nyckelbilden – före den börjar filen på en IDR-bild */
+  gop?: 'tc' | 'ra' | null; gopIdr?: number;
 }
 
 /** Var uppspelningen ska börja: som webben – under två minuter (eller en fjärdedel av korta klipp) börjar titeln om */
@@ -302,10 +305,12 @@ export function audioCaps(): string {
 /** Förmågorna appen anger för /playback – som de andra apparna gör, efter vad enhetens spelare klarar.
  *  nhls=1: telefonens egen HLS-spelare (AVPlayer, ExoPlayer) – spellistan säger då var uppspelningen börjar
  *  (EXT-X-START), så att spelaren inte först hämtar början av filmen och sedan spolar (start och omstart vid spolning).
- *  Inte i webbläget: Chromes HLS bryr sig inte om taggen. */
+ *  Inte i webbläget: Chromes HLS bryr sig inte om taggen.
+ *  avp=1 (iPhone, AVPlayer) och exo=1 (Android, ExoPlayer): vilken spelare det är. Servern kodar om Fortsätt titta i
+ *  filer med öppen GOP för AVPlayer (bilden kommer annars många sekunder efter ljudet), inte för ExoPlayer. */
 export function playbackCaps(): Record<string, string> {
-  if (Platform.OS === 'ios') return { c: 'mp4', v: 'h264,hevc', a: 'aac,ac3,eac3,mp3,flac,alac', hdr: '0', dv: '0', nhls: '1' };
-  if (Platform.OS === 'android') return { c: 'mp4,webm,mkv', v: 'h264,hevc,vp9', a: 'aac,mp3,opus,vorbis,flac', hdr: '0', dv: '0', nhls: '1' };
+  if (Platform.OS === 'ios') return { c: 'mp4', v: 'h264,hevc', a: 'aac,ac3,eac3,mp3,flac,alac', hdr: '0', dv: '0', nhls: '1', avp: '1' };
+  if (Platform.OS === 'android') return { c: 'mp4,webm,mkv', v: 'h264,hevc,vp9', a: 'aac,mp3,opus,vorbis,flac', hdr: '0', dv: '0', nhls: '1', exo: '1' };
   return { c: 'mp4,webm', v: 'h264,vp9,vp8', a: 'aac,mp3,opus,vorbis,flac', hdr: '0', dv: '0' };
 }
 /** Frågesträngen till /playback. Förvärmningen (warm) skickar samma utan ljudspår – servern väljer profilens förval. */

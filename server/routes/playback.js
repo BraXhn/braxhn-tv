@@ -285,7 +285,8 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   const imageSubs = allSubs.filter(s => s.pgs).map(s => ({ id: s.id, label: s.label, lang: s.lang, forced: s.forced, url: `${base}/pgs/${s.id}?v=${it.mtime | 0}${token ? '&t=' + token : ''}` }));
   send(c.res, 200, {
     mode: d.mode, url, reasons: d.reasons, hdr: it.hdr, tonemap: d.tonemap, burn: d.burn || null,
-    // Remux av en fil med öppen GOP (bara mse=1): 'tc' = webbläsaren kan inte börja avkoda mitt i, spolning byter
+    // Remux av en fil med öppen GOP (mse=1, och AVPlayer – nhls=1/avp=1 – som alltid får 'tc'): 'tc' = spelaren kan
+    // inte börja avkoda mitt i, spolning utanför bufferten byter
     // till omkodning direkt (video.js) i stället för att vänta på avkodningsfelet; 'ra' = spelaren tömmer bufferten
     // före en spolning inom den, så att segmentet hämtas med ra=. gopIdr: andra nyckelbilden – spolning före den
     // börjar avkoda på filens första nyckelbild (IDR) och behöver inget av det.

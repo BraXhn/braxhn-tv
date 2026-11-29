@@ -666,8 +666,8 @@ export function computeKeyframes(it, { priority = false } = {}) {
 // opengop.js provar några nyckelbilder en gång per fil (efter indexeringen, eller när en webbspelare rapporterat ett
 // avkodningsfel). Svaret sparas bredvid nyckelbilderna (<id>-<mtime>.gop) och tas bort med dem när filen ändras.
 // decide() omkodar 'tc' vid Fortsätt titta för klienter med mse=1 (webbspelaren med hls.js), och både 'tc' och 'ra'
-// för Apples AVPlayer (nhls=1 eller avp=1: iPhone-, iPad- och Apple TV-appen, Safari) – övriga appar och Chromecast
-// påverkas inte.
+// för Apples AVPlayer (nhls=1 eller avp=1: iPhone-, iPad- och Apple TV-appen, Safari; inte exo=1, Expo på Android) –
+// övriga appar och Chromecast påverkas inte. Spolning i remuxen: spelaren byter till omkodning (gop i svaret).
 const gopFile = (it) => path.join(CACHE, 'keyframes', `${it.id}-${it.mtime}.gop`);
 const gopMem = new Map();
 const gopRemember = (it, v) => { if (gopMem.size > 5000) gopMem.clear(); gopMem.set(it.id, { mtime: it.mtime, v }); };
@@ -766,6 +766,9 @@ export function parseCaps(q, ua = '') {
     nativeHls: q.get('nhls') === '1',
     // Apples AVPlayer (Apple TV-appen; iPhone/iPad-appen och Safari skickar nhls=1, som räknas likadant) – se decide
     avPlayer: q.get('avp') === '1',
+    // ExoPlayer (Expo-appen på Android): skickar nhls=1 för EXT-X-START men är inte AVPlayer – klarar öppen GOP i
+    // TS-remux (nyckelbilden har random_access_indicator, som ExoPlayer börjar avkoda på), se decide
+    exo: q.get('exo') === '1',
     // Tittarkomfort: nattläge (jämnare ljudnivå) och tydligare dialog – ljudet omkodas med filter
     night: q.get('night') === '1', dialog: q.get('dialog') === '1',
     // Klienten väljer ljudspår själv i direktuppspelad fil (Google TV-appen) – ett annat spår än standardspåret
@@ -824,8 +827,12 @@ export function decide(it, o) {
   // spelar ljudet men bilden kommer först många sekunder senare (macOS-jobbet, Fortsätt titta från 14 s: första bilden
   // vid 26 s ('tc') och 24,9 s ('ra') – lika med och utan seek, med seek-tolerans 0 och med ra=). Därför omkodas
   // Fortsätt titta i alla filer med öppen GOP där. Från början remuxas de som förut (första nyckelbilden är IDR).
+  // Spolning med AVPlayers egen seek utanför bufferten i en sådan remux fastnade helt (tiden stod still vid nyckelbilden
+  // före målet i 150 s; inom bufferten gick det på 0,5 s). AVPlayer får därför gop 'tc' i svaret för båda sorterna:
+  // appen (SeekCore.gopRestart) och Safari (video.js) startar om strömmen vid målet, och då omkodas den här.
   const gopKind = o.mse && !o.nativeHls && v?.codec === 'h264' ? gopOf(it) : null;
-  const avTc = (o.nativeHls || o.avPlayer) && v?.codec === 'h264' && ['tc', 'ra'].includes(gopOf(it));
+  // Expo-appen på Android (exo=1) skickar också nhls=1 men spelar med ExoPlayer: remux som förut
+  const avTc = (o.avPlayer || (o.nativeHls && !o.exo)) && v?.codec === 'h264' && ['tc', 'ra'].includes(gopOf(it));
   const kf2 = (keyframesReady(it) || [])[1] ?? 0;
   const gopTc = (gopKind === 'tc' || avTc) && (o.start || 0) >= kf2 - 0.05;
   if (!comfort && !fam && !burn && !scale && !tonemap && vOk && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
@@ -864,7 +871,7 @@ export function decide(it, o) {
   if (o.remote && mode === 'transcode') { if (am !== 'aac') reasons.push('ljudet blir stereo för mobil uppkoppling'); am = 'aac'; ab = 128; }
   return { mode, reasons, audio: aSel ? String(aSel.index) : '', audioMode: am, ab, burn, tonemap, q: o.q, fmt, tag, hdr: mode === 'remux' ? it.hdr : null,
     night: comfort && !!o.night, dialog: comfort && !!o.dialog, vc, vcodec: mode === 'transcode' ? vc : v?.codec || null, ff: fam,
-    gop: (gopKind === 'tc' || gopKind === 'ra') && mode === 'remux' && fmt === 'ts' ? gopKind : null, gopIdr: kf2 };
+    gop: mode === 'remux' && fmt === 'ts' ? (gopKind === 'tc' || gopKind === 'ra' ? gopKind : avTc ? 'tc' : null) : null, gopIdr: kf2 };
 }
 function copyAudio(a, o) { return ['aac', 'mp3', 'ac3', 'eac3'].includes(a.codec) && o.acodecs.has(a.codec) && (a.codec !== 'aac' || (a.channels || 2) <= 6); }
 // Ljud: skicka orört om enheten klarar det; annars surround → Dolby Digital Plus 5.1 (om enheten klarar E-AC-3), annars AAC stereo

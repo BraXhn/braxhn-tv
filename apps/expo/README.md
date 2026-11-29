@@ -103,11 +103,16 @@ just där (1 s med processorn) och stoppar den gamla omkodningen direkt, i stäl
 sexsekundersstycke. Ljudspåret är detsamma, en pausad film förblir pausad, och spåren som valts i telefonens spelare
 väljs igen. Ingen omstart när målet redan är laddat, när servern redan har kodat dit (gissat ur var omkodningen började
 och hur långt spelaren laddat – appen ser inte serverns svar), nära slutet, när stycket redan är kort och innan första
-bilden visats. Remux och direktuppspelning spolar som förut.
+bilden visats. Direktuppspelning och remux spolar som förut – utom på iPhone i en remux av en fil med öppen GOP
+(servern svarar med `gop`): där kom bilden först 12 s efter en spolning utanför det laddade (mätt med Apples spelare
+på macOS), så appen startar om strömmen vid målet och servern kodar om därifrån (`gopRestart`).
 
 Telefonens spelare märker spolningen som ett hopp i positionen (mätt var 0,25 s, `src/seekcore.ts`). Appen skickar
 `nhls=1` även på Android, så att spellistan säger var uppspelningen börjar (`EXT-X-START`) och spelaren inte först
-hämtar början av filmen – det gör också att *Fortsätt titta* börjar direkt på rätt ställe. **I webbläget görs ingen
+hämtar början av filmen – det gör också att *Fortsätt titta* börjar direkt på rätt ställe. Den säger också vilken
+spelare telefonen har, `avp=1` på iPhone och `exo=1` på Android: servern kodar om *Fortsätt titta* i filer med öppen
+GOP för Apples spelare men inte för Androids (ExoPlayer börjar avkoda på nyckelbilden enligt Media3:s källkod –
+inte provat på en telefon). **I webbläget görs ingen
 omstart:** Chromes egen HLS-spelare hämtar alltid de två första styckena i en ny ström innan den går till målet, och
 då blev spolningen långsammare (uppmätt 2,4–2,8 s → 2,9–3,7 s till bild).
 

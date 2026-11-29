@@ -90,10 +90,13 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 - Notislarmens språk följer huvudadministratören; en inställning för larmens språk saknas (`server/notify.js` `adminLang`).
 - Öppen GOP: skicka `mse=1` bara när webbläsaren avkodar i mjukvara (`mediaCapabilities.decodingInfo().powerEfficient`
   i `web/js/player/video.js`), så att Chrome med grafikkortsavkodning slipper omkodningen.
-- Öppen GOP i Apple-appen: spolning i en TS-remux av en fil med öppen GOP (filmen startad från början) ger troligen
-  samma svarta bild i 10–12 s som Fortsätt titta gjorde – AVPlayer avkodar från nyckelbilden vid målet. Inte mätt.
-  Webben byter till omkodning vid spolning (`gop` i svaret); appen kunde göra likadant med `seekRestart` i
-  `Player.swift` (servern skickar då `gop` även för `avp=1`). Lägg ett fall med spolning i `apple-check.mjs`.
+- Öppen GOP och spolning med Apples spelare: AVPlayer kan hinna landa på nyckelbilden före målet innan appen märker
+  hoppet (macOS-jobbet: 20 s → 16,0 s efter 0,2 s med standardtoleransen). Appen startar då om vid 16 s i stället för
+  20 s. Inte mätt med reglaget i `AVPlayerViewController` eller Apple TV:s fjärrkontroll (`apps/apple/Shared/Player.swift`
+  `observeSeek`) – prova på enhet.
+- Öppen GOP i ExoPlayer (Expo-appen på Android, `exo=1`): Fortsätt titta remuxas mitt i en fil med öppen GOP. Media3
+  börjar avkoda på nyckelbilden (random access indicator i TS) – prova på en riktig telefon och i Android-appen
+  (`apps/automotive`), som inte skickar `nhls`.
 - Öppen GOP för Apples spelare utan omkodning: H.264 i fMP4 i stället för TS, där nyckelbilden kan märkas som
   synkpunkt. Okänt om AVPlayer då börjar visa bild direkt – prova i macOS-jobbet innan något byggs (`server/stream.js`
   remux har bara fMP4 för HEVC).
@@ -189,6 +192,13 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   delarna läggs ihop med ffmpegs concat (`joinParts`) och `recordings.gap` + notisen *Inspelningen blev avbruten X min*
   säger hur mycket som saknas. `-rw_timeout` på inspelningen: en källa som står still ger ett nytt försök i stället för
   att hänga. `test/dvr-avbrott.test.js` (3 fall; före: 7,1 s av 24 s inspelat och *klar*, omstart → *misslyckades*).
+- 2026-11-29: Spolning i en TS-remux med öppen GOP med Apples spelare mätt och rättat, gren
+  `team/oppen-gop-appar-2026-11-29`. AVPlayers egen seek till 20 s utanför bufferten direkt efter starten: bild vid 28,0 s efter
+  12,5 s (vanlig buffert), och med `preferredForwardBufferDuration` 3 s ingen bild alls på 150 s (tiden stod vid
+  16,0 s för `tc`, 13,4 s för `ra`); inom bufferten 0,3–0,5 s, stängd GOP 0,1–0,3 s. Servern ger nu `gop: 'tc'` till
+  AVPlayer, och Apple-appen (`SeekCore.GopWatch`), Expo på iPhone (`gopRestart`) och Safari (`video.js`) startar om
+  strömmen vid målet: omkodning, bild vid 20,0 s efter 0,4–0,5 s. Expo på Android skickar `exo=1` och remuxas vid
+  Fortsätt titta som förut.
 - 2026-11-29: Fortsätt titta på iPhone/Apple TV/Safari mätt med Apples spelare på macOS och rättat, grenar
   `team/avplayer-start-2026-11-29` (fallen) och `team/ios-tsstart-2026-11-29`. Positionen och segmenten var rätt (första
   segmentet det med 14 s, aldrig segment 0), men i en TS-remux med öppen GOP kom bilden först vid 26,0 s (`tc`) och

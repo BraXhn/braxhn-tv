@@ -89,3 +89,18 @@ test('titeln går inte att hämta, eller spelaren stängs: strömmen som startad
   assert.equal(await run2, null);
   assert.deepEqual(dropped, [second]);
 });
+
+// Öppen GOP: servern kodar om Fortsätt titta för AVPlayer men inte för ExoPlayer (test/open-gop-seek.test.js). Båda
+// telefonerna skickar nhls=1 (EXT-X-START), så appen säger också vilken spelare det är: avp=1 (iPhone), exo=1 (Android).
+test('förmågorna säger vilken spelare telefonen har: avp=1 på iPhone, exo=1 på Android', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../apps/expo/src/api.ts', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('export function playbackCaps('), src.indexOf('export function playbackQuery('));
+  const ios = fn.match(/Platform\.OS === 'ios'\) return (\{[^}]*\})/)[1], android = fn.match(/Platform\.OS === 'android'\) return (\{[^}]*\})/)[1];
+  assert.match(ios, /nhls: '1', avp: '1'/);
+  assert.doesNotMatch(ios, /exo/);
+  assert.match(android, /nhls: '1', exo: '1'/);
+  assert.doesNotMatch(android, /avp/);
+  const web = fn.slice(fn.lastIndexOf('return {'));
+  assert.doesNotMatch(web, /avp|exo|nhls/, 'webbläget: ingen av dem');
+});

@@ -210,6 +210,19 @@ enum SeekCore {
         return n
     }
 
+    /**
+     * Spolning i en TS-remux med öppen GOP (Playback.gop från servern): AVPlayer börjar inte visa bild på en nyckelbild
+     * som inte är IDR. Med AVPlayers egen seek utanför bufferten stod tiden still vid nyckelbilden före målet (macOS-jobbet,
+     * 0 → 20 s: i 150 s); inom bufferten kom bilden efter 0,5 s. Startas om (servern kodar om från målet) när målet
+     * ligger utanför bufferten före spolningen (prev.pos–prev.buf) och efter filens första GOP (idr = andra nyckelbilden).
+     */
+    static func gopRestart(_ prev: Sample, t: Double, idr: Double) -> Bool {
+        guard t.isFinite else { return false }
+        if t < idr - 0.05 { return false }
+        if t >= prev.pos - 0.1 && t < prev.buf { return false }
+        return true
+    }
+
     /// Vad spelaren ska göra efter en mätning
     enum Action: Equatable {
         /// Inget att göra
@@ -279,6 +292,48 @@ enum SeekCore {
             // Servern kan ha startat om omkodningen vid målet: svaret (och ett som är på väg) gäller inte längre
             known = nil
             seq += 1
+            return wasPending ? .cancel : .keep
+        }
+    }
+
+    /// Bevakning för strömmen i /playback-svaret: bara en TS-remux med öppen GOP (gop från servern), annars nil
+    static func gopWatch(mode: String, gop: String?, idr: Double?) -> GopWatch? {
+        guard mode == "remux", gop == "tc" || gop == "ra" else { return nil }
+        return GopWatch(idr: idr ?? 0)
+    }
+
+    /// En TS-remux med öppen GOP som spelas: mätningarna, och målet för en omstart som väntar på fler steg (som Watch)
+    struct GopWatch {
+        let idr: Double
+        /// Bilden har visats (hopp före det är spelarens egna, till startpositionen)
+        private(set) var started = false
+        private(set) var last: Sample?
+        /// Mätningen före första hoppet i en serie – bufferten som gällde före spolningen
+        private(set) var before: Sample?
+        private(set) var pending: Double?
+
+        init(idr: Double) { self.idr = idr }
+
+        mutating func markStarted() {
+            guard !started else { return }
+            started = true
+            last = nil
+        }
+
+        /// En ny mätning: har användaren spolat utanför bufferten, så att strömmen ska startas om vid målet?
+        mutating func observe(_ now: Sample) -> Action {
+            guard let prev = last else { last = now; return .keep }
+            last = now
+            guard started, SeekCore.seekJump(prev, now) else { return .keep }
+            let base = before ?? prev
+            if SeekCore.gopRestart(base, t: now.pos, idr: idr) {
+                if before == nil { before = prev }
+                pending = now.pos
+                return .restart(now.pos)
+            }
+            let wasPending = pending != nil
+            pending = nil
+            before = nil
             return wasPending ? .cancel : .keep
         }
     }
