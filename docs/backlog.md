@@ -39,97 +39,9 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Idéer
 
-### 5. Profilbyte i samma flik: den sista positionen i filmen eller kön sparas inte
-
-- **Vad:** i profilväljaren (`web/js/views/login.js`) görs `POST /api/profiles/switch` först, och `stopAudio()` och
-  `closeAllPlayers()` anropas först efter att bytet lyckats. Då har webbläsaren redan den nya profilens kaka, så
-  spelarnas sista sparning (filmens position, musikkön, ljudbokens plats i `spokenSave`/`queueStop`) skickas med den
-  gamla profilens `uid`/`X-Profile` och nekas med 409 `other_profile` (`server/http/router.js`, `otherProfile` i
-  `server/http/context.js`). Koden vet om det: `switchingHere(true)` finns bara för att svaret inte ska ladda om fliken.
-- **Varför:** den som tittar en stund och byter till barnets profil förlorar det som hänt sedan förra sparningen –
-  *Fortsätt titta* och ljudboken börjar för tidigt nästa gång.
-- **Filer:** `web/js/views/login.js` (`attempt`), `web/js/player/video.js` `closeAllPlayers`, `web/js/audio.js`
-  `stopAudio`, `web/js/core.js` (`switchingHere`, `postProgress`); test som `test/web-progress-profile.test.js`.
-- **Klart när:** spelarna pausas och deras sparning är klar (eller väntas in en kort stund) innan bytet skickas, ett
-  avbrutet byte (fel PIN, Avbryt) lämnar spelaren pausad på samma ställe, och ett test i Chrome visar att positionen
-  efter ett byte mitt i en film är sparad på den gamla profilen och att servern inte fick något 409.
-
-### 6. Telefon: fälten längst ner tar för mycket plats och hänger kvar när tangentbordet är uppe
-
-- **Vad:** fälten staplas nu efter sin höjd (`stackBars` i `web/js/ui/bars.js`), men musikfältet är två rader på en
-  telefon (`grid-template-areas:"l r" "m m"` under 760 px i `web/style.css`, 130 px i Chrome 390×844 enligt förra
-  mätningen). Med filmens lilla fönster eller fjärrkontrollen (`#rbar`) ovanpå blir nästan halva skärmen fält. Dessutom
-  flyttas bara flikraden, musikfältet och fjärrkontrollen med `--vv-shift` (`#tabbar,#mbar` och `#rbar` i
-  `web/style.css`, `fitBottom` i `web/js/router.js`); filmens lilla fönster, `#castbar`, Feedback-knappen och
-  meddelandet följer inte med när iPhone har tangentbordet uppe, så de kan hamna isär från fälten under dem.
-- **Varför:** på en telefon med musik i kön och en film i litet fönster syns knappt sidan; på iPhone ser fälten
-  trasiga ut när man söker.
-- **Filer:** `web/style.css` (`#mbar` under 760 px, `--vv-shift`), `web/js/ui/bars.js`, `web/js/router.js` `fitBottom`,
-  `test/web-fbbox.test.js`.
-- **Klart när:** på en smal skärm fälls musikfältet ihop till en rad (titel, spela/pausa, stäng) när `hasmini` eller
-  `hasrbar` är satt och fälls ut med ett tryck; alla staplade fält och Feedback-knappen flyttas med samma `--vv-shift`;
-  testet i 390×844 mäter fältens höjd och att inget fält täcker ett annat (iPhones tangentbord: kontrollera på enhet).
-
-### 7. Filmens volymreglage går inte att nå på pekskärm
-
-- **Vad:** `#cvol` har `width:0; opacity:0` och visas bara med `:hover` eller `:focus` (`#player .vol` i
-  `web/style.css`). En pekskärm har ingen hovring och ett tryck på högtalaren (`#cmute`) växlar bara ljud av/på
-  (`web/js/player/controls.js`), så reglaget kan aldrig nås med fingret. Det finns ingen regel för `pointer:coarse`.
-- **Varför:** på en surfplatta eller Android-telefon i webbläsaren går det inte att sänka filmens ljud utan att stänga
-  av det helt (på iPhone bestämmer iOS volymen själv – där ska reglaget hellre döljas).
-- **Filer:** `web/style.css` (`#player .vol`), `web/js/player/controls.js`, `web/js/player/video.js` (knappraden).
-- **Klart när:** på pekskärm öppnar ett tryck på högtalaren reglaget (ett andra tryck eller ett tryck utanför stänger),
-  på iPhone/iPad visas bara ljud av/på, och ett test i Chrome med `hasTouch` når och drar reglaget.
-
-### 8. Musikens tidslinje går inte att använda med tangentbord, skärmläsare eller genom att dra
-
-- **Vad:** tidslinjen i musikfältet är en `<div class="track" id="mtrack">` med bara `onclick`
-  (`web/js/audio.js`): ingen `role="slider"`, ingen `tabindex`, inga `aria-valuenow`/`aria-valuetext` och inga
-  piltangenter. Den går inte heller att dra med fingret (bara klick på en punkt). Filmspelarens tidslinje har både
-  tangenter och `aria-valuetext`.
-- **Varför:** den som använder skärmläsare eller tangentbord (eller TV-fjärrens pilar i webbläsaren) kan inte spola i
-  en låt, ljudbok eller podd – i en ljudbok på flera timmar är det det viktigaste reglaget.
-- **Filer:** `web/js/audio.js` (`#mtrack`, `seekTo`/`spokenSeek`), `web/style.css` (`#mbar .track`).
-- **Klart när:** tidslinjen nås med Tab, pilarna spolar (5 s för musik, ljudbokens hopp för tal), Home/End går till
-  början/slutet, skärmläsaren läser *1:23 av 4:05*, den går att dra med finger och mus, och ett test i Chrome kontrollerar
-  roll, värde och piltangenterna.
-
-### 9. "Spela på…" visar en tom lista medan andra enheter ansluter (kontrollera först)
-
-- **Vad:** listan hämtas en gång när menyn öppnas (`openRemotePicker` i `web/js/player/remote.js`) och uppdateras inte
-  medan den är öppen. Servern listar bara enheter med öppen anslutning (`listFor` i `server/remote.js`, `!d.conn`
-  hoppas över), och webben ansluter först när sidan är ritad och webbläsaren är ledig (`idle(startRemote)` i
-  `web/js/router.js`). Öppnas menyn innan TV:n eller datorn hunnit ansluta står bara *Inga andra enheter är anslutna*.
-  Dagens agenter såg felet; exakt i vilket läge (efter omstart av servern, nyss öppnad flik, flik som tagits över med
-  `replaced`) är inte uppmätt.
-- **Varför:** familjen tror att funktionen inte fungerar och ger upp innan TV:n dykt upp.
-- **Filer:** `web/js/player/remote.js` (`openRemotePicker`, `startRemote`), `server/remote.js`, `server/routes/remote.js`.
-- **Klart när:** ett test med två Chrome-sidor visar i vilket läge listan är tom, menyn uppdateras när en enhet ansluter
-  (eller säger *Letar efter enheter …* en kort stund) och den nya enheten går att välja utan att menyn stängs.
-
-### 10. Startkoden har nått sin storleksgräns – flytta ut kod som inte behövs vid start
-
-- **Vad:** `test/web-perf.test.js` tillåter 160 000 byte JavaScript vid start (`PRELOAD_FILES` i
-  `server/http/static.js` plus `app.js`); i dag är det 159 992 byte. Störst är `js/router.js` (37 640),
-  `js/views/home.js` (28 487), `js/core.js` (21 661) och `js/ui/cards.js` (17 300). Nästa rad i någon av dem fäller testet.
-- **Varför:** gränsen skyddar startsidans fart på en svag TV eller telefon; utan luft höjs den i stället, och då växer
-  starten tyst.
-- **Filer:** `web/js/router.js` (t.ex. kortkommandon, användarmenyn, iPhone-anpassningen kan laddas vid behov),
-  `web/js/lazy.js`, `server/http/static.js`, `web/sw.js` (MODULES), `test/web-perf.test.js`.
-- **Klart när:** minst 10 kB är flyttat till moduler som laddas vid behov utan att något fungerar sämre (kortkommandon,
-  menyer och iPhone-fälten provade), gränsen står kvar på 160 000 och testet visar nya siffran.
-
-## Idéer
-### 1. Inspelning som startar sent räknas inte som "saknas"
-### 2. DVR-listan visar fel och planeringens text på svenska för engelska profiler
-### 3. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
-## Idéer
-
 - Webbens *Nedladdat* stoppar för skärmtid först när servern svarar (2026-11-29). Apparna stoppar utan nät efter
   senaste status (`screenGate` i `apps/expo/src/offlinecore.ts`); webben kunde göra samma sak med `/api/screentime`
   sparad i `dl.last` och tiden i `dlst.<profil>` (`web/js/offlinescreen.js`).
-- Ostadigt test under last (2026-11-29): `?w= skalas till närmaste fasta bredd uppåt` i `test/images.test.js` gav 1280×720
-  i stället för 720×406 en gång i hela sviten; ensamt 3 av 3 gröna. Kontrollera om bildcachen kan svara med fel storlek.
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
@@ -211,8 +123,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   (`setActiveForLockScreen` i `apps/expo/src/music.ts`). `expo-audio` ger knapparna bara för `AudioPlaylist`
   (kontrollera först i paketets version), så kön behöver matas in där. Förut punkt 2 i *Näst på tur*; provet med låst
   skärm på riktig telefon står under *Bara Anton kan göra*.
-- Ljudböcker och poddar kan inte laddas ner i Android- eller iOS/tvOS-appen (bara filmer och avsnitt:
-  `Offline.kt`, `Offline.swift`; inget i `Listen.swift`), bara i Expo-appen. Audiobookshelf och Plexamp har det.
 - Låttexter finns i webben men inte i någon av apparna (inget om låttext i `apps/`); Plexamp visar synkade texter.
 
 **Från arbetspasset 2026-11-24 (sett men inte gjort)**
