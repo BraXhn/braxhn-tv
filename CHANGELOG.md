@@ -19,6 +19,18 @@
   avsnitt visar nu avsnittets bild, *S1 · A2* och namnet, som webben, så att man ser direkt om det är det man vill
   se. På Google TV står fokus på *Spela nu* som förut, och i bilen visas inget kort. En äldre server eller en nedladdad
   titel utan nät ger kortet som förut. Android-appen är inte provad på en riktig enhet.
+- **Webben: filmen stängs inte längre av ett enstaka "inte inloggad" i bakgrunden.** Fick ett anrop i bakgrunden
+  svaret att man inte var inloggad (till exempel ett anrop som var på väg när en annan flik bytte profil) stängdes
+  filmen direkt och inloggningen visades, fast inloggningen fortfarande gällde. Nu frågar webben servern först: gäller
+  inloggningen spelar filmen vidare och bara det anropet misslyckas. Är man utloggad på riktigt (*Logga ut alla andra
+  enheter*, ett nytt lösenord, en administratör som loggat ut kontot) stoppas filmen som förut, och nu står det
+  *Du har loggats ut – logga in igen för att fortsätta.* i stället för att inloggningen bara dyker upp. Hör kakan till
+  en annan profil laddas sidan om som den profilen. Skärmtid som tar slut och en förälder som stoppar fungerar som förut.
+- **Webben: Bakåt efter en stängd film fungerar på första trycket.** Stängdes spelaren samtidigt som sidan byttes
+  (skärmtiden slut, en länk medan filmen var öppen) blev spelarens historikpost kvar, och Bakåt behövde tryckas två
+  gånger. Började en navigering precis när spelaren stängdes kunde man dessutom hamna tillbaka på sidan man just
+  lämnat. Nu hoppas den gamla posten över, och man hamnar på sidan man var på väg till. Framåt efter att Bakåt gjort
+  filmen till ett litet fönster ger helskärm igen.
 - **Windows-appen: spelarraden kommer fram när du rör musen, även när den inte gjorde det förut.** Raderna vaknade
   bara av rörelser som nådde ett osynligt lager över bilden; täcktes det eller hamnade det fel syntes raderna bara vid
   paus. Nu läser appen också var musen är fem gånger i sekunden, med samma regel som förut (inom spelaren, över appen

@@ -38,9 +38,44 @@ export function overlayClose(el) {
   overlayHist = false;
   backFocus();
   // Stängd med knapp/Escape: ta bort spelarens historikpost (om en ny spelare öppnas direkt behålls den)
-  setTimeout(() => { if (!overlayHist && history.state?.overlay) history.back(); }, 0);
+  setTimeout(dropEntry, 0);
 }
+// Spelarens historikpost tas bort med history.back(), som sker först en stund senare. Två krockar med en navigering:
+// - sidan byter adress innan back() körs (stängd och ny sida i samma stund, eller en länk medan spelaren var öppen):
+//   posten ligger kvar bakom den nya sidan som en "gammal post" – samma adress som sidan före, men utan spelare.
+//   Den hoppas över när man hamnar på den (popstate nedan), annars krävs ett extra tryck på Bakåt.
+// - en navigering börjar efter back() men innan den gått igenom: back() tar då användaren från den nya sidan
+//   tillbaka till sidan bakom spelaren. Då går vi fram igen till sidan man var på väg till.
+let lastHash = location.hash, backFrom = null, collided = false, backTimer = 0, passing = false;
+function dropEntry() {
+  if (overlayHist || !history.state?.overlay) return;
+  backFrom = location.hash; collided = false;
+  clearTimeout(backTimer); backTimer = setTimeout(() => { backFrom = null; }, 2000); // back() som aldrig kom fram
+  history.back();
+}
+window.addEventListener('hashchange', () => { lastHash = location.hash; if (backFrom != null && location.hash !== backFrom) collided = true; });
 window.addEventListener('popstate', () => {
+  const from = lastHash, pass = passing; lastHash = location.hash; passing = false;
+  if (backFrom != null) {
+    // En navigering medan back() väntar (adressbytet ger också popstate): kom ihåg krocken, vänta på back()
+    if (location.hash !== backFrom && !history.state?.overlay) { collided = true; return; }
+    const hit = collided; backFrom = null; collided = false; clearTimeout(backTimer);
+    if (hit) {
+      // Chrome går till posten före spelaren (som back() pekade på när den anropades): framåt hamnar då på spelarens
+      // gamla post, som hoppas över nedan. Webbläsare som räknar steg från den nya sidan hamnar direkt på spelarens post.
+      passing = !history.state?.overlay;
+      history.forward();
+      return;
+    }
+  }
+  if (history.state?.overlay && !overlayHist) {
+    // Bakåt från en senare sida (adressen bytte): ett steg till, förbi den gamla posten
+    if (from !== location.hash) history.back();
+    // Framåt till spelarens post: helskärm igen om filmen spelar i litet fönster, annars förbi posten
+    else if (P?.mini && !pass) setMini(false);
+    else history.forward();
+    return;
+  }
   if (!overlayHist || history.state?.overlay) return;
   overlayHist = false;
   if (P) setMini(true); else { closeLive(); closeRec(); }
@@ -59,7 +94,7 @@ export function setMini(on) {
     backFocus();
     // Spelarens historikpost behövs inte längre – Bakåt ska nu gälla sidan man bläddrar på
     overlayHist = false;
-    setTimeout(() => { if (!overlayHist && history.state?.overlay) history.back(); }, 0);
+    setTimeout(dropEntry, 0);
   } else {
     opener = document.activeElement !== document.body && !el.contains(document.activeElement) ? document.activeElement : null;
     document.body.style.overflow = 'hidden';

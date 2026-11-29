@@ -103,6 +103,8 @@ self.BX_I18N = {
   // core.js
   "Servern svarar inte – kontrollera att BraXhn TV körs": "The server is not responding – check that BraXhn TV is running",
   "Inte inloggad": "Not signed in",
+  "Du har loggats ut – logga in igen för att fortsätta.": "You have been signed out – sign in again to continue.",
+  "Något gick fel – försök igen.": "Something went wrong – try again.",
   "Fel {status}": "Error {status}",
   "Idag": "Today",
   "Imorgon": "Tomorrow",

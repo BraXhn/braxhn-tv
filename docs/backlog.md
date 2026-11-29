@@ -67,11 +67,6 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Idéer
 
-- Kontrollera först: ett 401 på ett anrop i bakgrunden mitt i en film sätter sidan till `#/login` (`api()` i
-  `web/js/core.js`), och routern stänger då spelaren utan förvarning – kan förklara att videoelementet försvann i
-  Chrome-testet under last (2026-11-28). Även `history.back()` i `setTimeout` i `overlayClose` (`web/js/player/overlay.js`)
-  kan krocka med en navigering som just börjat.
-
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
@@ -215,6 +210,18 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   kontraktet (fel typ på `image` ger fel i `api-contract`). Expo i webbläget (Chrome 390×844, riktig server): kortet
   visar bilden (`/api/image/<id>/thumb?w=320&t=…`, 200), *S1 · A2* och *Andra*. **Inte provat:** Android-bygget
   (görs i GitHub Actions), Google TV, bilen och Expo på en riktig telefon.
+- 2026-11-29: 401 mitt i en film och spelarens historikpost (Idéer, "kontrollera först"), gren
+  `team/webb-401-2026-11-29`. Bekräftat i Chrome: ett 401 på ett bakgrundsanrop via `api()` (t.ex. `/api/screentime`,
+  `/api/remote/state`) satte `#/login` och `route()` stängde filmen. Riktiga orsaker till 401 är bara en ogiltig session
+  (utgången, utloggad, återkallad med *Logga ut alla andra enheter*, nytt lösenord, administratörens *utloggad överallt*)
+  och ett anrop som var på väg när en annan flik bytte profil; skärmtid och förälderns stopp kommer i framstegssvaret
+  (`stop`), inte som 401, och reläet svarar aldrig webbläsaren med 401. Nu frågar `api()` `/api/status` med samma
+  kaka (`checkSession()`, delad för samtidiga 401): gäller sessionen misslyckas bara anropet, borta → stopp och
+  inloggningen med ett besked, annan profil → omladdning. `overlay.js`: spelarens gamla historikpost hoppas över
+  (Bakåt), en navigering som krockar med `history.back()` går fram igen, och Framåt till posten ger helskärm.
+  `test/web-session-401.test.js` (5 fall, alla föll före). Möjligt kvar: att detta förklarar att videon försvann i
+  Chrome-testet under last 2026-11-28 är inte visat (testet hade ingen utloggning).
+
 - 2026-11-28: Stängd direktuppspelning stoppade samma titel på profilens andra enheter (punkt 7 i
   `team/backlogg3-2026-11-28`), gren `team/direct-pid-2026-11-28`. `/playback` ger `/direct` ett eget `pid`
   (`…/direct?pid=` eller `?t=…&pid=`), så webbens `closePlayer` (nu med `keepalive`) och `pagehide` stoppar bara den

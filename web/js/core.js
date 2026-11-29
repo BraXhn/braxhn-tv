@@ -102,6 +102,20 @@ export function rememberPage() {
 export function pageAfterLogin(fallback = '#/') {
   try { const h = sessionStorage.getItem('bx_after'); sessionStorage.removeItem('bx_after'); return h || fallback; } catch { return fallback; }
 }
+// Ett 401 betyder oftast att sessionen är borta (utloggad på en annan enhet, återkallad, utgången). Men ett enstaka
+// anrop kan få 401 fast kakan gäller – t.ex. ett anrop som var på väg när en annan flik bytte profil (den gamla
+// sessionen tas bort och kakan byts), eller "Fel lösenord" från en dialog. Därför frågar vi servern först
+// (/api/status med samma kaka) innan filmen stängs och inloggningen visas. Svaret: 'ok' (samma profil är inloggad),
+// 'gone' (ingen inloggning), 'other' (kakan hör nu till en annan profil) eller 'unknown' (servern svarar inte).
+// Samtidiga 401 delar på en fråga.
+let authCheck = null;
+export function checkSession() {
+  return authCheck ||= fetch('/api/status', { cache: 'no-store' })
+    .then(r => r.ok ? r.json() : null)
+    .then(st => !st ? 'unknown' : !st.user ? 'gone' : me && st.user.id !== me.id ? 'other' : 'ok')
+    .catch(() => 'unknown')
+    .finally(() => { authCheck = null; });
+}
 export async function api(path, opts = {}) {
   // bg: true = anropet hör inte till den aktuella vyn (t.ex. spelaren) och avbryts inte vid navigering
   const { bg, ...rest } = opts;
@@ -120,7 +134,20 @@ export async function api(path, opts = {}) {
   if (!r) try { r = await fetch('/api' + path, o); }
   catch (e) { if (e?.name === 'AbortError') throw e; throw Object.assign(new Error(t('Servern svarar inte – kontrollera att BraXhn TV körs')), { offline: true }); }
   const data = r.headers.get('content-type')?.includes('json') ? await r.json().catch(() => null) : await r.text();
-  if (r.status === 401 && !path.startsWith('/login')) { me = null; rememberPage(); location.hash = '#/login'; throw new Error(t('Inte inloggad')); }
+  if (r.status === 401 && !path.startsWith('/login')) {
+    const s = await checkSession();
+    // Utloggad på riktigt: allt stoppas (även en film) och inloggningen visas, med ett besked om varför.
+    // Kakan hör till en annan profil: ladda om som den profilen (framsteg får inte sparas på fel profil).
+    if (s === 'other') { location.reload(); throw abortErr(); }
+    if (s === 'gone') {
+      const was = !!me; me = null; rememberPage();
+      if (was) toast(t('Du har loggats ut – logga in igen för att fortsätta.'), { ms: 8000 });
+      location.hash = '#/login'; throw new Error(t('Inte inloggad'));
+    }
+    // Sessionen gäller (eller servern svarar inte just nu): bara det här anropet misslyckades
+    // (servern översätter sina fel: på engelska kommer samma text som t() ger)
+    if (data?.error === 'Inte inloggad' || data?.error === t('Inte inloggad')) throw Object.assign(new Error(t('Något gick fel – försök igen.')), { status: 401 });
+  }
   if (!bg && gen !== routeGen) throw abortErr(); // användaren har gått vidare – resultatet ska inte användas
   // Serverns felmeddelanden är svenska; de vanligaste översätts med katalogen (samma text som nyckel)
   // Utan meddelande från servern: ord i stället för en felkod (proxy/serverfel ger "Fel 502" annars)
