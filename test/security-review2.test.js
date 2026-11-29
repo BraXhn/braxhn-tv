@@ -186,8 +186,10 @@ test('inspelning: ffmpegs fel visar aldrig Xtream-inloggningen (lista, notis, AP
   const ch = Number(D.run('INSERT INTO channels(tuner_id,name,stream_url) VALUES(?,?,?)', tid, 'X1', `http://127.0.0.1:${P1}/live/anv/Hemligt-L0senord/12.ts`).lastInsertRowid);
   const id = dvr.scheduleManual({ channelId: ch, start: D.now() - 5, stop: D.now() + 60, title: 'Fel' }, { id: 1 });
   let r;
-  for (let i = 0; i < 100; i++) { r = D.get('SELECT status, error FROM recordings WHERE id=?', id); if (r.status === 'failed') break; await sleep(200); }
-  assert.equal(r.status, 'failed', JSON.stringify(r));
+  // Sedan 2026-11-29 försöker en inspelning igen så länge programmet pågår ("Strömmen bröts – försöker igen (…)"),
+  // så felet syns medan den fortfarande spelar in – inloggningen får inte synas i någon av texterna
+  for (let i = 0; i < 100; i++) { r = D.get('SELECT status, error FROM recordings WHERE id=?', id); if (r.status === 'failed' || r.error) break; await sleep(200); }
+  assert.ok(['failed', 'recording'].includes(r.status), JSON.stringify(r));
   assert.ok(r.error, JSON.stringify(r));
   assert.doesNotMatch(r.error, /Hemligt-L0senord|anv\//, r.error);
   assert.doesNotMatch(JSON.stringify(dvr.list()), /Hemligt-L0senord/);
