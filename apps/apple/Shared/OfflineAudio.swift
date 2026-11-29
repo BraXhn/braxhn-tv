@@ -1,0 +1,419 @@
+import SwiftUI
+
+/// Nedladdning av en bok eller ett avsnitt som pågår (sparas, så att filerna som blir klara efter en omstart av appen
+/// hamnar rätt). names[n] = filens namn när den är hämtad ("" = inte än).
+struct AudioPending: Codable {
+    let scope: String
+    var record: AudioRecord
+    var names: [String]
+    var sizes: [Int64]
+    var id: String { scope + "|" + record.key }
+}
+
+/// Nedladdade ljudböcker och poddavsnitt (iPhone/iPad), som filmerna i Offline.swift: per server och profil, i
+/// profilens mapp (Downloads/<server>-<profil>/<key>.<n>.<ändelse> och <key>.jpg) med listan audio.json där. Böckerna
+/// hämtas med GET /api/audiobooks/book/:id/offline (kräver rätten att ladda ner), poddavsnitten med play-adressen.
+/// Filerna går i filmernas bakgrundssession (märkningen AudioTag) och spelas av SpokenPlayer (Listen.swift) utan nät.
+/// Reglerna står i AudioOfflineCore.swift; samma som Android-appens OfflineAudio.kt.
+@MainActor
+final class AudioDownloads: ObservableObject {
+    static let shared = AudioDownloads()
+    /// Ljudformat som AVPlayer spelar direkt (samma som strömmarna i SpokenPlayer)
+    static let caps = "mp3,aac,flac,alac"
+
+    /// Det som profilen som är inloggad nu har laddat ner (alla filer finns)
+    @Published private(set) var records: [AudioRecord] = []
+    /// Profilens pågående nedladdningar (AudioKey → 0…1)
+    @Published private(set) var active: [String: Double] = [:]
+    @Published var lastError: String?
+
+    /// Profilen vars nedladdningar visas (nil = utloggad, eller profilen är inte känd än)
+    private(set) var scope: String?
+    /// Alla profilers pågående nedladdningar (AudioPending.id) – bara den inloggade profilens visas
+    private var pending: [String: AudioPending] = [:]
+    /// Hämtat och storlek per fil i det som pågår (AudioPending.id → filens index)
+    private var bytes: [String: [Int: (Int64, Int64)]] = [:]
+    /// Väntar på serverns svar (filernas adresser)
+    private var preparing: Set<String> = []
+    private var checked: [String: Date] = [:]
+    private var checking = false
+
+    private init() {
+        if let d = UserDefaults.standard.data(forKey: "audio.pending"), let p = try? JSONDecoder().decode([AudioPending].self, from: d) {
+            pending = Dictionary(p.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        }
+        // En nedladdning vars uppgifter inte finns kvar (appen avslutades medan den pågick) tas bort efter en stund,
+        // när systemet hunnit lämna över det som blev klart under tiden
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 15_000_000_000)
+            self?.dropLost()
+        }
+    }
+
+    // MARK: Lagring per profil
+
+    private func listURL(_ sc: String) -> URL { downloadFolder(sc).appendingPathComponent("audio.json") }
+    private func posKey(_ sc: String) -> String { "audiopos." + sc }
+
+    private func rawList(_ sc: String) -> [AudioRecord] {
+        guard let d = try? Data(contentsOf: listURL(sc)) else { return [] }
+        return (try? JSONDecoder().decode([AudioRecord].self, from: d)) ?? []
+    }
+    private func complete(_ sc: String, _ r: AudioRecord) -> Bool {
+        !r.files.isEmpty && r.files.allSatisfy { !$0.name.isEmpty && FileManager.default.fileExists(atPath: downloadFolder(sc).appendingPathComponent($0.name).path) }
+    }
+    private func loadList(_ sc: String) -> [AudioRecord] { rawList(sc).filter { complete(sc, $0) } }
+    private func saveList(_ sc: String, _ list: [AudioRecord]) {
+        if list.isEmpty { try? FileManager.default.removeItem(at: listURL(sc)); return }
+        _ = downloadFolder(sc, create: true)
+        if let d = try? JSONEncoder().encode(list) { try? d.write(to: listURL(sc), options: .atomic) }
+    }
+    private func savePending() {
+        if pending.isEmpty { UserDefaults.standard.removeObject(forKey: "audio.pending") }
+        else if let d = try? JSONEncoder().encode(Array(pending.values)) { UserDefaults.standard.set(d, forKey: "audio.pending") }
+    }
+    private func loadPos(_ sc: String) -> [String: LocalPos] {
+        guard let d = UserDefaults.standard.data(forKey: posKey(sc)) else { return [:] }
+        return (try? JSONDecoder().decode([String: LocalPos].self, from: d)) ?? [:]
+    }
+    private func savePos(_ sc: String, _ m: [String: LocalPos]) {
+        if m.isEmpty { UserDefaults.standard.removeObject(forKey: posKey(sc)) }
+        else if let d = try? JSONEncoder().encode(m) { UserDefaults.standard.set(d, forKey: posKey(sc)) }
+    }
+
+    // MARK: Vilken profil som visas
+
+    func open(model: AppModel) {
+        let sc = LoginPrint.scope(server: model.server, token: model.token)
+        // En annan profil: den förras nedladdade bok slutar spela (positionen skulle annars sparas hos den nya)
+        if let old = scope, old != sc { SpokenPlayer.shared.stopLocal(saving: false) }
+        scope = sc
+        reload()
+    }
+
+    private func reload() {
+        records = scope.map { loadList($0) } ?? []
+        publish()
+    }
+
+    /// Förloppet för den inloggade profilens nedladdningar
+    private func publish() {
+        var a: [String: Double] = [:]
+        if let sc = scope {
+            for id in preparing where id.hasPrefix(sc + "|") { a[String(id.dropFirst(sc.count + 1))] = 0 }
+            for p in pending.values where p.scope == sc {
+                let b = bytes[p.id] ?? [:]
+                let parts = p.names.indices.map { i -> (Int64, Int64) in
+                    if !p.names[i].isEmpty { return (p.sizes[i], max(1, p.sizes[i])) }
+                    return b[i] ?? (0, -1)
+                }
+                a[p.record.key] = AudioProgress.of(parts)
+            }
+        }
+        if a != active { active = a }
+    }
+
+    // MARK: För spelaren
+
+    /// Den nedladdade boken/avsnittet för profilen som är inloggad nu (alla filer finns), annars nil
+    func local(_ kind: String, _ id: Int) -> AudioRecord? {
+        guard let sc = scope, let r = records.first(where: { $0.kind == kind && $0.id == id }), complete(sc, r) else { return nil }
+        return r
+    }
+
+    func isDownloaded(_ kind: String, _ id: Int) -> Bool { records.contains { $0.kind == kind && $0.id == id } }
+
+    /// Filernas adresser på enheten, i bokens ordning (nil om någon saknas)
+    func urls(_ r: AudioRecord) -> [URL]? {
+        guard let sc = scope else { return nil }
+        let u = r.files.map { downloadFolder(sc).appendingPathComponent($0.name) }
+        return u.allSatisfy({ FileManager.default.fileExists(atPath: $0.path) }) ? u : nil
+    }
+
+    /// Bilden som sparades med nedladdningen (låsskärmen utan nät)
+    func artURL(_ r: AudioRecord) -> URL? {
+        guard let sc = scope else { return nil }
+        let u = downloadFolder(sc).appendingPathComponent(r.artName)
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    /// Senaste positionen i en nedladdad bok/avsnitt (även när servern fick den): där börjar den utan nät
+    func notePosition(_ kind: String, _ id: Int, pos: Double, at: Date, sent: Bool) {
+        guard let sc = scope, isDownloaded(kind, id) else { return }
+        var all = loadPos(sc)
+        let k = AudioKey.of(kind, id)
+        all[k] = AudioResume.note(all[k], LocalPos(pos: pos, at: at.timeIntervalSince1970, sent: sent))
+        savePos(sc, all)
+    }
+
+    func localPos(_ kind: String, _ id: Int) -> LocalPos? { scope.flatMap { loadPos($0)[AudioKey.of(kind, id)] } }
+
+    // MARK: Ladda ner
+
+    func downloadBook(_ id: Int, model: AppModel) {
+        start(ProgressQueue.book, id, model) {
+            let b: OfflineBook = try await model.get("/api/audiobooks/book/\(id)/offline", [URLQueryItem(name: "a", value: AudioDownloads.caps)])
+            guard let plan = AudioPlan.book(b) else { throw APIError(message: L("Boken har inga ljudfiler att ladda ner.")) }
+            return plan
+        }
+    }
+
+    func downloadEpisode(_ e: Episode, model: AppModel) {
+        start(ProgressQueue.pod, e.id, model) {
+            let u: PlayURL = try await model.get("/api/podcasts/episodes/\(e.id)/play")
+            return AudioPlan.episode(id: e.id, title: e.title, podcastTitle: e.podcastTitle, podcast: e.podcast, duration: e.duration, url: u.url)
+        }
+    }
+
+    private func start(_ kind: String, _ id: Int, _ model: AppModel, plan: @escaping @Sendable () async throws -> AudioPlan) {
+        guard let sc = scope else { lastError = L("Nedladdning går när servern har svarat en gång efter inloggningen. Försök igen om en stund."); return }
+        // Servern svarar 403 för böcker; poddarnas play-adress kontrollerar inte rätten, så appen gör det
+        guard model.user?.canDownload != false else { lastError = L("Ditt konto får inte ladda ner."); return }
+        let key = AudioKey.of(kind, id)
+        let pid = sc + "|" + key
+        guard local(kind, id) == nil, pending[pid] == nil, !preparing.contains(pid) else { return }
+        preparing.insert(pid)
+        lastError = nil
+        publish()
+        Task {
+            do {
+                let p = try await plan()
+                preparing.remove(pid)
+                guard scope == sc else { publish(); return } // profilen byttes under tiden
+                pending[pid] = AudioPending(scope: sc, record: p.record, names: Array(repeating: "", count: p.urls.count), sizes: Array(repeating: Int64(0), count: p.urls.count))
+                savePending()
+                publish()
+                for (i, u) in p.urls.enumerated() {
+                    // Den sparade adressen: nedladdningen fortsätter i bakgrunden, kanske på ett annat nät (Hemma.swift).
+                    // Token i adressen gäller bara boken/avsnittet.
+                    guard let url = model.savedAbsolute(u) else { throw APIError(message: L("Ingen nedladdningslänk")) }
+                    let task = Downloads.shared.session.downloadTask(with: url)
+                    task.taskDescription = AudioTag.make(key: key, index: i, scope: sc)
+                    task.resume()
+                }
+                if p.record.art { await saveArt(p.record, scope: sc, model: model) }
+            } catch {
+                preparing.remove(pid)
+                if scope == sc { lastError = error.localizedDescription }
+                if let p = pending[pid] { drop(p) } else { publish() }
+            }
+        }
+    }
+
+    /// Bilden (300 px) sparas som fil, så att låsskärmen har den utan nät. Går det inte blir det utan bild.
+    private func saveArt(_ r: AudioRecord, scope sc: String, model: AppModel) async {
+        let path: String
+        if r.isBook { path = "/api/audiobooks/cover/\(r.id)" } else if let p = r.podcast { path = "/api/podcasts/\(p)/image" } else { return }
+        guard let t = model.imageToken, let url = model.url(path, [URLQueryItem(name: "w", value: "300"), URLQueryItem(name: "t", value: t)]),
+              let res = try? await URLSession.shared.data(from: url),
+              (res.1 as? HTTPURLResponse)?.statusCode == 200, res.0.count < 2_000_000 else { return }
+        try? res.0.write(to: downloadFolder(sc, create: true).appendingPathComponent(r.artName), options: .atomic)
+    }
+
+    // MARK: Anrop från DownloadDelegate (Offline.swift)
+
+    func progress(_ tag: String, written: Int64, total: Int64) {
+        guard let t = AudioTag.parse(tag) else { return }
+        let pid = t.scope + "|" + t.key
+        guard pending[pid] != nil else { return }
+        bytes[pid, default: [:]][t.index] = (written, total)
+        if t.scope == scope { publish() }
+    }
+
+    /// En fil är klar och ligger i profilens mapp. När alla bokens filer är klara hamnar den i profilens lista. Väntar
+    /// ingen på filen (borttagen, utloggad) tas den bort.
+    func fileDone(_ tag: String, name: String, size: Int64) {
+        guard let t = AudioTag.parse(tag) else { return }
+        let pid = t.scope + "|" + t.key
+        guard var p = pending[pid], p.names.indices.contains(t.index) else {
+            try? FileManager.default.removeItem(at: downloadFolder(t.scope).appendingPathComponent(name))
+            return
+        }
+        p.names[t.index] = name
+        p.sizes[t.index] = size
+        bytes[pid]?[t.index] = nil
+        if p.names.allSatisfy({ !$0.isEmpty }) {
+            var r = p.record
+            for i in r.files.indices where p.names.indices.contains(i) { r.files[i].name = p.names[i] }
+            r.size = p.sizes.reduce(0, +)
+            saveList(p.scope, rawList(p.scope).filter { $0.key != r.key } + [r])
+            pending[pid] = nil
+            bytes[pid] = nil
+            savePending()
+            reload()
+        } else {
+            pending[pid] = p
+            savePending()
+            publish()
+        }
+    }
+
+    /// En fil gick inte att ladda ner: hela boken tas bort (som Android-appen), med beskedet om det inte var appen själv
+    /// som avbröt
+    func fileFailed(_ tag: String, message: String?) {
+        guard let t = AudioTag.parse(tag), let p = pending[t.scope + "|" + t.key] else { return }
+        if let m = message, p.scope == scope { lastError = String(format: L("%@ gick inte att ladda ner: %@"), p.record.title, m) }
+        drop(p)
+    }
+
+    /// Glömmer en pågående nedladdning: uppgifterna avbryts och filerna som hunnit bli klara tas bort
+    private func drop(_ p: AudioPending) {
+        pending[p.id] = nil
+        bytes[p.id] = nil
+        savePending()
+        let folder = downloadFolder(p.scope)
+        for n in p.names where !n.isEmpty { try? FileManager.default.removeItem(at: folder.appendingPathComponent(n)) }
+        if !rawList(p.scope).contains(where: { $0.key == p.record.key }) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(p.record.artName)) }
+        let key = p.record.key, sc = p.scope
+        Downloads.shared.session.getAllTasks { all in
+            for task in all { if let t = AudioTag.parse(task.taskDescription), t.key == key, t.scope == sc { task.cancel() } }
+        }
+        publish()
+    }
+
+    /// Nedladdningar vars uppgifter inte finns i bakgrundssessionen längre
+    private func dropLost() {
+        guard !pending.isEmpty else { return }
+        Downloads.shared.session.getAllTasks { all in
+            let live = Set(all.filter { $0.state == .running || $0.state == .suspended }.compactMap { AudioTag.parse($0.taskDescription).map { $0.scope + "|" + $0.key } })
+            Task { @MainActor in
+                let s = AudioDownloads.shared
+                for p in Array(s.pending.values) where !live.contains(p.id) && p.names.contains(where: { $0.isEmpty }) { s.drop(p) }
+            }
+        }
+    }
+
+    // MARK: Ta bort
+
+    func remove(_ r: AudioRecord) {
+        guard let sc = scope else { return }
+        if let p = pending[sc + "|" + r.key] { drop(p) }
+        removeFrom(sc, r.key)
+        reload()
+    }
+
+    func cancel(_ key: String) {
+        guard let sc = scope, let p = pending[sc + "|" + key] else { return }
+        drop(p)
+    }
+
+    private func removeFrom(_ sc: String, _ key: String) {
+        let list = rawList(sc)
+        let folder = downloadFolder(sc)
+        for r in list where r.key == key {
+            for f in r.files where !f.name.isEmpty { try? FileManager.default.removeItem(at: folder.appendingPathComponent(f.name)) }
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(r.artName))
+        }
+        saveList(sc, list.filter { $0.key != key })
+        var pos = loadPos(sc)
+        pos[key] = nil
+        savePos(sc, pos)
+    }
+
+    /// Pågår en nedladdning från servern (någon av dess profiler)? Filerna som är klara syns i mapparna (Downloads)
+    func hasPending(_ server: String) -> Bool { pending.values.contains { DownloadScope.ofServer($0.scope, server: server) } }
+
+    /// Utloggning (Downloads.removeServer tar bort mapparna med filerna och listorna): pågående nedladdningar och
+    /// positionerna från servern
+    func removeServer(_ server: String) {
+        for p in Array(pending.values) where DownloadScope.ofServer(p.scope, server: server) { drop(p) }
+        for k in UserDefaults.standard.dictionaryRepresentation().keys
+        where k.hasPrefix("audiopos.") && DownloadScope.ofServer(String(k.dropFirst("audiopos.".count)), server: server) {
+            UserDefaults.standard.removeObject(forKey: k)
+        }
+        for k in checked.keys where DownloadScope.ofServer(k, server: server) { checked[k] = nil }
+        if let sc = scope, DownloadScope.ofServer(sc, server: server) { records = []; publish() }
+    }
+
+    // MARK: Behörighet
+
+    /// Servern svarar (AppModel.user satt): får kontot inte ladda ner längre tas allt bort, och böcker/avsnitt som
+    /// profilen inte får ha längre (403/404) tas bort – högst var sjätte timme (som filmerna, DownloadAccess)
+    func online(model: AppModel) async {
+        guard let sc = scope, let user = model.user else { return }
+        if DownloadAccess.removeAll(canDownload: user.canDownload ?? true, count: records.count + pending.values.filter({ $0.scope == sc }).count) {
+            for p in Array(pending.values) where p.scope == sc { drop(p) }
+            for r in rawList(sc) { removeFrom(sc, r.key) }
+            reload()
+            lastError = L("Nedladdningarna togs bort eftersom profilen inte får ladda ner längre.")
+            return
+        }
+        let now = Date()
+        guard !checking, DownloadAccess.due(last: checked[sc], now: now) else { return }
+        checking = true
+        defer { checking = false }
+        checked[sc] = now
+        var gone: [String] = []
+        check: for r in loadList(sc) {
+            guard scope == sc else { return } // profilen byttes under tiden
+            let status: Int
+            do {
+                if r.isBook { let _: Book = try await model.get(AudioAccess.checkPath(r)) }
+                else { let _: Episode = try await model.get(AudioAccess.checkPath(r)) }
+                status = 200
+            } catch { status = (error as? APIError)?.status ?? 0 }
+            switch DownloadAccess.verdict(status) {
+            case .stop: checked[sc] = nil; break check // inget nät: igen nästa gång
+            case .remove: if scope == sc { removeFrom(sc, r.key) }; gone.append(r.title)
+            case .keep: break
+            }
+        }
+        if !gone.isEmpty, scope == sc {
+            reload()
+            lastError = String(format: L("Togs bort eftersom profilen inte får se dem längre: %@"), gone.joined(separator: ", "))
+        }
+    }
+}
+
+// MARK: - Vyer (iPhone/iPad)
+
+#if os(iOS)
+/// Knappen på ljudbokens sida och i poddavsnittets meny: Ladda ner, förloppet eller Ta bort nedladdningen
+struct AudioDownloadButton: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var dl = AudioDownloads.shared
+    let kind: String
+    let id: Int
+    let episode: Episode?
+
+    var body: some View {
+        let key = AudioKey.of(kind, id)
+        if let r = dl.records.first(where: { $0.key == key }) {
+            Button(role: .destructive) { dl.remove(r) } label: { Label("Ta bort nedladdning", systemImage: "trash") }.buttonStyle(.bordered)
+        } else if let p = dl.active[key] {
+            HStack {
+                ProgressView(value: p).frame(width: 140)
+                Text("Laddar ner…").font(.caption)
+                Button { dl.cancel(key) } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain)
+                    .accessibilityLabel(Text("Avbryt"))
+            }
+        } else {
+            Button {
+                if let e = episode { dl.downloadEpisode(e, model: model) } else { dl.downloadBook(id, model: model) }
+            } label: { Label("Ladda ner", systemImage: "arrow.down.circle") }.buttonStyle(.bordered)
+        }
+    }
+}
+
+/// Raden för en nedladdad bok eller ett nedladdat avsnitt (Lyssna och Nedladdat): spelas från enheten, även utan nät
+struct AudioDownloadRow: View {
+    @EnvironmentObject var model: AppModel
+    let record: AudioRecord
+    var body: some View {
+        Button { Task { await SpokenPlayer.shared.playLocal(record, model: model) } } label: {
+            HStack(spacing: 12) {
+                Image(systemName: record.isBook ? "book" : "mic").frame(width: 28).foregroundStyle(accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(record.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text([record.author, record.duration > 0 ? formatTime(record.duration) : nil,
+                          ByteCountFormatter.string(fromByteCount: record.size, countStyle: .file)].compactMap { $0 }.joined(separator: " · "))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(accent)
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}
+#endif

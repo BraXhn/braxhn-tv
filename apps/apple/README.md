@@ -71,6 +71,21 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   i `done` tas bort ur kön, och svarets `screenTime` gäller sedan. Servern räknar varje sekund en gång, så en post som
   skickas två gånger räknas inte dubbelt (`ScreenLog` i `Shared/OfflineCore.swift`, `PendingScreenTime` i
   `Offline.swift`)
+- ljudböcker och poddavsnitt för nedladdning (iPhone/iPad), som Android-appen: *Ladda ner* på ljudbokens sida och i
+  poddavsnittets meny (håll inne på raden), bara för konton som får ladda ner. En bok laddas ner med alla sina filer
+  (`GET /api/audiobooks/book/:id/offline`, filerna med `offset`), ett avsnitt med play-adressen
+  (`/api/podcasts/episodes/:id/play`), i bakgrunden i filmernas session och till profilens mapp
+  (`Downloads/<server>-<profil>/b12.0.mp3`, `p7.0.m4a` med ändelsen efter svarets typ, och omslaget). Det nedladdade
+  syns under *Nedladdat* överst i Lyssna och i Inställningar → Nedladdat, och spelas från enheten även när servern inte
+  svarar; en bok som är nedladdad spelas alltid från enheten. Den börjar där profilen var: en position härifrån som
+  väntar på att skickas, annars serverns (högst 4 s väntan), annars den senaste i appen. Positionen går i kön med `at`
+  som förut. Skärmtiden utan nät räknas för ljud när profilens regel gäller ljud (`audio` i statusen): starten och
+  *Spela* stoppas när tiden är slut, och tiden lämnas in med `audio: true`. Utan rätten att ladda ner, när profilen
+  inte får ha boken (403/404, högst var sjätte timme) och vid *Logga ut* tas det bort, och vid profilbyte slutar en
+  nedladdad bok spela. Apple TV laddar inte ner: tvOS har ingen beständig lagring för appar (systemet kan tömma
+  cachen när appen inte körs) och Apple TV står hemma på nätet, så nyttan är liten. Reglerna:
+  `Shared/AudioOfflineCore.swift`, filerna: `Shared/OfflineAudio.swift`, testade statiskt i
+  `test/apple-audio-offline.test.js`
 - feedback och felrapporter (Inställningar → *Skicka feedback* och *Mina ärenden*), som knappen *Feedback* i webben:
   typ, *Gäller* (förvalt efter skärmen du var på), meddelande och teknisk information med *Visa vad som skickas med*.
   *Mina ärenden* visar status och teamets svar, och där svarar du när teamet ber om mer information. Går en film inte

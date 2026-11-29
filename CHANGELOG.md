@@ -19,6 +19,17 @@
   skickades), och skärmtiden räknade inte TV:ns nästa stund om spelaren hade fullt i bufferten. Nu gäller stoppet bara
   den uppspelning som stängdes. Webbspelaren skiljs åt med uppspelningens id, apparna med enhetens adress (två enheter
   bakom samma adress går inte att skilja åt, som förut). `test/screentime-enhet.test.js`.
+- **iPhone/iPad-appen: ladda ner ljudböcker och poddavsnitt och lyssna utan nät.** Förut gick bara filmer och avsnitt
+  att ladda ner, så en ljudbok tystnade när nätet försvann. Nu finns *Ladda ner* på ljudbokens sida och i
+  poddavsnittets meny (håll inne på raden), för konton som får ladda ner. En bok laddas ner med alla sina filer i
+  bakgrunden, och det nedladdade ligger per profil som filmerna och syns under *Nedladdat* överst i *Lyssna* och i
+  Inställningar, även när servern inte svarar. Positionen sparas i appen och skickas med tidpunkten när nätet är
+  tillbaka; boken börjar där profilen var, även om den lyssnat vidare i webben. Skärmtiden räknas för ljud utan nät när
+  profilens regel gäller ljud, stoppar när tiden är slut och lämnas in i efterhand med `audio: true`. Nedladdningarna
+  tas bort vid utloggning, när kontot inte får ladda ner längre och när profilen inte får ha boken längre. Apple TV
+  laddar inte ner (tvOS har ingen beständig lagring för appar). Samma regler som Android-appen.
+  `test/apple-audio-offline.test.js` (12 fall) och två ändrade fall i `test/apple-offline.test.js`. Swift byggs inte
+  här; inte provat på en enhet.
 - **Säkerhet: fjärråtkomst av stoppar inte längre filmen hemma.** Stängde administratören av *Får titta utanför
   hemmet* togs hushållets alla strömlänkar och bildlänkar bort, även de som användes hemma: en Chromecast eller app i
   vardagsrummet tappade strömmen vid nästa segment och apparnas omslag blev tomma. Nu fortsätter allt hemma, medan

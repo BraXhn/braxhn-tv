@@ -50,10 +50,10 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
 2. **Apparna är inte provade på riktiga enheter.** Spolning, nedladdning, hemadressen, feedback och engelska är byggda
    och kontrollerade mot serverns svar, men inte körda på en riktig iPhone, Android-telefon, Apple TV, Google TV eller i
    en bil. Plex och Jellyfin har år av användare bakom sina appar.
-3. **Nedladdning och offline i alla appar.** Expo-appen laddar ner filmer, avsnitt och ljudböcker; Android-appen och
-   appen för iPhone och iPad bara filmer och avsnitt, och iPhone-appens nedladdningar gäller ännu inte per profil
-   (*Kontrollerat i koden*, se backloggen). Poddar går inte att ladda ner i någon app. Audiobookshelf, Plexamp och
-   Infuse har allt detta.
+3. **Nedladdning och offline i alla appar.** Android-appen och appen för iPhone och iPad laddar ner filmer, avsnitt,
+   ljudböcker och poddavsnitt per server och profil; Expo-appen filmer, avsnitt och ljudböcker, inte poddar. Apple TV
+   laddar inte ner (*Kontrollerat i koden*, inget av det provat på en riktig enhet). Audiobookshelf, Plexamp och
+   Infuse har detta provat av många användare.
 4. **Musik i apparna.** Expo-appen och bilen spelar musik, men låsskärmen saknar nästa/föregående låt i Expo-appen och
    låttexter saknas i alla appar (*Kontrollerat i koden*). Plexamp är klart bättre i telefonen; Symfonium och Amperfy
    via Subsonic-API:t är i dag det bästa sättet att lyssna i mobilen, även offline och i CarPlay (Amperfy).

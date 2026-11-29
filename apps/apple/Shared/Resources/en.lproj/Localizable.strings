@@ -122,7 +122,7 @@
 "Avbrutna" = "Interrupted";
 "Fortsätt" = "Resume";
 "Pågår" = "In progress";
-"Inget nedladdat. Öppna en film eller ett avsnitt och välj Ladda ner." = "Nothing downloaded. Open a movie or an episode and choose Download.";
+"Inget nedladdat. Öppna en film, ett avsnitt eller en ljudbok och välj Ladda ner." = "Nothing downloaded. Open a movie, an episode or an audiobook and choose Download.";
 "Nedladdning går när servern har svarat en gång efter inloggningen. Försök igen om en stund." = "Downloading works once the server has answered after you signed in. Try again in a moment.";
 "Logga ut?" = "Sign out?";
 "Nedladdningarna togs bort eftersom profilen inte får ladda ner längre." = "The downloads were removed because this profile may no longer download.";
@@ -313,3 +313,11 @@
 "%d h %d min" = "%d h %d min";
 "%d min" = "%d min";
 "Skärmtiden tar slut om %d min" = "Screen time runs out in %d min";
+
+/* Ljudböcker och poddavsnitt för nedladdning (OfflineAudio.swift, Listen.swift) */
+"Ladda ner" = "Download";
+"Nedladdad" = "Downloaded";
+"Avbryt nedladdningen" = "Cancel download";
+"Boken har inga ljudfiler att ladda ner." = "The book has no audio files to download.";
+"Ditt konto får inte ladda ner." = "Your account is not allowed to download.";
+"%@ gick inte att ladda ner: %@" = "%@ could not be downloaded: %@";

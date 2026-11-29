@@ -183,7 +183,7 @@ test('skärmtiden utan nät: samma regler som Android- och Expo-appen (ScreenClo
   // Högst 45 s per gång (som serverns glapp)
   assert.match(core, /static let cap: Double = 45\b/); assert.match(ktcore, /const val CAP = 45\.0/); assert.match(ts, /OFF_GAP = 45\b/);
   const add = fn(core, 'addOffline');
-  assert.match(add, /guard var c, c\.status\.limited, seconds > 0 else \{ return c \}/);
+  assert.match(add, /guard var c, c\.status\.limited, seconds > 0, !audio \|\| c\.status\.audio else \{ return c \}/, 'ljud räknas bara när regeln gäller ljud');
   assert.match(add, /let prev = c\.offDay == day \? c\.offSeconds : 0/, 'en ny dag börjar om');
   assert.match(add, /c\.offSeconds = prev \+ min\(cap, seconds\)/);
   // Android (och Expo) sparar sedan 2026-11-28 en post per uppspelning i stället för en summa per dag – reglerna
@@ -246,7 +246,7 @@ test('skärmtidens status sparas per server och profil när servern svarar (som 
   assert.match(r, /guard key\(model\) == k else \{ return false \}/, 'profilbyte under tiden: statusen hör till den förra');
   assert.match(fn(off, 'key'), /LoginPrint\.scope\(server: model\.server, token: model\.token\)\.map \{ "screen\." \+ \$0 \}/);
   assert.match(fn(off, 'note'), /save\(k, ScreenClock\.fresh\(status\)\)/);
-  assert.match(fn(off, 'played'), /ScreenClock\.addOffline\(load\(k\), now: now, seconds: seconds\)[\s\S]*ScreenClock\.gate\(c, now: now\)/);
+  assert.match(fn(off, 'played'), /ScreenClock\.addOffline\(load\(k\), now: now, seconds: seconds, audio: audio\)[\s\S]*ScreenClock\.gate\(c, now: now, audio: audio\)/);
   // Android och Expo gör samma sak: status från svaret och från GET /api/screentime
   assert.match(read(...KT, 'PlayerScreen.kt'), /OfflineSync\.noteScreen\(r\.screenTime\)/);
   assert.match(read('apps', 'expo', 'src', 'offline.ts'), /api<ScreenStatus>\('\/api\/screentime'/);
@@ -317,7 +317,7 @@ test('kön för skärmtiden gäller server och profil och skickas på samma stä
   assert.match(fn(pp, 'flush'), /if let m = model \{ PendingScreenTime\.shared\.flush\(m\) \}/);
   assert.match(fn(pp, 'attach'), /pathMonitor\.pathUpdateHandler[\s\S]*PendingPositions\.shared\.flush\(\)/);
   assert.match(app, /willEnterForegroundNotification\)\) \{ _ in\s*PendingPositions\.shared\.flush\(\)/);
-  assert.match(fn(off, 'signOut'), /await PendingScreenTime\.shared\.flushNow\(model\)\s*#if os\(iOS\)\s*Downloads\.shared\.removeServer/);
+  assert.match(fn(off, 'signOut'), /await PendingScreenTime\.shared\.flushNow\(model\)\s*#if os\(iOS\)\s*AudioDownloads\.shared\.removeServer\(model\.server\)\s*Downloads\.shared\.removeServer/);
   // Spelaren: en ny uppspelning (nedladdad fil) får ett eget id, som följer med tiden till OfflineScreen.played
   const player = code(read(...SH, 'Player.swift'));
   assert.match(player, /isLocal = true\s*localPlay = UUID\(\)\.uuidString/);

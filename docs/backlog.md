@@ -25,6 +25,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 ## Näst på tur
 
 ### 1. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
+### 1. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
 
 ### 4. Telefon: filmens lilla fönster hamnar bakom musikfältet, och fjärrkontrollen täcker musikfältet
 
@@ -41,6 +42,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett test i Chrome 390×844 och 1280×800 med musikfält, litet fönster och fjärrkontroll samtidigt visar
   att inget fält täcker ett annat och att varje fälts knappar träffas (`elementFromPoint`); kontrollera samtidigt att
   sidans sista rad går att rulla fram ovanför fälten (`main` har fasta `padding-bottom` per body-klass).
+### 2. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
 
 ### 5. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
 
@@ -246,6 +248,16 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   efter 15 s utan data. Nu gäller stoppet bara uppspelningen (`pid`, för apparna adressen; `activity.js`
   `notePlayer`/`clientStop`). `test/medietoken-tak.test.js` (3 fall, 1 rött före) och `test/screentime-enhet.test.js`
   (4 fall, 3 röda före).
+- 2026-11-29: Ljudböcker och poddavsnitt för nedladdning i iPhone/iPad-appen, med skärmtid utan nät, gren
+  `team/apple-ljudoffline-2026-11-29`. Samma regler som Android-appen (`AudioDownloadCore.kt`): bokens filer med `offset`
+  ur `GET /api/audiobooks/book/:id/offline` (bara med rätten att ladda ner), avsnittet via `/play`, i filmernas
+  bakgrundssession (märkningen `AudioTag`) till profilens mapp med ändelsen efter svarets typ (`AudioExt`, AVPlayer
+  känner igen lokala filer på ändelsen). `SpokenPlayer` spelar filerna utan nät, positionen i `PendingPositions` med
+  `at` och i appen (`AudioResume`), och skärmtiden utan nät räknas för ljud när regeln gäller ljud – `ScreenClock.addOffline`
+  tar nu `audio` (förut skulle ljud ha ätit filmtiden) och posterna går in med `audio: true`. Apple TV laddar inte ner
+  (ingen beständig lagring i tvOS). Kontraktet: `OfflineBook.ios`, `GET /api/podcasts/episodes/:eid` för `ios`.
+  `test/apple-audio-offline.test.js` (12 fall, röd före: filerna fanns inte). Inte byggt (ingen Xcode här).
+
 - 2026-11-29: Behörighet, tre rester, gren `team/behorighet-rest-2026-11-29`. (1) *Får titta utanför hemmet* av tog
   bort hushållets alla media- och bildtoken, så Chromecast, apparna och omslagen hemma tappade strömmen (401); nu tas
   inga token bort – `remoteDenied` nekar dem utifrån (403) och pågående förfrågningar utifrån stängs som förut.

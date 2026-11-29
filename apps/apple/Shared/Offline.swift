@@ -53,8 +53,9 @@ private let downloadsDirectory: URL = {
     return d
 }()
 
-/// Profilens mapp ("" = Downloads/ direkt, de gamla nedladdningarna). Skapas vid behov.
-private func downloadFolder(_ scope: String, create: Bool = false) -> URL {
+/// Profilens mapp ("" = Downloads/ direkt, de gamla nedladdningarna). Skapas vid behov. Ljudböcker och poddavsnitt
+/// ligger i samma mapp (OfflineAudio.swift), så att utloggningen tar bort dem med filmerna.
+func downloadFolder(_ scope: String, create: Bool = false) -> URL {
     let d = scope.isEmpty ? downloadsDirectory : downloadsDirectory.appendingPathComponent(scope, isDirectory: true)
     if create { try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true) }
     return d
@@ -91,6 +92,8 @@ enum OfflineProfile {
         if let t = model.token, let u = model.user { LoginPrint.remember(token: t, uid: u.id) }
         #if os(iOS)
         Downloads.shared.open(model: model)
+        AudioDownloads.shared.open(model: model)
+        if model.user != nil { Task { await AudioDownloads.shared.online(model: model) } }
         // Nedladdningar från före profilerna som ingen profil kunde knytas till: huvudkontot får dem
         // Rätten att ladda ner och de nedladdade titlarna kontrolleras mot servern (403/404 tas bort)
         if model.user != nil { Task { await Downloads.shared.online(model: model) } }
@@ -111,7 +114,7 @@ enum OfflineProfile {
     /// Finns något nedladdat från servern (någon av dess profiler)? Då frågar Logga ut först.
     static func hasDownloads(_ model: AppModel) -> Bool {
         #if os(iOS)
-        return Downloads.shared.hasServerDownloads(model.server)
+        return Downloads.shared.hasServerDownloads(model.server) || AudioDownloads.shared.hasPending(model.server)
         #else
         return false
         #endif
@@ -120,9 +123,12 @@ enum OfflineProfile {
     /// Logga ut i Inställningar: väntande positioner skickas först, och allt som laddats ner från servern tas bort
     /// (alla dess profiler). Utloggning för att servern sa 401 tar inte bort något: det syns igen när profilen loggar in.
     static func signOut(_ model: AppModel) async {
+        // En nedladdad bok som spelas slutar (positionen sparas först, och skickas med kön nedan)
+        SpokenPlayer.shared.stopLocal(saving: true)
         await PendingPositions.shared.flushNow()
         await PendingScreenTime.shared.flushNow(model)
         #if os(iOS)
+        AudioDownloads.shared.removeServer(model.server)
         Downloads.shared.removeServer(model.server)
         #endif
         model.logout()
@@ -255,10 +261,11 @@ enum OfflineScreen {
         return true
     }
 
-    /// Får profilen spela nu, utan kontakt med servern?
-    static func gateNow(_ model: AppModel) -> ScreenGate {
+    /// Får profilen spela nu, utan kontakt med servern? audio = ljudbok eller poddavsnitt (räknas bara när regeln
+    /// gäller ljud)
+    static func gateNow(_ model: AppModel, audio: Bool = false) -> ScreenGate {
         guard let k = key(model) else { return ScreenClock.ok }
-        return ScreenClock.gate(load(k), now: Date())
+        return ScreenClock.gate(load(k), now: Date(), audio: audio)
     }
 
     /// Tid som spelats utan kontakt med servern: räknas på dagen och ger svaret om det får fortsätta. play =
@@ -267,9 +274,9 @@ enum OfflineScreen {
         guard let k = key(model) else { return ScreenClock.ok }
         let now = Date()
         PendingScreenTime.shared.record(model, play: play, seconds: seconds, audio: audio, now: now)
-        let c = ScreenClock.addOffline(load(k), now: now, seconds: seconds)
+        let c = ScreenClock.addOffline(load(k), now: now, seconds: seconds, audio: audio)
         if let c { save(k, c) }
-        return ScreenClock.gate(c, now: now)
+        return ScreenClock.gate(c, now: now, audio: audio)
     }
 
     /// Samma besked som servern ger (messageOf i server/screentime.js)
@@ -398,8 +405,9 @@ final class Downloads: ObservableObject {
     private var checked: [String: Date] = [:]
     private var checking = false
 
-    /// Bakgrundssession: nedladdningen fortsätter även när appen ligger i bakgrunden
-    private lazy var session: URLSession = {
+    /// Bakgrundssession: nedladdningen fortsätter även när appen ligger i bakgrunden. Ljudböckernas och poddarnas
+    /// filer går i samma session (AudioDownloads, märkningen AudioTag), så att systemets klarsignal gäller båda.
+    lazy var session: URLSession = {
         let c = URLSessionConfiguration.background(withIdentifier: "net.braxhn.tv.downloads")
         c.isDiscretionary = false
         #if os(iOS)
@@ -863,7 +871,15 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard totalBytesExpectedToWrite > 0, let tag = downloadTask.taskDescription, DownloadTag.parse(tag) != nil else { return }
+        guard totalBytesExpectedToWrite > 0, let tag = downloadTask.taskDescription else { return }
+        if AudioTag.parse(tag) != nil {
+            let p = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
+            if let old = lastSent[downloadTask.taskIdentifier], p - old < 0.01, p < 1 { return }
+            lastSent[downloadTask.taskIdentifier] = p
+            Task { @MainActor in AudioDownloads.shared.progress(tag, written: totalBytesWritten, total: totalBytesExpectedToWrite) }
+            return
+        }
+        guard DownloadTag.parse(tag) != nil else { return }
         let p = Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)
         // Skicka till huvudtråden högst var 1 %
         if let old = lastSent[downloadTask.taskIdentifier], p - old < 0.01, p < 1 { return }
@@ -873,6 +889,7 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         lastSent[downloadTask.taskIdentifier] = nil
+        if let tag = downloadTask.taskDescription, let a = AudioTag.parse(tag) { audioFinished(downloadTask, tag: tag, a: a, location: location); return }
         guard let tag = downloadTask.taskDescription, let t = DownloadTag.parse(tag) else { return }
         let code = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
@@ -896,8 +913,36 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
         Task { @MainActor in Downloads.shared.finished(tag, size: size) }
     }
 
+    /// En ljudboks- eller poddfil: flyttas till profilens mapp med en ändelse efter svarets typ (AVPlayer känner igen
+    /// en lokal fil på ändelsen). Måste ske innan metoden returnerar.
+    private func audioFinished(_ task: URLSessionDownloadTask, tag: String, a: (key: String, index: Int, scope: String), location: URL) {
+        let code = (task.response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            let msg = String(format: L("Nedladdningen misslyckades (%d)"), code)
+            Task { @MainActor in AudioDownloads.shared.fileFailed(tag, message: msg) }
+            return
+        }
+        let name = AudioExt.name(key: a.key, index: a.index, mime: task.response?.mimeType)
+        let dest = downloadFolder(a.scope, create: true).appendingPathComponent(name)
+        let fm = FileManager.default
+        try? fm.removeItem(at: dest)
+        do { try fm.moveItem(at: location, to: dest) } catch {
+            let msg = error.localizedDescription
+            Task { @MainActor in AudioDownloads.shared.fileFailed(tag, message: msg) }
+            return
+        }
+        let size = ((try? fm.attributesOfItem(atPath: dest.path))?[.size] as? NSNumber)?.int64Value ?? 0
+        Task { @MainActor in AudioDownloads.shared.fileDone(tag, name: name, size: size) }
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         lastSent[task.taskIdentifier] = nil
+        if let error, let tag = task.taskDescription, AudioTag.parse(tag) != nil {
+            let ns = error as NSError
+            let msg: String? = (ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled) ? nil : error.localizedDescription
+            Task { @MainActor in AudioDownloads.shared.fileFailed(tag, message: msg) }
+            return
+        }
         guard let error, let tag = task.taskDescription, DownloadTag.parse(tag) != nil else { return }
         let ns = error as NSError
         let data = ns.userInfo[NSURLSessionDownloadTaskResumeData] as? Data
@@ -909,9 +954,31 @@ private final class DownloadDelegate: NSObject, URLSessionDownloadDelegate {
 struct DownloadsView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var dl = Downloads.shared
+    @ObservedObject private var audio = AudioDownloads.shared
     @State private var play: PlayRequest?
     var body: some View {
         List {
+            #if os(iOS)
+            if let e = audio.lastError {
+                Section {
+                    HStack {
+                        Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Spacer()
+                        Button { audio.lastError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+                    }
+                }
+            }
+            // Ljudböcker och poddavsnitt (OfflineAudio.swift): spelas från enheten, även utan nät
+            if !audio.records.isEmpty {
+                Section("Ljudböcker och poddar") {
+                    ForEach(audio.records, id: \.key) { AudioDownloadRow(record: $0) }
+                        .onDelete { idx in
+                            let list = idx.compactMap { audio.records.indices.contains($0) ? audio.records[$0] : nil }
+                            for r in list { audio.remove(r) }
+                        }
+                }
+            }
+            #endif
             if let e = dl.lastError {
                 Section {
                     HStack {
@@ -941,7 +1008,9 @@ struct DownloadsView: View {
                     }
                 }
             }
-            if dl.records.isEmpty && dl.active.isEmpty { Text("Inget nedladdat. Öppna en film eller ett avsnitt och välj Ladda ner.").foregroundStyle(.secondary) }
+            if dl.records.isEmpty && dl.active.isEmpty && audio.records.isEmpty && audio.active.isEmpty {
+                Text("Inget nedladdat. Öppna en film, ett avsnitt eller en ljudbok och välj Ladda ner.").foregroundStyle(.secondary)
+            }
             ForEach(dl.records) { r in
                 Button { play = PlayRequest(itemId: r.id, start: 0, audio: nil, subtitle: nil) } label: {
                     VStack(alignment: .leading) {

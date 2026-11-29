@@ -8,7 +8,7 @@
     "ServerStatus.ios": { "källa": "apps/apple/Shared/Models.swift:12",
       "required": { "needsSetup": "boolean", "version": "string" },
       "optional": { "user": "@UserInfo.ios", "publicUrl": "string", "remote": "boolean", "donateUrl": "string" } },
-    "ProgressReply.ios": { "källa": "apps/apple/Shared/Models.swift:268 (stopp och skärmtid: AppModel.swift:228-251, Listen.swift:355-371; hela skärmtidsstatusen: ProgressScreen i Offline.swift)",
+    "ProgressReply.ios": { "källa": "apps/apple/Shared/Models.swift:268 (stopp och skärmtid: AppModel.swift:228-251, Listen.swift:434-464; hela skärmtidsstatusen: ProgressScreen i Offline.swift)",
       "optional": { "stop": "boolean", "screenTime": "@ScreenStatus.ios" } },
     "ScreenStatus.ios": { "källa": "apps/apple/Shared/Models.swift:277 (allowed, message) och OfflineCore.swift:204 (ScreenStatus, skärmtiden utan nät: OfflineScreen i Offline.swift; heltal eller decimaltal tas emot; tiden kvar i spelaren: ScreenLeftCore.swift)",
       "optional": { "allowed": "boolean", "message": "string", "limited": "boolean", "day": "string", "daily": "number", "used": "number",
@@ -125,6 +125,12 @@
     "MSmartDetail.ios": { "källa": "apps/apple/Shared/Music.swift:54",
       "required": { "id": "string", "trackList": ["@MTrack.ios"] },
       "optional": { "name": "string" } },
+    "OfflineBook.ios": { "källa": "apps/apple/Shared/AudioOfflineCore.swift:50 (nedladdning av en bok: OfflineAudio.swift:155, filerna: AudioPlan.book)",
+      "required": { "id": "integer", "title": "string" },
+      "optional": { "author": "string", "duration": "number", "cover": "boolean", "files": ["@OfflineBookFile.ios"] } },
+    "OfflineBookFile.ios": { "källa": "apps/apple/Shared/AudioOfflineCore.swift:43 (url laddas ner i bakgrundssessionen med den sparade adressen: OfflineAudio.swift:187-191)",
+      "required": { "id": "integer", "url": "string:path?" },
+      "optional": { "offset": "number", "duration": "number" } },
     "PlayURL.ios": { "källa": "apps/apple/Shared/Music.swift:60",
       "required": { "url": "string:path" } },
     "TrackPlayURL.ios": { "källa": "apps/apple/Shared/Music.swift:60 + :132 (appen lägger till \"&a=…\" – adressen måste redan ha en ?-del)",
@@ -471,7 +477,7 @@
       "ios": { "källa": "apps/apple/Shared/Views.swift:290", "svar": "@HomeResponse.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:303-305 (HomeResponse och HomeExtras ur samma svar)", "svar": "@HomeResponse.android" } },
     "GET /api/libraries": {
-      "ios": { "källa": "apps/apple/Shared/Views.swift:291, Listen.swift:503, Music.swift:335", "svar": ["@Library.ios"] },
+      "ios": { "källa": "apps/apple/Shared/Views.swift:291, Listen.swift:652, Music.swift:335", "svar": ["@Library.ios"] },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:301, MusicService.kt:295", "svar": ["@Library.android"] } },
     "GET /api/libraries/:id/items": {
       "ios": { "källa": "apps/apple/Shared/Views.swift:351 (sort: Views.swift:329)", "query": [{ "sort": "title" }, { "sort": "added" }, { "sort": "year" }], "svar": "@LibraryItems.ios" },
@@ -540,26 +546,26 @@
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:230 (utan svar: köas och skickas senare med at, PendingPositions i Offline.swift; nedladdad titel utan nät: skärmtiden räknas i appen, OfflineScreen)", "body": { "position": 4.5, "duration": 12 }, "svar": "@ProgressReply.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:292, PlayerScreen.kt:127-154 (utan svar: OfflineSync.kt, skickas senare med at)", "body": { "position": 4.5, "duration": 12 }, "svar": "@ProgressResult.android" } },
     "GET /api/screentime": {
-      "ios": { "källa": "apps/apple/Shared/Offline.swift:246 (OfflineScreen.refresh: sparas för nedladdade titlar utan nät)", "svar": "@ScreenStatus.ios" },
+      "ios": { "källa": "apps/apple/Shared/Offline.swift:257 (OfflineScreen.refresh: sparas för nedladdade titlar utan nät)", "svar": "@ScreenStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Net.kt:58 (sparas för uppspelning utan nät, OfflineSync.kt)", "svar": "@ScreenTimeState.android" } },
     "POST /api/screentime/offline": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/OfflineSync.kt:212-233 (flushScreen: kön med skärmtid utan nät, ScreenClock i OfflineCore.kt; audio: true från nedladdade böcker och poddavsnitt i MusicService.kt)", "body": { "device": "c0ffee00-0000-4000-8000-000000000001", "entries": [{ "id": "o1795000000", "at": "$nyss", "seconds": 30.5, "audio": false }, { "id": "o1795000100", "at": "$nyss", "seconds": 12, "audio": true }] }, "svar": "@ScreenOffline.android" },
-      "ios": { "källa": "apps/apple/Shared/Offline.swift:332-366 (PendingScreenTime.flushNow: tiden som spelats utan nät, kroppen ScreenLog.body i OfflineCore.swift)",
-        "body": { "device": "kontrakt-ios", "entries": [{ "id": "kontrakt-ios-1", "at": "$nyss", "seconds": 30.5, "audio": false }] }, "svar": "@ScreenOfflineReply.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Offline.swift:339-365 (PendingScreenTime.flushNow: tiden som spelats utan nät, kroppen ScreenLog.body i OfflineCore.swift; audio: true från nedladdade böcker och poddavsnitt i Listen.swift SpokenPlayer.playedOffline)",
+        "body": { "device": "kontrakt-ios", "entries": [{ "id": "kontrakt-ios-1", "at": "$nyss", "seconds": 30.5, "audio": false }, { "id": "kontrakt-ios-2", "at": "$nyss", "seconds": 12, "audio": true }] }, "svar": "@ScreenOfflineReply.ios" } },
     "POST /api/items/:id/watched": {
       "ios": { "källa": "apps/apple/Shared/DetailView.swift:137", "body": { "watched": false }, "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:295", "body": { "watched": false }, "svar": null } },
     "POST /api/items/:id/offline": {
-      "ios": { "källa": "apps/apple/Shared/Offline.swift:532 (svaret läses inte)", "body": { "q": "480" }, "svar": null },
+      "ios": { "källa": "apps/apple/Shared/Offline.swift:616 (svaret läses inte)", "body": { "q": "480" }, "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Offline.kt:177 (svaret läses inte)", "body": { "q": "480" }, "svar": null } },
     "GET /api/items/:id/offline": {
-      "ios": { "källa": "apps/apple/Shared/Offline.swift:536", "query": [{ "q": "480" }, { "q": "720" }], "svar": "@OfflineStatus.ios" },
+      "ios": { "källa": "apps/apple/Shared/Offline.swift:620", "query": [{ "q": "480" }, { "q": "720" }], "svar": "@OfflineStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Offline.kt:181", "query": [{ "q": "480" }, { "q": "720" }], "svar": "@OfflineStatus.android" } },
     "GET /api/stream/:id/offline-file": {
-      "ios": { "källa": "apps/apple/Shared/Offline.swift:541 (OfflineStatus.url)", "svar": { "media": "^video/" } },
+      "ios": { "källa": "apps/apple/Shared/Offline.swift:627 (OfflineStatus.url)", "svar": { "media": "^video/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Offline.kt:181-193 (OfflineStatus.url)", "svar": { "media": "^video/" } } },
     "GET /api/offline/sync": {
-      "ios": { "källa": "apps/apple/Shared/Offline.swift:747", "query": { "have": "$har" }, "svar": "@SyncPlan.ios" },
+      "ios": { "källa": "apps/apple/Shared/Offline.swift:831", "query": { "have": "$har" }, "svar": "@SyncPlan.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Offline.kt:363", "query": { "have": "$har" }, "svar": "@SyncPlan.android" } },
     "GET /api/me/listening": {
       "ios": { "källa": "apps/apple/Shared/Listening.swift:48", "svar": "@ListenPrefs.ios" },
@@ -605,44 +611,46 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:274 (bildtoken i ?t=)", "svar": { "media": "^image/" } } },
 
     "GET /api/audiobooks/:lib": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:505", "query": { "sort": "recent" }, "svar": "@BookList.ios" },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:654", "query": { "sort": "recent" }, "svar": "@BookList.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:354", "query": { "sort": "recent" }, "svar": "@BList.android" } },
     "GET /api/audiobooks/book/:bid": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:566", "svar": "@Book.ios" },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:757, :197 (nedladdad bok: positionen), OfflineAudio.swift:351 (kontrollen av nedladdade)", "svar": "@Book.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:413, :453 (nedladdad bok: positionen), :677", "svar": "@BBook.android" } },
     "GET /api/audiobooks/book/:bid/play": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:154, :257", "query": { "a": "mp3,aac,flac,alac" }, "svar": "@Book.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:162, :321", "query": { "a": "mp3,aac,flac,alac" }, "svar": "@Book.ios" } },
     "GET /api/audiobooks/book/:bid/offline": {
+      "ios": { "källa": "apps/apple/Shared/OfflineAudio.swift:155 (kräver rätten att ladda ner)", "query": { "a": "mp3,aac,flac,alac" }, "svar": "@OfflineBook.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/OfflineAudio.kt:164 (kräver rätten att ladda ner)", "query": { "a": "mp3,aac,flac,opus,vorbis" }, "svar": "@OfflineBook.android" } },
     "POST /api/audiobooks/book/:bid/progress": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:360-370", "body": { "position": 40, "speed": 1 }, "svar": "@ProgressReply.ios" },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:434-464 (utan svar: kön med at; nedladdad fil: skärmtiden utan nät, OfflineScreen.played med audio: true)", "body": { "position": 40, "speed": 1 }, "svar": "@ProgressReply.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:334-353 (stopp och skärmtid; utan svar: kön och skärmtiden utan nät)", "body": { "position": 40 }, "svar": "@ProgressResult.android" } },
     "GET /api/audiobooks/files/:fid/stream": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:209 (BookFile.url)", "svar": { "media": "^audio/" } },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:272 (BookFile.url), OfflineAudio.swift:187-191 (nedladdning: OfflineBookFile.url)", "svar": { "media": "^audio/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:419 (Bearer i header), OfflineAudio.kt:178 (nedladdning: OfflineBookFile.url)", "query": { "a": "mp3,aac,flac,opus,vorbis" }, "svar": { "media": "^audio/" } } },
     "GET /api/audiobooks/cover/:bid": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:155, :377 (bildtoken i ?t=)", "svar": { "media": "^image/" } },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:163, :495, :638 (bildtoken i ?t=), OfflineAudio.swift:206 (sparas med nedladdningen)", "svar": { "media": "^image/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:307 (bildtoken i ?t=)", "svar": { "media": "^image/" } } },
 
     "GET /api/podcasts": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:524 (inte för barnprofiler)", "svar": "@PodcastList.ios" },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:661 (inte för barnprofiler)", "svar": "@PodcastList.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:356, :341", "svar": "@PList.android" } },
     "GET /api/podcasts/:pid": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:589", "svar": "@PodcastDetail.ios" },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:780", "svar": "@PodcastDetail.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:360", "svar": "@PDetail.android" } },
     "GET /api/podcasts/:pid/image": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:166, :472 (bildtoken i ?t=)", "svar": { "media": "^image/" } },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:175, :619 (bildtoken i ?t=), OfflineAudio.swift:206 (sparas med nedladdningen)", "svar": { "media": "^image/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:309, :340 (bildtoken i ?t=)", "svar": { "media": "^image/" } } },
     "GET /api/podcasts/episodes/:eid": {
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:200 (nedladdat avsnitt: positionen), OfflineAudio.swift:352 (kontrollen av nedladdade)", "svar": "@Episode.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:454, :651, :678, OfflineAudio.kt:167", "svar": "@PEp.android" } },
     "GET /api/podcasts/episodes/:eid/play": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:165, :260", "svar": "@PlayURL.ios" },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:174, :324, OfflineAudio.swift:163 (nedladdning av ett avsnitt)", "svar": "@PlayURL.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/OfflineAudio.kt:168 (nedladdning av ett avsnitt)", "svar": "@PlayUrl.android" } },
     "GET /api/podcasts/episodes/:eid/stream": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:167, :209 (play-adressen)", "svar": { "media": "^audio/" } },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:176, :272 (play-adressen), OfflineAudio.swift:187-191 (nedladdning: play-adressen)", "svar": { "media": "^audio/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:407 (Bearer i header), OfflineAudio.kt:178 (nedladdning: play-adressen)", "svar": { "media": "^audio/" } } },
     "POST /api/podcasts/episodes/:eid/progress": {
-      "ios": { "källa": "apps/apple/Shared/Listen.swift:360-370", "body": { "position": 6, "speed": 1 }, "svar": "@ProgressReply.ios" },
+      "ios": { "källa": "apps/apple/Shared/Listen.swift:434-464 (utan svar: kön med at; nedladdad fil: skärmtiden utan nät, OfflineScreen.played med audio: true)", "body": { "position": 6, "speed": 1 }, "svar": "@ProgressReply.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:334-353 (som bokens)", "body": { "position": 6 }, "svar": "@ProgressResult.android" } },
 
     "GET /api/live/channels": {

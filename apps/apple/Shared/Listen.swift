@@ -82,10 +82,16 @@ final class SpokenPlayer: ObservableObject {
     static let shared = SpokenPlayer()
 
     enum Kind { case book, podcast }
-    struct Track { let kind: Kind; let id: Int; let title: String; let subtitle: String; let artPath: String?; let duration: Double; var files: [BookFile]; let chapters: [Chapter] }
+    /// local = filerna på enheten för en nedladdad bok eller ett nedladdat avsnitt (OfflineAudio.swift), artFile = bilden
+    struct Track { let kind: Kind; let id: Int; let title: String; let subtitle: String; let artPath: String?; let duration: Double; var files: [BookFile]; let chapters: [Chapter]
+        var local: [URL]? = nil; var artFile: URL? = nil }
 
     @Published private(set) var track: Track?
-    @Published private(set) var playing = false
+    @Published private(set) var playing = false { didSet { clock.playing(playing, now: Date().timeIntervalSince1970) } }
+    /// Tiden som spelats sedan förra framsteget – räknas som skärmtid i appen när en nedladdad fil spelas utan nät
+    private var clock = PlayClock()
+    /// Uppspelningens id för skärmtiden utan nät (PendingScreenTime)
+    private var localPlay = ""
     /// Publiceras bara när kapitlet byts – positionen i sig publiceras inte (annars ritas kapitellistan om varje sekund)
     @Published private(set) var chapterIndex: Int?
     private(set) var position: Double = 0
@@ -150,6 +156,8 @@ final class SpokenPlayer: ObservableObject {
     func play(book id: Int, model: AppModel, from start: Double? = nil) async {
         self.model = model
         Task { await ListenSettings.shared.refresh(model) }
+        // Nedladdad: spelas från enheten, utan att vänta på nätet
+        if let r = AudioDownloads.shared.local(ProgressQueue.book, id) { await playLocal(r, model: model, from: start); return }
         do {
             let b: Book = try await model.get("/api/audiobooks/book/\(id)/play", [URLQueryItem(name: "a", value: "mp3,aac,flac,alac")])
             let t = Track(kind: .book, id: b.id, title: b.title, subtitle: b.author ?? "", artPath: b.cover ? "/api/audiobooks/cover/\(b.id)" : nil,
@@ -162,10 +170,58 @@ final class SpokenPlayer: ObservableObject {
     func play(episode e: Episode, model: AppModel) async {
         self.model = model
         Task { await ListenSettings.shared.refresh(model) }
+        if let r = AudioDownloads.shared.local(ProgressQueue.pod, e.id) { await playLocal(r, model: model); return }
         guard let u: PlayURL = try? await model.get("/api/podcasts/episodes/\(e.id)/play") else { return }
         let t = Track(kind: .podcast, id: e.id, title: e.title, subtitle: e.podcastTitle ?? "", artPath: "/api/podcasts/\(e.podcast)/image",
                       duration: e.duration ?? 0, files: [BookFile(id: e.id, idx: 0, offset: 0, duration: e.duration, url: u.url)], chapters: [])
         begin(t, at: e.played ? 0 : e.position)
+    }
+
+    /// Nedladdad bok eller nedladdat avsnitt (OfflineAudio.swift): spelas från filerna, även utan nät. Skärmtiden
+    /// först, utan att vänta på nätet: den senaste statusen från servern och tiden som spelats utan nät sedan dess
+    /// (OfflineScreen, bara när profilens regel gäller ljud). Säger den nej frågas servern (en vuxen kan ha gett mer
+    /// tid). Positionen är serverns om den svarar inom 4 s och ingen position härifrån väntar på att skickas
+    /// (AudioResume.start, som Android- och Expo-appen).
+    func playLocal(_ r: AudioRecord, model: AppModel, from start: Double? = nil) async {
+        self.model = model
+        guard let urls = AudioDownloads.shared.urls(r) else { return }
+        var gate = OfflineScreen.gateNow(model, audio: true)
+        if !gate.allowed, await OfflineScreen.refresh(model) { gate = OfflineScreen.gateNow(model, audio: true) }
+        if !gate.allowed { model.notice = OfflineScreen.message(gate); return }
+        let local = AudioDownloads.shared.localPos(r.kind, r.id)
+        let book = r.isBook, rid = r.id
+        var server: ServerPos?
+        if start == nil, local?.sent != false {
+            server = await Self.quick(4) {
+                if book {
+                    guard let b: Book = try? await model.get("/api/audiobooks/book/\(rid)") else { return nil }
+                    return ServerPos(pos: b.position, done: b.finished)
+                }
+                guard let e: Episode = try? await model.get("/api/podcasts/episodes/\(rid)") else { return nil }
+                return ServerPos(pos: e.position, done: e.played)
+            }
+        }
+        let files = r.files.enumerated().map { i, f in BookFile(id: f.id, idx: i, offset: f.offset, duration: f.duration > 0 ? f.duration : nil, url: nil) }
+        let art: String? = book ? (r.art ? "/api/audiobooks/cover/\(r.id)" : nil) : r.podcast.map { "/api/podcasts/\($0)/image" }
+        let t = Track(kind: book ? .book : .podcast, id: r.id, title: r.title, subtitle: r.author ?? "", artPath: art, duration: r.duration,
+                      files: files, chapters: [], local: urls, artFile: AudioDownloads.shared.artURL(r))
+        begin(t, at: AudioResume.start(server: server, local: local, duration: r.duration, from: start))
+    }
+
+    /// Ett anrop som inte får hålla uppe starten utan nät: svarar det inte inom seconds blir det nil
+    private static func quick(_ seconds: Double, _ op: @escaping @Sendable () async -> ServerPos?) async -> ServerPos? {
+        await withTaskGroup(of: ServerPos?.self) { g in
+            g.addTask { await op() }
+            g.addTask { try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)); return nil }
+            let first = await g.next() ?? nil
+            g.cancelAll()
+            return first
+        }
+    }
+
+    /// Utloggning och profilbyte: en nedladdad fil hör till profilen och slutar spela (saving = spara positionen först)
+    func stopLocal(saving: Bool) {
+        if track?.local != nil { stop(saving: saving) }
     }
 
     private func begin(_ t: Track, at start: Double) {
@@ -178,6 +234,9 @@ final class SpokenPlayer: ObservableObject {
         installCommands()
         trackGen += 1
         track = t
+        localPlay = UUID().uuidString
+        clock = PlayClock()
+        clock.playing(playing, now: Date().timeIntervalSince1970)
         urlsFetched = Date()
         retried = false
         chapterIndex = nil
@@ -191,7 +250,8 @@ final class SpokenPlayer: ObservableObject {
         return max(0, tr.files.lastIndex { $0.offset <= t } ?? 0)
     }
 
-    private var urlsStale: Bool { Date().timeIntervalSince(urlsFetched) > 20 * 3600 }
+    /// Nedladdade filer har ingen token som går ut
+    private var urlsStale: Bool { track?.local == nil && Date().timeIntervalSince(urlsFetched) > 20 * 3600 }
 
     func seek(_ t: Double) {
         guard track != nil else { return }
@@ -206,7 +266,9 @@ final class SpokenPlayer: ObservableObject {
         let local = target - tr.files[i].offset
         if i != fileIndex {
             fileIndex = i
-            guard let path = tr.files[i].url, let url = model?.absolute(path) else { return }
+            let url: URL
+            if let l = tr.local { guard l.indices.contains(i) else { return }; url = l[i] }
+            else { guard let path = tr.files[i].url, let u = model?.absolute(path) else { return }; url = u }
             let item = AVPlayerItem(url: url)
             item.audioTimePitchAlgorithm = .timeDomain // naturlig röst vid högre hastighet
             observe(item)
@@ -236,7 +298,9 @@ final class SpokenPlayer: ObservableObject {
 
     /// Strömmen gick inte att spela (troligen utgången token) – hämta nya URL:er och försök en gång till
     private func itemFailed(_ item: AVPlayerItem?) {
-        guard let item, item === player.currentItem, track != nil else { return }
+        guard let item, item === player.currentItem, let tr = track else { return }
+        // En nedladdad fil som inte går att spela: inga nya adresser att hämta
+        if tr.local != nil { playing = false; updateNowPlaying(); return }
         if retried || refreshing {
             if !refreshing { playing = false; updateNowPlaying() }
             return
@@ -247,7 +311,7 @@ final class SpokenPlayer: ObservableObject {
 
     /// Hämtar nya ström-URL:er och laddar om aktuell fil på önskad position
     private func refreshThenSeek(_ t: Double) {
-        guard let tr = track, let model else { load(t); return }
+        guard let tr = track, tr.local == nil, let model else { load(t); return }
         refreshing = true
         let gen = trackGen
         Task {
@@ -275,11 +339,26 @@ final class SpokenPlayer: ObservableObject {
     func skip(_ d: Double) { seek(position + d) }
     func toggle() { playing ? pause() : resume() }
     func resume() {
-        guard track != nil else { return }
+        guard let tr = track else { return }
+        // Nedladdad fil och skärmtiden slut enligt appens räkning: servern frågas först (en vuxen kan ha gett mer tid)
+        if tr.local != nil, let model, !OfflineScreen.gateNow(model, audio: true).allowed {
+            let gen = trackGen
+            Task {
+                _ = await OfflineScreen.refresh(model)
+                guard gen == trackGen else { return }
+                startPlayback()
+            }
+            return
+        }
         if urlsStale && !refreshing { refreshThenSeek(position); return }
         startPlayback()
     }
     private func startPlayback() {
+        // Nedladdad fil: skärmtiden enligt senaste kända status och tiden som räknats i appen (gäller bara när regeln gäller ljud)
+        if track?.local != nil, let model {
+            let g = OfflineScreen.gateNow(model, audio: true)
+            if !g.allowed { player.pause(); playing = false; updateNowPlaying(); model.notice = OfflineScreen.message(g); return }
+        }
         AudioFocus.willPlay(.spoken)
         Self.setSkipCommands(true)
         player.playImmediately(atRate: speed); playing = true; updateNowPlaying()
@@ -316,8 +395,8 @@ final class SpokenPlayer: ObservableObject {
         playing = false
         save()
     }
-    func stop() {
-        save()
+    func stop(saving: Bool = true) {
+        if saving { save() }
         trackGen += 1
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -360,14 +439,39 @@ final class SpokenPlayer: ObservableObject {
         let kind = tr.kind == .book ? ProgressQueue.book : ProgressQueue.pod // utan svar: skickas senare med at (Offline.swift)
         let sp = Double(speed), dur = tr.duration
         let id = tr.id, gen = trackGen
+        // Nedladdad fil: tiden sedan förra framsteget räknas som skärmtid i appen om servern inte svarar (lämnas in med
+        // audio: true när nätet kommer tillbaka), och positionen sparas för nästa start utan nät
+        let local = tr.local != nil
+        let started = Date()
+        let secs = local ? clock.take(now: started.timeIntervalSince1970) : 0
+        let play = localPlay
+        let noAnswer: (() -> Void)? = local ? { [weak self] in
+            Task { @MainActor [weak self] in self?.playedOffline(secs, play: play, id: id, gen: gen) }
+        } : nil
         Task { [weak self] in
+            let data = await PendingPositions.shared.post(model, kind: kind, id: id, position: pos, duration: dur, speed: sp, noAnswer: noAnswer)
+            if local { AudioDownloads.shared.notePosition(kind, id, pos: pos, at: started, sent: data != nil) }
+            #if os(iOS)
+            // Skärmtidens status för nästa gång utan nät (OfflineScreen)
+            if let data, let ps = try? JSONDecoder().decode(ProgressScreen.self, from: data) { OfflineScreen.note(model, ps.screenTime) }
+            #endif
             // Skärmtiden kan vara slut (även för ljud, om föräldern valt det): servern svarar stop – pausa och säg varför
-            guard let data = await PendingPositions.shared.post(model, kind: kind, id: id, position: pos, duration: dur, speed: sp),
+            guard let data,
                   let r = try? JSONDecoder().decode(ProgressReply.self, from: data),
                   r.stop == true, let self, self.trackGen == gen, self.track?.id == id, self.playing else { return }
             self.pause()
             model.notice = model.stopText(r)
         }
+    }
+
+    /// Framsteget för en nedladdad fil kom inte fram (inget nät): tiden räknas som skärmtid i appen, och är dagens tid
+    /// slut eller klockslaget passerat pausar spelaren med samma besked som servern ger
+    private func playedOffline(_ secs: Double, play: String, id: Int, gen: Int) {
+        guard let model else { return }
+        let g = OfflineScreen.played(model, seconds: secs, play: play, audio: true)
+        guard !g.allowed, trackGen == gen, track?.id == id, playing else { return }
+        pause()
+        model.notice = OfflineScreen.message(g)
     }
 
     private func updateNowPlaying(artwork: Bool = false) {
@@ -382,6 +486,12 @@ final class SpokenPlayer: ObservableObject {
         ]
         if let old = MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyArtwork], !artwork { info[MPMediaItemPropertyArtwork] = old }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        // Nedladdad: bilden som sparades med filerna (finns även utan nät)
+        if artwork, let f = tr.artFile, let img = UIImage(contentsOfFile: f.path) {
+            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+            return
+        }
         guard artwork, let p = tr.artPath, let model, let tok = model.imageToken, let url = model.url(p, [URLQueryItem(name: "t", value: tok)]) else { return }
         Task.detached {
             guard let res = try? await URLSession.shared.data(from: url), let img = UIImage(data: res.0) else { return }
@@ -423,6 +533,9 @@ func artView(_ model: AppModel, path: String?, size: CGFloat, symbol: String) ->
 
 struct ListenView: View {
     @EnvironmentObject var model: AppModel
+    #if os(iOS)
+    @ObservedObject private var dl = AudioDownloads.shared
+    #endif
     @State private var tab = 0
     @State private var bookLib: Library?
     @State private var books: BookList?
@@ -449,6 +562,9 @@ struct ListenView: View {
                     .pickerStyle(.segmented).padding(.horizontal)
                 }
                 if let e = error { Text(e).foregroundStyle(.secondary).padding(.horizontal) }
+                #if os(iOS)
+                downloadedSection
+                #endif
                 if tab == 0 || isKid { booksSection } else { podsSection }
             }
             .padding(.vertical)
@@ -459,6 +575,23 @@ struct ListenView: View {
         .task { await load() }
         .refreshable { await load() }
     }
+
+    #if os(iOS)
+    /// Nedladdade böcker och avsnitt: spelas från enheten, även när servern inte svarar
+    @ViewBuilder private var downloadedSection: some View {
+        if let e = dl.lastError {
+            HStack {
+                Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.callout)
+                Spacer()
+                Button { dl.lastError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel(Text("Stäng"))
+            }.padding(.horizontal)
+        }
+        if !dl.records.isEmpty {
+            Text("Nedladdat").font(.title3.bold()).padding(.horizontal)
+            VStack(spacing: 10) { ForEach(dl.records, id: \.key) { AudioDownloadRow(record: $0) } }.padding(.horizontal)
+        }
+    }
+    #endif
 
     @ViewBuilder private var booksSection: some View {
         if bookLib == nil { Text("Inget ljudboksbibliotek ännu – lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal) }
@@ -531,6 +664,9 @@ struct ListenView: View {
 
 struct EpisodeRow: View {
     @EnvironmentObject var model: AppModel
+    #if os(iOS)
+    @ObservedObject private var dl = AudioDownloads.shared
+    #endif
     let episode: Episode
     var body: some View {
         Button { Task { await SpokenPlayer.shared.play(episode: episode, model: model) } } label: {
@@ -541,6 +677,13 @@ struct EpisodeRow: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                #if os(iOS)
+                if dl.isDownloaded(ProgressQueue.pod, episode.id) {
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(.secondary).accessibilityLabel(Text("Nedladdad"))
+                } else if let p = dl.active[AudioKey.of(ProgressQueue.pod, episode.id)] {
+                    ProgressView(value: p).frame(width: 40)
+                }
+                #endif
                 Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(accent)
             }
             .padding(.vertical, 8)
@@ -553,8 +696,23 @@ struct EpisodeRow: View {
         .buttonStyle(.card)
         #else
         .buttonStyle(.plain)
+        // Ladda ner (håll inne på raden), som knappen på ljudbokens sida
+        .contextMenu { downloadMenu }
         #endif
     }
+
+    #if os(iOS)
+    @ViewBuilder private var downloadMenu: some View {
+        let key = AudioKey.of(ProgressQueue.pod, episode.id)
+        if let r = dl.records.first(where: { $0.key == key }) {
+            Button(role: .destructive) { dl.remove(r) } label: { Label("Ta bort nedladdning", systemImage: "trash") }
+        } else if dl.active[key] != nil {
+            Button { dl.cancel(key) } label: { Label("Avbryt nedladdningen", systemImage: "xmark") }
+        } else if model.user?.canDownload != false {
+            Button { dl.downloadEpisode(episode, model: model) } label: { Label("Ladda ner", systemImage: "arrow.down.circle") }
+        }
+    }
+    #endif
 }
 
 struct BookView: View {
@@ -576,6 +734,10 @@ struct BookView: View {
                         Button { Task { await sp.play(book: b.id, model: model) } } label: {
                             Label(b.position > 30 ? "Fortsätt" : "Lyssna", systemImage: "play.fill")
                         }.buttonStyle(.borderedProminent)
+                        #if os(iOS)
+                        // Konton utan rätt att ladda ner får 403 – visa inte knappen alls (som filmerna)
+                        if model.user?.canDownload != false { AudioDownloadButton(kind: ProgressQueue.book, id: b.id, episode: nil) }
+                        #endif
                     }
                 }
                 if let d = b.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary) }

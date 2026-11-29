@@ -295,9 +295,11 @@ enum ScreenClock {
     /// Ny status från servern: den räknade tiden ersätter det som räknats i appen. nil/saknas = ingen skärmtid.
     static func fresh(_ status: ScreenStatus?) -> ScreenCache { ScreenCache(status: status ?? ScreenStatus(limited: false)) }
 
-    /// Lägger till tid som spelats utan kontakt, på dagen den spelades (högst cap sekunder per gång)
-    static func addOffline(_ c: ScreenCache?, now: Date, seconds: Double, calendar cal: Calendar = ScreenClock.calendar()) -> ScreenCache? {
-        guard var c, c.status.limited, seconds > 0 else { return c }
+    /// Lägger till tid som spelats utan kontakt, på dagen den spelades (högst cap sekunder per gång). audio = ljudbok
+    /// eller poddavsnitt: räknas bara när profilens regel gäller ljud (status.audio), som servern
+    static func addOffline(_ c: ScreenCache?, now: Date, seconds: Double, audio: Bool = false,
+                           calendar cal: Calendar = ScreenClock.calendar()) -> ScreenCache? {
+        guard var c, c.status.limited, seconds > 0, !audio || c.status.audio else { return c }
         let day = localDay(now, cal)
         let prev = c.offDay == day ? c.offSeconds : 0
         c.offDay = day
