@@ -24,10 +24,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
-### 1. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
-
-### 4. Telefon: filmens lilla fönster hamnar bakom musikfältet, och fjärrkontrollen täcker musikfältet
+### 1. Telefon: filmens lilla fönster hamnar bakom musikfältet, och fjärrkontrollen täcker musikfältet
 
 - **Vad:** på en telefon med flikraden ligger musikfältet (`#mbar`) och filmens lilla fönster (`#player.mini`) på samma
   plats (`bottom: calc(58px …)` och båda `z-index: 40` i `web/style.css`). Med en sparad musikkö (pausad, återställd
@@ -42,9 +39,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett test i Chrome 390×844 och 1280×800 med musikfält, litet fönster och fjärrkontroll samtidigt visar
   att inget fält täcker ett annat och att varje fälts knappar träffas (`elementFromPoint`); kontrollera samtidigt att
   sidans sista rad går att rulla fram ovanför fälten (`main` har fasta `padding-bottom` per body-klass).
-### 2. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
-
-### 5. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
+### 2. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
 
 - **Vad:** framstegen och musikkön tar emot `uid` och nekar en annan profil (`otherProfile` i
   `server/http/context.js`, `save` i `server/musicqueue.js`), men inte `PUT /api/items/:id/rating`
@@ -58,7 +53,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** varje skrivning med `uid` för en annan profil svarar 409 med `code: 'other_profile'` och sparar inget,
   utan `uid` (apparna) fungerar som förut, och webben laddar om fliken som den nya profilen.
 
-### 6. Musikkön svarar 409 utan `code`, så en gammal flik laddas inte om
+### 3. Musikkön svarar 409 utan `code`, så en gammal flik laddas inte om
 
 - **Vad:** `save` i `server/musicqueue.js` ger `{ status: 409, error }` och `PUT /api/me/queue` skickar det med `fail()`
   utan `code` (`server/routes/music.js`). Webben laddar bara om fliken som den nya profilen när svaret har
@@ -70,7 +65,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** testet kräver `code: 'other_profile'` och en Chrome-flik med musik som får svaret laddas om som den
   nya profilen.
 
-### 7. Nedladdning räknar ingen skärmtid för barn som får ladda ner
+### 4. Nedladdning räknar ingen skärmtid för barn som får ladda ner
 
 - **Vad:** `/direct` och HLS-segmenten bromsas och räknas för profiler med skärmtid (`directPace`, `segPace`,
   `countStream`), men `GET /api/stream/:id/download` och `/api/stream/:id/offline-file` undantas med flit i
@@ -85,7 +80,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett test med en barnprofil med rätt att ladda ner och slut på dagens tid får 403 (eller bromsad
   hämtning) på båda adresserna, och en profil utan skärmtid hämtar som förut.
 
-### 8. Inspelning som startar sent räknas inte som "saknas"
+### 5. Inspelning som startar sent räknas inte som "saknas"
 
 - **Vad:** `gapOf(parts, until)` i `server/dvr.js` räknar uppehållen mellan delarna och slutet när inspelningen tog slut
   i förtid, men inte början: startar första delen efter programmets start (tunern upptagen, `late` i `dvrplan.js`, eller
@@ -95,7 +90,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett test där första delen börjar efter `rec.start` (programmets start, inte utfyllnaden före) räknar
   skillnaden i `gap` och notisen, och en inspelning som startar i tid fortfarande ger 0.
 
-### 9. DVR-listan visar fel och planeringens text på svenska för engelska profiler
+### 6. DVR-listan visar fel och planeringens text på svenska för engelska profiler
 
 - **Vad:** `recordings.error` sparas som svensk text (`gapText`, *Avbröts av omstart*, *Kanalen finns inte längre* i
   `server/dvr.js`) och `planText` är svensk (`outcomeText` i `server/dvrplan.js`); `web/js/views/dvr.js` visar båda
@@ -106,7 +101,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** servern skickar en kod eller `msg()`-nyckel med variabler (inte färdig svensk text) och listan visar
   engelska för en profil med engelska; gamla rader med svensk text visas som förut.
 
-### 10. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
+### 7. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
 
 - **Vad:** `joinParts` i `server/dvr.js` skriver delarna till `<namn>.hel.ts` och byter namn efteråt. Filen tas bort när
   ffmpeg misslyckas, men dödas processen under ihopläggningen (Docker som stoppas med SIGKILL efter tidsgränsen, strömavbrott)
