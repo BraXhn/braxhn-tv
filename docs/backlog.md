@@ -16,7 +16,7 @@ Teamets arbetslista. Här står vad som pågår, vad som står näst på tur och
 Underlag: [jamforelse.md](jamforelse.md), [funktioner.md](funktioner.md), [testat.md](testat.md),
 [CHANGELOG.md](../CHANGELOG.md) och avsnittet *Testat och otestat* i [README.md](../README.md).
 
-Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiven* i CHANGELOG).
+Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiven* i CHANGELOG).
 
 ## Pågår
 
@@ -65,6 +65,110 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
   skärmtid som innehållet det hämtat (räknat per segmentets längd för HLS, som takten för `/direct`), och
   webbspelarens vanliga paus räknas fortfarande inte (`test/web-chrome-playback.test.js` eller skärmtidens test).
 
+### 4. Framsteg kan sparas på fel profil, och tappas tyst efter utloggning
+
+- **Vad:** framstegen skickas med vanlig `fetch` och svaret kontrolleras inte: `sendProgress` i
+  `web/js/player/video.js` och `web/js/player/native.js`, `spokenSave` i `web/js/audio.js` (ljudbok, podd) och läsarens
+  sparning i `web/js/views/reader.js`. Byter någon profil i en annan flik (`POST /api/profiles/switch` i
+  `server/routes/auth.js` sätter en ny kaka för hela webbläsaren) går nästa rapport från den första fliken in på den
+  nya profilen med 200 – `api()` i `web/js/core.js` hjälper inte, den kontrollerar bara vid 401. Är man utloggad blir
+  det 401 och filmen spelar vidare utan att något sparas. Kön har redan ett skydd: webben skickar `uid` och
+  `mqueue.save` svarar 409 för fel profil (`server/musicqueue.js`). Gör samma sak för framstegen
+  (`/api/items/:id/progress` i `server/routes/library.js`, ljudbokens och poddens progress i `server/routes/books.js`,
+  `/api/ebooks/:id/progress`), och låt spelaren reagera på 401/409 som `api()` gör (även `sendBeacon`).
+- **Varför:** *Fortsätt titta* är det familjen använder mest. Barnets film ska inte hamna som "påbörjad" hos en vuxen,
+  och den vuxnas position ska inte skrivas över. Plex och Jellyfin binder framstegen till spelarens session.
+- **Filer:** `web/js/player/video.js`, `web/js/player/native.js`, `web/js/audio.js`, `web/js/views/reader.js`,
+  `server/routes/library.js`, `server/routes/books.js`, `server/routes/ebooks.js`, `test/web-session-401.test.js`.
+- **Klart när:** ett test med två flikar (eller två anrop med samma kaka efter profilbyte) visar att framsteg med fel
+  `uid` nekas och inte sparas på någon profil, och att spelaren stängs eller laddar om som den nya profilen i stället
+  för att spela vidare; framsteg utan `uid` (äldre appar) fungerar som i dag.
+
+### 5. En inspelning som avbryts fortsätter inte, och notisen säger att den är klar
+
+- **Vad:** ffmpeg i `startRecording` (`server/dvr.js`) försöker bara återansluta i upp till 5 s (`httpOpts` i
+  `server/livetv.js`: `-reconnect_delay_max 5`). Tar strömmen slut tidigare (glapp i IPTV, tunern tappar signalen)
+  efterbearbetas det som hunnit spelas in om filen är minst 100 kB, och notisen blir *Inspelning klar* – resten av
+  programmet spelas inte in. Vid omstart (t.ex. en uppdatering av containern) tas den delvisa filen om hand med
+  *Avbröts av omstart – delvis inspelad* och inspelningen startar inte igen fast programmet pågår. Starta om
+  inspelningen i en ny del så länge `stop + pad_after` inte passerats, slå ihop delarna (eller spara dem som delar), och
+  säg i notisen och listan när något saknas.
+- **Varför:** att inspelningen finns kvar i morgon är hela poängen med DVR. Plex och Jellyfin fortsätter efter avbrott.
+  Hur ofta det händer är inte uppmätt (kontrollera först med en ström som bryts i 10 s).
+- **Filer:** `server/dvr.js` (`startRecording`, `finish`, `doPost`, avsnittet *Avbrutna inspelningar vid omstart*),
+  `server/livetv.js` (`httpOpts`), `server/dvrplan.js` (tunern under uppehållet), `test/dvr-rules.test.js` eller ett
+  nytt `test/dvr-avbrott.test.js`.
+- **Klart när:** ett test med en lokal ström som stängs mitt i och kommer tillbaka ger en inspelning som täcker tiden
+  före och efter avbrottet; en omstart mitt i ett program fortsätter inspelningen; notisen och `error` säger hur mycket
+  som saknas.
+
+### 6. Fjärråtkomst av loggar ut hushållets appar och Chromecast även hemma
+
+- **Vad:** när administratören slår av *Får titta utanför hemmet* (`PUT /api/users/:id` med `remoteAllowed: false` i
+  `server/routes/admin.js`) tas alla hushållets media- och bildtoken bort med
+  `endSessions(HOUSEHOLD + " AND kind IN ('media','img')")`, oavsett var de används. Strömmarna hemma stängs inte
+  (`dropLive` väljer bara `!isTrusted`), men nästa segment med `?t=` svarar 401: en Chromecast, en app eller ett
+  nedladdat musikalbum hemma tappar strömmen, och apparnas omslag blir tomma tills bildtoken förnyas (en gång per
+  dygn). Ta bara bort token som senast använts utifrån (`sessions.ip`), eller låt `remoteDenied` ensam neka dem
+  utifrån.
+- **Varför:** att stänga fjärråtkomsten för ett barn ska inte stoppa filmen på TV:n i vardagsrummet.
+- **Filer:** `server/routes/admin.js`, `server/auth.js` (`endSessions`, `sessions.ip`/`last_seen`),
+  `server/http/router.js` (`remoteDenied`), `test/security-review6.test.js`.
+- **Klart när:** ett test visar att en medietoken som används hemma fortsätter fungera efter att fjärråtkomsten stängts,
+  medan samma token utifrån nekas (403) och en ström utifrån stängs, som i dag.
+
+### 7. Lösenordet för läsappar (OPDS) gäller kvar efter nytt lösenord och "Logga ut överallt"
+
+- **Vad:** nytt lösenord (`/api/me/password`), tvåstegsverifiering på, *Logga ut alla andra enheter*
+  (`/api/me/sessions/revoke-others`) i `server/routes/auth.js` och administratörens nya lösenord / *logga ut överallt*
+  i `server/routes/admin.js` återkallar musikappernas lösenord (`revokeSubsonicHousehold`), men inte läsappernas
+  (`opds_passwords`, `opds.revokePassword` anropas bara från `DELETE /api/me/opds`). En läsplatta med ett läckt
+  lösenord kan alltså fortsätta hämta hushållets e-böcker (och utifrån om fjärråtkomst finns). Kalenderns token
+  (`calendar_tokens`) återkallas inte heller – den visar bara kalendern, så den är mindre viktig.
+- **Varför:** "nytt lösenord" ska betyda att allt gammalt slutar gälla; `docs/sakerhet.md` lovar det för inloggningar.
+- **Filer:** `server/opds.js` (en `revokeHousehold` som i `server/subsonic.js`), `server/routes/auth.js`,
+  `server/routes/admin.js`, `docs/sakerhet.md`, ett test i `test/` för OPDS.
+- **Klart när:** ett test visar att OPDS-lösenordet svarar 401 efter nytt lösenord, 2FA på och *Logga ut överallt*,
+  och att Mitt konto visar att det behöver skapas igen.
+
+### 8. Live-TV: programmets andra sändningar visar kanaler som barnprofilen inte får se
+
+- **Vad:** `GET /api/live/programs/:pid` (`server/routes/livetv.js`) kontrollerar programmets egen kanal med
+  `channelAllowed`, men listan `airings` (kommande sändningar av samma titel) tar alla kanaler. En barnprofil ser då
+  titel, kanalnamn och tid från kanaler som är dolda för den, och kan öppna dem (de svarar 404). Filtrera `airings`
+  med `channelAllowed(c.user, …)` som guiden och sökningen (`/api/live/guide`, `/api/live/search`) redan gör.
+- **Varför:** litet läckage, men barnprofilens kanallista ska gälla överallt. Enkelt att rätta.
+- **Filer:** `server/routes/livetv.js`, ett test för live-TV i barnprofil (`test/`).
+- **Klart när:** ett test med en barnprofil och två kanaler, där bara den ena är tillåten, får `airings` bara från den
+  tillåtna.
+
+### 9. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
+
+- **Vad:** medietoken räknas per användare och de äldsta utöver 300 tas bort (`MEDIA_MAX` och `CAP` i
+  `server/auth.js` `createSession`). Expo- och Android-appen tar en ny token för varje låt
+  (`/api/music/tracks/:tid/play`), och ett album för offline tar en per spår vid varje anrop
+  (`/api/music/albums/:aid/offline` i `server/routes/music.js`). En profil som lyssnar mycket samma dygn kan knuffa ut
+  en films token på en annan enhet, och strömmen svarar då 401. Kontrollera först hur många låtar som behövs i
+  praktiken och om spelarna hämtar en ny adress själva; lösningen kan vara en token per album/kö eller ett eget tak per
+  sorts token (`scope_item`).
+- **Varför:** familjen lyssnar och tittar samtidigt med samma profil; en film som stannar mitt i är värre än en låt.
+- **Filer:** `server/auth.js`, `server/routes/music.js`, `server/routes/books.js`, `test/security-review6.test.js`
+  eller ett nytt test.
+- **Klart när:** ett test som skapar 300 låttoken efter en filmtoken visar att filmens token fortfarande gäller, och
+  taket hindrar fortfarande en app i en slinga från att fylla tabellen.
+
+### 10. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
+
+- **Vad:** `/stop` avslutar aktiviteten och markerar skärmtidens ström per profil och titel (`act.clientStop`,
+  `screen.stopped` i `server/routes/playback.js`), inte per enhet (`pid`). Stänger telefonen sin film medan TV:n med
+  samma profil spelar samma titel räknas TV:ns nästa livstecken inte i skärmtiden, och aktiviteten kan avslutas om
+  inga framsteg kommer under väntetiden. Kontrollera först om det märks i praktiken; nyckla i så fall per `pid`.
+- **Varför:** två barn på samma barnprofil (vanligt i en familj) ska inte kunna få gratis skärmtid av varandra, och
+  *Pågår nu* i administrationen ska stämma.
+- **Filer:** `server/routes/playback.js`, `server/screentime.js`, `server/activity.js`, `test/screentime-*.test.js`.
+- **Klart när:** ett test med två uppspelningar (olika `pid`) av samma titel och profil visar att stopp av den ena
+  inte påverkar den andras skärmtid eller aktivitet.
+
 ## Idéer
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
@@ -73,10 +177,17 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
 
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 
+**Från genomgången 2026-11-29 (backlogg, sett i koden men inte gjort)**
+- "Spela på…": en utloggad enhet försvinner redan direkt när inloggningen tas bort med `endSessions` (SSE-anslutningen
+  stängs av `dropLive`, `req.on('close')` i `server/remote.js`). Bara en inloggning som går ut av sig själv, eller
+  rensas utan `endSessions` (taket och de utgångna i `createSession`, `server/auth.js`), väntar på städningen var 30:e
+  sekund (`sweep`). Kontrollera först om det är det dagens agenter såg.
+- Foton: *Den här dagen* hittar bilder från 29 februari bara på skottår (`memories` i `server/photos.js` söker exakt
+  `md`); Google Foto visar dem 28 februari eller 1 mars.
+- Notiser: ntfy med egen server under en undersökväg (`https://värd/ntfy/ämne`) skickar till `u.origin` med ämnet
+  `ntfy/ämne` (`deliver` i `server/notify.js`) – kontrollera först om någon kör ntfy så.
+
 **Från genomgången 2026-11-28 (backlogg, sett i koden men inte gjort)**
-- Live-TV: `/api/live/programs/:pid` listar kommande sändningar av samma titel (`airings`) och regeln från alla
-  kanaler, även kanaler som barnprofilen inte får se (`server/routes/livetv.js`). Bara titel, kanalnamn och tid – filtrera
-  med `channelAllowed` som guiden.
 - Feedback-knappen ligger enligt dagens agenter bakom minispelaren på telefon (kontrollera först: `#fbbox` flyttas
   upp med `hasbar`/`hasmini` i `web/style.css`, men inte provat med flikraden, radiobaren och musikfältet samtidigt i 390 px).
 
@@ -107,8 +218,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   bokmärken, favoriter och spellistor går inte att ändra i appen än (`apps/expo/src/music.ts`, `screens/Music.tsx`).
 - Expo-appen saknas i `test/contracts/apps.json`: testet känner bara `ios` och `android` (`APPS`, typnamnens slut,
   `TOK` per app i `test/api-contract.test.js`), så en tredje app kräver ändringar i testet.
-- Album för offline skapar en medietoken per spår vid varje anrop (`/api/music/albums/:aid/offline` i
-  `server/routes/music.js`); ett album över 300 spår tappar de första spårens token. En token per album vore lättare.
 - Takten på `/direct` för profiler med skärmtid är inte provad med riktiga appar (AVPlayer, ExoPlayer, Chromecast,
   AirPlay) och inte genom startcachen (`server/pace.js`).
 
@@ -134,10 +243,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   (`setActiveForLockScreen` i `apps/expo/src/music.ts`). `expo-audio` ger knapparna bara för `AudioPlaylist`
   (kontrollera först i paketets version), så kön behöver matas in där. Förut punkt 2 i *Näst på tur*; provet med låst
   skärm på riktig telefon står under *Bara Anton kan göra*.
-- Medietoken räknas per användare och de äldsta utöver 300 tas bort (`MEDIA_MAX` i `server/auth.js`); varje låt i Expo-
-  och Android-appen tar en ny (`/api/music/tracks/:tid/play`). En profil som lyssnar på många låtar samma dygn kan
-  knuffa ut en films token på en annan enhet, och strömmen svarar då 401 – kontrollera först hur många låtar som
-  behövs i praktiken och om spelarna hämtar en ny adress av sig själva.
 - Ljudböcker och poddar kan inte laddas ner i Android- eller iOS/tvOS-appen (bara filmer och avsnitt:
   `Offline.kt`, `Offline.swift`; inget i `Listen.swift`), bara i Expo-appen. Audiobookshelf och Plexamp har det.
 - Låttexter finns i webben men inte i någon av apparna (inget om låttext i `apps/`); Plexamp visar synkade texter.
@@ -173,11 +278,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 - Expo-appen: Nedladdat sparar serie/säsong (`sub`) och felmeddelanden som text när posten skapas (`offlinecore.ts`
   `videoEntry`, `offline.ts` `friendly`) – byts språket står de kvar på det gamla. Spara delarna och skriv texten vid
   visning.
-
-- Stopp av en uppspelning (`/stop`) avslutar aktiviteten och markerar skärmtidens ström per profil och titel
-  (`act.clientStop`, `screen.stopped` i `server/routes/playback.js`), inte per enhet: stänger en enhet sin film medan
-  en annan med samma profil ser samma titel räknas den andras nästa livstecken inte i skärmtiden, och aktiviteten
-  avslutas om inga framsteg kommer under väntetiden. Kontrollera först om det märks; nyckla i så fall per `pid`.
 
 ## Klart
 
