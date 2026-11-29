@@ -20,9 +20,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Pågår
 
-| Vad | Gren | Sedan |
-|---|---|---|
-| Fortsätt titta på iPhone: mät startpositionen med Apples spelare. Fallen finns (`test/media/AVPlayerCheck.swift`, `apple-check.mjs`, `startlog.mjs`; remux och omkodning, `start=`/`xs`/`EXT-X-START`, omstart vid spolning) men är **inte körda på macOS än**: kör *Testsamling* med `lage=startposition` på grenen. **Klart när** körningen visar bild inom 2 s från positionen och att det första segmentet är det med positionen, inte segment 0 (visar den fel: rättning i `server/stream.js` för sig) | `team/avplayer-start-2026-11-29` | 2026-11-29 |
+*(inget just nu)*
 
 ## Näst på tur
 
@@ -151,6 +149,13 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 - Notislarmens språk följer huvudadministratören; en inställning för larmens språk saknas (`server/notify.js` `adminLang`).
 - Öppen GOP: skicka `mse=1` bara när webbläsaren avkodar i mjukvara (`mediaCapabilities.decodingInfo().powerEfficient`
   i `web/js/player/video.js`), så att Chrome med grafikkortsavkodning slipper omkodningen.
+- Öppen GOP i Apple-appen: spolning i en TS-remux av en fil med öppen GOP (filmen startad från början) ger troligen
+  samma svarta bild i 10–12 s som Fortsätt titta gjorde – AVPlayer avkodar från nyckelbilden vid målet. Inte mätt.
+  Webben byter till omkodning vid spolning (`gop` i svaret); appen kunde göra likadant med `seekRestart` i
+  `Player.swift` (servern skickar då `gop` även för `avp=1`). Lägg ett fall med spolning i `apple-check.mjs`.
+- Öppen GOP för Apples spelare utan omkodning: H.264 i fMP4 i stället för TS, där nyckelbilden kan märkas som
+  synkpunkt. Okänt om AVPlayer då börjar visa bild direkt – prova i macOS-jobbet innan något byggs (`server/stream.js`
+  remux har bara fMP4 för HEVC).
 - Öppen GOP: åtta prov per fil missar ungefär var tionde fil med många felande nyckelbilder; ett ffmpeg-anrop med
   flera `-ss` skulle halvera provets kostnad (`server/opengop.js`). Chromecast (också MSE) är inte provad med öppen GOP.
 - Musik: Subsonic-appar kunde dela kön med webben via `savePlayQueue`/`getPlayQueue` (`server/subsonic.js`,
@@ -243,6 +248,15 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   delarna läggs ihop med ffmpegs concat (`joinParts`) och `recordings.gap` + notisen *Inspelningen blev avbruten X min*
   säger hur mycket som saknas. `-rw_timeout` på inspelningen: en källa som står still ger ett nytt försök i stället för
   att hänga. `test/dvr-avbrott.test.js` (3 fall; före: 7,1 s av 24 s inspelat och *klar*, omstart → *misslyckades*).
+- 2026-11-29: Fortsätt titta på iPhone/Apple TV/Safari mätt med Apples spelare på macOS och rättat, grenar
+  `team/avplayer-start-2026-11-29` (fallen) och `team/ios-tsstart-2026-11-29`. Positionen och segmenten var rätt (första
+  segmentet det med 14 s, aldrig segment 0), men i en TS-remux med öppen GOP kom bilden först vid 26,0 s (`tc`) och
+  24,9 s (`ra`) – lika med och utan appens seek, med seek-tolerans 0, med bara `xs` och med `ra=0` i alla segment;
+  stängd GOP i TS och HEVC i fMP4 gick bra. Orsaken är alltså avkodningen från en nyckelbild som inte är IDR, inte seek,
+  tidsstämplar eller EXT-X-START. Nu omkodar `decide()` Fortsätt titta i filer med `gop` `tc` eller `ra` för `nhls=1` och
+  `avp=1` (ny parameter från Apple-appen, behövs för Apple TV): bild vid 14,0 s efter 0,7–0,9 s. Appens seek efter `xs` flyttade
+  starten bakåt till nyckelbilden före (12,0 s i stället för 14,0 s i stängd GOP); `SeekCore.needsSeek` hoppar nu över den
+  när spellistan själv börjar vid positionen.
 - 2026-11-29: Återkallad inloggning slår igenom direkt, gren `team/session-tok-2026-11-29`. `DELETE /api/me/sessions/:sid`,
   utloggning och profilbyte lämnade enhetens mediatoken (24 h) och bildtoken (7 dygn) kvar; pågående strömmar
   (originalfilen) fortsatte efter alla sätt att logga ut, även borttaget konto; hemadressens engångskod gick att lösa in

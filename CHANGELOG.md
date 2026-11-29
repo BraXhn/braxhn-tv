@@ -87,11 +87,25 @@
 - **Webbspelaren: *Laddar…* blinkar inte efter en snabb spolning.** Efter en spolning eller ett kvalitetsbyte som går
   fort stod *· Laddar…* efter tiden en bråkdel av en sekund innan filmen spelade igen. Nu kommer texten först när
   väntan dröjer mer än 1,5 s, som *Förbereder…* och skärmläsarens *Laddar…*.
+- **Fortsätt titta på iPhone, iPad, Apple TV och i Safari: bilden kommer direkt i filer med öppen GOP.** I sådana
+  H.264-filer spelade ljudet från rätt ställe men bilden var svart i 10–12 sekunder: Apples
+  spelare kan inte börja visa bild på en nyckelbild som inte är en IDR-bild, och det spelade ingen roll om appen
+  spolade själv, med vilken noggrannhet, eller om servern tog bort bilderna före nyckelbilden. Uppmätt med Apples
+  spelare på macOS, Fortsätt titta från 14 s: bilden kom vid 26,0 s efter 12,9 s (iPhone-appen), 26,1 s (Apple TV-appen)
+  och 24,9 s för en fil där webbspelarens rättning räcker. Nu kodar servern om Fortsätt titta i sådana filer för Apples
+  spelare, som den redan gjorde för webbspelaren i Chrome och Firefox: bild vid 14,0 s efter 0,7–0,9 s. Från början spelas
+  filen som förut utan omkodning. Apple TV-appen säger till servern att den använder Apples spelare (`avp=1`) och
+  behöver uppdateras; iPhone-appen och Safari fungerar redan med den nya servern.
+- **Appen för iPhone, iPad och Apple TV börjar exakt där du slutade.** Appen spolade själv efter att spellistan redan
+  börjat på rätt ställe, och spolningen hamnade på nyckelbilden före – 2 s för tidigt i testfilen, i en film så mycket som
+  avståndet mellan nyckelbilderna (ofta 2–10 s). Nu spolar appen bara när spellistan inte själv börjar vid
+  positionen (`SeekCore.needsSeek`). Uppmätt: start vid 14,0 s i stället för 12,0 s.
 - **Testsamlingen på macOS provar Fortsätt titta med Apples spelare.** Nya fall i macOS-jobbet: AVPlayer frågar servern
   som iPhone-appen, Apple TV-appen och Safari gör (`start=`, `xs` och `EXT-X-START`), för remux och omkodning och med
   omstart vid spolning. En mellanhand framför servern loggar vilka segment spelaren hämtar, och fallet kräver att
   bilden kommer inom 2 s från positionen och att spelaren inte hämtar segment 0 först. Workflowet kan köra bara de
-  fallen på vilken gren som helst (`lage=startposition`). Inte kört på macOS än.
+  fallen på vilken gren som helst (`lage=startposition`). Varje fall skriver också hur spelaren gick från start till
+  första bild (läge, tid och buffert).
 
 ## 1.5.1 – 2026-11-28
 - **En stängd film på en enhet stoppar inte längre samma film på en annan.** Två i familjen med samma profil som såg

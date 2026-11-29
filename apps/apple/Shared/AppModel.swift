@@ -213,7 +213,10 @@ final class AppModel: ObservableObject {
             .init(name: "a", value: "aac,ac3,eac3,mp3,flac,alac"),
             .init(name: "hdr", value: AVPlayer.eligibleForHDRPlayback ? "1" : "0"),
             // Dolby Vision (t.ex. Apple TV 4K kopplad till en Dolby Vision-TV) – då kan även profil 5 spelas orört
-            .init(name: "dv", value: AVPlayer.availableHDRModes.contains(.dolbyVision) ? "1" : "0")
+            .init(name: "dv", value: AVPlayer.availableHDRModes.contains(.dolbyVision) ? "1" : "0"),
+            // AVPlayer visar ingen bild från en nyckelbild i öppen GOP (TS-remux) förrän många sekunder senare –
+            // servern kodar då om Fortsätt titta i sådana filer (stream.js decide)
+            .init(name: "avp", value: "1")
         ]
         #if os(iOS)
         // iPhone/iPad: AVPlayer klarar inte Dolby Digital i MPEG-TS-segment (samma HLS-spelare som Safari,

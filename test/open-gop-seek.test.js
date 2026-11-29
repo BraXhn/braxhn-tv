@@ -247,7 +247,7 @@ t('öppen GOP-provet: stängd GOP, öppen GOP där ra räcker, och öppen GOP so
   assert.equal(await og.classify(FILM, st.keyframesReady(rowOf(FILM)), 60, { at: 21 }), null);
 });
 
-t('webbspelaren (mse=1): öppen GOP som inte går att börja mitt i remuxas från början och omkodas vid Fortsätt titta – inte apparna eller Safari', async () => {
+t('webbspelaren (mse=1) och AVPlayer (nhls=1, avp=1): öppen GOP som inte går att börja mitt i remuxas från början och omkodas vid Fortsätt titta – inte övriga appar', async () => {
   const flat = rowOf(FLAT), open = rowOf(FILM), closed = rowOf(CLOSED);
   assert.equal(await st.probeGop(flat), 'tc');
   const k1 = st.keyframesReady(flat)[1];
@@ -267,10 +267,25 @@ t('webbspelaren (mse=1): öppen GOP som inte går att börja mitt i remuxas frå
   assert.equal((await info(flat, `mse=1&start=${Math.ceil(k1)}`)).mode, 'transcode', 'från andra nyckelbilden');
   assert.equal(st.decide(flat, { ...st.parseCaps(new URLSearchParams('mse=1&start=21')) }).mode, 'transcode');
   assert.equal(st.decide(flat, { ...st.parseCaps(new URLSearchParams('mse=1')) }).gop, 'tc');
-  // Apparna (ingen mse), Safari (nhls=1) och Chromecast: remux som förut – deras avkodare har inte felet
+  // Apples AVPlayer (iPhone-appen och Safari: nhls=1, Apple TV-appen: avp=1): samma sak – från 14 s i en TS-remux kom
+  // bilden först vid 26 s i macOS-jobbet. Från början remux; inget gop-fält (appen spolar inte med ra=)
+  for (const q of ['nhls=1', 'avp=1', 'nhls=1&avp=1', 'mse=1&nhls=1']) {
+    const av = await info(flat, `${q}&start=21`);
+    assert.equal(av.mode, 'transcode', `${q}: Fortsätt titta kodas om`);
+    assert.match(av.reasons.join(', '), /öppen GOP – spelaren kan inte börja/);
+    const z = await info(flat, q);
+    assert.equal(z.mode, 'remux', `${q}: från början remux`);
+    assert.equal(z.gop, undefined, `${q}: inget gop-fält`);
+  }
+  // Andra appar (ingen mse, nhls eller avp) och Chromecast: remux som förut
   assert.equal((await info(flat, 'start=21')).mode, 'remux');
   assert.equal((await info(flat, 'start=0')).gop, undefined, 'apparna får inget gop-fält');
-  assert.equal((await info(flat, 'mse=1&nhls=1')).mode, 'remux');
+  // AVPlayer och öppen GOP där ra räcker: också omkodning (bilden kom vid 24,9 s i stället för 14 s); stängd GOP: remux
+  for (const q of ['nhls=1', 'avp=1']) {
+    assert.equal((await info(open, `${q}&start=21`)).mode, 'transcode', `${q}: 'ra' kodas om för AVPlayer`);
+    assert.equal((await info(open, q)).mode, 'remux', `${q}: 'ra' från början`);
+    assert.equal((await info(closed, `${q}&start=21`)).mode, 'remux', `${q}: stängd GOP`);
+  }
   // Öppen GOP där ra räcker och stängd GOP: remux även i webben. Spelaren får veta 'ra' (tömmer bufferten före en
   // spolning inom den, guardSeeks i video.js) – stängd GOP och apparna får inget gop-fält
   const ra = await info(open, 'mse=1&start=21');

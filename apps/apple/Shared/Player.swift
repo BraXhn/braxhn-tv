@@ -332,7 +332,9 @@ final class PlayerController: ObservableObject {
         watchMain(playerItem, gen: gen)
         player.replaceCurrentItem(with: playerItem)
         reporting = true
-        if start > 1 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
+        // HLS med xs: spellistan börjar själv vid start (EXT-X-START) – en seek här hamnade på nyckelbilden före
+        let url = (playerItem.asset as? AVURLAsset)?.url.absoluteString ?? ""
+        if SeekCore.needsSeek(url, at: start, duration: duration) { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
         guard isLive(gen) else { return }
         // Pausad film förblir pausad efter en omstart vid spolning (då är bilden där och inget förbereds längre)
         if play { player.play() } else { preparing = false; slowStart = false }

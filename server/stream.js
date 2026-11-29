@@ -665,7 +665,9 @@ export function computeKeyframes(it, { priority = false } = {}) {
 // ---------------- öppen GOP (TS-remux i webbläsare med hls.js) ----------------
 // opengop.js provar några nyckelbilder en gång per fil (efter indexeringen, eller när en webbspelare rapporterat ett
 // avkodningsfel). Svaret sparas bredvid nyckelbilderna (<id>-<mtime>.gop) och tas bort med dem när filen ändras.
-// decide() omkodar 'tc' direkt för klienter med mse=1 (webbspelaren med hls.js) – apparna och Safari påverkas inte.
+// decide() omkodar 'tc' vid Fortsätt titta för klienter med mse=1 (webbspelaren med hls.js), och både 'tc' och 'ra'
+// för Apples AVPlayer (nhls=1 eller avp=1: iPhone-, iPad- och Apple TV-appen, Safari) – övriga appar och Chromecast
+// påverkas inte.
 const gopFile = (it) => path.join(CACHE, 'keyframes', `${it.id}-${it.mtime}.gop`);
 const gopMem = new Map();
 const gopRemember = (it, v) => { if (gopMem.size > 5000) gopMem.clear(); gopMem.set(it.id, { mtime: it.mtime, v }); };
@@ -714,7 +716,7 @@ async function gopNext() {
       if (r && (at == null || r === 'tc') && keyframesReady(it)) {
         writeAtomic(gopFile(it), r);
         gopRemember(it, r);
-        if (r === 'tc') console.log(`[uppspelning] ${path.basename(it.path)}: öppen GOP som webbläsare inte kan börja mitt i – omkodas för webbspelaren${at != null ? ` (rapporterat vid ${Math.round(at)} s)` : ''}`);
+        if (r === 'tc') console.log(`[uppspelning] ${path.basename(it.path)}: öppen GOP som webbläsare och Apples spelare inte kan börja mitt i – Fortsätt titta omkodas${at != null ? ` (rapporterat vid ${Math.round(at)} s)` : ''}`);
       }
     }
   } catch (e) { console.warn('[öppen GOP]', it.path, e.message); }
@@ -762,6 +764,8 @@ export function parseCaps(q, ua = '') {
     start: Math.max(0, Math.min(1e6, parseFloat(q.get('start')) || 0)),
     // Spelaren använder webbläsarens egen HLS (Safari på iPhone/iPad/Mac) i stället för hls.js
     nativeHls: q.get('nhls') === '1',
+    // Apples AVPlayer (Apple TV-appen; iPhone/iPad-appen och Safari skickar nhls=1, som räknas likadant) – se decide
+    avPlayer: q.get('avp') === '1',
     // Tittarkomfort: nattläge (jämnare ljudnivå) och tydligare dialog – ljudet omkodas med filter
     night: q.get('night') === '1', dialog: q.get('dialog') === '1',
     // Klienten väljer ljudspår själv i direktuppspelad fil (Google TV-appen) – ett annat spår än standardspåret
@@ -816,9 +820,14 @@ export function decide(it, o) {
   // nyckelbilden är alltid IDR, och remux startar snabbast. Börjar uppspelningen efter andra nyckelbilden (Fortsätt
   // titta) kodas bilden om direkt. Spolning i en sådan remux: spelaren byter själv till omkodning (gop i svaret).
   // gop 'ra' (öppen GOP där ra räcker) går också till webbspelaren: den tömmer bufferten före en spolning inom den (video.js)
+  // Apples AVPlayer (nhls=1, avp=1) klarar varken 'tc' eller 'ra': börjar TS-remuxen på en nyckelbild som inte är IDR
+  // spelar ljudet men bilden kommer först många sekunder senare (macOS-jobbet, Fortsätt titta från 14 s: första bilden
+  // vid 26 s ('tc') och 24,9 s ('ra') – lika med och utan seek, med seek-tolerans 0 och med ra=). Därför omkodas
+  // Fortsätt titta i alla filer med öppen GOP där. Från början remuxas de som förut (första nyckelbilden är IDR).
   const gopKind = o.mse && !o.nativeHls && v?.codec === 'h264' ? gopOf(it) : null;
+  const avTc = (o.nativeHls || o.avPlayer) && v?.codec === 'h264' && ['tc', 'ra'].includes(gopOf(it));
   const kf2 = (keyframesReady(it) || [])[1] ?? 0;
-  const gopTc = gopKind === 'tc' && (o.start || 0) >= kf2 - 0.05;
+  const gopTc = (gopKind === 'tc' || avTc) && (o.start || 0) >= kf2 - 0.05;
   if (!comfort && !fam && !burn && !scale && !tonemap && vOk && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
   else if (!burn && !scale && !tonemap && !gopTc && o.force !== 'transcode' && v?.codec === 'h264' && !is10bit(v) && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
   else if (!burn && !scale && !tonemap && o.force !== 'transcode' && v?.codec === 'hevc' && vOk && (o.assumeKf || remuxBounds(it, 'fmp4'))) {
@@ -838,7 +847,7 @@ export function decide(it, o) {
   if (mode === 'remux') reasons.push((fmt === 'fmp4' ? `${it.hdr ? it.hdr.toUpperCase() + '-' : ''}HEVC kopieras utan omkodning` : 'bilden kopieras utan omkodning') +
     (am === 'aac' ? ', ljudet konverteras till AAC' : am === 'eac3' ? ', surroundljud konverteras till Dolby Digital Plus 5.1' : ''));
   if (mode !== 'direct' && am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)) reasons.push(`${aSel.codec === 'eac3' ? 'Dolby Digital Plus/Atmos' : 'Dolby Digital'} skickas orört`);
-  if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push('öppen GOP – webbläsaren kan inte börja spela mitt i filen utan omkodning');
+  if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(`öppen GOP – ${gopKind === 'tc' ? 'webbläsaren' : 'spelaren'} kan inte börja spela mitt i filen utan omkodning`);
   if (mode === 'transcode' && !reasons.length) {
     if (!vOk) reasons.push(v?.codec === 'h264' && is10bit(v) ? 'H.264 i 10 bitar stöds inte av enheten' : `videoformatet ${v?.codec || '?'} stöds inte av enheten`);
     else if (['h264', 'hevc'].includes(v?.codec) && !keyframesReady(it)) reasons.push('nyckelbilder ej indexerade än');
@@ -846,7 +855,7 @@ export function decide(it, o) {
   }
   if ((mode === 'remux' || mode === 'transcode') && !o.assumeKf) computeKeyframes(it).catch(() => {});
   // Indexerad före öppen GOP-provet (äldre installation): prova nu, så att nästa uppspelning väljer rätt
-  if (o.mse && mode === 'remux' && fmt === 'ts' && !o.assumeKf && gopOf(it) == null && keyframesReady(it)) probeGop(it).catch(() => {});
+  if ((o.mse || o.nativeHls || o.avPlayer) && mode === 'remux' && fmt === 'ts' && !o.assumeKf && gopOf(it) == null && keyframesReady(it)) probeGop(it).catch(() => {});
   if (comfort) reasons.push(o.night && o.dialog ? 'nattläge och tydligare dialog' : o.night ? 'nattläge' : 'tydligare dialog');
   if (fam) reasons.push('familjefiltret tystar svordomar');
   // Utanför hemmet vid omkodning: ljudet blir AAC stereo 128 kbit/s (surround och Dolby tar 0,4–0,6 Mbit/s

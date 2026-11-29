@@ -9,7 +9,8 @@
 //
 // Fall med startposition (Fortsätt titta) har "api" i stället för "url": programmet frågar själv servern
 // (/playback med start=, Bearer-token) precis som appen och Safari, och spelar strömmen från positionen:
-//   flow "app":    iOS/tvOS-appen – SeekCore.withStart (xs → EXT-X-START) och player.seek till positionen (startMain)
+//   flow "app":    iOS/tvOS-appen – SeekCore.withStart (xs → EXT-X-START); player.seek bara om needsSeek (startMain)
+//   flow "oldapp": appen före needsSeek – xs och alltid player.seek (seeken flyttade starten till nyckelbilden före)
 //   flow "safari": webbspelaren i Safari – adressen som servern gav (servern lägger till xs vid nhls=1), ingen seek
 //   flow "plain":  kontroll – xs tas bort och ingen seek: spelaren ska börja på 0 (visar att mätningen märker det)
 // restartAt: spolning i en omkodning – appens och Safaris omstart vid målet (/playback med start= och prev=pid).
@@ -55,6 +56,9 @@ struct Outcome: Encodable {
     var restartWait: Double?
     var restartPlayed: Double?
     var wallRestart: Double?
+    // Förloppet fram till första bilden: ändringar i läge, tid och buffert (felsökning)
+    var timeline: [String] = []
+    var firstFrameAt: Double?
 }
 
 /// Kör huvudtrådens körslinga tills villkoret är uppfyllt eller tiden gått ut
@@ -141,6 +145,18 @@ func withStart(_ url: String, at start: Double) -> String {
     return items.isEmpty ? path : path + "?" + items.joined(separator: "&")
 }
 
+/// Samma som SeekCore.needsSeek: appen spolar själv bara när spellistan inte börjar vid start (xs → EXT-X-START)
+func needsSeek(_ url: String, at start: Double, duration: Double) -> Bool {
+    guard start.isFinite, start > 1 else { return false }
+    guard url.contains("/hls/master.m3u8"), let r = url.range(of: "[?&]xs=[0-9]+(&|$)", options: .regularExpression) else { return true }
+    guard let xs = Int(url[r].drop(while: { $0 != "=" }).dropFirst().prefix(while: { $0.isNumber })) else { return true }
+    if duration > 0, Double(xs) >= duration - 1 { return true }
+    return xs != Int(start)
+}
+
+/// Seek klar (completion handler, som await player.seek i appen)
+final class Flag: @unchecked Sendable { var done = false }
+
 /// Samma som SeekCore.pidOf: pid i strömmens adress
 func pidOf(_ u: String) -> String? {
     guard let r = u.range(of: "[?&]pid=[0-9a-f]{8}(&|$)", options: .regularExpression) else { return nil }
@@ -182,7 +198,7 @@ func openStream(_ c: Case, at t: Double, prev: String?) -> (url: String?, mode: 
     let mode = r.json?["mode"] as? String ?? ""
     guard let abs = URL(string: path, relativeTo: api)?.absoluteURL.absoluteString else { return (nil, mode, "ogiltig ström-URL") }
     switch c.flow ?? "app" {
-    case "app": return (mode == "direct" ? abs : withStart(abs, at: t), mode, nil)
+    case "app", "oldapp": return (mode == "direct" ? abs : withStart(abs, at: t), mode, nil)
     case "plain": return (withStart(abs, at: 0), mode, nil)
     default: return (abs, mode, nil)
     }
@@ -204,7 +220,33 @@ func runStart(_ c: Case) -> Outcome {
     func pull() {
         guard let it = item, let o = output else { return }
         let t = it.currentTime()
-        if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: nil) != nil { r.frames += 1; gotFrame = true }
+        var shown = CMTime.invalid
+        if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &shown) != nil {
+            r.frames += 1
+            if !gotFrame, r.firstFrameAt == nil { r.firstFrameAt = shown.isValid ? shown.seconds : t.seconds }
+            gotFrame = true
+        }
+    }
+    /// En rad i förloppet när något ändrats: väggtid, spelarens tid, läge, orsak till väntan, buffrat och bild
+    var lastLine = ""
+    func note(_ since: Date) {
+        guard let it = item, r.timeline.count < 80 else { return }
+        let st: String
+        switch player.timeControlStatus {
+        case .playing: st = "spelar"
+        case .paused: st = "paus"
+        default: st = "väntar(" + (player.reasonForWaitingToPlay?.rawValue ?? "") + ")"
+        }
+        let ranges = it.loadedTimeRanges.map { v -> String in
+            let x = v.timeRangeValue
+            return String(format: "%.1f–%.1f", x.start.seconds, (x.start + x.duration).seconds)
+        }.joined(separator: ",")
+        let key = "\(st) [\(ranges)] bild=\(gotFrame) lik=\(it.isPlaybackLikelyToKeepUp)"
+        let cur = player.currentTime().seconds
+        if key != lastLine {
+            lastLine = key
+            r.timeline.append(String(format: "%.2f s: tid %.2f ", Date().timeIntervalSince(since), cur) + key)
+        }
     }
     func collect() {
         guard let it = item else { return }
@@ -224,17 +266,20 @@ func runStart(_ c: Case) -> Outcome {
         it.add(o)
         item = it; output = o; gotFrame = false
         player.replaceCurrentItem(with: it)
-        // Appen väntar på seek innan play (await player.seek). Utan completion handler (@Sendable i nyare SDK:er):
-        // vänta tills posten är klar och tiden hamnat vid målet (högst 60 s)
-        let appSeek = (c.flow ?? "app") == "app" && t > 1
-        if appSeek { player.seek(to: CMTime(seconds: t, preferredTimescale: 600)) }
-        _ = spin(90) { it.status != .unknown }
+        // Appen (startMain) spolar bara när spellistan inte själv börjar vid t (needsSeek) och väntar på seek innan play.
+        // oldapp: appen före needsSeek – seek alltid (den hamnade på nyckelbilden före t)
+        let flow = c.flow ?? "app"
+        let appSeek = (flow == "app" && needsSeek(url, at: t, duration: 0)) || (flow == "oldapp" && t > 1)
+        let seekDone = Flag()
+        if appSeek { player.seek(to: CMTime(seconds: t, preferredTimescale: 600)) { _ in seekDone.done = true } }
+        _ = spin(90) { note(t0); return it.status != .unknown }
         guard it.status == .readyToPlay else { return nil }
-        if appSeek { _ = spin(60) { abs(player.currentTime().seconds - t) < 1 || failed() } }
+        if appSeek { _ = spin(60) { note(t0); return seekDone.done || failed() } }
         let ready = player.currentTime().seconds
         player.play()
         // Första bilden: en avkodad bild och spelaren spelar (tiden går)
-        _ = spin(90) { pull(); return (gotFrame && player.timeControlStatus == .playing) || failed() }
+        _ = spin(90) { pull(); note(t0); return (gotFrame && player.timeControlStatus == .playing) || failed() }
+        note(t0)
         guard gotFrame, !failed() else { return nil }
         return (ready, player.currentTime().seconds, Date().timeIntervalSince(t0))
     }
@@ -299,10 +344,11 @@ for c in cases {
         var line = "[\(mark)] \(r.name): \(r.status) \(r.mode ?? ""), start \(f1(r.startAsked)) s → spelar vid \(f1(r.startPos)) s"
         line += " efter \(f1(r.startWait)) s (vid readyToPlay \(f1(r.readyPos)) s)"
         if r.restartAsked != nil { line += " · omstart \(f1(r.restartAsked)) s → \(f1(r.restartPos)) s efter \(f1(r.restartWait)) s" }
-        line += ", \(r.frames) bilder"
+        line += ", \(r.frames) bilder, första bildens tid \(f1(r.firstFrameAt)) s"
         if let e = r.error { line += " – " + e }
         print(line)
         for e in r.errorLog { print("      errorLog: \(e)") }
+        for e in r.timeline { print("      förlopp: \(e)") }
         continue
     }
     print("[\(mark)] \(r.name): \(r.status), spelat \(String(format: "%.1f", r.played)) s, efter spolning \(String(format: "%.1f", r.seekPlayed)) s, \(r.frames) bilder, \(r.size) \(r.codecs.joined(separator: ","))\(r.error.map { " – " + $0 } ?? "")")

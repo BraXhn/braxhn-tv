@@ -95,9 +95,12 @@ test('AVPlayerCheck.swift gör som appen: samma withStart och pidOf som SeekCore
   assert.equal(body(check, 'func withStart(_ url: String, at start: Double) -> String'), body(seek, 'static func withStart(_ url: String, at start: Double) -> String'));
   // pidOf i appen tar emot String? – regeln (mönstret) ska vara densamma
   assert.ok(check.includes('"[?&]pid=[0-9a-f]{8}(&|$)"') && seek.includes('"[?&]pid=[0-9a-f]{8}(&|$)"'));
-  // Appen: seek till positionen efter replaceCurrentItem (startMain), withStart både vid start och vid omstart med prev
+  assert.equal(body(check, 'func needsSeek(_ url: String, at start: Double, duration: Double) -> Bool'), body(seek, 'static func needsSeek(_ url: String, at start: Double, duration: Double) -> Bool'));
+  // Appen: seek till positionen efter replaceCurrentItem (startMain) bara när spellistan inte själv börjar där
+  // (needsSeek), withStart både vid start och vid omstart med prev
   const player = read('apps', 'apple', 'Shared', 'Player.swift');
-  assert.match(player, /replaceCurrentItem\(with: playerItem\)[\s\S]{0,120}if start > 1 \{ _ = await player\.seek/);
+  assert.match(player, /replaceCurrentItem\(with: playerItem\)[\s\S]{0,300}if SeekCore\.needsSeek\(url, at: start, duration: duration\) \{ _ = await player\.seek/);
+  assert.match(check, /\(flow == "app" && needsSeek\(url, at: t, duration: 0\)\)/);
   assert.match(player, /name: "prev", value: pid/);
   assert.match(check, /if appSeek \{ player\.seek\(to: CMTime\(seconds: t/);
   assert.match(check, /q \+= "&prev=\\\(p\)"/);

@@ -91,6 +91,18 @@ enum SeekCore {
         return items.isEmpty ? path : path + "?" + items.joined(separator: "&")
     }
 
+    /// Behöver spelaren själv spola till start (player.seek)? Inte när adressen har xs för samma sekund: spellistans
+    /// EXT-X-START (PRECISE=YES) börjar då exakt där. En seek med standardtoleransen flyttade i stället starten bakåt
+    /// till nyckelbilden före (macOS-jobbet: TS-remux från 14 s började vid 12 s; i en film kan det vara 10 s).
+    /// Direktuppspelning, adresser utan xs och ett xs som servern inte gör EXT-X-START av (sista sekunden) spolas.
+    static func needsSeek(_ url: String, at start: Double, duration: Double) -> Bool {
+        guard start.isFinite, start > 1 else { return false }
+        guard url.contains("/hls/master.m3u8"), let r = url.range(of: "[?&]xs=[0-9]+(&|$)", options: .regularExpression) else { return true }
+        guard let xs = Int(url[r].drop(while: { $0 != "=" }).dropFirst().prefix(while: { $0.isNumber })) else { return true }
+        if duration > 0, Double(xs) >= duration - 1 { return true }
+        return xs != Int(start)
+    }
+
     /// Frågan om vad servern har klart för strömmen (samma frågesträng som mastern: pid och mediatoken följer med)
     static func readyURL(_ master: String) -> String {
         master.replacingOccurrences(of: "/hls/master.m3u8", with: "/hls/ready")

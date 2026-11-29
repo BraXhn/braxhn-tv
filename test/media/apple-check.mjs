@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { generate, linkLibrary } from './sources.mjs';
+import { generate, linkLibrary, SOURCES } from './sources.mjs';
 import { startServer, PW } from './server.mjs';
 import { parseMaster } from './hlscheck.mjs';
 import { segmentProxy, judgeStart, pidOf } from './startlog.mjs';
@@ -34,8 +34,9 @@ const sh = (cmd, args, opts = {}) => new Promise((ok) => {
 });
 
 const SAFARI = 'c=mp4&v=h264,hevc&a=aac,mp3,ac3,eac3&nhls=1';
-const IOS_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&nhls=1';
-const TV_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0';
+// Som AppModel.capabilities: avp=1 på både iPhone och Apple TV, nhls=1 bara på iPhone/iPad
+const IOS_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1&nhls=1';
+const TV_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1';
 // required: false = underlag (resultatet visas men stoppar inte jobbet)
 const ALL = [
   { name: 'HEVC HDR10 fMP4-remux (PQ, E-AC-3)', src: 'hevc-hdr10', q: SAFARI + '&hdr=1' },
@@ -56,13 +57,27 @@ const ALL = [
 // restartAt: spolning i en omkodning, omstart vid målet (/playback med start= och prev=). want: läget servern ska välja.
 const START = [
   { name: 'Fortsätt titta: Safari, HEVC fMP4-remux från 14 s', src: 'hevc-8', q: SAFARI + '&hdr=1', flow: 'safari', start: 14, want: 'remux' },
-  { name: 'Fortsätt titta: iOS-appen, H.264 TS-remux från 14 s', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 14, want: 'remux' },
-  { name: 'Fortsätt titta: tvOS-appen (xs från appen), TS-remux med AC-3 från 14 s', src: 'h264-mkv-opengop', q: TV_APP, flow: 'app', start: 14, want: 'remux', required: false },
+  // Öppen GOP som inte går att börja mitt i ('tc', opengop.js): i en TS-remux kom AVPlayers bild först vid 26 s
+  // (ljudet spelade från 14 s) – med och utan seek, med seek-tolerans 0 och med ra=. Servern kodar därför om.
+  // Med avp=1 (Apple TV) och nhls=1 (iPhone, Safari).
+  { name: 'Fortsätt titta: iOS-appen, H.264 med öppen GOP från 14 s (omkodas)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 14, want: 'transcode' },
+  { name: 'Fortsätt titta: tvOS-appen (xs från appen), öppen GOP med AC-3 från 14 s (omkodas)', src: 'h264-mkv-opengop', q: TV_APP, flow: 'app', start: 14, want: 'transcode', required: false },
+  { name: 'Fortsätt titta: Safari, H.264 med öppen GOP från 14 s (omkodas)', src: 'h264-mkv-opengop', q: SAFARI + '&hdr=0', flow: 'safari', start: 14, want: 'transcode', required: false },
+  // Öppen GOP där ra räcker ('ra'): som TS-remux kom bilden vid 24,9 s – omkodas också för AVPlayer
+  { name: 'Fortsätt titta: iOS-appen, öppen GOP där ra räcker, från 14 s (omkodas)', src: 'h264-opengop-ra', q: IOS_APP, flow: 'app', start: 14, want: 'transcode' },
+  // Stängd GOP i TS: spellistans EXT-X-START börjar vid 14 s; appens seek (före needsSeek) flyttade starten till 12 s
+  { name: 'Fortsätt titta: iOS-appen, H.264 TS-remux (stängd GOP) från 14 s', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'app', start: 14, want: 'remux' },
+  { name: 'Underlag: appen före needsSeek (alltid seek), TS-remux (stängd GOP) från 14 s', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'oldapp', start: 14, want: 'remux', required: false },
   { name: 'Fortsätt titta: Safari, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: SAFARI + '&hdr=0', flow: 'safari', start: 14, restartAt: 24, want: 'transcode' },
   { name: 'Fortsätt titta: iOS-appen, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: IOS_APP, flow: 'app', start: 14, restartAt: 24, want: 'transcode' },
   { name: 'Fortsätt titta: tvOS-appen, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: TV_APP, flow: 'app', start: 14, restartAt: 24, want: 'transcode', required: false },
-  { name: 'Kontroll: utan xs börjar AVPlayer på segment 0', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'plain', start: 14, want: 'remux' }
+  { name: 'Kontroll: utan xs börjar AVPlayer på segment 0', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'plain', start: 14, want: 'remux' }
 ];
+// Öppen GOP där ra räcker (x264 med fast antal B-bilder, som FILM i test/open-gop-seek.test.js) – bara här
+const EXTRA = [{ id: 'h264-opengop-ra', ext: '.mkv', fast: true, openGop: true,
+  args: () => ['-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=25:d=30', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=30', '-map', '0', '-map', '1',
+    '-c:v', 'libx264', '-preset', 'superfast', '-bf', '2', '-x264-params', 'keyint=48:min-keyint=4:open-gop=1:b-pyramid=normal:scenecut=0:b-adapt=0',
+    '-pix_fmt', 'yuv420p', '-c:a', 'ac3', '-b:a', '192k'] }];
 const CASES = ONLY_START ? [] : ALL;
 // Webbspelaren i WebKit: källa och förväntat läge (HEVC-remux om WebKit anger HEVC, annars omkodning)
 const WEB = ONLY_START ? [] : [{ name: 'Webbspelaren: HEVC (remux om WebKit klarar HEVC)', src: 'hevc-8' }, { name: 'Webbspelaren: H.264 High 10 (omkodning)', src: 'h264-hi10', mode: 'transcode' }];
@@ -86,7 +101,7 @@ function startRow(c, x) {
 const results = [];
 const root = path.join(OUT, 'server');
 fs.mkdirSync(root, { recursive: true });
-const sources = linkLibrary(await generate({ ids: [...new Set([...CASES, ...WEB, ...START].map(c => c.src))], log: console.log }), path.join(root, 'media', 'Filmer'));
+const sources = linkLibrary(await generate({ ids: [...new Set([...CASES, ...WEB, ...START].map(c => c.src))], sources: [...SOURCES, ...EXTRA], log: console.log }), path.join(root, 'media', 'Filmer'));
 const srv = await startServer({ root, media: path.join(root, 'media') });
 // AVPlayer når servern genom mellanhanden i startfallen, så att varje segment den hämtar loggas
 const proxy = await segmentProxy(srv.base);
