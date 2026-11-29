@@ -31,7 +31,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Strings.init(this); Api.init(this); Home.init(this)
-        OfflineSync.init(this); Downloads.init(this) // nedladdningarna behöver profilen ur OfflineSync
+        OfflineSync.init(this); Downloads.init(this); AudioDownloads.init(this) // nedladdningarna behöver profilen ur OfflineSync, ljudet mapparna
     }
 }
 

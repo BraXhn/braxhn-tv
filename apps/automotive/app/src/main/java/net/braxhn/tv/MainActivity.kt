@@ -672,7 +672,10 @@ fun DownloadRow(item: MediaItem) {
 @Composable
 fun DownloadsList(push: (Screen) -> Unit) {
     val records by Downloads.records.collectAsState()
+    val audio by AudioDownloads.records.collectAsState()
     val notice by Downloads.notice.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // T.ex. att titlar togs bort för att profilen inte får se dem längre
         notice?.let { n ->
@@ -681,13 +684,25 @@ fun DownloadsList(push: (Screen) -> Unit) {
                 TextButton(onClick = { Downloads.notice.value = null }) { Text(tr(R.string.close)) }
             }
         }
-        if (records.isEmpty()) Text(tr(R.string.downloads_empty), color = Color.Gray)
+        if (records.isEmpty() && audio.isEmpty()) Text(tr(R.string.downloads_empty), color = Color.Gray)
         records.forEach { r ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(r.title, fontWeight = FontWeight.SemiBold); Text("${r.subtitle} · ${r.size / 1_000_000} MB", color = Color.Gray, fontSize = 13.sp) }
                 // Spelas direkt från filen – fungerar utan nät (titelsidan kräver servern)
                 TextButton(onClick = { push(Screen.Play(r.id, OfflineSync.resumeAt(r.id), null, null)) }) { Text(tr(R.string.play)) }
                 TextButton(onClick = { Downloads.remove(r.id) }) { Text(tr(R.string.remove)) }
+            }
+        }
+        // Ljudböcker och poddavsnitt: spelas i ljudspelaren (och bilens mediaspelare) från filerna, även utan nät
+        audio.forEach { r ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(r.title, fontWeight = FontWeight.SemiBold)
+                    Text(listOfNotNull(r.author ?: tr(if (r.kind == ProgressQueue.BOOK) R.string.audiobook else R.string.podcast), "${r.size / 1_000_000} MB").joinToString(" · "),
+                        color = Color.Gray, fontSize = 13.sp)
+                }
+                TextButton(onClick = { scope.launch { AudioRemote.play(context, ListenEntry(if (r.kind == ProgressQueue.BOOK) "book" else "podcast", r.id, r.title)) } }) { Text(tr(R.string.play)) }
+                TextButton(onClick = { AudioDownloads.remove(r) }) { Text(tr(R.string.remove)) }
             }
         }
     }

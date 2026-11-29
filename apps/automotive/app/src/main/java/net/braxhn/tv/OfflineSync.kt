@@ -180,10 +180,10 @@ object OfflineSync {
         synchronized(lock) { saveScreen(sc, s, ScreenClock.fresh(s.toCore(), loadScreen(sc)?.entries ?: emptyList())) }
     }
 
-    /** Får profilen spela nu, utan kontakt med servern? */
-    fun gateNow(): ScreenGate {
+    /** Får profilen spela nu, utan kontakt med servern? audio = ljudbok eller poddavsnitt (räknas bara när regeln gäller ljud) */
+    fun gateNow(audio: Boolean = false): ScreenGate {
         val sc = scope() ?: return ScreenGate(true, null)
-        return synchronized(lock) { ScreenClock.gate(loadScreen(sc), ZonedDateTime.now()) }
+        return synchronized(lock) { ScreenClock.gate(loadScreen(sc), ZonedDateTime.now(), audio) }
     }
 
     /**
@@ -216,7 +216,8 @@ object OfflineSync {
             if (sent.isEmpty()) return
             val body = buildJsonObject {
                 put("device", deviceId())
-                put("entries", JsonArray(sent.map { e -> buildJsonObject { put("id", e.id); put("at", e.at); put("seconds", e.seconds); put("audio", e.audio) } }))
+                put("entries", JsonArray(sent.map { e -> buildJsonObject { ScreenClock.fields(e).forEach { (k, v) -> when (v) {
+                    is String -> put(k, v); is Boolean -> put(k, v); is Number -> put(k, v) } } } }))
             }
             val r = try { Api.json.decodeFromString<OfflineResult>(Api.post("/api/screentime/offline", body)) }
                 catch (e: ApiException) { if (e.code == 404) synchronized(lock) { noOffline.add(sc) }; return }

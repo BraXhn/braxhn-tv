@@ -61,7 +61,7 @@ object Session {
         if (Downloads.needsOwner()) runCatching { Api.get<ProfileList>("/api/profiles") }.getOrNull()
             ?.profiles?.firstOrNull { it.owner }?.let { Downloads.learnOwner(it.id) }
         // Får kontot inte ladda ner längre, eller profilen inte se en nedladdad titel, tas den bort (i bakgrunden)
-        Api.appScope.launch { runCatching { Downloads.online(u.canDownload) } }
+        Api.appScope.launch { runCatching { Downloads.online(u.canDownload) }; runCatching { AudioDownloads.online(u.canDownload) } }
     }
 
     /** Glöm profilens läge (utloggning, profilbyte) tills nästa refresh() */

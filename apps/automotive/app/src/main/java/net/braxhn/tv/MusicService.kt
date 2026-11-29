@@ -10,6 +10,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.Player
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
@@ -33,6 +34,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.Serializable
@@ -69,6 +73,8 @@ import java.util.concurrent.ConcurrentHashMap
  * Android Auto (telefonen i bilen) visar bara ett fåtal flikar överst – där blir roten Musik / Ljudböcker / Poddar
  * och musikens mappar ligger under Musik. Bilens egen mediaspelare (Android Automotive) får trädet som förut.
  * Spår får id "t:<spår>:<sammanhang>" så att hela albumet/listan köas när man väljer en låt.
+ * Nedladdade ljudböcker och poddavsnitt (OfflineAudio.kt) spelas från filerna, även utan nät: samma id ("b:", "pe:"),
+ * och mappen Nedladdat i roten fungerar när servern inte svarar. Knappen Ladda ner står bredvid sovtimern.
  */
 @OptIn(UnstableApi::class)
 class MusicService : MediaLibraryService() {
@@ -93,6 +99,11 @@ class MusicService : MediaLibraryService() {
     private var sleepShownMin = -1
     private var sleepJob: Job? = null
     private val sleepCommand = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
+    private val downloadCommand = SessionCommand(CMD_DOWNLOAD, Bundle.EMPTY)
+    /** Det som spelas från en nedladdad fil just nu (AudioKey.of, t.ex. "b12"), null = ström eller musik */
+    @Volatile private var localNow: String? = null
+    /** Tiden som spelats sedan förra framsteget (skärmtid utan nät för nedladdade filer) */
+    private val clock = PlayClock()
 
     /** Bläddringsträdet cachas en kort stund – bilens mediaspelare frågar ofta efter samma sida */
     private class Cached(val at: Long, val items: List<MediaItem>)
@@ -109,7 +120,8 @@ class MusicService : MediaLibraryService() {
             if (t != null) spec.withAdditionalHeaders(mapOf("Authorization" to "Bearer $t")) else spec
         }
         val player = ExoPlayer.Builder(this)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(authed))
+            // DefaultDataSource: nedladdade filer (file://) och strömmar (http) – en ren http-källa kan inte öppna filer
+            .setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(this, authed)))
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .build()
@@ -128,10 +140,15 @@ class MusicService : MediaLibraryService() {
             }
         }
         session = MediaLibrarySession.Builder(this, skipping, Callback()).build()
-        session?.setCustomLayout(ImmutableList.of(sleepButton()))
+        updateSleepButton()
         // Spara position för ljudböcker och poddar var 15:e sekund och vid paus
         player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) saveSpoken(player) }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                clock.playing(isPlaying, System.currentTimeMillis())
+                if (!isPlaying) saveSpoken(player)
+                // Nedladdad fil: skärmtiden enligt senaste kända status och tiden som räknats i appen
+                else if (localNow != null) OfflineSync.gateNow(audio = true).takeIf { !it.allowed }?.let { blockSpoken(OfflineSync.message(it)) }
+            }
             // Spelade låtar syns under "Spelat nyligen" (som i webben och iOS)
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 val p = mediaItem?.mediaId?.split(":") ?: return
@@ -141,6 +158,7 @@ class MusicService : MediaLibraryService() {
                 player.setVolume(baseVolume * fade)
                 player.setSkipSilenceEnabled(p[0] == "pe" && Api.skipSilence)
                 if (tid != null) Api.appScope.launch { runCatching { Api.post("/api/music/tracks/$tid/played") } }
+                updateSleepButton() // Ladda ner gäller boken/avsnittet som spelas
             }
             // Byte av fil/avsnitt: spara slutpositionen för det föregående
             override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
@@ -152,6 +170,12 @@ class MusicService : MediaLibraryService() {
         scope.launch(Dispatchers.Main) { while (true) { delay(15000); if (player.isPlaying) saveSpoken(player) } }
         // Ny inloggning: läs om bibliotek och bläddringsträd
         scope.launch { Api.token.collect { libsLoaded = false; childCache.clear() } }
+        // Nedladdat ändras: mappen Nedladdat och knappen Ladda ner
+        scope.launch(Dispatchers.Main) {
+            AudioDownloads.records.combine(AudioDownloads.active) { a, b -> a to b }.collect {
+                childCache.remove(ROOT); childCache.remove(AUTO_ROOT); updateSleepButton()
+            }
+        }
     }
 
     // ---------- jämn ljudnivå och sovtimer ----------
@@ -178,7 +202,56 @@ class MusicService : MediaLibraryService() {
             .build()
     }
 
-    private fun updateSleepButton() { session?.setCustomLayout(ImmutableList.of(sleepButton())) }
+    /** Sovtimern och, för en bok eller ett poddavsnitt som inte är nedladdat, Ladda ner (bara med rätten att ladda ner) */
+    private fun updateSleepButton() {
+        val s = session ?: return
+        val dl = downloadButton()
+        s.setCustomLayout(if (dl != null) ImmutableList.of(sleepButton(), dl) else ImmutableList.of(sleepButton()))
+    }
+
+    /** Boken/avsnittet som spelas: (slag, id) ur mediaId "bf:<bok>:<fil>" eller "pe:<avsnitt>" */
+    private fun spokenOf(mediaId: String?): Pair<String, Int>? {
+        val p = mediaId?.split(":") ?: return null
+        val id = p.getOrNull(1)?.toIntOrNull() ?: return null
+        return when (p[0]) { "bf", "b" -> ProgressQueue.BOOK to id; "pe" -> ProgressQueue.POD to id; else -> null }
+    }
+
+    private fun downloadButton(): CommandButton? {
+        val (kind, id) = spokenOf(exo?.currentMediaItem?.mediaId) ?: return null
+        if (!Session.canDownload.value) return null
+        val key = AudioKey.of(kind, id)
+        val p = AudioDownloads.active.value[key]
+        val name = when {
+            AudioDownloads.local(kind, id) != null -> getString(R.string.audio_downloaded)
+            p != null -> getString(R.string.audio_downloading, Math.round(p * 100))
+            else -> getString(R.string.audio_download)
+        }
+        return CommandButton.Builder().setDisplayName(name).setIconResId(R.drawable.ic_download).setSessionCommand(downloadCommand).build()
+    }
+
+    /** Ladda ner boken/avsnittet som spelas (inget händer om det redan är nedladdat eller på väg) */
+    private fun downloadCurrent() {
+        val (kind, id) = spokenOf(exo?.currentMediaItem?.mediaId) ?: return
+        AudioDownloads.start(kind, id)
+        updateSleepButton()
+    }
+
+    /**
+     * Skärmtiden är slut (enligt servern eller appens egen räkning utan nät) eller en vuxen stoppade: pausa och visa
+     * beskedet i bilens/telefonens mediaspelare (som undertitel) och som en kort text
+     */
+    private fun blockSpoken(msg: String) {
+        scope.launch(Dispatchers.Main) {
+            val p = exo ?: return@launch
+            p.pause()
+            val i = p.currentMediaItemIndex
+            p.currentMediaItem?.let { mi ->
+                if (mi.mediaMetadata.subtitle?.toString() != msg)
+                    p.replaceMediaItem(i, mi.buildUpon().setMediaMetadata(mi.mediaMetadata.buildUpon().setSubtitle(msg).setArtist(msg).build()).build())
+            }
+            android.widget.Toast.makeText(this@MusicService, msg, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
 
     /** Av → 15 → 30 → 45 → 60 min → när låten/avsnittet tar slut → Av */
     private fun cycleSleep() = setSleep(when { sleepMode == 0 -> 15; sleepMode in 1..45 -> sleepMode + 15; sleepMode >= 60 -> -1; else -> 0 })
@@ -230,10 +303,12 @@ class MusicService : MediaLibraryService() {
                 val bookId = p.getOrNull(1)?.toIntOrNull() ?: return
                 val b = currentBook?.takeIf { it.id == bookId } ?: return
                 val f = b.files.getOrNull(p.getOrNull(2)?.toIntOrNull() ?: return) ?: return
-                Api.appScope.launch { sendSpoken(ProgressQueue.BOOK, bookId, f.offset + pos) }
+                val local = localNow == AudioKey.of(ProgressQueue.BOOK, bookId)
+                Api.appScope.launch { sendSpoken(ProgressQueue.BOOK, bookId, f.offset + pos, local) }
             }
             "pe" -> { val epId = p.getOrNull(1)?.toIntOrNull() ?: return
-                Api.appScope.launch { sendSpoken(ProgressQueue.POD, epId, pos) } }
+                val local = localNow == AudioKey.of(ProgressQueue.POD, epId)
+                Api.appScope.launch { sendSpoken(ProgressQueue.POD, epId, pos, local) } }
         }
     }
 
@@ -243,16 +318,38 @@ class MusicService : MediaLibraryService() {
     /**
      * Skickar bokens/avsnittets position. Kommer den inte fram sparas den i kön och skickas med at senare (OfflineSync).
      * Pågår ett anrop redan sparas positionen direkt i kön (den senaste per titel gäller och skickas i ordning).
+     * local = spelas från en nedladdad fil: utan svar räknas tiden som skärmtid i appen (lämnas in med audio: true), och
+     * positionen sparas också för nästa start utan nät. Svaret kan säga stopp (skärmtiden slut, en vuxen stoppade).
      */
-    private suspend fun sendSpoken(kind: String, id: Int, position: Double) {
-        if (!spokenBusy.compareAndSet(false, true)) { OfflineSync.savePosition(id, position, 0.0, kind); return }
+    private suspend fun sendSpoken(kind: String, id: Int, position: Double, local: Boolean) {
+        if (!spokenBusy.compareAndSet(false, true)) {
+            OfflineSync.savePosition(id, position, 0.0, kind)
+            if (local) AudioDownloads.notePosition(kind, id, position, System.currentTimeMillis(), sent = false)
+            return
+        }
         val started = System.currentTimeMillis()
+        val secs = clock.take(started)
         val now = PendingProgress(id, Math.round(position.coerceAtLeast(0.0)), 0.0, 0L, kind)
-        val status = try { Api.post(ProgressQueue.path(now), buildJsonObject { put("position", position) }); 200 }
+        var reply: String? = null
+        val status = try { reply = Api.post(ProgressQueue.path(now), buildJsonObject { put("position", position) }); 200 }
             catch (e: ApiException) { e.code } // 0 = inget svar (eller utloggad: då finns ingen profil att spara för)
             catch (e: java.io.IOException) { 0 }
             finally { spokenBusy.set(false) }
-        if (ProgressQueue.finished(status)) OfflineSync.flush() else OfflineSync.savePosition(id, position, 0.0, kind, started)
+        val sent = ProgressQueue.finished(status)
+        if (local) AudioDownloads.notePosition(kind, id, position, started, sent)
+        if (sent) {
+            OfflineSync.flush()
+            val r = reply?.let { runCatching { Api.json.decodeFromString<ProgressResult>(it) }.getOrNull() }
+            if (local && r != null) OfflineSync.noteScreen(r.screenTime)
+            if (r?.stop == true) blockSpoken(r.screenTime?.takeIf { !it.allowed }?.let { it.message ?: getString(R.string.player_screen_time_up) }
+                ?: getString(if (Session.kid.value) R.string.player_stopped_by_adult else R.string.player_stopped_by_admin))
+        } else {
+            OfflineSync.savePosition(id, position, 0.0, kind, started)
+            if (SpokenOffline.countsOffline(status, local)) {
+                val g = OfflineSync.playedOffline(secs, started, audio = true)
+                if (!g.allowed) blockSpoken(OfflineSync.message(g))
+            }
+        }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
@@ -309,8 +406,10 @@ class MusicService : MediaLibraryService() {
         img("/api/podcasts/${e.podcast}/image"), MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
     private fun epMedia(e: PEp) = epItem(e).buildUpon().setUri(Uri.parse(Api.absolute("/api/podcasts/episodes/${e.id}/stream"))).build()
 
-    /** Bok → kö med en post per fil, startar i rätt fil och på rätt ställe */
+    /** Bok → kö med en post per fil, startar i rätt fil och på rätt ställe. En nedladdad bok spelas från filerna. */
     private suspend fun bookQueue(id: String): MediaSession.MediaItemsWithStartPosition? {
+        id.toIntOrNull()?.let { AudioDownloads.local(ProgressQueue.BOOK, it) }?.let { localQueue(it) }?.let { return it }
+        localNow = null
         val b = Api.get<BBook>("/api/audiobooks/book/$id")
         if (b.files.isEmpty()) return null
         currentBook = b
@@ -324,6 +423,62 @@ class MusicService : MediaLibraryService() {
         }
         return MediaSession.MediaItemsWithStartPosition(items, idx, ((pos - b.files[idx].offset) * 1000).toLong().coerceAtLeast(0))
     }
+
+    // ---------- nedladdade böcker och poddavsnitt ----------
+
+    /** Ett anrop till servern som inte får hålla uppe starten utan nät (svarar den inte inom ms: null, anropet får gå klart) */
+    private suspend fun <T> quick(ms: Long, block: suspend () -> T): T? {
+        val d = Api.appScope.async { runCatching { block() }.getOrNull() }
+        return withTimeoutOrNull(ms) { d.await() }
+    }
+
+    /** Bilden: i kön den sparade filen (utan nät), i listorna serverns (bilddata för många poster blir för stort) */
+    private fun localArt(r: AudioRecord, md: MediaMetadata.Builder, data: Boolean = false): MediaMetadata.Builder {
+        val bytes = if (data) AudioDownloads.artBytes(r) else null
+        if (bytes != null) md.setArtworkData(bytes, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        else if (r.kind == ProgressQueue.BOOK && r.art) md.setArtworkUri(img("/api/audiobooks/cover/${r.id}"))
+        else if (r.podcast != null) md.setArtworkUri(img("/api/podcasts/${r.podcast}/image"))
+        return md
+    }
+
+    /**
+     * Nedladdad bok eller poddavsnitt: kön från filerna. Skärmtidens status hämtas om servern svarar (annars gäller den
+     * senaste och tiden som räknats i appen), och positionen är serverns om den svarar och inget väntar härifrån.
+     */
+    private suspend fun localQueue(r: AudioRecord): MediaSession.MediaItemsWithStartPosition? {
+        val book = r.kind == ProgressQueue.BOOK
+        quick(3000) { Api.get<ScreenTimeState>("/api/screentime") }?.let { OfflineSync.noteScreen(it) }
+        val local = AudioDownloads.localPos(r.kind, r.id)
+        val server: Pair<Double, Boolean>? = if (local != null && !local.sent) null else quick(4000) {
+            if (book) Api.get<BBook>("/api/audiobooks/book/${r.id}").let { it.position to it.finished }
+            else Api.get<PEp>("/api/podcasts/episodes/${r.id}").let { it.position to it.played }
+        }
+        val pos = AudioResume.start(server?.first, server?.second ?: false, local, r.duration)
+        val files = r.files.mapNotNull { f -> AudioDownloads.fileOf(f)?.takeIf { it.exists() }?.let { f to it } }
+        if (files.size != r.files.size || files.isEmpty()) return null
+        if (book) currentBook = BBook(r.id, r.title, r.author, r.duration, r.art, pos, false, r.files.mapIndexed { i, f -> BFile(f.id, i, f.offset, f.duration) })
+        localNow = r.key
+        val items = files.mapIndexed { i, (_, file) ->
+            val md = MediaMetadata.Builder().setTitle(r.title).setArtist(r.author).setAlbumTitle(if (book) r.title else r.author)
+                .setTrackNumber(if (book) i + 1 else null).setIsBrowsable(false).setIsPlayable(true)
+                .setMediaType(if (book) MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER else MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+            MediaItem.Builder().setMediaId(if (book) "bf:${r.id}:$i" else "pe:${r.id}").setUri(Uri.fromFile(file))
+                .setMediaMetadata(localArt(r, md, data = true).build()).build()
+        }
+        val (idx, inFile) = BookPosition.fileAt(r.files, pos)
+        return MediaSession.MediaItemsWithStartPosition(items, idx, (inFile * 1000).toLong())
+    }
+
+    /** Mappen Nedladdat: det profilen laddat ner, spelbart utan nät (samma id som i Ljudböcker och Poddar) */
+    private fun downloadedItems(): List<MediaItem> = AudioDownloads.records.value.map { r ->
+        val book = r.kind == ProgressQueue.BOOK
+        playable(if (book) "b:${r.id}" else "pe:${r.id}", r.title, r.author, null,
+            if (book) MediaMetadata.MEDIA_TYPE_AUDIO_BOOK else MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE)
+            .let { mi -> mi.buildUpon().setMediaMetadata(localArt(r, mi.mediaMetadata.buildUpon()).build()).build() }
+    }
+
+    private fun downloadedFolder(): MediaItem? =
+        if (AudioDownloads.records.value.isEmpty()) null else folder(DOWNLOADED, getString(R.string.car_downloaded), type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
 
     /** Spår i ett sammanhang (album, spellista, favoriter …) – används både för bläddring och kö. */
     private suspend fun tracksOf(ctx: String): List<MTrack> {
@@ -339,6 +494,7 @@ class MusicService : MediaLibraryService() {
     }
 
     private suspend fun cachedChildren(parent: String): List<MediaItem> {
+        if (parent == DOWNLOADED) return downloadedItems() // från enheten: ingen cache, fungerar utan nät
         val now = System.currentTimeMillis()
         val hit = childCache[parent]
         if (hit != null && now - hit.at < CACHE_TTL) return hit.items
@@ -348,7 +504,11 @@ class MusicService : MediaLibraryService() {
     }
 
     private suspend fun children(parent: String): List<MediaItem> {
-        loadLibs()
+        // Utan nät: roten har bara Nedladdat (om något är nedladdat)
+        try { loadLibs() } catch (e: Exception) {
+            if ((parent == ROOT || parent == AUTO_ROOT) && AudioDownloads.records.value.isNotEmpty()) return listOfNotNull(downloadedFolder())
+            throw e
+        }
         // Ljudböcker och poddar fungerar även utan musikbibliotek
         when {
             parent == "books" -> { val bl = bookLibId ?: return emptyList(); val r = Api.get<BList>("/api/audiobooks/$bl", mapOf("sort" to "recent"))
@@ -362,9 +522,10 @@ class MusicService : MediaLibraryService() {
         val l = lib()
         val books = bookLibId?.let { folder("books", getString(R.string.car_audiobooks), type = MediaMetadata.MEDIA_TYPE_FOLDER_AUDIO_BOOKS) }
         val pods = if (Session.kid.value) null else folder("pods", getString(R.string.car_podcasts), type = MediaMetadata.MEDIA_TYPE_FOLDER_PODCASTS) // poddar är stängda för barnprofiler
-        if (parent == ROOT) return (if (l != null) musicFolders(l) else emptyList()) + listOfNotNull(books, pods)
+        val dl = downloadedFolder()
+        if (parent == ROOT) return (if (l != null) musicFolders(l) else emptyList()) + listOfNotNull(books, pods, dl)
         // Android Auto och bilar som anger en gräns: högst fyra flikar i roten
-        if (parent == AUTO_ROOT) return listOfNotNull(l?.let { folder(MUSIC, getString(R.string.car_music), type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED) }, books, pods)
+        if (parent == AUTO_ROOT) return listOfNotNull(l?.let { folder(MUSIC, getString(R.string.car_music), type = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED) }, books, pods, dl)
         if (l == null) return emptyList()
         if (parent == MUSIC) return musicFolders(l)
         return when {
@@ -408,12 +569,16 @@ class MusicService : MediaLibraryService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val r = super.onConnect(session, controller)
             if (!r.isAccepted) return r
-            return MediaSession.ConnectionResult.accept(r.availableSessionCommands.buildUpon().add(sleepCommand).build(), r.availablePlayerCommands)
+            return MediaSession.ConnectionResult.accept(r.availableSessionCommands.buildUpon().add(sleepCommand).add(downloadCommand).build(), r.availablePlayerCommands)
         }
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
             if (customCommand.customAction == CMD_SLEEP) {
                 cycleSleep()
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == CMD_DOWNLOAD) {
+                downloadCurrent()
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             return super.onCustomCommand(session, controller, customCommand, args)
@@ -478,11 +643,15 @@ class MusicService : MediaLibraryService() {
                 val list = Api.json.decodeFromString<MRadio>(Api.post("/api/music/radio", buildJsonObject { put("artistId", parts[1].toInt()); put("count", 50) })).trackList
                 if (list.isEmpty()) null else MediaSession.MediaItemsWithStartPosition(list.map { track(it, "ar-${parts[1]}") }, 0, 0L)
             }.getOrNull()?.let { return it }
+            if (parts != null && parts[0] == "pe") {
+                parts.getOrNull(1)?.toIntOrNull()?.let { AudioDownloads.local(ProgressQueue.POD, it) }?.let { r -> localQueue(r)?.let { return it } }
+                localNow = null
+            }
             if (parts != null && parts[0] == "pe") runCatching {
                 val e = Api.get<PEp>("/api/podcasts/episodes/${parts[1]}")
                 MediaSession.MediaItemsWithStartPosition(listOf(epMedia(e)), 0, if (e.played) 0 else (e.position * 1000).toLong())
             }.getOrNull()?.let { return it }
-            if (parts == null || parts[0] != "bf") currentBook = null
+            if (parts == null || parts[0] != "bf") { currentBook = null; localNow = null }
             if (parts != null && parts.size >= 3 && parts[0] == "t") {
                 val list = runCatching { tracksOf(parts[2]) }.getOrDefault(emptyList())
                 val idx = list.indexOfFirst { it.id.toString() == parts[1] }
@@ -499,6 +668,8 @@ class MusicService : MediaLibraryService() {
     private suspend fun itemFor(mediaId: String): MediaItem {
         if (mediaId == ROOT) return folder(ROOT, getString(R.string.app_name))
         if (mediaId == MUSIC) return folder(MUSIC, getString(R.string.car_music))
+        if (mediaId == DOWNLOADED) return folder(DOWNLOADED, getString(R.string.car_downloaded))
+        downloadedItems().firstOrNull { it.mediaId == mediaId }?.let { return it }
         childCache.values.firstNotNullOfOrNull { c -> c.items.firstOrNull { it.mediaId == mediaId } }?.let { return it }
         val p = mediaId.split(":")
         val real = runCatching {
@@ -531,7 +702,7 @@ class MusicService : MediaLibraryService() {
 
     /** Sökning i bilen: musik, ljudböcker (titel/författare) och poddar (namn) */
     private suspend fun searchItems(q: String): List<MediaItem> {
-        loadLibs()
+        runCatching { loadLibs() } // utan nät: bara det nedladdade
         val l = libId
         val music = if (l != null) runCatching {
             val r = Api.get<MSearch>("/api/music/$l/search", mapOf("q" to q))
@@ -546,7 +717,10 @@ class MusicService : MediaLibraryService() {
             Api.get<PList>("/api/podcasts").podcasts.filter { p -> p.title?.lowercase()?.contains(needle) == true }.take(10)
                 .map { folder("pod:${it.id}", it.title ?: getString(R.string.podcast), it.author, if (it.image) img("/api/podcasts/${it.id}/image") else null, MediaMetadata.MEDIA_TYPE_PODCAST) }
         }.getOrDefault(emptyList())
-        return music + books + pods
+        // Det nedladdade först (spelas även utan nät)
+        val mine = downloadedItems().filter { it.mediaMetadata.title?.toString()?.lowercase()?.contains(needle) == true ||
+            it.mediaMetadata.artist?.toString()?.lowercase()?.contains(needle) == true }
+        return mine + (music + books + pods).filter { m -> mine.none { it.mediaId == m.mediaId } }
     }
 
     /** Röstsökning: spela den bästa träffen – låtar (med albumet), ett album, en ljudbok eller poddens senaste avsnitt */
@@ -591,6 +765,8 @@ class MusicService : MediaLibraryService() {
         /** Android Auto på telefonen (projicerad till bilens skärm) */
         private const val AUTO_PACKAGE = "com.google.android.projection.gearhead"
         private const val CMD_SLEEP = "net.braxhn.tv.SLEEP"
+        private const val CMD_DOWNLOAD = "net.braxhn.tv.DOWNLOAD"
+        private const val DOWNLOADED = "downloaded"
         private const val SLEEP_FADE = 10.0
         private const val CACHE_TTL = 60_000L
         private const val LIBS_TTL = 12 * 60 * 60 * 1000L

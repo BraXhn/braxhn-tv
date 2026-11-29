@@ -656,6 +656,7 @@ Bara tillägg – apparna påverkas inte.
 - `GET /api/music/albums/:id/offline?a=<format>`: `{ id, title, artist, year, cover, duration, tracks: [{ id, title, track, disc,
   duration, artist, codec, gain, peak, url }] }` – en mediatoken per spår (scope −spårets id).
 - `GET /api/audiobooks/book/:id/offline?a=<format>`: som `/play` (`files[].url` med en token för boken, `chapters`, `position`, `speed`).
+  Används också av Expo-appen och Android-appen (`OfflineAudio.kt`); Android laddar ner poddavsnitt med `/api/podcasts/episodes/:eid/play`.
 - Båda kräver rätten att ladda ner (**403** annars) och användarens bibliotek (**404**).
 - `at` (Unix-sekunder) i `POST /api/items/:id/progress`, `POST /api/audiobooks/book/:id/progress` och
   `POST /api/podcasts/episodes/:eid/progress` (tillägg, bakåtkompatibelt): när positionen sparades offline. Finns ett
@@ -687,7 +688,7 @@ nätet kommer tillbaka; förut ersatte serverns status appens räkning och tiden
   annan. Fungerar utanför hemmet och genom reläet. Profiler utan skärmtid får `200` med `added: 0` och `screenTime: null`.
 - Servern vet inte vad som räknats medan appen var ansluten: appen lämnar bara in tid den inte fått något svar för
   (framsteg som inte kom fram).
-- Används av Android-appen (`OfflineSync.kt` `flushScreen`, posterna i `OfflineCore.kt` `ScreenClock`), Expo-appen
+- Används av Android-appen (`OfflineSync.kt` `flushScreen`, posterna i `OfflineCore.kt` `ScreenClock`; `audio: true` från nedladdade ljudböcker och poddavsnitt i `MusicService.kt`), Expo-appen
   (`src/offline.ts` `syncScreen`) och iOS-appen (`PendingScreenTime` i `Offline.swift`, `ScreenLog` i `OfflineCore.swift`).
 ## Undertexter i offline-filen (`/api/items/:id/offline`, `/api/stream/:id/offline-file`)
 

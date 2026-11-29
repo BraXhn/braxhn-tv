@@ -58,6 +58,8 @@ object Downloads {
     private val root get() = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "offline").apply { mkdirs() }
     /** Profilens mapp; "" = de gamla nedladdningarna från före profilerna (offline/ direkt) */
     private fun dirOf(sc: String) = if (sc.isEmpty()) root else File(root, sc).apply { mkdirs() }
+    /** Profilens mapp för nedladdade ljudböcker och poddavsnitt (OfflineAudio.kt): samma som filmerna, tas bort med dem */
+    fun audioDir(sc: String): File = dirOf(sc)
     private val dm get() = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val lock = Any()
     /** Profilen vars nedladdningar visas (null = utloggad, eller profilen är inte känd än) */
@@ -126,6 +128,7 @@ object Downloads {
             records.value = own + old
         }
         changeProgress {}
+        AudioDownloads.open() // ljudböckerna och poddavsnitten gäller samma profil
     }
 
     // ---------- förlopp och fel per profil ----------
@@ -304,7 +307,7 @@ object Downloads {
     /** Finns något nedladdat (eller på väg) från servern på enheten, för någon av dess profiler? */
     fun hasServerDownloads(server: String): Boolean {
         if (!::ctx.isInitialized) return false
-        if (pending.value.any { DownloadScope.ofServer(it.scope, server) }) return true
+        if (pending.value.any { DownloadScope.ofServer(it.scope, server) } || AudioDownloads.hasPending(server)) return true
         if (legacy()?.let { DownloadScope.sameServer(it.server, server) } == true && loadList("").isNotEmpty()) return true
         return (root.listFiles() ?: emptyArray()).any { d -> d.isDirectory && DownloadScope.ofServer(d.name, server) && (d.listFiles()?.isNotEmpty() == true) }
     }
@@ -326,6 +329,7 @@ object Downloads {
             }
             e.apply()
             checked.keys.removeAll { DownloadScope.ofServer(it, server) }
+            AudioDownloads.removeServer(server) // filerna låg i mapparna ovan
         }
         open()
     }

@@ -150,24 +150,48 @@ private fun ListenShelf(title: String, list: List<ListenEntry>, onListen: (Liste
                     else -> null
                 }
                 val label = e.title ?: ""
-                Column(Modifier.width(160.dp).clip(RoundedCornerShape(10.dp)).focusRing().clickable { onListen(e) }) {
-                    Box(Modifier.size(160.dp).clip(RoundedCornerShape(10.dp)).background(
-                        Brush.linearGradient(listOf(Color.hsv(hue(label), 0.5f, 0.4f), Color.hsv(hue(label), 0.6f, 0.18f))))) {
-                        Text(label, Modifier.align(Alignment.Center).padding(8.dp), fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                        val d = e.duration
-                        if (d != null && d > 0) {
-                            val f = (e.position / d).toFloat().coerceIn(0f, 1f)
-                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color.Black.copy(alpha = 0.5f)))
-                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(f).height(5.dp).background(Accent))
+                Column {
+                    Column(Modifier.width(160.dp).clip(RoundedCornerShape(10.dp)).focusRing().clickable { onListen(e) }) {
+                        Box(Modifier.size(160.dp).clip(RoundedCornerShape(10.dp)).background(
+                            Brush.linearGradient(listOf(Color.hsv(hue(label), 0.5f, 0.4f), Color.hsv(hue(label), 0.6f, 0.18f))))) {
+                            Text(label, Modifier.align(Alignment.Center).padding(8.dp), fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            if (img != null) AsyncImage(model = img, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                            val d = e.duration
+                            if (d != null && d > 0) {
+                                val f = (e.position / d).toFloat().coerceIn(0f, 1f)
+                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color.Black.copy(alpha = 0.5f)))
+                                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(f).height(5.dp).background(Accent))
+                            }
                         }
+                        Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        Text((if (e.type == "book") e.author else e.podcastTitle) ?: tr(if (e.type == "book") R.string.audiobook else R.string.podcast),
+                            color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
-                    Text((if (e.type == "book") e.author else e.podcastTitle) ?: tr(if (e.type == "book") R.string.audiobook else R.string.podcast),
-                        color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    // Utanför kortets klickyta: Ladda ner spelar inte
+                    AudioDownloadButton(if (e.type == "book") ProgressQueue.BOOK else ProgressQueue.POD, e.id)
                 }
             }
         }
+    }
+}
+
+/** Ladda ner en bok eller ett poddavsnitt (spelas sedan utan nät, även i bilen): knappen, förloppet, Nedladdad eller felet */
+@Composable
+fun AudioDownloadButton(kind: String, id: Int) {
+    val records by AudioDownloads.records.collectAsState()
+    val active by AudioDownloads.active.collectAsState()
+    val errors by AudioDownloads.errors.collectAsState()
+    val canDownload by Session.canDownload.collectAsState()
+    val key = AudioKey.of(kind, id)
+    val p = active[key]
+    Column(Modifier.width(160.dp)) {
+        when {
+            records.any { it.key == key } -> Text(tr(R.string.audio_downloaded), color = Color.Gray, fontSize = 13.sp)
+            p != null -> Text(tr(R.string.audio_downloading, Math.round(p * 100)), color = Color.Gray, fontSize = 13.sp)
+            !canDownload -> {} // kontot får inte ladda ner
+            else -> TextButton(onClick = { AudioDownloads.start(kind, id) }, contentPadding = PaddingValues(0.dp)) { Text(tr(R.string.audio_download), fontSize = 13.sp) }
+        }
+        errors[key]?.let { Text(it, color = Color(0xFFFF5D6C), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
     }
 }
 

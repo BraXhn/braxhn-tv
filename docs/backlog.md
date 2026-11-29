@@ -35,20 +35,19 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** körningen på macOS visar att uppspelningen börjar inom två sekunder från begärd position utan att
   segment 0 hämtas först.
 
-### 2. Ljudböcker och poddar för nedladdning i Android- och iOS/tvOS-appen, med skärmtid utan nät
+### 2. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
 
-- **Vad:** bara filmer och avsnitt kan laddas ner i Android- och iOS-appen (`Offline.kt`, `Offline.swift`; inget i
-  `Listen.swift` eller `MusicService.kt`). Expo-appen har nedladdade böcker. När det byggs: räkna skärmtid utan nät för
-  ljud (`audio = true` i posterna till `POST /api/screentime/offline`). Kontrollera först efter att grenarna
-  `team/android-ljud-2026-11-28` och `team/apple-skarmtid-2026-11-28` är ihopslagna: i dag räknar Android bara video
-  (`OfflineSync.playedOffline` anropas bara från `PlayerScreen.kt`) och iOS skickar `audio` som false.
+- **Vad:** bara filmer och avsnitt kan laddas ner i iOS-appen (`Offline.swift`; inget i `Listen.swift`). Android-appen
+  (2026-11-29, `OfflineAudio.kt`, `AudioDownloadCore.kt`, `MusicService.kt`) och Expo-appen har nedladdade böcker;
+  Android även poddavsnitt. När det byggs: räkna skärmtid utan nät för ljud (`audio = true` i posterna till
+  `POST /api/screentime/offline`). Kontrollera först att `team/apple-skarmtid-2026-11-28` är ihopslagen: i dag skickar
+  iOS `audio` som false.
 - **Varför:** ljudböcker i bilen och på resor är en av de vanligaste användningarna utan nät; Audiobookshelf och Plexamp
   har det. Med en profil där ljud räknas som skärmtid får tiden inte försvinna.
-- **Filer:** `apps/automotive/.../Offline.kt`, `MusicService.kt`, `OfflineSync.kt`, `apps/apple/Shared/Offline.swift`,
-  `Listen.swift`, `OfflineCore.swift`, `test/contracts/apps.json`.
-- **Klart när:** en bok och ett poddavsnitt går att ladda ner och spela utan nät i båda apparna, enhetstesterna
-  (`OfflineCoreTest.kt`, `test/apple-offline.test.js`) har en post med `audio: true` från en nedladdad bok, och bygget i
-  GitHub Actions går igenom.
+- **Filer:** `apps/apple/Shared/Offline.swift`, `Listen.swift`, `OfflineCore.swift`, `test/contracts/apps.json`.
+- **Klart när:** en bok och ett poddavsnitt går att ladda ner och spela utan nät i iOS-appen, `test/apple-offline.test.js`
+  har en post med `audio: true` från en nedladdad bok, och bygget i GitHub Actions går igenom. Android: bygget i GitHub
+  Actions och ett prov på en enhet (bilen eller Android Auto) återstår – koden är inte kompilerad här.
 
 ### 3. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
 

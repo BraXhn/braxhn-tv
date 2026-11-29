@@ -191,6 +191,9 @@ object ScreenClock {
     /** Posterna som skickas nu (de äldsta först, högst SEND_MAX) */
     fun batch(entries: List<ScreenEntry>): List<ScreenEntry> = entries.take(SEND_MAX)
 
+    /** En post i POST /api/screentime/offline: { id, at, seconds, audio } (audio = ljudbok eller poddavsnitt) */
+    fun fields(e: ScreenEntry): Map<String, Any> = mapOf("id" to e.id, "at" to e.at, "seconds" to e.seconds, "audio" to e.audio)
+
     /**
      * Svaret på POST /api/screentime/offline: det servern listar i done tas bort – utom en post som vuxit sedan den
      * skickades (den skickas igen; servern räknar bara det nya).

@@ -30,7 +30,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - byte av ljudspår och undertexter under uppspelning, kapitel. Titelsidan väljer ljudspåret efter profilens språk (`defaultAudio` i titelns svar, som webben), inte filens förvalda spår; väljer man inget eget låter appen servern välja, så att förvärmningen och uppspelningen får samma ström (`StartCore.titleAudio`/`playAudio`)
 - **snabb spolning i omkodade filmer**: spolar du utanför det som är laddat startar spelaren om strömmen där du spolade till, med korta stycken där, så att bilden kommer på ungefär en sekund i stället för 3–4 (se nedan)
 - musik, **ljudböcker och poddar i bilens mediaspelare** (får användas under körning)
-- offline-nedladdning
+- offline-nedladdning av filmer, avsnitt, ljudböcker och poddavsnitt
 - **byt profil** i hushållet (PIN eller huvudkontots lösenord när servern kräver det)
 - **Min lista** på titelsidan och som hylla på startsidan
 - startsidans hyllor i den ordning du valt i webben (*Anpassa startsidan*), även *Fortsätt lyssna* (spelas i ljudspelaren), *Kommer snart*, *Eftersom du såg …*, egna samlingar m.fl.
@@ -40,7 +40,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - Android Auto (ljud) och Google TV:s *Fortsätt titta*, se ovan
 - **feedback och felrapporter** under *Inställningar* med *Mina ärenden* (se *Feedback* nedan)
 - **på Google TV: bitström till förstärkaren** (Dolby Digital, Dolby Digital Plus/Atmos, DTS/DTS-HD, Dolby TrueHD spelas orört när förstärkaren tar emot formatet), **HDR10/HDR10+/HLG/Dolby Vision** direkt när TV:n klarar det och **automatisk bildfrekvensväxling** (*Inställningar → Bild och ljud på TV:n*: Av / Bara bildfrekvens / Bildfrekvens och upplösning)
-- i bilens mediaspelare och Android Auto: flikarna Musik, Ljudböcker och Poddar, **Stationer** (låtradio och stationer från serverns ljudanalys), *Radio: artist* överst på varje artistsida, sökning i musik, ljudböcker och poddar och **röststyrning** ("Hey Google, spela … på BraXhn TV" spelar bästa träffen: låten med sitt album, ett album, en ljudbok eller poddens senaste avsnitt)
+- i bilens mediaspelare och Android Auto: flikarna Musik, Ljudböcker och Poddar (och *Nedladdat* med nedladdade ljudböcker och poddavsnitt, även utan nät), **Stationer** (låtradio och stationer från serverns ljudanalys), *Radio: artist* överst på varje artistsida, sökning i musik, ljudböcker och poddar och **röststyrning** ("Hey Google, spela … på BraXhn TV" spelar bästa träffen: låten med sitt album, ett album, en ljudbok eller poddens senaste avsnitt)
 
 Appen frågar enheten vilka format den avkodar själv, och servern väljer sedan direkt, remux eller omkodning. Spelaren väntar upp till 60 s på servern, så en omkodning med grafikkort som tar några sekunder att komma igång startas inte om.
 
@@ -59,6 +59,8 @@ Appen frågar enheten vilka format den avkodar själv, och servern väljer sedan
 ## Nedladdat och utan nät
 
 Nedladdade filmer och avsnitt spelas från filen under *Inställningar → Nedladdat för offline*, även helt utan nät.
+Ljudböcker och poddavsnitt laddas ner med *Ladda ner* under kortet i *Fortsätt lyssna* på startsidan, eller med knappen
+*Ladda ner* bredvid sovtimern när boken eller avsnittet spelas i bilens mediaspelare, Android Auto eller aviseringen.
 
 - **Per profil:** det nedladdade gäller den server och profil som laddade ner det (en mapp per server och profil), som
   i Expo-appen. En barnprofil på samma telefon ser inte vad en vuxen laddat ner, och tvärtom – inte heller en
@@ -78,15 +80,24 @@ Nedladdade filmer och avsnitt spelas från filen under *Inställningar → Nedla
   per server och profil, med tidpunkten (`at`), och skickas i ordning när nätet är tillbaka, när appen öppnas och efter
   nästa lyckade anrop. En senare position från en annan enhet vinner, och en position som redan kommit fram räknas inte
   två gånger. *Spela* där börjar där du slutade.
-- **Ljudböcker och poddar** går inte att ladda ner i Android-appen än, så de spelas bara med nät. Kommer positionen
-  inte fram (tunnel, dålig täckning i bilen) läggs den i samma kö och skickas med tidpunkten senare. Poddarnas framsteg
-  tar inte emot tidpunkten på servern än, så för ett poddavsnitt gäller den position som kommer fram sist.
+- **Ljudböcker och poddavsnitt:** en bok laddas ner med alla sina filer (`GET /api/audiobooks/book/:id/offline`, en
+  fil per ljudfil med var den börjar i boken, `offset`), ett poddavsnitt med sin play-adress. Systemets
+  nedladdningshanterare hämtar filerna till profilens mapp, och bilden sparas bredvid. De spelas i ljudspelaren
+  (`MusicService.kt`) från filerna, även i bilens mediaspelare och Android Auto: under *Ljudböcker* och *Poddar* som
+  vanligt, och i mappen *Nedladdat* i roten, som är det enda som syns när servern inte svarar. Sökningen hittar det
+  nedladdade utan nät. Med nät börjar boken på serverns position (den kan vara från webben), utan nät där den slutade
+  i appen; väntar en position härifrån på att skickas gäller den. Kommer positionen inte fram (tunnel, dålig täckning)
+  läggs den i samma kö och skickas med tidpunkten (`at`) senare, för böcker och poddar som för filmer. Utan rätten att
+  ladda ner visas ingen knapp, och servern svarar 403 för böcker; appen kontrollerar rätten även för poddar (deras
+  play-adress gör det inte).
 - **Ett anrop åt gången:** utan nät tar varje försök upp till 15 s. Spelaren startar inget nytt framstegsanrop medan
   ett pågår (tiden räknas med i nästa), och ljudspelaren lägger positionen direkt i kön då.
 - **Skärmtid med nät:** som vanlig uppspelning – servern räknar tiden och kan säga stopp, även för en nedladdad fil.
+  Ljudspelaren pausar då och visar beskedet som undertitel i mediaspelaren.
 - **Skärmtid utan nät:** appen använder den senaste statusen från servern (tid kvar i dag och klockslagen, hämtas när
   startsidan öppnas och var tionde sekund under uppspelning) och räknar själv tiden som spelas utan nät. När tiden är
-  slut eller klockslaget passerat stoppar spelaren med samma besked som servern ger, och filmen startar inte.
+  slut eller klockslaget passerat stoppar spelaren med samma besked som servern ger, och filmen startar inte. För en
+  nedladdad bok eller ett poddavsnitt räknas tiden som ljud (`audio: true`) och bara när profilens regel gäller ljud.
 - **Skärmtiden lämnas in i efterhand:** appen sparar en post per uppspelning utan nät (`{ id, at, seconds, audio }`,
   `ScreenClock` i `OfflineCore.kt`; en paus eller en timme ger en ny post, posten växer med samma id) och skickar dem
   till `POST /api/screentime/offline` när nätet kommer tillbaka, samtidigt som positionskön (`OfflineSync.kt`). Det
@@ -98,7 +109,7 @@ Nedladdade filmer och avsnitt spelas från filen under *Inställningar → Nedla
 Det här **kan inte** upprätthållas utan nät:
 
 - Tiden som spelats utan nät syns i föräldraöversikten och på andra enheter först när appen har fått nät och lämnat in
-  den. Ljudböcker och poddar räknas inte utan nät i appen (ljudspelaren lämnar bara positionen).
+  den. En ljudbok eller podd som strömmas (inte nedladdad) spelar inte utan nät, så den räknas inte heller där.
 - En ny dag utan nät gäller samma dagliga gräns och klockslag som senast, utan extra tid – veckodagarnas egna regler och
   ändringar som en vuxen gjort efteråt känner appen inte till förrän den har nät igen.
 - En vuxen kan inte stoppa uppspelningen på distans, och en åldersgräns som sänkts gäller nedladdade titlar först när
@@ -107,9 +118,14 @@ Det här **kan inte** upprätthållas utan nät:
 - Startar appen utan nät gäller den profil som senast var inloggad – byta profil kräver servern.
 
 Logiken ligger i `OfflineCore.kt` (ingen Android, testad på JVM i `OfflineCoreTest.kt`: kön med filmer, ljudböcker och
-poddar, `at`, ordning, ny dag, sommartid och vintertid, fönster över midnatt) och `DownloadCore.kt` (vem som ser vad,
-flytten från 0.7.0, borttagning vid 403/404, förlopp och fel per profil, testad i `DownloadCoreTest.kt`), lagringen och anropen i `OfflineSync.kt`
-och `Offline.kt`. Samma regler som Expo-appen (`apps/expo/src/offlinecore.ts`, `offline.ts`).
+poddar, `at`, ordning, ny dag, sommartid och vintertid, fönster över midnatt, en post med `audio: true` från en
+nedladdad bok), `DownloadCore.kt` (vem som ser vad, flytten från 0.7.0, borttagning vid 403/404, förlopp och fel per
+profil, testad i `DownloadCoreTest.kt`) och `AudioDownloadCore.kt` (bokens filer och `offset`, var uppspelningen börjar,
+tiden som spelats, testad i `AudioDownloadCoreTest.kt`), lagringen och anropen i `OfflineSync.kt`, `Offline.kt` och
+`OfflineAudio.kt`. Samma regler som Expo-appen (`apps/expo/src/offlinecore.ts`, `offline.ts`, `music.ts`).
+
+Spelarna läser filerna med Media3:s `DefaultDataSource` (filer och http). Förut fick de bara en http-källa, som inte
+kan öppna en fil (`file://`) – en nedladdad film borde då inte ha gått att spela; det har inte provats på en enhet.
 
 ## Feedback
 
@@ -187,6 +203,6 @@ Intern testning kräver ingen granskning av bilanpassningen. Läs Googles regler
 
 ## Status
 
-Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, bildtoken, feedbackens regler, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
+Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, nedladdade ljudböcker och poddavsnitt, bildtoken, feedbackens regler, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
 
 **Inte provat på riktig enhet (appversion 0.7.0):** spolningen i en omkodning (omstarten vid målet, fjärrkontrollens steg, bilen), att 60 s räcker mot NVENC på en riktig server, Stoppa från Föräldraöversikten och skärmtidens stopp, fokus och Bakåt med en riktig Google TV-fjärrkontroll, https via BraXhn Relay från bilen och ett självsignerat certifikat som installerats på telefonen.

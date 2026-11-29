@@ -141,7 +141,8 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
         if (tv) renderers.setEnableAudioTrackPlaybackParams(true)
         // Spelarens mätning av uppkopplingen (samma som ExoPlayer annars använder) – utanför hemmet blir den bw till
         // nästa /playback (Bandwidth.note nedan)
-        ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(http))
+        // DefaultDataSource: den nedladdade filen (file://) och strömmarna (http) – en ren http-källa kan inte öppna filer
+        ExoPlayer.Builder(context, renderers).setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(context, http)))
             .setBandwidthMeter(DefaultBandwidthMeter.getSingletonInstance(context)).build().apply {
             setAudioAttributes(androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true) // hanterar ljudfokus

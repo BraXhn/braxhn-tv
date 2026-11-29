@@ -17,6 +17,18 @@
   som går att titta på, och notisen och inspelningslistan säger ärligt *Inspelningen blev avbruten X min* när något
   saknas. En källa som slutar skicka data utan att stänga anslutningen ger nu också ett nytt försök efter 15 s i stället
   för att inspelningen står still. `test/dvr-avbrott.test.js`.
+- **Android-appen: ladda ner ljudböcker och poddavsnitt och lyssna utan nät, även i bilen.** Förut gick bara filmer
+  och avsnitt att ladda ner, så en ljudbok i bilen tystnade när täckningen försvann. Nu finns *Ladda ner* under
+  korten i *Fortsätt lyssna* och bredvid sovtimern i bilens mediaspelare och Android Auto. En bok laddas ner med alla
+  sina filer, och det nedladdade ligger per profil som filmerna (tas bort vid utloggning, när kontot inte får ladda
+  ner längre och när profilen inte får ha boken längre). Ljudspelaren spelar filerna utan nät, och mappen *Nedladdat*
+  syns i bilen även när servern inte svarar. Positionen sparas i appen och skickas med tidpunkten när nätet är
+  tillbaka. Skärmtiden räknas för ljud utan nät när profilens regel gäller ljud, stoppar när tiden är slut och
+  lämnas in i efterhand med `audio: true` (`POST /api/screentime/offline`). Med nät pausar ljudspelaren nu också när
+  servern säger stopp. Spelarna läser filer med Media3:s `DefaultDataSource`; den rena http-källan kunde inte öppna en
+  nedladdad fil, så nedladdade filmer borde inte heller ha gått att spela (inte provat på en enhet). JVM-test:
+  `AudioDownloadCoreTest.kt` (7 fall) och ett nytt fall i `OfflineCoreTest.kt`. Inte byggt eller provat på en enhet
+  här (ingen Android SDK).
 - **Säkerhet: en enhet du loggar ut slutar strömma direkt.** Tog du bort en enhet under *Mitt konto*, loggade ut
   eller bytte profil fanns enhetens strömlänkar (mediatoken, 24 timmar) och bildlänkar (7 dagar) kvar, så enheten kunde
   fortsätta titta. Strömmar som redan var igång fortsatte också efter *Logga ut alla andra enheter*, nytt lösenord,

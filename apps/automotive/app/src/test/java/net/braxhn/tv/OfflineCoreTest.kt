@@ -360,6 +360,32 @@ class OfflineCoreTest {
         assertFalse(ScreenClock.gate(ScreenClock.fresh(st.copy(remaining = 0.0, audio = true)), nov(12), audio = true).allowed)
     }
 
+    @Test fun nedladdadBokUtanNatGerEnPostMedAudio() {
+        // Boken spelas från filerna (MusicService) och servern svarar inte: tiden räknas i appen som ljud
+        assertTrue(SpokenOffline.countsOffline(0, local = true))
+        assertFalse(SpokenOffline.countsOffline(200, local = true)) // servern svarade: den räknar själv
+        assertFalse(SpokenOffline.countsOffline(500, local = true)) // servern svarade med fel: räknas inte två gånger
+        assertFalse(SpokenOffline.countsOffline(0, local = false))  // en ström spelar inte utan nät
+        // Framsteget var 15:e sekund i en minut, med en paus på 30 s som inte räknas
+        val rule = st.copy(audio = true)
+        val t = nov(12).toInstant().toEpochMilli()
+        val clock = PlayClock()
+        clock.playing(true, t)
+        var c: ScreenCache? = ScreenClock.fresh(rule)
+        fun beat(ms: Long) { c = ScreenClock.addOffline(c, java.time.Instant.ofEpochMilli(ms).atZone(zone), clock.take(ms), audio = true) }
+        beat(t + 15_000); beat(t + 30_000)
+        clock.playing(false, t + 30_000); clock.playing(true, t + 60_000)
+        beat(t + 75_000); beat(t + 90_000)
+        val sent = ScreenClock.batch(c!!.entries)
+        assertEquals(listOf(30.0, 30.0), sent.map { it.seconds })
+        assertTrue(sent.all { it.audio })
+        // Posten som lämnas in med POST /api/screentime/offline
+        assertEquals(mapOf("id" to sent[0].id, "at" to nov(12).toEpochSecond(), "seconds" to 30.0, "audio" to true), ScreenClock.fields(sent[0]))
+        // Profilens regel gäller ljud: minuten räknas av från tiden kvar; gäller den bara video räknas den inte
+        assertEquals(1740L, ScreenClock.gate(c, nov(12, 2), audio = true).left)
+        assertEquals(1800L, ScreenClock.gate(ScreenClock.fresh(st, c!!.entries), nov(12, 2)).left)
+    }
+
     @Test fun klockslagTolkas() {
         assertEquals(19 * 60, ScreenClock.toMin("19:00"))
         assertEquals(7 * 60 + 5, ScreenClock.toMin("7:05"))

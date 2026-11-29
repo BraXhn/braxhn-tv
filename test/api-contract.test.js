@@ -419,9 +419,11 @@ const CASES = {
   'GET /api/audiobooks/book/:bid': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/book/:bid/play': () => [{ p: { bid: S.book } }],
   'POST /api/audiobooks/book/:bid/progress': () => [{ p: { bid: S.book } }],
+  'GET /api/audiobooks/book/:bid/offline': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/files/:fid/stream': async (app) => app === 'ios'
     ? (await json(app, `/api/audiobooks/book/${S.book}/play?a=mp3,aac,flac,alac`)).files.map(f => ({ url: f.url, auth: false }))
-    : [{ p: { fid: S.bookFile } }],
+    // Android: strömmen med Bearer, och nedladdningen (DownloadManager) med adressen ur /offline
+    : [{ p: { fid: S.bookFile } }, ...(await json(app, `/api/audiobooks/book/${S.book}/offline?a=mp3,aac,flac,opus,vorbis`)).files.map(f => ({ url: f.url, auth: false }))],
   'GET /api/audiobooks/cover/:bid': (app) => [{ url: `/api/audiobooks/cover/${S.book}?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/podcasts': () => [{}],
   'GET /api/podcasts/:pid': () => [{ p: { pid: S.podcast } }],
@@ -430,7 +432,8 @@ const CASES = {
   'GET /api/podcasts/episodes/:eid/play': () => [{ p: { eid: S.episode } }],
   'GET /api/podcasts/episodes/:eid/stream': async (app) => app === 'ios'
     ? [{ url: (await json(app, `/api/podcasts/episodes/${S.episode}/play`)).url, auth: false }]
-    : [{ p: { eid: S.episode } }],
+    // Android: strömmen med Bearer, och nedladdningen (DownloadManager) med play-adressen
+    : [{ p: { eid: S.episode } }, { url: (await json(app, `/api/podcasts/episodes/${S.episode}/play`)).url, auth: false }],
   'POST /api/podcasts/episodes/:eid/progress': () => [{ p: { eid: S.episode } }],
   'GET /api/live/channels': () => [{}],
   'GET /api/live/logo/:cid': (app) => [{ url: `/api/live/logo/${S.channel}?t=${TOK[app + 'Img']}`, auth: false }],
