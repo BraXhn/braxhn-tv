@@ -71,6 +71,18 @@ const START = [
   { name: 'Fortsätt titta: Safari, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: SAFARI + '&hdr=0', flow: 'safari', start: 14, restartAt: 24, want: 'transcode' },
   { name: 'Fortsätt titta: iOS-appen, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: IOS_APP, flow: 'app', start: 14, restartAt: 24, want: 'transcode' },
   { name: 'Fortsätt titta: tvOS-appen, omkodning från 14 s, spolning till 24 s', src: 'h264-hi10', q: TV_APP, flow: 'app', start: 14, restartAt: 24, want: 'transcode', required: false },
+  // Spolning i en TS-remux från början (0 → 20 s). Med AVPlayers egen seek (reglaget i AVPlayerViewController, Safari)
+  // fastnade bilden utanför bufferten i en fil med öppen GOP: tiden stod still vid nyckelbilden före målet i 150 s
+  // (16,0 s 'tc', 13,4 s 'ra'), inom bufferten kom bilden efter 0,5 s. Servern svarar därför med gop även till AVPlayer,
+  // och appen (SeekCore.gopRestart) och Safari (video.js) startar om strömmen vid målet – den omkodas (wantSeek).
+  // forwardBuffer 3 håller målet utanför bufferten; seekBuffered väntar tills målet är buffrat. oldapp = före rättelsen.
+  { name: 'Spolning: iOS-appen, öppen GOP-remux, till 20 s utanför bufferten (omstart, omkodas)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
+  { name: 'Spolning: tvOS-appen, öppen GOP där ra räcker, till 20 s utanför bufferten (omstart, omkodas)', src: 'h264-opengop-ra', q: TV_APP, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
+  { name: 'Spolning: Safari, öppen GOP-remux, till 20 s utanför bufferten (omladdning, omkodas)', src: 'h264-mkv-opengop', q: SAFARI + '&hdr=0', flow: 'safari', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
+  { name: 'Spolning: iOS-appen, öppen GOP-remux, till 20 s inom bufferten (AVPlayers seek)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 0, seekTo: 20, seekBuffered: true, want: 'remux', wantSeek: null },
+  { name: 'Spolning: iOS-appen, stängd GOP i TS-remux, till 20 s utanför bufferten (AVPlayers seek)', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: null },
+  { name: 'Underlag: appen före rättelsen, öppen GOP-remux, till 20 s utanför bufferten (AVPlayers seek)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'oldapp', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', required: false },
+  { name: 'Underlag: appen före rättelsen, öppen GOP-remux, till 20 s direkt efter starten (AVPlayers seek, vanlig buffert)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'oldapp', start: 0, seekTo: 20, seekEarly: true, want: 'remux', required: false },
   { name: 'Kontroll: utan xs börjar AVPlayer på segment 0', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'plain', start: 14, want: 'remux' }
 ];
 // Öppen GOP där ra räcker (x264 med fast antal B-bilder, som FILM i test/open-gop-seek.test.js) – bara här
@@ -86,16 +98,23 @@ const WEB = ONLY_START ? [] : [{ name: 'Webbspelaren: HEVC (remux om WebKit klar
 function startRow(c, x) {
   const f = (v) => v == null ? '–' : (+v).toFixed(1);
   const plain = c.flow === 'plain';
-  const j1 = judgeStart({ log: proxy.log, playlists: proxy.playlists, pid: pidOf(x.url), start: c.start, expectZero: plain });
+  const j1 = judgeStart({ log: proxy.log, playlists: proxy.playlists, pid: pidOf(x.url), start: c.start, expectZero: plain || !c.start });
   const j2 = c.restartAt ? judgeStart({ log: proxy.log, playlists: proxy.playlists, pid: pidOf(x.restartUrl), start: c.restartAt }) : null;
   const modeOk = !c.want || x.mode === c.want;
+  const restartModeOk = !c.wantRestart || x.restartMode === c.wantRestart;
+  // wantSeek: läget efter omstarten vid spolningen, null = ingen omstart (AVPlayers seek); saknas = kontrolleras inte
+  const seekModeOk = c.wantSeek === undefined || (x.seekRestart ?? null) === c.wantSeek;
   const parts = [`${x.mode || '?'}: start ${c.start} s → bild vid ${f(x.startPos)} s efter ${f(x.startWait)} s (readyToPlay vid ${f(x.readyPos)} s); ${j1.detail}`];
-  if (c.restartAt) parts.push(`omstart ${c.restartAt} s → bild vid ${f(x.restartPos)} s efter ${f(x.restartWait)} s; ${j2.detail}`);
+  if (c.seekTo != null) parts.push(`spolning ${c.seekTo} s (buffrat ${x.seekBufferedAt || '–'}, gop ${x.gop || '–'}, ${x.seekRestart ? 'omstart: ' + x.seekRestart : 'AVPlayers seek'}) → bild vid ${f(x.seekPos)} s efter ${f(x.seekWait)} s (bildens tid ${f(x.seekFrameAt)} s)`);
+  if (!seekModeOk) parts.push(`spolningen gav ${x.seekRestart ? 'omstart med ' + x.seekRestart : 'AVPlayers seek'}, väntat ${c.wantSeek ? 'omstart med ' + c.wantSeek : 'AVPlayers seek'}`);
+  if (c.restartAt) parts.push(`omstart ${c.restartAt} s (${x.restartMode || '?'}) → bild vid ${f(x.restartPos)} s efter ${f(x.restartWait)} s; ${j2.detail}`);
   if (!modeOk) parts.push(`läget blev ${x.mode || 'inget'}, väntat ${c.want}`);
+  if (!restartModeOk) parts.push(`omstarten blev ${x.restartMode || 'inget'}, väntat ${c.wantRestart}`);
   if (x.error) parts.push(x.error);
   if (x.errorLog?.length) parts.push(x.errorLog.join('; '));
-  return { tool: 'AVPlayer', name: c.name, ok: !!x.ok && j1.ok && (!j2 || j2.ok) && modeOk, required: x.required, detail: parts.join(' – '),
-    start: { asked: c.start, pos: x.startPos ?? null, wait: x.startWait ?? null, segs: j1.order, restart: c.restartAt ? { asked: c.restartAt, pos: x.restartPos ?? null, wait: x.restartWait ?? null, segs: j2.order } : null } };
+  return { tool: 'AVPlayer', name: c.name, ok: !!x.ok && j1.ok && (!j2 || j2.ok) && modeOk && restartModeOk && seekModeOk, required: x.required, detail: parts.join(' – '),
+    start: { asked: c.start, pos: x.startPos ?? null, wait: x.startWait ?? null, segs: j1.order, restart: c.restartAt ? { asked: c.restartAt, mode: x.restartMode ?? null, pos: x.restartPos ?? null, wait: x.restartWait ?? null, segs: j2.order } : null,
+      seek: c.seekTo != null ? { asked: c.seekTo, restart: x.seekRestart ?? null, buffered: x.seekBufferedAt ?? null, pos: x.seekPos ?? null, wait: x.seekWait ?? null, frame: x.seekFrameAt ?? null } : null } };
 }
 
 const results = [];
@@ -132,7 +151,7 @@ try {
   for (const c of START) {
     const id = idOf(c.src);
     if (!id) { results.push({ tool: 'server', name: c.name, ok: false, required: c.required !== false, detail: `källan ${c.src} saknas` }); continue; }
-    cases.push({ name: c.name, api: `${proxy.base}/api/items/${id}/playback?${c.q}`, bearer: token, start: c.start, restartAt: c.restartAt, flow: c.flow, required: c.required !== false });
+    cases.push({ name: c.name, api: `${proxy.base}/api/items/${id}/playback?${c.q}`, bearer: token, start: c.start, restartAt: c.restartAt, flow: c.flow, seekTo: c.seekTo, seekBuffered: c.seekBuffered, seekEarly: c.seekEarly, forwardBuffer: c.forwardBuffer, required: c.required !== false });
   }
   fs.writeFileSync(path.join(OUT, 'fall.json'), JSON.stringify(cases, null, 2));
 

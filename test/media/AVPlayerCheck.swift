@@ -14,6 +14,11 @@
 //   flow "safari": webbspelaren i Safari – adressen som servern gav (servern lägger till xs vid nhls=1), ingen seek
 //   flow "plain":  kontroll – xs tas bort och ingen seek: spelaren ska börja på 0 (visar att mätningen märker det)
 // restartAt: spolning i en omkodning – appens och Safaris omstart vid målet (/playback med start= och prev=pid).
+// seekTo: spolning med reglaget. AVPlayers egen seek i samma ström (som AVPlayerViewController), utom när servern
+//   svarat med gop (remux med öppen GOP) och målet ligger utanför bufferten: då startar flow "app" (SeekCore.gopRestart)
+//   och "safari" (video.js, force=transcode) om strömmen vid målet. flow "oldapp" = appen före det (alltid AVPlayers
+//   seek). seekEarly = spola så snart bilden kommit. seekBuffered true = vänta tills målet är buffrat först; forwardBuffer = preferredForwardBufferDuration (håller
+//   bufferten kort, så att målet ligger utanför den). Mäter tiden till första bilden efter spolningen.
 // Vilka segment spelaren hämtar loggas av apple-check.mjs (en mellanhand framför servern), inte här.
 import AVFoundation
 import Foundation
@@ -27,6 +32,10 @@ struct Case: Decodable {
     let start: Double?
     let restartAt: Double?
     let flow: String?
+    let seekTo: Double?
+    let seekBuffered: Bool?
+    let seekEarly: Bool?
+    let forwardBuffer: Double?
 }
 
 struct Outcome: Encodable {
@@ -52,10 +61,21 @@ struct Outcome: Encodable {
     var wallStart: Double?
     var restartAsked: Double?
     var restartUrl: String?
+    var restartMode: String?
+    var gop: String?
+    /// Spolningen (seekTo) blev en omstart av strömmen (appen, Safari) i stället för AVPlayers seek, och dess läge
+    var seekRestart: String?
+    var seekUrl: String?
     var restartPos: Double?
     var restartWait: Double?
     var restartPlayed: Double?
     var wallRestart: Double?
+    // Spolning i samma ström (seekTo): bufferten vid spolningen, positionen när bilden kom, sekunder dit
+    var seekAsked: Double?
+    var seekBufferedAt: String?
+    var seekPos: Double?
+    var seekWait: Double?
+    var seekFrameAt: Double?
     // Förloppet fram till första bilden: ändringar i läge, tid och buffert (felsökning)
     var timeline: [String] = []
     var firstFrameAt: Double?
@@ -186,22 +206,42 @@ func getJSON(_ url: URL, bearer: String?) -> (status: Int, json: [String: Any]?,
     return (reply.status, json, reply.error)
 }
 
-/// /playback för positionen (start=, och prev= vid en omstart) → strömmens adress som spelaren använder den
-func openStream(_ c: Case, at t: Double, prev: String?) -> (url: String?, mode: String, error: String?) {
-    var q = (c.api ?? "") + "&start=\(Int(t))"
+/// /playback för positionen (start=, och prev= vid en omstart) → strömmens adress som spelaren använder den, läget
+/// och gop (remux med öppen GOP: spolning utanför bufferten startas om, se seekTo i runStart). extra: mer i frågan.
+struct Opened {
+    var url: String?
+    var mode = ""
+    var error: String?
+    var gop: String?
+    var gopIdr = 0.0
+}
+func openStream(_ c: Case, at t: Double, prev: String?, extra: String = "") -> Opened {
+    var q = (c.api ?? "") + "&start=\(Int(t))" + extra
     if let p = prev { q += "&prev=\(p)" }
-    guard let api = URL(string: q) else { return (nil, "", "ogiltig api-adress") }
+    guard let api = URL(string: q) else { return Opened(error: "ogiltig api-adress") }
     let r = getJSON(api, bearer: c.bearer)
     guard r.status == 200, let path = r.json?["url"] as? String else {
-        return (nil, "", "playback \(r.status)\(r.error.map { " " + $0 } ?? "")")
+        return Opened(error: "playback \(r.status)\(r.error.map { " " + $0 } ?? "")")
     }
-    let mode = r.json?["mode"] as? String ?? ""
-    guard let abs = URL(string: path, relativeTo: api)?.absoluteURL.absoluteString else { return (nil, mode, "ogiltig ström-URL") }
+    var o = Opened(mode: r.json?["mode"] as? String ?? "")
+    o.gop = r.json?["gop"] as? String
+    o.gopIdr = (r.json?["gopIdr"] as? NSNumber)?.doubleValue ?? 0
+    guard let abs = URL(string: path, relativeTo: api)?.absoluteURL.absoluteString else { o.error = "ogiltig ström-URL"; return o }
     switch c.flow ?? "app" {
-    case "app", "oldapp": return (mode == "direct" ? abs : withStart(abs, at: t), mode, nil)
-    case "plain": return (withStart(abs, at: 0), mode, nil)
-    default: return (abs, mode, nil)
+    case "app", "oldapp": o.url = o.mode == "direct" ? abs : withStart(abs, at: t)
+    case "plain": o.url = withStart(abs, at: 0)
+    default: o.url = abs
     }
+    return o
+}
+
+/// Samma som SeekCore.gopRestart: spolning i en TS-remux med öppen GOP startas om vid målet, utom inom bufferten
+/// (pos–buf före spolningen) och i filens första GOP (före gopIdr, där nyckelbilden är IDR)
+func gopRestart(pos: Double, buf: Double, t: Double, idr: Double) -> Bool {
+    guard t.isFinite else { return false }
+    if t < idr - 0.05 { return false }
+    if t >= pos - 0.1 && t < buf { return false }
+    return true
 }
 
 /// Spelar fallet med startposition: start vid c.start, sedan (restartAt) en omstart vid målet som i appen och Safari
@@ -224,6 +264,7 @@ func runStart(_ c: Case) -> Outcome {
         if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &shown) != nil {
             r.frames += 1
             if !gotFrame, r.firstFrameAt == nil { r.firstFrameAt = shown.isValid ? shown.seconds : t.seconds }
+            else if !gotFrame, r.seekAsked != nil, r.seekFrameAt == nil { r.seekFrameAt = shown.isValid ? shown.seconds : t.seconds }
             gotFrame = true
         }
     }
@@ -262,6 +303,7 @@ func runStart(_ c: Case) -> Outcome {
     func begin(_ url: String, at t: Double, since t0: Date) -> (ready: Double, pos: Double, wait: Double)? {
         guard let u = URL(string: url) else { r.error = "ogiltig URL"; return nil }
         let it = AVPlayerItem(url: u)
+        if let fb = c.forwardBuffer { it.preferredForwardBufferDuration = fb }
         let o = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
         it.add(o)
         item = it; output = o; gotFrame = false
@@ -290,14 +332,65 @@ func runStart(_ c: Case) -> Outcome {
     let s = openStream(c, at: start, prev: nil)
     r.mode = s.mode
     r.url = s.url
+    r.gop = s.gop
     guard let url = s.url else { r.error = s.error; return r }
     guard let b = begin(url, at: start, since: t0) else {
         collect(); r.status = item?.status == .failed ? "failed" : item?.status == .readyToPlay ? "readyToPlay" : "unknown"; return r
     }
     r.status = "readyToPlay"
     r.readyPos = b.ready; r.startPos = b.pos; r.startWait = b.wait
-    _ = spin(60) { pull(); return player.currentTime().seconds >= b.pos + 3 || failed() }
+    // seekEarly: spolningen direkt när bilden kommit (bufferten är då som vanligt kort), annars efter 3 s
+    if c.seekEarly != true { _ = spin(60) { pull(); return player.currentTime().seconds >= b.pos + 3 || failed() } }
     r.played = player.currentTime().seconds - b.pos
+
+    // ---- spolning i samma ström (AVPlayers egen seek, som i en remux) ----
+    if let target = c.seekTo, !failed(), let it = item {
+        if c.seekBuffered == true {
+            _ = spin(60) { pull(); return it.loadedTimeRanges.contains { (v: NSValue) -> Bool in
+                let x = v.timeRangeValue
+                return x.start.seconds <= target && (x.start + x.duration).seconds >= target + 4 } || failed() }
+        }
+        r.seekAsked = target
+        r.seekBufferedAt = it.loadedTimeRanges.map { v -> String in
+            let x = v.timeRangeValue
+            return String(format: "%.1f–%.1f", x.start.seconds, (x.start + x.duration).seconds)
+        }.joined(separator: ",")
+        let t1 = Date()
+        let pos = player.currentTime().seconds
+        r.timeline.append(String(format: "spolning till %.1f s från %.2f s", target, pos) + ", buffrat [" + (r.seekBufferedAt ?? "") + "]")
+        // Bufferten där positionen ligger (som bufferedEnd i Player.swift)
+        var bufEnd = pos
+        for v in it.loadedTimeRanges {
+            let x = v.timeRangeValue
+            if pos >= x.start.seconds - 0.1, pos <= (x.start + x.duration).seconds { bufEnd = (x.start + x.duration).seconds }
+        }
+        let flow = c.flow ?? "app"
+        // Appen (SeekCore.gopRestart) och Safari (video.js, pb.gop 'tc'): remux med öppen GOP och målet utanför
+        // bufferten → ny ström vid målet. Safari laddar om med force=transcode, appen frågar med start= och prev=.
+        if let g = s.gop, (flow == "app" || flow == "safari"), gopRestart(pos: pos, buf: bufEnd, t: target, idr: s.gopIdr) {
+            player.pause()
+            let n = openStream(c, at: target, prev: pidOf(url), extra: flow == "safari" && g == "tc" ? "&force=transcode" : "")
+            r.seekRestart = n.mode
+            if let nu = n.url, let b2 = begin(nu, at: target, since: t1) {
+                r.seekUrl = nu
+                r.seekPos = b2.pos; r.seekWait = b2.wait
+            } else if let e = n.error { r.error = e }
+        } else {
+            gotFrame = false
+            lastLine = ""
+            let done = Flag()
+            player.seek(to: CMTime(seconds: target, preferredTimescale: 600)) { _ in done.done = true }
+            _ = spin(60) { note(t1); return done.done || failed() }
+            player.play()
+            // Första bilden efter spolningen: en ny avkodad bild och spelaren spelar
+            _ = spin(90) { pull(); note(t1); return (gotFrame && player.timeControlStatus == .playing) || failed() }
+            note(t1)
+            if gotFrame {
+                r.seekPos = player.currentTime().seconds
+                r.seekWait = Date().timeIntervalSince(t1)
+            }
+        }
+    }
 
     // ---- omstart vid målet (spolning i en omkodning) ----
     if let target = c.restartAt, !failed() {
@@ -307,8 +400,9 @@ func runStart(_ c: Case) -> Outcome {
         player.pause()
         let t1 = Date()
         r.wallRestart = t1.timeIntervalSince1970 * 1000
-        let n = openStream(c, at: target, prev: pidOf(url))
+        let n = openStream(c, at: target, prev: pidOf(r.seekUrl ?? url))
         r.restartUrl = n.url
+        r.restartMode = n.mode
         if let nu = n.url, let b2 = begin(nu, at: target, since: t1) {
             r.restartPos = b2.pos; r.restartWait = b2.wait
             _ = spin(60) { pull(); return player.currentTime().seconds >= b2.pos + 2 || failed() }
@@ -324,7 +418,10 @@ func runStart(_ c: Case) -> Outcome {
     let near = { (pos: Double?, want: Double) -> Bool in pos.map { abs($0 - want) <= 2 } ?? false }
     let startOk = (c.flow == "plain") ? (r.startPos.map { $0 < 2 } ?? false) : near(r.startPos, start)
     let restartOk = c.restartAt.map { near(r.restartPos, $0) && (r.restartPlayed ?? 0) >= 1.5 } ?? true
-    r.ok = r.status == "readyToPlay" && r.error == nil && r.played >= 2 && startOk && restartOk
+    // Spolning: bilden inom 2 s från målet och högst 3 s väntan
+    // (AVPlayers seek med standardtolerans landar på nyckelbilden före målet: högst 4,5 s före)
+    let seekOk = c.seekTo.map { t in r.seekPos.map { $0 >= t - 4.5 && $0 <= t + 2 } == true && (r.seekWait ?? 99) <= 3 } ?? true
+    r.ok = r.status == "readyToPlay" && r.error == nil && (r.played >= 2 || c.seekEarly == true) && startOk && restartOk && seekOk
     return r
 }
 
@@ -343,6 +440,7 @@ for c in cases {
     if c.api != nil {
         var line = "[\(mark)] \(r.name): \(r.status) \(r.mode ?? ""), start \(f1(r.startAsked)) s → spelar vid \(f1(r.startPos)) s"
         line += " efter \(f1(r.startWait)) s (vid readyToPlay \(f1(r.readyPos)) s)"
+        if r.seekAsked != nil { line += " · spolning \(f1(r.seekAsked)) s → bild vid \(f1(r.seekPos)) s efter \(f1(r.seekWait)) s (bildens tid \(f1(r.seekFrameAt)) s, buffrat \(r.seekBufferedAt ?? "–"), \(r.seekRestart.map { "omstart: " + $0 } ?? "AVPlayers seek"), gop \(r.gop ?? "–"))" }
         if r.restartAsked != nil { line += " · omstart \(f1(r.restartAsked)) s → \(f1(r.restartPos)) s efter \(f1(r.restartWait)) s" }
         line += ", \(r.frames) bilder, första bildens tid \(f1(r.firstFrameAt)) s"
         if let e = r.error { line += " – " + e }
