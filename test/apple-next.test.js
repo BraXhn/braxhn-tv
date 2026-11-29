@@ -43,7 +43,7 @@ test('slutet av avsnittet läser kontots val (felet: nästa avsnitt startade all
   assert.match(ended, /case \.next: playNext\(\)/, '0 s: direkt');
   assert.match(ended, /case \.card\(let seconds, let auto\): showNext\(seconds, auto: auto\)/);
   assert.match(ended, /guard !closed, nextIn == nil else \{ return \}/, 'kortet visas en gång');
-  assert.match(models, /struct Playback: Decodable \{[\s\S]*?let autoNext: AutoNext\?\n\}/);
+  assert.match(models, /struct Playback: Decodable \{[\s\S]*?let autoNext: AutoNext\?\n[\s\S]*?\n\}/);
 });
 
 test('samma regler som webbens nextPlan och onEnded: av = kortet utan nedräkning, 0 s, 0–60 s, 8 s utan autoNext, okänt = utan nedräkning', async () => {
@@ -131,7 +131,7 @@ test('kortet: nedräkning varje sekund med Spela nu och Avbryt, utan nedräkning
   assert.match(card, /Button\(auto \? L\("Avbryt"\) : L\("Stäng"\), action: cancel\)/, 'Avbryt med nedräkning, annars Stäng (Menu likadant)');
   assert.match(card, /#if os\(tvOS\)\s*\.onExitCommand\(perform: cancel\)\s*#endif/);
   assert.match(card, /\.onAppear \{ DispatchQueue\.main\.async \{ focusPlay = true \} \}/);
-  assert.match(player, /if let n = ctrl\.nextIn, ctrl\.error == nil, ctrl\.stopNotice == nil \{\s*NextCard\(seconds: n, auto: ctrl\.nextAuto, play: \{ ctrl\.playNext\(\) \}, cancel: \{ ctrl\.cancelNext\(\) \}\)/);
+  assert.match(player, /if let n = ctrl\.nextIn, ctrl\.error == nil, ctrl\.stopNotice == nil \{\s*NextCard\(seconds: n, auto: ctrl\.nextAuto, episode: ctrl\.upNext, play: \{ ctrl\.playNext\(\) \}, cancel: \{ ctrl\.cancelNext\(\) \}\)/);
   // Apple TV: spelarvyn tas bort medan kortet syns (annars behåller AVPlayerViewController fokus)
   assert.match(player, /if ctrl\.error == nil && ctrl\.stopNotice == nil && !cardTakesFocus \{\s*PlayerVC\(/);
   assert.match(body(player, 'private var cardTakesFocus: Bool'), /#if os\(tvOS\)\s*return ctrl\.nextIn != nil\s*#else\s*return false/);
@@ -145,7 +145,9 @@ test('kortet: nedräkning varje sekund med Spela nu och Avbryt, utan nedräkning
 test('förvärmning av nästa avsnitt: när eftertexterna börjar och under nedräkningen, med samma fråga som uppspelningen', () => {
   const tick = body(player, 'private func tick(');
   assert.match(tick, /if NextCore\.warmsNext\(skip: skip, nextKind: SkipKind\.next\) \{ warmNext\(\) \}/);
-  assert.match(tick, /else if let c = credits, item\?\.nextId != nil, t >= c, t < c \+ 60 \{ skip = SkipKind\.next \}/, 'eftertexterna: den första minuten');
+  // Eftertexterna den första minuten och bara med ett nästa avsnitt: SkipCore.plan (test/apple-skip.test.js)
+  assert.match(tick, /SkipCore\.plan\(recap: recap, intro: intro, credits: credits, auto: pb\?\.autoSkip, t: t, hasNext: item\?\.nextId != nil, done: skipDone\)/);
+  assert.match(read('apps', 'apple', 'Shared', 'SkipCore.swift'), /if let c = credits, c != 0, hasNext, t >= c, t < c \+ 60 \{ return mk\(\.credits, nil\) \}/, 'eftertexterna: den första minuten');
   assert.match(body(core, 'static func warmsNext('), /skip == nextKind/);
   const warm = body(player, 'fileprivate func warmNext()');
   assert.match(warm, /guard !closed, let next = item\?\.nextId else \{ return \}/);

@@ -81,6 +81,9 @@ final class PlayerController: ObservableObject {
     }
     /// Filmen är pausad (Apple TV visar då tiden kvar, som när spelarens reglage syns)
     @Published private(set) var paused = false
+    /// Kontots val att hoppa över av sig själv (SkipCore): "Hoppar över intro… 3" medan nedräkningen går, med Avbryt.
+    /// nil = ingen nedräkning
+    @Published private(set) var skipNotice: String?
 
     private let model: AppModel
     private var item: MediaItem?
@@ -101,6 +104,11 @@ final class PlayerController: ObservableObject {
     private var intro: Marker?
     private var recap: Marker?
     private var credits: Double?
+    /// Delen som spelas just nu (SkipCore.plan) – nedräkningen börjar bara när den byts
+    private var shownSkip: SkipCore.Kind?
+    /// Delar som redan hoppats över eller avbrutits i den här uppspelningen: de hoppas inte över igen av sig själva
+    private var skipDone: Set<SkipCore.Kind> = []
+    private var skipTask: Task<Void, Never>?
     /// Slutposition har inte rapporterats än för `currentId`
     private var reporting = false
     /// Servern har en strömningssession för `currentId` (gäller inte nedladdade filer)
@@ -420,6 +428,9 @@ final class PlayerController: ObservableObject {
         cues = []
         subtitleText = ""
         skipTitle = nil
+        stopSkipCountdown()
+        skipDone = []
+        shownSkip = nil
         error = nil
         audioTracks = []
         subtitleTracks = []
@@ -553,12 +564,16 @@ final class PlayerController: ObservableObject {
         let st = t - subtitleOffset
         if let c = cues.last(where: { $0.start <= st }), st <= c.end { if subtitleText != c.text { subtitleText = c.text } }
         else if !subtitleText.isEmpty { subtitleText = "" }
-        // Hoppa över intro / nästa avsnitt
-        var skip: String?
-        if let r = recap, t >= r.start, t < r.end - 1 { skip = SkipKind.recap }
-        else if let i = intro, t >= i.start, t < i.end - 1 { skip = SkipKind.intro }
-        else if let c = credits, item?.nextId != nil, t >= c, t < c + 60 { skip = SkipKind.next }
+        // Hoppa över sammanfattning, intro / nästa avsnitt (SkipCore, som webben). Valet att hoppa av sig själv kommer i
+        // /playback (autoSkip); en nedladdad titel har ingen, och då visas bara knappen.
+        let plan = SkipCore.plan(recap: recap, intro: intro, credits: credits, auto: pb?.autoSkip, t: t, hasNext: item?.nextId != nil, done: skipDone)
+        let skip = plan.map { SkipKind.title($0.kind) }
         if skip != skipTitle { skipTitle = skip }
+        if plan?.kind != shownSkip {
+            shownSkip = plan?.kind
+            stopSkipCountdown()
+            if let p = plan, p.auto { startSkipCountdown(p) }
+        }
         // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu, som webben
         if NextCore.warmsNext(skip: skip, nextKind: SkipKind.next) { warmNext() }
         // Tittarstatus var 10:e sekund
@@ -586,6 +601,9 @@ final class PlayerController: ObservableObject {
     func skip() {
         guard let t = skipTitle else { return }
         if prerollTitle != nil { playNextPreroll(); return }
+        // Hoppat för hand: delen hoppas inte över igen av sig själv (efter en spolning bakåt)
+        stopSkipCountdown()
+        if let k = shownSkip { skipDone.insert(k) }
         if t == SkipKind.recap, let r = recap {
             player.seek(to: CMTime(seconds: r.end, preferredTimescale: 600))
         } else if t == SkipKind.intro, let i = intro {
@@ -600,6 +618,7 @@ final class PlayerController: ObservableObject {
     /// (nedladdad titel, ingen /playback): kortet "Nästa avsnitt" utan nedräkning.
     private func ended() {
         guard !closed, nextIn == nil else { return }
+        stopSkipCountdown()
         stopReporting()
         switch NextCore.end(pb?.autoNext, hasNext: item?.nextId != nil, known: pb != nil) {
         case .close: onFinished?()
@@ -644,6 +663,8 @@ final class PlayerController: ObservableObject {
         readyTask = nil
         nextTask?.cancel()
         nextTask = nil
+        skipTask?.cancel()
+        skipTask = nil
         onFinished = nil
         stopReporting()
         clearPrerollObservers()
@@ -678,15 +699,20 @@ struct PlayerVC: UIViewControllerRepresentable {
     func updateUIViewController(_ vc: AVPlayerViewController, context: Context) {
         #if os(tvOS)
         // På Apple TV visas knappen i spelarens egna kontroller (fokuserbar med fjärrkontrollen)
+        var actions: [UIAction] = []
         if let t = skipTitle {
-            var actions = [UIAction(title: L(t), image: UIImage(systemName: "forward.end.fill")) { _ in onSkip() }]
+            actions = [UIAction(title: L(t), image: UIImage(systemName: "forward.end.fill")) { _ in onSkip() }]
             if ctrl.prerollTitle != nil {
                 actions.append(UIAction(title: L("Hoppa över alla"), image: UIImage(systemName: "forward.fill")) { _ in ctrl.skipAllPreroll() })
             }
-            vc.contextualActions = actions
-        } else {
-            vc.contextualActions = []
+            // Nedräkningen "Hoppar över intro… 3" (SkipCore): Avbryt först, så att den nås direkt med fjärrkontrollen
+            if ctrl.skipNotice != nil {
+                actions.insert(UIAction(title: L("Avbryt"), image: UIImage(systemName: "xmark")) { _ in ctrl.cancelSkip() }, at: 0)
+            }
         }
+        // Bara när knapparna ändras: vyn uppdateras flera gånger i sekunden (undertexter, nedräkning), och nya knappar
+        // varje gång kan ta fokus från den som är vald
+        if vc.contextualActions.map(\.title) != actions.map(\.title) { vc.contextualActions = actions }
         // Ljud och undertexter i spelarens menyrad (svep nedåt på fjärrkontrollen)
         var menus: [UIMenuElement] = []
         if ctrl.audioTracks.count > 1 {
@@ -841,6 +867,16 @@ struct PlayerContent: View {
                             }
                             .padding(.bottom, 110)
                         }
+                        // Kontots val: "Hoppar över intro… 3" med Avbryt (SkipCore)
+                        if let n = ctrl.skipNotice {
+                            HStack(spacing: 10) {
+                                Text(n).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1)
+                                Button("Avbryt") { ctrl.cancelSkip() }.font(.subheadline.weight(.semibold))
+                            }
+                            .padding(.horizontal, 14).padding(.vertical, 10)
+                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
+                            .padding(.bottom, 110)
+                        }
                         Button { ctrl.skip() } label: {
                             Label(L(s), systemImage: "forward.end.fill").font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
                                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
@@ -848,6 +884,22 @@ struct PlayerContent: View {
                         .padding(.trailing, 20).padding(.bottom, 110)
                     }
                 }
+            }
+            #endif
+            #if os(tvOS)
+            // Apple TV: "Hoppar över intro… 3" ovanför spelarens knappar (Avbryt är en av dem, PlayerVC). Tar inte fokus.
+            if let n = ctrl.skipNotice, ctrl.error == nil, ctrl.nextIn == nil {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Text(n).font(.headline).monospacedDigit()
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                            .background(Color.black.opacity(0.55), in: Capsule())
+                    }
+                }
+                .padding(.bottom, 190).padding(.trailing, 80)
+                .allowsHitTesting(false)
             }
             #endif
             #if os(tvOS)
@@ -879,7 +931,7 @@ struct PlayerContent: View {
             }
             // Avsnittet är slut: nästa avsnitt om N s, med Spela nu och Avbryt (NextCore)
             if let n = ctrl.nextIn, ctrl.error == nil, ctrl.stopNotice == nil {
-                NextCard(seconds: n, auto: ctrl.nextAuto, play: { ctrl.playNext() }, cancel: { ctrl.cancelNext() })
+                NextCard(seconds: n, auto: ctrl.nextAuto, episode: ctrl.upNext, play: { ctrl.playNext() }, cancel: { ctrl.cancelNext() })
             }
             if ctrl.slowStart && ctrl.error == nil && ctrl.stopNotice == nil {
                 // Omkodning med grafikkort kan ta ~10 s till första bilden – säg det, så att ingen startar om
@@ -970,8 +1022,11 @@ struct PlayerContent: View {
 /// Spela nu och Avbryt, eller utan nedräkning (valet av eller inte känt) "Nästa avsnitt" med Spela nu och Stäng.
 /// Apple TV: fokus på Spela nu när kortet visas, fjärrkontrollens Menu = Avbryt/Stäng.
 struct NextCard: View {
+    @EnvironmentObject var model: AppModel
     let seconds: Int
     let auto: Bool
+    /// Vad som kommer: bild, S1 · A2 och namnet (nextEpisode i /api/items/:id); nil = bara rubriken
+    let episode: NextEpisode?
     let play: () -> Void
     let cancel: () -> Void
     @FocusState private var focusPlay: Bool
@@ -981,6 +1036,26 @@ struct NextCard: View {
             Text(auto ? String(format: L("Nästa avsnitt om %d s"), max(0, seconds)) : L("Nästa avsnitt"))
                 .font(.headline)
                 .monospacedDigit()
+            if let e = episode, e.title != nil || NextCore.number(e) != nil {
+                HStack(alignment: .center, spacing: 12) {
+                    if let u = imageURL {
+                        AsyncImage(url: u) { ph in
+                            if let img = ph.image { img.resizable().scaledToFill() }
+                            // Bilden gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
+                            else if ph.error != nil { Color.secondary.opacity(0.15).onAppear { model.imageFailed(u) } }
+                            else { Color.secondary.opacity(0.15) }
+                        }
+                        .frame(width: thumbWidth, height: thumbWidth * 9 / 16)
+                        .clipped()
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let n = NextCore.number(e, tr: L) { Text(n).font(.caption).foregroundStyle(.secondary) }
+                        if let t = e.title { Text(t).font(.subheadline.weight(.semibold)).lineLimit(2) }
+                    }
+                }
+                .frame(maxWidth: maxWidth, alignment: .leading)
+            }
             HStack(spacing: 16) {
                 Button(action: play) { Label("Spela nu", systemImage: "play.fill") }
                     .buttonStyle(.borderedProminent)
@@ -1007,6 +1082,28 @@ struct NextCard: View {
         return 110
         #endif
     }
+
+    /// Bilden med bildtoken (som affischerna); nil utan bild eller token
+    @MainActor private var imageURL: URL? {
+        guard let p = NextCore.imagePath(episode), let t = model.imageToken else { return nil }
+        return model.url(p, [URLQueryItem(name: "t", value: t)])
+    }
+
+    private var thumbWidth: CGFloat {
+        #if os(tvOS)
+        return 240
+        #else
+        return 128
+        #endif
+    }
+
+    private var maxWidth: CGFloat {
+        #if os(tvOS)
+        return 620
+        #else
+        return 340
+        #endif
+    }
 }
 
 /// Knappens text i spelaren (svenskan är också nyckeln i Localizable.strings – visas med L())
@@ -1015,6 +1112,15 @@ enum SkipKind {
     static let intro = "Hoppa över intro"
     static let next = "Nästa avsnitt"
     static let preroll = "Hoppa över"
+
+    /// Knappen för delen som spelas (SkipCore.plan)
+    static func title(_ k: SkipCore.Kind) -> String {
+        switch k {
+        case .recap: return recap
+        case .intro: return intro
+        case .credits: return next
+        }
+    }
 }
 
 // MARK: - Långsam start, fel under uppspelningen och stopp från servern
@@ -1233,6 +1339,46 @@ extension PlayerController {
         nextTask?.cancel()
         nextTask = nil
         nextIn = nil
+    }
+
+    /// Nästa avsnitt på kortet (nextEpisode i titelns svar); nil = bara rubriken
+    var upNext: NextEpisode? { item?.nextId == nil ? nil : item?.nextEpisode }
+
+    // Kontots val att hoppa över av sig själv (SkipCore, som webbens startSkipCountdown): "Hoppar över intro… 3" med
+    // Avbryt, en sekund i taget; pausad väntar nedräkningen. Varje del hoppas över eller avbryts högst en gång.
+    fileprivate func startSkipCountdown(_ p: SkipCore.Plan) {
+        skipTask?.cancel()
+        let gen = generation
+        skipNotice = "\(L(SkipCore.text(p.kind))) \(SkipCore.Countdown().left)"
+        skipTask = Task { [weak self] in
+            var cd = SkipCore.Countdown()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                guard !Task.isCancelled, let self, !self.closed, self.generation == gen, self.skipTask != nil else { return }
+                if cd.tick(paused: self.player.timeControlStatus == .paused) { self.doSkip(p); return }
+                self.skipNotice = "\(L(SkipCore.text(p.kind))) \(cd.left)"
+            }
+        }
+    }
+
+    /// Nedräkningen är slut: hoppa till slutet av delen, eller nästa avsnitt under eftertexterna (som skip())
+    fileprivate func doSkip(_ p: SkipCore.Plan) {
+        stopSkipCountdown()
+        skipDone.insert(p.kind)
+        if let to = p.to { player.seek(to: CMTime(seconds: to, preferredTimescale: 600)) }
+        else if let next = item?.nextId { load(itemId: next, at: 0, audio: nil, subtitle: nil) }
+    }
+
+    /// Avbryt: knappen står kvar, och delen hoppas inte över av sig själv igen i den här uppspelningen
+    func cancelSkip() {
+        if let k = shownSkip { skipDone.insert(k) }
+        stopSkipCountdown()
+    }
+
+    fileprivate func stopSkipCountdown() {
+        skipTask?.cancel()
+        skipTask = nil
+        skipNotice = nil
     }
 
     /// screenTime i serverns svar på framstegen (saknas = ingen skärmtid för profilen)

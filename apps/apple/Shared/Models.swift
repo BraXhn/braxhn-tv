@@ -93,6 +93,8 @@ struct MediaItem: Decodable, Identifiable, Hashable {
     let defaultAudio: Int?
     let subtitles: [SubtitleTrack]?
     let nextId: Int?
+    /// Nästa avsnitt för kortet i slutet: namn, nummer och bild (bara i detaljvyn, saknas hos äldre servrar; NextCore.swift)
+    let nextEpisode: NextEpisode?
     let prevId: Int?
     let height: Int?
     let cast: [CastMember]?
@@ -227,6 +229,8 @@ struct Playback: Decodable {
     let preroll: [PrerollEntry]?
     /// Kontots val Spela nästa avsnitt automatiskt: { enabled, countdown } (saknas hos äldre servrar; NextCore.swift)
     let autoNext: AutoNext?
+    /// Kontots val att hoppa över sammanfattning, intro och eftertexter av sig själv (saknas hos äldre servrar; SkipCore.swift)
+    let autoSkip: AutoSkip?
 }
 
 struct Chapter: Decodable, Hashable, Identifiable {

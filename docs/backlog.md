@@ -50,36 +50,21 @@ Senast genomgången: 2026-11-28 (version 1.5.0 och det som står under *Ej utgiv
   (`OfflineCoreTest.kt`, `test/apple-offline.test.js`) har en post med `audio: true` från en nedladdad bok, och bygget i
   GitHub Actions går igenom.
 
-### 3. iOS-appen hoppar inte över intro, sammanfattning och eftertexter av sig själv (`autoSkip`)
-
-- **Vad:** webben, Expo-appen (`apps/expo/src/skipcore.ts`) och Android-appen (`SkipCore.kt`) följer kontots val
-  `autoSkip` i `/playback` och trycker på knappen själva efter en kort nedräkning. iOS/tvOS-appen visar bara knappen
-  (`skipTitle` i `apps/apple/Shared/Player.swift`, rad ~556) och avkodar inte `autoSkip` (bara `autoNext` i
-  `Models.swift`).
-- **Varför:** barnserier med samma intro i varje avsnitt är vardag; på iPaden och Apple TV:n måste någon trycka varje
-  gång, fast valet är påslaget i kontot. Plex och Netflix hoppar själva.
-- **Filer:** `apps/apple/Shared/Player.swift`, `Models.swift`, en `SkipCore.swift` med samma regler som
-  `web/js/player/autoskip.js`, `test/apple-next.test.js` eller ett nytt test, `test/contracts/apps.json` (`autoSkip`
-  för `ios`).
-- **Klart när:** kontraktet har `autoSkip` för `ios`, ett test visar samma plan som webben för intro, sammanfattning och
-  eftertexter (även att en del som redan hoppats över inte hoppas igen efter spolning bakåt), och bygget i GitHub
-  Actions går igenom.
-
-### 4. Kortet *Nästa avsnitt* i apparna visar vad som kommer (`nextEpisode`)
+### 3. Kortet *Nästa avsnitt* i Android- och Expo-appen visar vad som kommer (`nextEpisode`)
 
 - **Vad:** `/api/items/:id` har nu `nextEpisode` (`{ id, title, season, episode, image }`, `server/routes/library.js`)
   och webbens kort visar bild, S1 · A2 och namnet (`nextCard` i `web/js/player/video.js`). Android-appens kort visar
-  bara rubriken och seriens namn (`endCard` i `PlayerScreen.kt`), iOS bara rubriken (`Player.swift`, kortet ~rad 966)
-  och Expo-appen bara rubriken (`Player.tsx`, `endCard`).
+  bara rubriken och seriens namn (`endCard` i `PlayerScreen.kt`) och Expo-appen bara rubriken (`Player.tsx`,
+  `endCard`). iOS/tvOS-appen är klar (se *Klart*).
 - **Varför:** man ser direkt om nästa avsnitt är det man vill se, eller om det är dags att stänga – som Plex och
   Netflix. Mest nytta på TV:n där kortet syns stort.
-- **Filer:** `apps/automotive/.../Api.kt` (`ItemDetail`), `PlayerScreen.kt`, `apps/apple/Shared/Models.swift`,
-  `Player.swift`, `apps/expo/src/screens/Player.tsx`, `test/contracts/apps.json` (`nextEpisode` som valfritt fält).
-- **Klart när:** kontraktet har `nextEpisode` för `android` och `ios`, korten visar namn, nummer och bild när fältet
+- **Filer:** `apps/automotive/.../Api.kt` (`ItemDetail`), `PlayerScreen.kt`, `apps/expo/src/screens/Player.tsx`,
+  `test/contracts/apps.json` (`nextEpisode` som valfritt fält; `NextEpisode.ios` finns redan).
+- **Klart när:** kontraktet har `nextEpisode` för `android`, korten visar namn, nummer och bild när fältet
   finns och bara rubriken som i dag när det saknas (äldre server, nedladdad titel), och bygget i GitHub Actions går
   igenom.
 
-### 5. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
+### 4. Skärmtiden kan räknas lågt av en egen klient (kontrollera först)
 
 - **Vad:** två sätt att få `heartbeat` (`server/screentime.js`) att räkna nästan inget, båda lästa i koden men inte
   uppmätta med en riktig klient: (1) en klient som rapporterar att positionen står still strax efter varje HLS-segment
@@ -227,6 +212,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   `Spelarrad.OwnedBy` (GA_ROOT + GW_OWNER, testad i `MusenTest` med ett påhittat fönsterträd), reserven går varje
   tick, muslagret och raderna ignorerar `WM_DPICHANGED` (skalades om fel på en skärm med annan DPI) och loggen säger
   en gång per titel om musen räknades eller vilket fönster som låg i vägen.
+- 2026-11-29: iOS/tvOS-appen hoppar över intro, sammanfattning och eftertexter av sig själv (`autoSkip`, förut punkt 3
+  i *Näst på tur*) och kortet *Nästa avsnitt* visar bild, *S1 · A2* och namnet (iOS-delen av förra punkt 4), gren
+  `team/apple-skip-2026-11-29`. `Shared/SkipCore.swift` (bara Foundation) har webbens `skipPlan` och nedräkningen
+  (3 s, väntar vid paus, varje del en gång); `Player.swift` visar *Hoppar över intro… 3* med *Avbryt* (Apple TV:
+  *Avbryt* först bland spelarens knappar). `NextEpisode` och `NextCore.number`/`imagePath` i `NextCore.swift`.
+  Kontraktet har `AutoSkip.ios` och `NextEpisode.ios`. `test/apple-skip.test.js` (föll i 6 av 6 före) jämför planen
+  med webbens `skipPlan` i 720 fall. Kvar: bygget i GitHub Actions och prov på riktig iPad och Apple TV.
+
 - 2026-11-28: Stängd direktuppspelning stoppade samma titel på profilens andra enheter (punkt 7 i
   `team/backlogg3-2026-11-28`), gren `team/direct-pid-2026-11-28`. `/playback` ger `/direct` ett eget `pid`
   (`…/direct?pid=` eller `?t=…&pid=`), så webbens `closePlayer` (nu med `keepalive`) och `pagehide` stoppar bara den
@@ -709,6 +702,11 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 - **Appen för iPhone, iPad och Apple TV** (bygg med `apple.yml`): Fortsätt titta och spolning långt fram i en omkodad
   film (även med fjärrkontrollen), *Skicka feedback* och *Mina ärenden*, att bilderna kommer tillbaka efter en stund,
   och *Hemma: direkt via …* med reläets adress.
+- **Hoppa över av sig själv och kortet *Nästa avsnitt* i appen för iPhone, iPad och Apple TV** (bygg med `apple.yml`):
+  slå på *Hoppa över intro* i kontot, spela ett avsnitt med hittat intro och kontrollera *Hoppar över intro… 3*, att
+  nedräkningen väntar vid paus, att *Avbryt* fungerar (på Apple TV med fjärrkontrollen: Avbryt ska gå att välja direkt)
+  och att introt inte hoppas över igen efter en spolning bakåt. Låt avsnittet ta slut: kortet ska visa bild, *S1 · A2*
+  och namnet.
 - **Expo-appen i Expo Go** på en riktig iPhone och Android-telefon (`apps/expo/README.md`), på svenska och med
   telefonen på engelska:
   - musik med låst skärm i mer än tre minuter, hörlurarnas knappar och omslaget på låsskärmen;

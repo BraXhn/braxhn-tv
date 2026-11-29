@@ -299,6 +299,13 @@
 /* Nästa avsnitt när avsnittet är slut (NextCard i Player.swift, NextCore.swift): samma ord som webben och Expo-appen */
 "Nästa avsnitt om %d s" = "Next episode in %d s";
 "Spela nu" = "Play now";
+"S%d · A%d" = "S%d · E%d";
+"Specialavsnitt" = "Specials";
+
+/* Hoppa över av sig själv (SkipCore.swift, kontots val autoSkip): samma ord som webben och Expo-appen */
+"Hoppar över sammanfattningen…" = "Skipping the recap…";
+"Hoppar över intro…" = "Skipping intro…";
+"Nästa avsnitt startar…" = "The next episode is starting…";
 
 /* Skärmtiden kvar i spelaren (ScreenLeftCore.swift): samma ord som webben, Android- och Expo-appen */
 "%@ kvar idag" = "%@ left today";

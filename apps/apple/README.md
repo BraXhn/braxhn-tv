@@ -9,13 +9,20 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
 - serier med säsonger
 - val av ljudspår och undertext
 - knappen *Hoppa över intro* och *Nästa avsnitt* (på Apple TV visas den i spelarens egna kontroller)
+- hoppar över sammanfattning, intro och eftertexter av sig själv när kontot valt det (`autoSkip` i `/playback`, som
+  webben och de andra apparna): *Hoppar över intro… 3* med *Avbryt* i tre sekunder, och nedräkningen väntar när filmen
+  är pausad. Varje del hoppas över högst en gång per uppspelning, så den som spolar tillbaka in i introt får bara
+  knappen. På Apple TV är *Avbryt* den första av spelarens egna knappar (nås med fjärrkontrollen). En nedladdad titel
+  (ingen `/playback`) visar bara knappen. Reglerna: `Shared/SkipCore.swift`, testade i `test/apple-skip.test.js`
 - nästa avsnitt efter kontots val *Spela nästa avsnitt automatiskt* (`autoNext` i `/playback`, som webben och de
   andra apparna): när avsnittet är slut visas kortet *Nästa avsnitt om … s* med *Spela nu* och *Avbryt* (på Apple TV
   med fokus på *Spela nu*, och fjärrkontrollens Menu är *Avbryt*). 0 s startar nästa direkt. Är valet av visas kortet
   *Nästa avsnitt* utan nedräkning, med *Spela nu* och *Stäng* (Menu = *Stäng*); spelaren stängs bara när det inte finns
   något nästa avsnitt. En äldre server utan `autoNext` ger 8 s som förut, men en nedladdad titel (ingen `/playback`,
   valet okänt) får kortet utan nedräkning – en barnprofil med valet av får aldrig nästa avsnitt av sig självt. Nästa avsnitt förbereds på servern (`/playback?warm=1`,
-  samma fråga som uppspelningen) när eftertexterna börjar och under nedräkningen. Reglerna: `Shared/NextCore.swift`
+  samma fråga som uppspelningen) när eftertexterna börjar och under nedräkningen. Reglerna: `Shared/NextCore.swift`.
+  Kortet visar också vad som kommer: bild, *S1 · A2* och namnet (`nextEpisode` i `/api/items/:id`, som webben); en
+  äldre server eller en nedladdad titel utan nät visar bara rubriken
 - skärmtiden kvar i spelaren, som webben, Android- och Expo-appen: för en profil med skärmtid och en gräns i dag visar
   iPhone och iPad *12 min kvar idag* i spelarens överkant (*⏱ 12 min kvar* på en smal skärm), Apple TV när filmen är
   pausad, och de sista fem minuterna syns *Skärmtiden tar slut om 4 min* hela tiden. VoiceOver läser upp varningen när

@@ -9,6 +9,16 @@
   lagret och raderna skalas inte längre om fel när fönstret flyttas till en skärm med annan skalning. Loggen säger
   en gång per film om musen räknades, eller vilket fönster som låg i vägen. README för Windows-appen säger vad du kan
   prova om raderna ändå inte syns. Inte provat på en riktig Windows-dator.
+- **Appen för iPhone, iPad och Apple TV hoppar över intro, sammanfattning och eftertexter av sig själv.** Valet fanns
+  i kontot, men appen visade bara knappen, så någon fick trycka i varje avsnitt. Nu visas *Hoppar över intro… 3* med
+  *Avbryt*, som i webben och de andra apparna, och nedräkningen väntar när filmen är pausad. Varje del hoppas över en
+  gång: spolar du tillbaka in i introt får du bara knappen. På Apple TV nås *Avbryt* med fjärrkontrollen.
+- **Kortet *Nästa avsnitt* i appen för iPhone, iPad och Apple TV visar vad som kommer:** bild, *S1 · A2* och namnet,
+  som i webben. Med en äldre server eller en nedladdad titel utan nät visas bara rubriken som förut.
+- **Windows-appen: spelarraden kommer fram när du rör musen, även när den inte gjorde det förut.** Raderna vaknade
+  bara av rörelser som nådde ett osynligt lager över bilden; täcktes det eller hamnade det fel syntes raderna bara vid
+  paus. Nu läser appen också var musen är fem gånger i sekunden, med samma regel som förut (inom spelaren, över appen
+  och mer än några bildpunkter). Inte provad på en riktig Windows-dator.
 - **Skärmtiden räknar musik, färdiga inspelningar i apparna och musikvideor.** Dialogen för skärmtid lovar att
   gränsen *Gäller även ljud (musik, ljudböcker och poddar)*, men lyssnad musik räknades aldrig – låtarna nekades bara
   när tiden redan var slut. Nu räknar servern varje hämtad låt som spelad tills den tar slut, för profiler där

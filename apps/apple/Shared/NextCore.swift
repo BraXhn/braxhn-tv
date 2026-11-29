@@ -12,6 +12,9 @@ import Foundation
 //   är valet inte känt: kortet utan nedräkning (en barnprofil med valet av får aldrig nästa avsnitt av sig självt)
 // Nästa avsnitt förvärms (/playback?warm=1, Start.warm) när eftertexterna börjar och under nedräkningen, med samma fråga
 // som uppspelningen sedan skickar. Anropen: Player.swift. Testas statiskt i test/apple-next.test.js.
+// Kortet visar också vad som kommer: bild, S1 · A2 och namnet (nextEpisode i /api/items/:id, som webbens nextCard i
+// web/js/player/video.js). Saknas fältet (äldre server, nedladdad titel utan nät) visas bara rubriken. Testas i
+// test/apple-skip.test.js.
 
 /// autoNext i svaret från /playback. countdown tas emot som heltal, decimaltal eller text (som webbens parseInt), och
 /// ett fält med fel typ ger nil i stället för att hela svaret inte går att läsa.
@@ -32,6 +35,35 @@ struct AutoNext: Decodable, Equatable {
         if let i = try? c.decodeIfPresent(Int.self, forKey: .countdown) { countdown = Double(i) }
         else if let d = try? c.decodeIfPresent(Double.self, forKey: .countdown) { countdown = d }
         else if let s = try? c.decodeIfPresent(String.self, forKey: .countdown) { countdown = NextCore.leadingInt(s).map(Double.init) }
+    }
+}
+
+/// nextEpisode i /api/items/:id: { id, title, season, episode, image } (image = /api/image/<id>/thumb, annars seriens
+/// bakgrund eller affisch). Ett fält med fel typ ger nil i stället för att titelns svar inte går att läsa.
+struct NextEpisode: Decodable, Equatable {
+    var id: Int?
+    var title: String?
+    var season: Int?
+    var episode: Int?
+    var image: String?
+
+    init(id: Int? = nil, title: String? = nil, season: Int? = nil, episode: Int? = nil, image: String? = nil) {
+        self.id = id
+        self.title = title
+        self.season = season
+        self.episode = episode
+        self.image = image
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, title, season, episode, image }
+
+    init(from decoder: Decoder) throws {
+        guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+        id = try? c.decodeIfPresent(Int.self, forKey: .id)
+        title = try? c.decodeIfPresent(String.self, forKey: .title)
+        season = try? c.decodeIfPresent(Int.self, forKey: .season)
+        episode = try? c.decodeIfPresent(Int.self, forKey: .episode)
+        image = try? c.decodeIfPresent(String.self, forKey: .image)
     }
 }
 
@@ -99,5 +131,18 @@ enum NextCore {
         guard !digits.isEmpty else { return nil }
         // Ett för stort tal blir inte ett fel: det kapas ändå till 0–60
         return sign * (Int(digits) ?? Int.max)
+    }
+
+    /// Numret på kortet som webben: "S1 · A2", för säsong 0 "Specialavsnitt · 3"; nil utan säsong och avsnitt
+    static func number(_ e: NextEpisode?, tr: (String) -> String = { $0 }) -> String? {
+        guard let e, let s = e.season, let n = e.episode else { return nil }
+        if s == 0 { return "\(tr("Specialavsnitt")) · \(n)" }
+        return String(format: tr("S%d · A%d"), s, n)
+    }
+
+    /// Bildens adress på servern (bildtoken läggs till av vyn), bara serverns egna bildadresser
+    static func imagePath(_ e: NextEpisode?) -> String? {
+        guard let p = e?.image, p.hasPrefix("/api/image/") else { return nil }
+        return p
     }
 }
