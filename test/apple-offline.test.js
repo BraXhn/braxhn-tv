@@ -161,7 +161,7 @@ test('positioner utan nät: samma kö som Android-appen och skickas med at', () 
 test('servern tar emot at för filmer och ljudböcker (poddar: inte än)', () => {
   const lib = read('server', 'routes', 'library.js'), books = read('server', 'routes', 'books.js');
   assert.match(lib, /route\('POST', '\/api\/items\/:id\/progress'[\s\S]{0,200}at: atRaw/);
-  assert.match(books, /route\('POST', '\/api\/audiobooks\/book\/:bid\/progress'[\s\S]{0,120}\{ position, speed, at \}/);
+  assert.match(books, /route\('POST', '\/api\/audiobooks\/book\/:bid\/progress'[\s\S]{0,120}\{ position, speed, at(, uid)? \}/);
 });
 
 test('när servern svarar: utan rätten att ladda ner tas allt bort, och titler som profilen inte får se (403/404)', () => {
