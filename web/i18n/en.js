@@ -707,6 +707,7 @@ self.BX_I18N = {
   "+1 timme": "+1 hour",
   "Nollställ dagens tid": "Reset today's time",
   "Tiden räknas när film, serier, musikvideor, live-TV eller inspelningar spelas på alla enheter, men inte när de är pausade. Gäller skärmtiden även ljud räknas ljudböcker och poddar medan de spelas, och musik från att en låt börjar tills den tar slut, även om den pausas. Två samtidiga strömmar räknas inte dubbelt. När tiden är slut stoppas uppspelningen. Klockslagen följer serverns tid. Extra tid förlänger även dagens sluttid. Det som ses utan nät i apparna räknas när appen får kontakt igen.": "Time is counted when movies, TV shows, music videos, live TV or recordings are playing on any device, but not when they are paused. If the screen time also applies to audio, audiobooks and podcasts are counted while they play, and music from when a song starts until it ends, even if it is paused. Two simultaneous streams are not counted twice. When the time is up, playback stops. The times follow the server's clock. Extra time also extends today's end time. What is watched without a network in the apps is counted when the app is back online.",
+  "Med skärmtid går det inte att ladda ner filen (Ladda ner), eftersom den kan spelas i vilken spelare som helst utan att tiden räknas. Spara offline i apparna och i webbläsaren fungerar som vanligt om profilen får ladda ner, och den tiden räknas när enheten får kontakt igen.": "With screen time, the file can't be downloaded (Download), because it can be played in any player without the time being counted. Save offline in the apps and in the browser works as usual if the profile is allowed to download, and that time is counted when the device is back online.",
   "Skärmtiden är sparad": "The screen time is saved",
   "{name} har ingen skärmtid": "{name} has no screen time",
   // sonic.js
@@ -1323,6 +1324,7 @@ self.BX_I18N = {
   "<p class=\"muted small\">Inga bibliotek ännu.</p>": "<p class=\"muted small\">No libraries yet.</p>",
   "<p class=\"muted small\">En profil får aldrig se mer än kontot.</p>": "<p class=\"muted small\">A profile may never see more than the account.</p>",
   "Får ladda ner (originalfilen, offline i apparna och nedladdning i musikappar)": "May download (the original file, offline in the apps and downloads in music apps)",
+  "Profiler med skärmtid kan inte ladda ner originalfilen, bara spara offline i apparna och webbläsaren. Där räknas tiden när enheten får kontakt igen.": "Profiles with screen time can't download the original file, only save offline in the apps and the browser. There the time is counted when the device is back online.",
   "Högsta kvalitet utanför hemmet": "Highest quality away from home",
   "Samtidiga strömmar": "Simultaneous streams",
   "(tomt = obegränsat)": "(empty = unlimited)",
@@ -4073,6 +4075,7 @@ self.BX_I18N = {
   "Koppla bort från reläet? BraXhn TV går då inte att nå via reläets adress förrän du parar igen.": "Disconnect from the relay? BraXhn TV can then no longer be reached at the relay's address until you pair again.",
   "Bortkopplad här – reläet kunde inte nås, ta bort servern på reläets adminsida": "Disconnected here – the relay could not be reached, remove the server on the relay's admin page",
   // Serverns felmeddelanden (fail()/{ error } i server/) som visas i webben via api() – test/web-i18n.test.js
+  "Profilen har skärmtid, och tiden räknas inte för en nedladdad fil. Använd Spara offline i appen eller webbläsaren i stället.": "The profile has screen time, and the time isn't counted for a downloaded file. Use Save offline in the app or the browser instead.",
   "Inspelningen pågår inte": "The recording is not in progress",
   "Filen saknas": "The file is missing",
   "För många ljudströmmar omkodas samtidigt just nu – försök igen strax": "Too many audio streams are being transcoded right now – try again shortly",

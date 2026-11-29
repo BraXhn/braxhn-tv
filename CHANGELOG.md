@@ -26,6 +26,13 @@
   inspelning lades ihop, och togs inspelningen sedan bort, låg en dold `.hel.ts` (lika stor som inspelningen) och en
   `.delar.txt` kvar i inspelningsmappen. Nu tas de bort vid start och när inspelningen tas bort. Skannern hoppar över
   dolda filer, så de syntes aldrig i biblioteket. `test/dvr-rester.test.js`, `test/dvr-avbrott.test.js`.
+- **Skärmtid: barn med rätten att ladda ner kan inte längre titta utan gräns på en nedladdad fil.** *Ladda ner*
+  (originalfilen, `/api/stream/:id/download`) räknades inte som skärmtid, så en barnprofil kunde hämta hela filen och se
+  den i en annan spelare. Nu nekas profiler med skärmtid originalfilen, och knappen visas inte i webben. *Spara offline*
+  i apparna och webbläsaren fungerar som förut. Webbens *Nedladdat* räknade inte heller tiden: nu räknas det som
+  spelas där och lämnas in när servern svarar (`POST /api/screentime/offline`, som apparna redan gör), och spelaren
+  stannar om tiden är slut. Skärmtidens inställningar och behörigheterna i administrationen säger vad som gäller.
+  `test/screentime-nedladdning.test.js`, `test/offline-web.test.js`.
 - **Foton: *Den här dagen* glömmer inte skottdagen.** Bilder från 29 februari visades bara på skottår. Nu visas de den
   28 februari andra år (sista dagen i februari, så att de stannar i samma månad) och på sin egen dag på skottår.
 - **Notiser: ntfy på egen server under en undersökväg.** Med en adress som `https://värd/ntfy/ämne` skickades notisen

@@ -16,7 +16,12 @@
 //
 // Tittarposition offline sparas lokalt (pending) och skickas med "at" (när den sparades) när servern svarar igen –
 // servern behåller ett senare framsteg från en annan enhet.
+//
+// Skärmtid: det som spelas från Nedladdat räknas lokalt (store 'dlst.<profil-id>', offlinescreen.js) och lämnas in
+// med POST /api/screentime/offline när servern svarar – även när den svarar under uppspelningen, eftersom servern inte
+// ser när en sparad fil spelas. Säger svaret att tiden är slut stoppar spelaren (händelsen 'screenstop').
 import { api, esc, fmtSize, me, resumeAt, store, toast, toastErr, t } from './core.js';
+import * as scr from './offlinescreen.js';
 import { audioCaps, capsQuery } from './player/caps.js';
 import { confirmDialog, openDialog } from './ui/dialog.js';
 
@@ -24,12 +29,14 @@ const CACHE = 'braxhn-dl-v1';
 const CHUNK = 16 << 20;
 const ACTIVE = ['queued', 'preparing', 'downloading'];
 const VIDEO = ['movie', 'episode'];
-/** Händelser: 'change' (listan ändrades), 'progress' (detail: { key, got, size }) */
+/** Händelser: 'change' (listan ändrades), 'progress' (detail: { key, got, size }), 'screenstop' (detail: meddelandet) */
 export const bus = new EventTarget();
 
 // ---------- lista per profil ----------
 /** Profilen vars nedladdningar gäller: den inloggade, annars (servern svarar inte) den senast inloggade */
 export const lastProfile = () => store.get('dl.last', null);
+// screen: profilens skärmtid när den senast var inloggad (null = ingen; saknas = okänt, tiden räknas ändå)
+const rememberProfile = () => store.set('dl.last', { id: me.id, name: me.name, kid: !!me.kid, screen: me.screenTime ? { audio: !!me.screenTime.audio } : null });
 export const profileId = () => me?.id ?? lastProfile()?.id ?? null;
 const listKey = (uid) => 'dl.' + uid;
 export function list(uid = profileId()) { const l = uid == null ? [] : store.get(listKey(uid), []); return Array.isArray(l) ? l : []; }
@@ -75,7 +82,7 @@ async function enqueue(e, poster) {
   const uid = me?.id;
   if (uid == null) throw new Error(t('Logga in för att spara offline'));
   if (!supported()) throw new Error(t('Den här webbläsaren kan inte spara offline (kräver HTTPS)'));
-  store.set('dl.last', { id: uid, name: me.name, kid: !!me.kid });
+  rememberProfile();
   const l = list(uid);
   if (l.some(x => x.key === e.key)) return false;
   l.push({ state: 'queued', got: 0, size: 0, added: Date.now(), position: 0, ...e });
@@ -400,7 +407,40 @@ export const pendingCount = () => list().filter(e => e.pending).length;
 /** Anropas när appen startat med en inloggad profil: kön och synken fortsätter */
 export function resume() {
   if (me?.id == null) return;
-  store.set('dl.last', { id: me.id, name: me.name, kid: !!me.kid });
-  pump(); syncPositions();
+  rememberProfile();
+  pump(); syncPositions(); syncScreen();
 }
-window.addEventListener('online', () => { pump(); syncPositions(); });
+window.addEventListener('online', () => { pump(); syncPositions(); syncScreen(); });
+
+// ---------- skärmtid ----------
+const screenKey = (uid) => 'dlst.' + uid;
+const deviceId = () => {
+  let d = store.get('dldev', null);
+  if (typeof d !== 'string' || !/^web-[0-9a-z]{6,20}$/.test(d)) { d = 'web-' + Math.random().toString(36).slice(2, 12); store.set('dldev', d); }
+  return d;
+};
+let screenSyncing = false, screenTimer = null;
+/** Sekunder som spelats från Nedladdat, fram till nu (audio = ljudbok eller album) */
+export function notePlayed(seconds, audio = false) {
+  const uid = profileId();
+  if (uid == null || !(seconds > 0)) return;
+  const sc = me && me.id === uid ? me.screenTime : lastProfile()?.screen;
+  if (sc === null || (sc && audio && !sc.audio)) return; // profilen har ingen skärmtid (eller den gäller inte ljud)
+  store.set(screenKey(uid), scr.addTime(store.get(screenKey(uid), []), Date.now(), seconds, audio));
+  if (me?.id === uid) { clearTimeout(screenTimer); screenTimer = setTimeout(syncScreen, 2000); }
+}
+/** Lämnar in tiden som spelats från Nedladdat – bara för profilen som är inloggad (kakan hör till den) */
+export async function syncScreen() {
+  if (screenSyncing || me?.id == null) return;
+  const uid = me.id, body = scr.requestBody(store.get(screenKey(uid), []), deviceId());
+  if (!body) return;
+  screenSyncing = true;
+  try {
+    const r = await fetch('/api/screentime/offline', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profile: uid, ...body }) });
+    if (!r.ok) return; // 401/409 (en annan profil) eller ett fel: nästa gång
+    const d = await r.json();
+    if (me?.id !== uid) return;
+    store.set(screenKey(uid), scr.ack(store.get(screenKey(uid), []), body.entries, d.done));
+    if (d.stop) bus.dispatchEvent(new CustomEvent('screenstop', { detail: d.screenTime?.message || t('Skärmtiden är slut') }));
+  } catch { /* ingen kontakt: när nätet kommer tillbaka */ } finally { screenSyncing = false; }
+}

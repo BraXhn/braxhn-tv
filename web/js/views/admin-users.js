@@ -33,6 +33,7 @@ function permsFields(id, p, L, { profile = false, serverQuality = '1080' } = {})
         || t('<p class="muted small">Inga bibliotek ännu.</p>')}</div>
       ${profile ? t('<p class="muted small">En profil får aldrig se mer än kontot.</p>') : ''}</fieldset>
     <label class="switch"><input type="checkbox" id="${id}dl" ${p.canDownload !== false ? 'checked' : ''}> ${t('Får ladda ner (originalfilen, offline i apparna och nedladdning i musikappar)')}</label>
+    <p class="muted small">${t('Profiler med skärmtid kan inte ladda ner originalfilen, bara spara offline i apparna och webbläsaren. Där räknas tiden när enheten får kontakt igen.')}</p>
     ${profile ? '' : `<div class="row">
       <div style="flex:1;min-width:160px"><label for="${id}rq">${t('Högsta kvalitet utanför hemmet')}</label><select id="${id}rq">${QUALITIES.map(([v, t]) => `<option value="${v}" ${(p.remoteQuality || '') === v ? 'selected' : ''}>${esc(v ? t : `${t} (${serverQuality === 'orig' ? 'original' : serverQuality + 'p'})`)}</option>`).join('')}</select></div>
       <div style="flex:1;min-width:160px"><label for="${id}ms">${t('Samtidiga strömmar')} <span class="muted small">${t('(tomt = obegränsat)')}</span></label><input id="${id}ms" type="number" min="1" max="20" inputmode="numeric" value="${p.maxStreams || ''}"></div></div>

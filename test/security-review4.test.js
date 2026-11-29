@@ -138,6 +138,10 @@ test('skärmtid: ett långt svar (originalfilen) räknas medan det läses och br
   assert.equal(s.allowed, false); assert.equal(s.reason, 'limit');
   const again = await bit();
   assert.equal(again.status, 403); assert.equal(again.data.code, 'screen_time');
-  // Nedladdning för offline räknas inte som tittande och stoppas inte av skärmtiden
-  assert.equal((await req(`/api/stream/${S.film}/download`, { tok: kid })).status, 200);
+  // Originalfilen som nedladdning nekas profiler med skärmtid (tiden kan inte räknas). Spara offline stoppas inte:
+  // apparna och webben lämnar in tiden i efterhand (POST /api/screentime/offline, test/screentime-nedladdning.test.js)
+  assert.equal((await req(`/api/stream/${S.film}/download`, { tok: kid })).status, 403);
+  const plan = await req(`/api/items/${S.film}/offline?q=src`, { tok: kid });
+  assert.equal(plan.status, 200); assert.equal(plan.data.status, 'ready');
+  assert.equal((await fetch(B + plan.data.url)).status, 200);
 });

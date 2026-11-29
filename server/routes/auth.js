@@ -52,6 +52,8 @@ route('GET', '/api/status', pub, (c) => { learnLocal(c); send(c.res, 200, {
     lang: c.user.lang || null,
     // Rättigheter per användare (perms.js): webben döljer nedladdning när den inte är tillåten (nytt fält)
     canDownload: canDownload(c.user.id),
+    // Originalfilen (Ladda ner): inte för profiler med skärmtid – tiden kan inte räknas (routes/playback.js). Nytt fält.
+    canDownloadFile: canDownload(c.user.id) && !screen.rulesFor(c.user.id),
     // Länken "Stöd projektet" (server/project.js, nytt fält): saknas för barnprofiler, när den är avslagen eller inte satt
     donateUrl: donateUrlFor(c.user) || undefined,
     adminHere: !!c.user.is_admin && (adminAnywhere() || isTrusted(c.req)),

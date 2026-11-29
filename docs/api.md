@@ -461,7 +461,8 @@ samma rubriker (`Content-Length`, `Content-Range`, `Accept-Ranges`) oavsett om d
 HLS-adresserna är oförändrade. För profiler med skärmtid skickar servern `/direct` i högst fyra gånger filens
 bithastighet (minst 1 MB/s) efter en snabb start på två minuters video (minst 32 MB), gemensamt för alla förfrågningar
 mot samma fil (`server/pace.js`). En spelare som läser i normal takt märker inget; hela filen går inte att kopiera på
-några sekunder. Nedladdning (`/download`, `/offline-file`) och profiler utan skärmtid påverkas inte.
+några sekunder. `/offline-file` och profiler utan skärmtid påverkas inte. `/download` (originalfilen som nedladdning)
+ger **403** för profiler med skärmtid, eftersom tiden inte kan räknas när filen spelas i en annan spelare (nedan).
 Ljudböcker och nedladdade poddavsnitt (`/api/audiobooks/files/:fid/stream`, `/api/podcasts/episodes/:eid/stream`) går
 utanför hemmet i åtta gånger filens bithastighet (minst 48 kB/s) när webbläsarens ljudelement hämtar dem
 (`Sec-Fetch-Dest: audio`): varje förfrågan börjar med minst 2 MB i full fart, och filens huvud (MP4:s `moov`, MP3:s
@@ -496,6 +497,11 @@ bara som att titlar saknas och att vissa anrop nekas:
 - **Nedladdning:** utan rätten ger `/api/stream/:id/download`, `/api/stream/:id/offline-file` och `/api/items/:id/offline`
   **403** (`Ditt konto får inte ladda ner`), och `/api/offline/sync` svarar `items: []` och lägger allt i `have` i `remove`.
   `/api/status` har `user.canDownload` (nytt fält, `Bool`).
+- **Nedladdning och skärmtid:** för profiler med skärmtid ger `/api/stream/:id/download` **403** även med rätten att
+  ladda ner – originalfilen kan spelas i vilken spelare som helst och tiden kan inte räknas. Spara offline
+  (`/api/items/:id/offline`, `/offline-file`) fungerar som förut, även när dagens tid är slut: apparna och webben räknar
+  tiden själva och lämnar in den med `POST /api/screentime/offline`. `/api/status` har `user.canDownloadFile` (nytt fält,
+  `Bool`: `canDownload` och ingen skärmtid) – webben döljer *Ladda ner* när det är `false`.
 - **Kvalitetstak utanför hemmet:** `/playback` sänker `quality` även när klienten valt kvalitet själv, och en ström över
   taket (`direct`, remux eller `q=` över taket) ger **403** utanför hemmet.
 - **Samtidiga strömmar:** `/playback` (inte `info=1` eller `queue=1`) ger **403** när hushållet redan spelar så många
@@ -697,7 +703,9 @@ nätet kommer tillbaka; förut ersatte serverns status appens räkning och tiden
   per dag, högst 200 poster per anrop (resten kommer inte med i `done` och skickas igen), inte äldre än 60 dagar. Fel
   form (text, negativa tal, inget id) räknas inte. Ljud räknas bara när profilens regel gäller ljud.
 - Alltid den inloggade profilen (samma inloggning som framstegen); det finns inget sätt att lämna in åt någon
-  annan. Fungerar utanför hemmet och genom reläet. Profiler utan skärmtid får `200` med `added: 0` och `screenTime: null`.
+  annan. `profile` (tillägg, webbens *Nedladdat*): profilens id som tiden spelades i – hör inloggningen till en annan
+  profil (en annan flik bytte) svarar servern **409** (`code: other_profile`) och räknar inget, så att tiden inte
+  hamnar på fel profil. Apparna skickar inte fältet. Fungerar utanför hemmet och genom reläet. Profiler utan skärmtid får `200` med `added: 0` och `screenTime: null`.
 - Servern vet inte vad som räknats medan appen var ansluten: appen lämnar bara in tid den inte fått något svar för
   (framsteg som inte kom fram).
 - Används av Android-appen (`OfflineSync.kt` `flushScreen`, posterna i `OfflineCore.kt` `ScreenClock`; `audio: true` från nedladdade ljudböcker och poddavsnitt i `MusicService.kt`), Expo-appen

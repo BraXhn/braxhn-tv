@@ -112,6 +112,16 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   menyer och iPhone-fälten provade), gränsen står kvar på 160 000 och testet visar nya siffran.
 
 ## Idéer
+### 1. Inspelning som startar sent räknas inte som "saknas"
+### 2. DVR-listan visar fel och planeringens text på svenska för engelska profiler
+### 3. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
+## Idéer
+
+- Webbens *Nedladdat* stoppar för skärmtid först när servern svarar (2026-11-29). Apparna stoppar utan nät efter
+  senaste status (`screenGate` i `apps/expo/src/offlinecore.ts`); webben kunde göra samma sak med `/api/screentime`
+  sparad i `dl.last` och tiden i `dlst.<profil>` (`web/js/offlinescreen.js`).
+- Ostadigt test under last (2026-11-29): `?w= skalas till närmaste fasta bredd uppåt` i `test/images.test.js` gav 1280×720
+  i stället för 720×406 en gång i hela sviten; ensamt 3 av 3 gröna. Kontrollera om bildcachen kan svara med fel storlek.
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
@@ -256,6 +266,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   gjorts om (eller när en del försvunnit så att ingen ny ihopläggning görs): nu tas `.hel.ts`/`.delar.txt` bort vid start
   och i `removeRecording`, och `joinParts` slutar om inspelningen tagits bort under tiden. Tester:
   `test/dvr-avbrott.test.js` (3 nya), `test/dvr-sprak.test.js`, `test/dvr-rester.test.js` – alla 6 nya föll före.
+- 2026-11-29: Nedladdning räknar skärmtid (förut punkt 1 i *Näst på tur*), gren `team/nedladdning-skarmtid-2026-11-29`.
+  `/api/stream/:id/download` ger 403 för profiler med skärmtid (`routes/playback.js`) och `/api/status` har
+  `user.canDownloadFile`, så webben döljer *Ladda ner*. Spara offline (`offline-file`) är oförändrat. Kontrollerat i
+  koden att iOS-, Android- och Expo-appen lämnar in tiden (`POST /api/screentime/offline`); webbens *Nedladdat* gjorde
+  det inte och gör det nu (`web/js/offlinescreen.js`, uppmätt: 6 s spelat offline gav 6 s på servern). Alternativet
+  att skicka `/download` i takt som `/direct` valdes bort: en nedladdning i 4× takt kostar bara en fjärdedel av
+  filmens längd och ger sedan obegränsat tittande. `test/screentime-nedladdning.test.js`.
+
 - 2026-11-29: Fälten längst ner i webben staplas utan att täcka varandra (förut punkt 4 i *Näst på tur*), gren
   `team/webb-falt-2026-11-29`. Musikfältet och filmens lilla fönster låg på samma plats (`bottom: 58px`, båda
   `z-index: 40`), fjärrkontrollen lades 132 px upp som om musikfältet vore 74 px (det är 130 px på en telefon),

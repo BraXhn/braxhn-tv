@@ -128,7 +128,7 @@ export function cardActions(it, st, el) {
       onSelect: act(() => setFollow(it, !st.following)) },
     { icon: '👥', label: t('Titta tillsammans…'), hidden: !media || !!me?.kid, onSelect: () => play(it.id, pos, { startParty: true }).catch(toastErr) },
     { icon: '⤓', label: t('Spara offline…'), hidden: !media || me?.canDownload === false || !window.caches, onSelect: () => saveOffline(it) },
-    { icon: '⤓', label: t('Ladda ner filen'), hidden: !media || me?.canDownload === false, href: `/api/stream/${+it.id}/download`, download: true },
+    { icon: '⤓', label: t('Ladda ner filen'), hidden: !media || me?.canDownload === false || me?.canDownloadFile === false, href: `/api/stream/${+it.id}/download`, download: true },
     'separator',
     { icon: 'ℹ', label: t('Visa information'), href: `#/item/${+it.id}` },
     { icon: '↗', label: t('Gå till serien'), hidden: !ep, href: `#/item/${+it.show}` },

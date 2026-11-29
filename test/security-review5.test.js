@@ -179,9 +179,11 @@ test('/direct: profiler utan skärmtid och nedladdning påverkas inte', { timeou
   t.diagnostic(`utan skärmtid: ${(got.n / MB).toFixed(1)} MB på ${got.ms} ms`);
   assert.equal(got.finished, true, `bo fick ${(got.n / MB).toFixed(1)} MB på ${got.ms} ms`);
   assert.equal(got.n, want);
-  // Nedladdning för offline (rättigheten styrs av administratören) går som förut, även för barnprofilen
-  const dl = await req(`/api/stream/${S.film}/download`, { tok: kid });
+  // Nedladdning: originalfilen går som förut för profiler utan skärmtid; barnprofilen (skärmtid) får 403 och använder
+  // Spara offline i stället, som räknas i efterhand (test/screentime-nedladdning.test.js)
+  const dl = await req(`/api/stream/${S.film}/download`, { tok: bo });
   assert.equal(dl.status, 200); assert.equal(dl.data.length, 200000);
+  assert.equal((await req(`/api/stream/${S.film}/download`, { tok: kid })).status, 403);
   // HEAD och små Range-anrop (spelarens start) svarar direkt
   const t0 = Date.now();
   const h = await fetch(`${B}/api/stream/${S.stor}/direct`, { method: 'HEAD', headers: { authorization: 'Bearer ' + kid } });

@@ -373,7 +373,14 @@ const directPace = (c, it) => screen.rulesFor(c.user.id) ? () => pace.pacer(c.us
 const segPace = (c, it) => screen.rulesFor(c.user.id) ? (secs) => pace.take(c.user.id, 'i:' + ver.mainIdOf(it), secs, () => !c.res.destroyed && !c.req.destroyed) : null;
 route('GET', '/api/stream/:id/direct', media, (c) => { const it = mediaItem(c); if (it && !familyBlock(c, it)) st.serveDirect(c.req, c.res, it, directPace(c, it)); });
 route('HEAD', '/api/stream/:id/direct', media, (c) => { const it = mediaItem(c); if (it && !familyBlock(c, it)) st.serveDirect(c.req, c.res, it); });
-route('GET', '/api/stream/:id/download', user, (c) => { const it = mediaItem(c); if (it && !familyBlock(c, it)) st.serveDownload(c.req, c.res, it); });
+// Originalfilen som nedladdning kan spelas i vilken spelare som helst, och servern kan inte räkna tiden. Profiler med
+// skärmtid får den därför inte (canDownloadFile i /api/status) – Spara offline i apparna och webben fungerar, eftersom
+// de lämnar in tiden som spelats utan nät (POST /api/screentime/offline).
+route('GET', '/api/stream/:id/download', user, (c) => {
+  const it = mediaItem(c); if (!it || familyBlock(c, it)) return;
+  if (screen.rulesFor(c.user.id)) return fail(c.res, 403, 'Profilen har skärmtid, och tiden räknas inte för en nedladdad fil. Använd Spara offline i appen eller webbläsaren i stället.');
+  st.serveDownload(c.req, c.res, it);
+});
 route('GET', '/api/stream/:id/hls/master.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.serveMaster(c.res, it, c.q); });
 route('GET', '/api/stream/:id/hls/index.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.servePlaylist(c.res, it, c.q); });
 route('GET', '/api/stream/:id/hls/init.mp4', media, async (c) => { const it = mediaItem(c); if (it) await st.serveInit(c.req, c.res, it, c.q, c.user.id); });

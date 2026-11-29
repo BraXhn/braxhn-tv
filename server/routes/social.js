@@ -9,7 +9,7 @@ import * as screen from '../screentime.js';
 import { reqLang } from '../i18n.js';
 import * as follows from '../follows.js';
 import { route, user, adminAnywhere, isTrusted } from '../http/router.js';
-import { allowedFor, ctx, householdRoot, canManage, listItems, itemsByIds, canDownload, dropStreams } from '../http/context.js';
+import { allowedFor, ctx, householdRoot, canManage, listItems, itemsByIds, canDownload, dropStreams, otherProfile } from '../http/context.js';
 
 // ---------- Titta tillsammans ----------
 route('POST', '/api/party', user, async (c) => {
@@ -85,10 +85,13 @@ route('POST', '/api/screentime/:uid/extra', user, async (c) => {
   audit('screentime_extra', { ...ctx(c), detail: `${t.name}: ${reset ? 'nollställd, ' : ''}${m >= 0 ? '+' : ''}${m} min` });
   send(c.res, 200, { status: screen.inLang(screen.status(t.id), reqLang(c.req)) });
 });
-// Tid som spelats utan nät (nedladdningar i apparna), inlämnad när nätet kommer tillbaka – alltid den egna profilen.
-// { device, entries: [{ id, at, seconds, audio }] } → { added, done, stop, screenTime } (screentime.js addOffline)
+// Tid som spelats utan nät (nedladdningar i apparna och webbens Nedladdat), inlämnad när nätet kommer tillbaka – alltid
+// den egna profilen. { device, entries: [{ id, at, seconds, audio }], profile? } → { added, done, stop, screenTime }
+// (screentime.js addOffline). profile (tillägg, webben): profilen tiden spelades i – en annan profil i inloggningen
+// (en annan flik bytte) ger 409, så att tiden inte hamnar på fel profil. Andra fält ändrar inget.
 route('POST', '/api/screentime/offline', user, async (c) => {
-  const { entries, device } = await readJson(c.req);
+  const { entries, device, profile } = await readJson(c.req);
+  if (otherProfile(c, profile)) return;
   const r = screen.addOffline(c.user.id, entries, { device: typeof device === 'string' ? device : '' });
   send(c.res, 200, { added: Math.round(r.added), done: r.done, stop: !!r.status && !r.status.allowed, screenTime: screen.inLang(r.status, reqLang(c.req)) });
 });

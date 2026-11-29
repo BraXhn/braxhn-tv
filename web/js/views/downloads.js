@@ -141,6 +141,8 @@ function closePlayer(redraw = true) {
   if (!P) return;
   const p = P; P = null;
   try { p.save?.(true); } catch {}
+  try { p.flushScreen?.(); } catch {}
+  off.bus.removeEventListener('screenstop', p.stop);
   p.media.pause(); p.media.removeAttribute('src'); p.media.load?.();
   for (const u of p.urls) URL.revokeObjectURL(u);
   document.removeEventListener('keydown', p.key);
@@ -170,12 +172,29 @@ async function openPlayer(e) {
   el.querySelector('#dlclose').onclick = () => closePlayer();
   el.querySelector('#dlclose').focus();
   const msg = (t) => { const m = el.querySelector('#dlmsg'); if (m) m.textContent = t; };
+  screenMeter(P, !video);
+  // Servern svarade att skärmtiden är slut (offline.js syncScreen): spelaren stannar
+  P.stop = (ev) => { media.pause(); msg(ev.detail); };
+  off.bus.addEventListener('screenstop', P.stop);
   media.addEventListener('error', () => msg(video ? t('Webbläsaren kan inte spela filen. Ta bort den och ladda ned igen i en lägre kvalitet (omkodad MP4).') : t('Webbläsaren kan inte spela filen.')));
   try {
     if (video) await playVideo(P);
     else if (e.kind === 'book') await playBook(P);
     else await playAlbum(P);
   } catch (err) { msg(err.message || String(err)); }
+}
+/**
+ * Skärmtiden: väggklockan medan spelaren spelar (inte pausad), högst 45 s åt gången, lämnas till offline.js var 10:e
+ * sekund, vid paus och när spelaren stängs. audio = ljudbok eller album.
+ */
+function screenMeter(p, audio) {
+  let last = null, acc = 0;
+  const take = () => { const n = performance.now(); if (last != null) acc += Math.min(45, (n - last) / 1000); last = n; };
+  const flush = () => { if (acc >= 1) { off.notePlayed(acc, audio); acc = 0; } };
+  p.media.addEventListener('playing', () => { last = performance.now(); });
+  p.media.addEventListener('timeupdate', () => { if (p.media.paused) return; take(); if (acc >= 10) flush(); });
+  p.media.addEventListener('pause', () => { if (last != null) take(); last = null; flush(); });
+  p.flushScreen = () => { if (last != null && !p.media.paused) take(); last = null; flush(); };
 }
 const blobUrl = async (p, i) => { const u = URL.createObjectURL(await off.partBlob(p.e, i)); p.urls.push(u); return u; };
 function saver(p, posOf) {

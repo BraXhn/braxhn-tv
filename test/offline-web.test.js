@@ -352,3 +352,59 @@ w('webben: positionerna från offline-läget når servern när den svarar igen',
   assert.equal(await page.evaluate(() => localStorage.getItem('braxhn-tv.dl.last')), 'null');
   await ctx.close();
 });
+
+// Skärmtid: det som spelas från Nedladdat räknas när servern svarar igen (web/js/offlinescreen.js, POST
+// /api/screentime/offline), och originalfilen (Ladda ner) visas inte för en profil med skärmtid (canDownloadFile).
+w('webben: profil med skärmtid – tiden från Nedladdat räknas när servern svarar igen, Ladda ner visas inte', async () => {
+  assert.equal((await req('/api/profiles', { method: 'POST', body: { name: 'Nora' } })).status, 200);
+  const nora = (await req('/api/profiles')).data.profiles.find(p => p.name === 'Nora').id;
+  assert.equal((await req(`/api/screentime/${nora}`, { method: 'PUT', body: { daily: 600 } })).status, 200);
+  // En egen webbinloggning som byter till profilen (bytet avslutar sessionen det görs från)
+  const lr = await req('/api/login', { method: 'POST', body: { name: 'admin', password: PW }, auth: '', raw: true });
+  const own = /kt=([0-9a-f]+)/.exec(lr.headers.get('set-cookie'))[1];
+  const sw = await req('/api/profiles/switch', { method: 'POST', body: { id: nora }, auth: '', raw: true, headers: { cookie: 'kt=' + own, origin: B } });
+  assert.equal(sw.status, 200, await sw.clone().text());
+  const kc = /kt=([0-9a-f]+)/.exec(sw.headers.get('set-cookie'))[1];
+  const used = async () => (await req(`/api/screentime/${nora}`)).data.status.used;
+  const before = await used();
+  await clearMusicQueue(req);
+  if (!browser) browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.addCookies([{ name: 'kt', value: kc, url: B }]);
+  const page = await ctx.newPage();
+  const posts = [];
+  ctx.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/screentime/offline')) posts.push(JSON.parse(r.postData() || '{}')); });
+  await page.goto(B + '/');
+  await page.waitForSelector('#libnav a');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.goto(B + `/#/item/${S.movie}`);
+  await page.waitForSelector('#dloff');
+  assert.equal(await page.locator('a[href$="/download"]').count(), 0, 'Ladda ner visas inte');
+  await page.click('#dloff');
+  await page.waitForSelector('dialog .dlq');
+  await page.check('dialog input[value=src]');
+  await page.click('dialog .dlg-actions .primary');
+  await until(async () => (await dlList(page)).find(e => e.key === 'v' + S.movie)?.state === 'done', 'filmen sparad');
+  // Utan kontakt: spela i några sekunder
+  await ctx.setOffline(true);
+  await page.goto(B + '/');
+  await page.waitForSelector(`[data-dl="v${S.movie}"] [data-a=play]`, { timeout: 20000 });
+  await page.click(`[data-dl="v${S.movie}"] [data-a=play]`);
+  await page.waitForSelector('.dlplayer video');
+  await page.evaluate(() => { const v = document.querySelector('#dlmedia'); v.muted = true; return v.play().catch(() => {}); });
+  await until(() => page.evaluate(() => document.querySelector('#dlmedia')?.currentTime > 6), 'filmen spelas offline', 30000);
+  await page.click('#dlclose');
+  const waiting = await page.evaluate(() => { const k = Object.keys(localStorage).find(x => /^braxhn-tv\.dlst\.\d+$/.test(x)); return k ? JSON.parse(localStorage.getItem(k)) : []; });
+  assert.ok(waiting.reduce((a, p) => a + p.seconds, 0) >= 5, 'tiden sparad lokalt: ' + JSON.stringify(waiting));
+  assert.equal(await used() - before < 1, true, 'servern har inte fått tiden än');
+  // Nätet tillbaka: tiden lämnas in och räknas
+  await ctx.setOffline(false);
+  await page.goto(B + '/');
+  await page.waitForSelector('#libnav a');
+  await until(async () => (await used()) - before >= 5, 'tiden räknad på servern', 20000);
+  const counted = (await used()) - before;
+  assert.ok(counted <= waiting.reduce((a, p) => a + p.seconds, 0) + 1, `inte mer än det som spelades: ${counted} s`);
+  assert.ok(posts.length >= 1 && posts.some(b => b.entries?.length && b.device), 'POST /api/screentime/offline: ' + JSON.stringify(posts));
+  await until(() => page.evaluate(() => { const k = Object.keys(localStorage).find(x => /^braxhn-tv\.dlst\.\d+$/.test(x)); return !k || JSON.parse(localStorage.getItem(k)).length === 0; }), 'kön tom');
+  await ctx.close();
+});
