@@ -231,6 +231,11 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .toast-act{background:none;border:0;color:var(--accent);font-weight:700;padding:8px 12px;border-radius:var(--r-pill);min-height:36px;white-space:nowrap}
 .toast-act:hover{background:rgba(255,255,255,.06)}
 body:has(#tabbar:not([hidden])) #toast,body.hasbar #toast{bottom:calc(96px + env(safe-area-inset-bottom))}
+/* Fälten längst ner (flikraden, musikfältet, filmens lilla fönster, Chromecast, fjärrkontrollen) staplas på varandra
+   efter sin uppmätta höjd av js/ui/bars.js (inline bottom), som också lägger meddelandet och Feedback-knappen ovanför
+   dem. Höjden tillsammans står i --bars: sidans sista rad och låttexterna hamnar ovanför fälten. */
+html.hasbars main{padding-bottom:calc(var(--bars) + 24px)}
+html.hasbars #lyrics{bottom:calc(var(--bars) + 12px);max-height:min(60vh,560px,calc(100vh - var(--bars) - 80px))}
 
 /* Feedback: knappen nere till höger (js/feedback.js), dialogen och Mina ärenden (js/views/support.js). Knappen ligger
    under bottenmenyn och minispelarna i djupled; feedback.js (place) flyttar upp den över dem efter deras uppmätta
@@ -381,7 +386,6 @@ tr.warnrow td{background:rgba(255,93,108,.06)}
 .plpick button{justify-content:space-between}
 #mbar{position:fixed;left:0;right:0;bottom:0;z-index:40;background:rgba(30,31,34,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);
   display:grid;grid-template-columns:1fr 2fr 1fr;gap:16px;align-items:center;padding:10px 20px}
-body.hasbar main{padding-bottom:110px}
 #mbar .mleft{display:flex;gap:12px;align-items:center;min-width:0}
 #mbar .mtxt{display:flex;flex-direction:column;min-width:0}
 #mbar .mtxt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -405,11 +409,6 @@ body.hasbar main{padding-bottom:110px}
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,auto) auto;grid-template-areas:'left mid right x';gap:16px;align-items:center;padding:10px 20px;transform:translateY(var(--vv-shift,0px))}
 #rbar .rleft{grid-area:left}#rbar .rmid{grid-area:mid}#rbar .rright{grid-area:right}#rbar #rx{grid-area:x}
 #top:not([hidden]) ~ #rbar{left:var(--rail-w)}
-body.hasrbar main{padding-bottom:120px}
-body.hasrbar #toast{bottom:calc(100px + env(safe-area-inset-bottom))}
-body.hasrbar.hasbar #toast,body.hasrbar.hasmini #toast{bottom:calc(180px + env(safe-area-inset-bottom))}
-body.hasrbar.hasbar #rbar,body.hasrbar.hasmini #rbar{bottom:84px}
-body.hasrbar.hasbar main,body.hasrbar.hasmini main{padding-bottom:200px}
 #rbar .rleft{display:flex;gap:12px;align-items:center;min-width:0}
 #rbar .ricon{color:var(--accent);display:flex}
 #rbar .rtxt{display:flex;flex-direction:column;min-width:0}
@@ -440,11 +439,6 @@ body.hasrbar.hasbar main,body.hasrbar.hasmini main{padding-bottom:200px}
   #rbar .rright select{flex:1 1 40%;max-width:none}
   #rbar #rvol{display:none}
   #rbar .rseek span{font-size:.75rem}
-  body:has(#tabbar:not([hidden])) #rbar{bottom:calc(58px + env(safe-area-inset-bottom))}
-  body.hasrbar.hasbar:has(#tabbar:not([hidden])) #rbar,body.hasrbar.hasmini:has(#tabbar:not([hidden])) #rbar{bottom:calc(132px + env(safe-area-inset-bottom))}
-  body.hasrbar:has(#tabbar:not([hidden])) main{padding-bottom:calc(280px + env(safe-area-inset-bottom))}
-  body.hasrbar:has(#tabbar:not([hidden])) #toast{bottom:calc(270px + env(safe-area-inset-bottom))}
-  body.hasrbar.hasbar:has(#tabbar:not([hidden])) #toast,body.hasrbar.hasmini:has(#tabbar:not([hidden])) #toast{bottom:calc(346px + env(safe-area-inset-bottom))}
   #player .playon span{display:none}
   #player .rbadge{display:none}
 }
@@ -677,7 +671,6 @@ dialog.trailer video{width:100%;max-height:70vh;background:#000;border-radius:8p
 #player.mini .crow{padding:6px 14px 8px}
 #player.mini .pbar,#player.mini .phold,#player.mini .skip,#player.mini .sub2,#player.mini .pgs,#player.mini .partybox,#player.mini .next,#player.mini .msg,#player.mini #cfull{display:none}
 #player.mini .setp,#player.mini .chapters{bottom:90px}
-body.hasmini main{padding-bottom:100px}
 @media (max-width:700px){
   /* Telefon: en kompakt rad – liten bild, titel och tid, spela/pausa och stopp */
   #player.mini{height:64px}
@@ -686,7 +679,6 @@ body.hasmini main{padding-bottom:100px}
   #player.mini .crow{grid-template-columns:1fr auto;justify-items:stretch;padding:6px 8px 6px 12px;gap:6px}
   #player.mini .cinfo{align-items:flex-start}
   #player.mini .cinfo span:nth-child(2),#player.mini .cright,#player.mini #cprev,#player.mini #cback,#player.mini #cfwd,#player.mini #pnext,#player.mini #cnextch{display:none}
-  body.hasmini main{padding-bottom:80px}
 }
 /* ---- Installerad som app på telefonen ---- */
 html.standalone #top{padding-top:env(safe-area-inset-top);height:calc(var(--top-h) + env(safe-area-inset-top))}
@@ -700,9 +692,7 @@ html.standalone #top{padding-top:env(safe-area-inset-top);height:calc(var(--top-
   #tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:.6875rem;color:var(--dim);text-decoration:none;padding:4px 0}
   #tabbar a svg{width:24px;height:24px;fill:currentColor}
   #tabbar a.on{color:var(--accent)}
-  body:has(#tabbar:not([hidden])) main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
-  body:has(#tabbar:not([hidden])) #mbar,body:has(#tabbar:not([hidden])) #player.mini{bottom:calc(58px + env(safe-area-inset-bottom))}
-  body.hasmini:has(#tabbar:not([hidden])) main{padding-bottom:calc(140px + env(safe-area-inset-bottom))}
+  html:not(.hasbars) body:has(#tabbar:not([hidden])) main{padding-bottom:calc(90px + env(safe-area-inset-bottom))}
   #player .ctl button{padding:8px}
   #player .cmid{gap:2px}
 }
@@ -1054,7 +1044,6 @@ a.calrow:hover,a.calrow:focus-visible{background:var(--bg2)}
 /* Chromecast: kontrollpanel medan man castar (player/cast.js) */
 #castbar{position:fixed;left:0;right:0;bottom:0;z-index:41;background:rgba(30,31,34,.97);backdrop-filter:blur(10px);border-top:1px solid var(--line);
   display:grid;grid-template-columns:1fr 2fr 1fr;gap:16px;align-items:center;padding:10px 20px}
-body.hascast main{padding-bottom:110px}
 #castbar .mleft{display:flex;gap:12px;align-items:center;min-width:0}
 #castbar .castico{font-size:1.75rem}
 #castbar .mtxt{display:flex;flex-direction:column;min-width:0}
@@ -1074,8 +1063,6 @@ body.hascast main{padding-bottom:110px}
   #castbar .mright{justify-content:flex-start}
   #castbar .mright select{flex:1;max-width:none;min-width:0}
   #castbar #cxvol{display:none}
-  body:has(#tabbar:not([hidden])) #castbar{bottom:calc(58px + env(safe-area-inset-bottom))}
-  body.hascast main{padding-bottom:200px}
 }
 /* Startsidan: Utvalt överst (ui/featured.js). Bilderna staplas i samma rutnätscell – karusellen blir lika hög som
    den högsta bilden, även på telefon där texten kan bli lång. */
@@ -1138,8 +1125,6 @@ body.hascast main{padding-bottom:110px}
 .stationcover[data-st="sonic-party"]{background:linear-gradient(135deg,hsl(310 55% 40%),hsl(270 50% 18%))}
 #mradio.on{color:var(--accent)}
 /* Meddelanden ovanför castpanelen – annars täcker de panelens knappar */
-body.hascast #toast{bottom:calc(var(--casth,110px) + 12px + env(safe-area-inset-bottom))}
-@media (max-width:760px){body.hascast:has(#tabbar:not([hidden])) #toast{bottom:calc(var(--casth,170px) + 70px + env(safe-area-inset-bottom))}}
 /* Tittarstatistik, Min historik och webhooks (views/history.js, views/webhooks.js) */
 .chart{display:block;width:100%;height:auto;max-height:220px;overflow:visible}
 .chart .ch-bar{fill:var(--accent)}

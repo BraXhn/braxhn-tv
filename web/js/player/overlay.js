@@ -3,6 +3,7 @@ import { $, t } from '../core.js';
 import { closeLive, closeRec } from './live.js';
 import { P, closePlayer } from './video.js';
 import { ICON } from '../ui/icons.js';
+import '../ui/bars.js'; // det lilla fönstret staplas med de andra fälten längst ner
 
 // Gemensamt för helskärmsspelarna i #player
 // En öppen spelare får en egen post i historiken: Bakåt (t.ex. på TV-fjärrkontrollen) stänger spelaren

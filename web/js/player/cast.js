@@ -10,6 +10,7 @@ import { P, closePlayer } from './video.js';
 import { serverFxParams } from './comfort.js';
 import { M, spokenPos, stopAudio } from '../audio.js';
 import { audioLabel, subLabel } from '../ui/tracklabel.js';
+import '../ui/bars.js'; // Chromecast-fältet staplas med de andra fälten längst ner
 
 export let castReady = false;
 const C = { ctx: null, player: null, ctrl: null, cur: null, lastPos: 0, lastSent: 0, queued: new Set(), skipPlayed: null };
@@ -303,8 +304,6 @@ function paint() {
   if (!bar) return;
   bar.hidden = !on;
   if (!on) return;
-  // Panelens höjd (meddelanden läggs ovanför den, style.css)
-  if (bar.offsetHeight) document.body.style.setProperty('--casth', bar.offsetHeight + 'px');
   const cur = C.cur, p = C.player;
   const sess = C.ctx.getCurrentSession();
   $('#cxtitle').textContent = cur.title || '';

@@ -1,11 +1,11 @@
 // Knappen Feedback nere till höger på sidorna: öppnar dialogen "Feedback och felrapporter" (views/support.js).
 // Knappen syns inte på inloggningssidan, i spelaren, i läsaren eller i bildvisningen (reglerna står i style.css, #fbbox)
-// och flyttas upp över fälten längst ner (BARS) efter deras uppmätta höjd – musikfältet är två rader på en telefon och
-// fälten kan synas samtidigt, så fasta avstånd i CSS hamnade bakom dem. Siffran visar egna ärenden där teamet väntar på svar och, för
+// och läggs ovanför fälten längst ner efter deras uppmätta höjd (stackBars i ui/bars.js). Siffran visar egna ärenden där teamet väntar på svar och, för
 // administratörer, ärenden som väntar på granskning. Servern: server/support.js.
 // @lazy – laddas när startsidan är ritad (app.js), aldrig vid start
 import { $, api, me, t } from './core.js';
 import { need } from './lazy.js';
+import { stackBars } from './ui/bars.js';
 
 let counts = { needinfo: 0, review: 0 }, loaded = 0, who = null;
 
@@ -36,26 +36,6 @@ export async function refreshFeedback() {
   paint();
 }
 
-/** Fälten längst ner som knappen ska ligga ovanför */
-const BARS = ['#tabbar', '#mbar', '#player.mini', '#rbar', '#castbar'];
-const GAP = 14;
-let ro = null;
-/** Lägger knappen ovanför det översta synliga fältet längst ner (inget fält: CSS-läget, 18 px från kanten) */
-function place() {
-  const box = $('#fbbox'); if (!box) return;
-  let top = Infinity;
-  for (const sel of BARS) {
-    const el = $(sel); if (!el) continue;
-    ro?.observe(el); // höjden ändras (fler rader, dolt/visat) → place() igen
-    if (el.hidden || !el.offsetHeight) continue;
-    const r = el.getBoundingClientRect();
-    if (r.bottom > innerHeight / 2) top = Math.min(top, r.top);
-  }
-  box.style.bottom = top === Infinity ? '' : `${Math.max(0, Math.round(innerHeight - top + GAP))}px`;
-}
-let queued = 0;
-const schedule = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; place(); }); };
-
 export function initFeedback() {
   if ($('#fbfab')) return;
   const b = document.createElement('button');
@@ -69,11 +49,7 @@ export function initFeedback() {
   box.id = 'fbbox'; box.setAttribute('aria-label', 'Feedback');
   box.append(b);
   document.body.append(box);
-  // Fälten kommer och går med body-klasserna (hasbar, hasmini, hasrbar, hascast) och läggs till i body (#rbar, #castbar)
-  if (typeof ResizeObserver === 'function') ro = new ResizeObserver(schedule);
-  new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
-  addEventListener('resize', schedule);
-  place();
+  stackBars(); // ovanför fälten längst ner (ui/bars.js)
   refreshFeedback();
   // Efter inloggning eller profilbyte, och högst var femte minut när man bläddrar
   addEventListener('hashchange', () => {

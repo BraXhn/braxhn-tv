@@ -13,6 +13,7 @@ import { ICON } from '../ui/icons.js';
 import { openMenu } from '../ui/menu.js';
 import { audioLabel, subLabel } from '../ui/tracklabel.js';
 import { provide } from '../lazy.js';
+import '../ui/bars.js'; // fjärrkontrollen staplas med de andra fälten längst ner
 import * as self from './remote.js';
 provide('remote', self); // fasaderna i lazy.js når modulen härifrån
 

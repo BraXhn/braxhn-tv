@@ -16,6 +16,7 @@ import { ICON, skipIcon } from './ui/icons.js';
 import { provide } from './lazy.js';
 import * as AE from './audioengine.js';
 import { gainFor } from './audiomix.js';
+import './ui/bars.js'; // musikfältet staplas med de andra fälten längst ner
 import * as self from './audio.js';
 provide('audio', self); // fasaderna i lazy.js når modulen härifrån
 

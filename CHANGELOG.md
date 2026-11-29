@@ -5,6 +5,13 @@
   28 februari andra år (sista dagen i februari, så att de stannar i samma månad) och på sin egen dag på skottår.
 - **Notiser: ntfy på egen server under en undersökväg.** Med en adress som `https://värd/ntfy/ämne` skickades notisen
   till `https://värd` med ämnet `ntfy/ämne` och kom aldrig fram. Nu går den till `https://värd/ntfy/` med ämnet `ämne`.
+- **Webben: fälten längst ner ligger inte längre på varandra.** Med musik i kön och en film i litet fönster syntes
+  bara musikfältet – filmen gick inte att pausa eller stänga. Fjärrkontrollen för *Spela på…* täckte musikfältets
+  översta rad (titel, *Kö*, ✕), Chromecast-fältet låg ovanpå musikfältet och meddelanden kunde ligga över
+  fjärrkontrollens knappar. Nu läggs flikraden, musikfältet, filmens lilla fönster, Chromecast-fältet och
+  fjärrkontrollen på varandra efter sin verkliga höjd, med meddelanden och Feedback-knappen ovanför, både på telefon och
+  dator. Sidans sista rad går att rulla fram ovanför fälten. `test/web-fbbox.test.js` (alla kombinationer, 390×844 och
+  1280×800).
 - **Webben: Feedback-knappen hamnar inte bakom musikfältet på telefonen.** Musikfältet är två rader på en telefon, och
   knappen låg till hälften bakom det. Nu mäts fälten längst ner (flikraden, musikfältet, filmens lilla fönster,
   fjärrkontrollen och Chromecast-fältet) och knappen läggs ovanför det översta. `test/web-fbbox.test.js`.

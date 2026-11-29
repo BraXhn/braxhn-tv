@@ -160,3 +160,133 @@ test('feedback-knappen på datorn (1280×800): ovanför musikfältet, och 18 px 
   assert.deepEqual(A.errors, []);
   await A.ctx.close();
 });
+
+// Alla fält längst ner (flikraden, musikfältet, filmens lilla fönster, Chromecast-fältet, fjärrkontrollen, meddelandet och
+// Feedback-knappen) staplas utan att täcka varandra (web/js/ui/bars.js). I varje kombination ska mitten av varje synlig
+// knapp träffa den knappen, och sidans sista rad gå att rulla fram ovanför fälten. Chromecast-fältet går inte att få
+// fram utan en mottagare: testet lägger in ett med samma uppbyggnad som web/js/player/cast.js.
+/** Fel i den nuvarande kombinationen (tom lista = allt går att träffa) */
+const stackProblems = (p) => p.evaluate(async () => {
+  const vis = (e) => e && !e.hidden && e.offsetHeight > 0 && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden';
+  const name = (e) => '#' + e.id + (e.classList.contains('mini') ? '.mini' : '');
+  const bars = ['#tabbar', '#mbar', '#player.mini', '#castbar', '#rbar', '#toast.on', '#fbbox'].map(s => document.querySelector(s)).filter(vis);
+  const bad = [];
+  const R = (e) => e.getBoundingClientRect();
+  for (let i = 0; i < bars.length; i++) {
+    for (let j = i + 1; j < bars.length; j++) {
+      const a = R(bars[i]), b = R(bars[j]);
+      const dx = Math.min(a.right, b.right) - Math.max(a.left, b.left), dy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (dx > 1 && dy > 1) bad.push(`${name(bars[i])} och ${name(bars[j])} överlappar ${Math.round(dy)} px`);
+    }
+  }
+  for (const bar of bars) {
+    const r = R(bar);
+    if (r.top < 0 || r.bottom > innerHeight + 1) bad.push(`${name(bar)} utanför skärmen (${Math.round(r.top)}–${Math.round(r.bottom)})`);
+    for (const c of bar.querySelectorAll('button, a[href], select, input, [role=slider], video')) {
+      if (!vis(c) || c.closest('[hidden]') || c.offsetWidth < 2) continue; // filmens volymreglage är 0 px brett tills pekaren är över
+      const q = R(c), x = q.left + q.width / 2, y = q.top + q.height / 2;
+      // Knappar som är bortrullade i en rad med egen rullning (musikfältets knapprad på en smal telefon) räknas inte
+      let clipped = false;
+      for (let a = c.parentElement; a && a !== bar.parentElement; a = a.parentElement) {
+        const st = getComputedStyle(a);
+        if (st.overflowX !== 'visible' || st.overflowY !== 'visible') { const ar = R(a); if (x < ar.left || x > ar.right || y < ar.top || y > ar.bottom) clipped = true; }
+      }
+      if (clipped) continue;
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !c.contains(hit)) bad.push(`${name(bar)} ${c.id || c.getAttribute('aria-label') || c.tagName}: träffar ${hit ? (hit.closest('[id]') ? '#' + hit.closest('[id]').id : hit.tagName) : 'inget'}`);
+    }
+  }
+  // Sidans sista rad ska gå att rulla fram ovanför fälten
+  const main = document.querySelector('main'), last = main.lastElementChild;
+  scrollTo(0, document.documentElement.scrollHeight);
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const lows = bars.filter(e => e.id !== 'toast' && e.id !== 'fbbox').map(e => R(e).top);
+  if (last && lows.length && R(last).bottom > Math.min(...lows) + 1) bad.push(`sidans sista rad (${Math.round(R(last).bottom)}) ligger bakom fälten (${Math.round(Math.min(...lows))})`);
+  scrollTo(0, 0);
+  return bad;
+});
+const fakeCast = (p, on) => p.evaluate((on) => {
+  document.querySelector('#castbar')?.remove();
+  document.body.classList.toggle('hascast', on);
+  if (!on) return;
+  const bar = document.createElement('div'); bar.id = 'castbar'; bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Chromecast');
+  bar.innerHTML = `<div class="mleft"><div class="castico" aria-hidden="true">📺</div><div class="mtxt"><b id="cxtitle">Provfilm</b><span id="cxdev" class="muted small">Vardagsrummet</span></div></div>
+    <div class="mmid"><div class="row mctl"><button class="ghost small" id="cxback" aria-label="10 s bakåt">↺10</button><button class="primary" id="cxplay" aria-label="Pausa">⏸</button>
+      <button class="ghost small" id="cxfwd" aria-label="10 s framåt">10↻</button><button class="ghost small" id="cxstop" aria-label="Sluta casta">⏹</button></div>
+      <div class="mseek"><span class="small muted">0:00</span><div class="track" id="cxtrack" role="slider" tabindex="0" aria-label="Spola"><i></i></div><span class="small muted">0:30</span></div></div>
+    <div class="mright"><button class="ghost small" id="cxmute" aria-label="Ljud av">🔊</button><input type="range" id="cxvol" min="0" max="1" step="0.05" aria-label="Volym"></div>`;
+  document.body.append(bar);
+}, on);
+
+for (const [w, h, mobile] of [[390, 844, true], [1280, 800, false]]) {
+  test(`alla fält längst ner går att träffa i alla kombinationer (${w}×${h})`, { skip, timeout: 240000 }, async () => {
+    assert.ok(film, 'filmen skannades');
+    assert.equal((await req('/api/me/queue', { method: 'PUT', body: { ids: L, idx: 0, pos: 2 } })).status, 200);
+    const tv = await page({ width: 1280, height: 800 });
+    await tv.p.goto(B + '/'); await tv.p.waitForSelector('#userbtn');
+    await tv.p.evaluate(async () => { (await import('/m/js/lazy.js')).startRemote(); });
+    // TV:n måste ha anmält sig innan "Spela på…" kan visa den (under last tar det en stund)
+    for (let i = 0; i < 100; i++) { const r = await req('/api/remote/devices'); if ((r.data?.devices || []).length) break; await sleep(200); }
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, bypassCSP: true, hasTouch: mobile, isMobile: mobile });
+    await ctx.addCookies([{ name: 'kt', value: await webCookie(), url: B }]);
+    const p = await ctx.newPage();
+    const errors = []; p.on('pageerror', e => errors.push(e.message));
+    await p.goto(B + '/');
+    await p.waitForFunction(() => document.querySelector('#mbar') && !document.querySelector('#mbar').hidden && document.querySelector('#fbfab'), null, { timeout: 20000 });
+    await sleep(500);
+    const found = {};
+    const look = async (name) => {
+      for (const cast of [false, true]) {
+        await fakeCast(p, cast);
+        await p.evaluate(async () => (await import('/m/js/core.js')).toast('Sparat i Min lista'));
+        await sleep(450);
+        const key = name + (cast ? '+chromecast' : '');
+        found[key] = await stackProblems(p);
+        if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `falt-${key}-${w}x${h}.png`) });
+      }
+      await fakeCast(p, false);
+    };
+    const playMini = async () => {
+      await p.evaluate(async (id) => { const l = await import('/m/js/lazy.js'); await l.play(id); }, film);
+      await p.waitForSelector('#player:not([hidden]) #vid', { timeout: 20000 });
+      await p.evaluate(async () => { (await import('/m/js/player/overlay.js')).setMini(true); });
+      await p.waitForFunction(() => document.body.classList.contains('hasmini'));
+      await sleep(500);
+    };
+    const closeFilm = async () => {
+      await p.evaluate(async () => { (await import('/m/js/lazy.js')).closeAllPlayers(); });
+      await p.waitForFunction(() => !document.body.classList.contains('hasmini'));
+      await sleep(300);
+    };
+    await look('musik');
+    await playMini();
+    await look('musik+film');
+    const dev = p.locator('[role=menu] [role=menuitem]').first();
+    for (let i = 0; ; i++) { // listan kan vara tom om TV:n ännu inte syns: stäng och öppna igen
+      await p.evaluate(async () => { (await import('/m/js/lazy.js')).openRemotePicker(document.querySelector('#fbfab')); });
+      try { await dev.waitFor({ timeout: 5000 }); break; } catch (e) { if (i === 3) throw e; await p.keyboard.press('Escape'); await sleep(500); }
+    }
+    await dev.click();
+    await p.waitForSelector('#rbar', { timeout: 15000 });
+    await sleep(800);
+    await look('musik+film+fjarr');
+    await closeFilm();
+    await look('musik+fjarr');
+    await p.click('#mx');
+    await p.waitForFunction(() => document.querySelector('#mbar').hidden);
+    await sleep(300);
+    await look('fjarr');
+    await playMini();
+    await look('fjarr+film');
+    await p.click('#rx');
+    await p.waitForFunction(() => !document.querySelector('#rbar'));
+    await sleep(300);
+    await look('film');
+    await closeFilm();
+    await look('inget');
+    const fails = Object.entries(found).filter(([, v]) => v.length);
+    assert.deepEqual(fails, [], fails.map(([k, v]) => `${k}: ${v.join('; ')}`).join('\n'));
+    assert.deepEqual(errors, []);
+    await ctx.close(); await tv.ctx.close();
+  });
+}

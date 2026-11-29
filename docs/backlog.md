@@ -40,6 +40,35 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   att inget fält täcker ett annat och att varje fälts knappar träffas (`elementFromPoint`); kontrollera samtidigt att
   sidans sista rad går att rulla fram ovanför fälten (`main` har fasta `padding-bottom` per body-klass).
 ### 2. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
+### 1. Ljudböcker och poddar för nedladdning i iOS/tvOS-appen, med skärmtid utan nät
+### 2. Medietoken per låt kan knuffa ut filmens token (kontrollera först)
+
+- **Vad:** medietoken räknas per användare och de äldsta utöver 300 tas bort (`MEDIA_MAX` och `CAP` i
+  `server/auth.js` `createSession`). Expo- och Android-appen tar en ny token för varje låt
+  (`/api/music/tracks/:tid/play`), och ett album för offline tar en per spår vid varje anrop
+  (`/api/music/albums/:aid/offline` i `server/routes/music.js`). En profil som lyssnar mycket samma dygn kan knuffa ut
+  en films token på en annan enhet, och strömmen svarar då 401. Kontrollera först hur många låtar som behövs i
+  praktiken och om spelarna hämtar en ny adress själva; lösningen kan vara en token per album/kö eller ett eget tak per
+  sorts token (`scope_item`).
+- **Varför:** familjen lyssnar och tittar samtidigt med samma profil; en film som stannar mitt i är värre än en låt.
+- **Filer:** `server/auth.js`, `server/routes/music.js`, `server/routes/books.js`, `test/security-review6.test.js`
+  eller ett nytt test.
+- **Klart när:** ett test som skapar 300 låttoken efter en filmtoken visar att filmens token fortfarande gäller, och
+  taket hindrar fortfarande en app i en slinga från att fylla tabellen.
+
+### 3. Stopp på en enhet kan påverka samma profil på en annan enhet (kontrollera först)
+
+- **Vad:** `/stop` avslutar aktiviteten och markerar skärmtidens ström per profil och titel (`act.clientStop`,
+  `screen.stopped` i `server/routes/playback.js`), inte per enhet (`pid`). Stänger telefonen sin film medan TV:n med
+  samma profil spelar samma titel räknas TV:ns nästa livstecken inte i skärmtiden, och aktiviteten kan avslutas om
+  inga framsteg kommer under väntetiden. Kontrollera först om det märks i praktiken; nyckla i så fall per `pid`.
+- **Varför:** två barn på samma barnprofil (vanligt i en familj) ska inte kunna få gratis skärmtid av varandra, och
+  *Pågår nu* i administrationen ska stämma.
+- **Filer:** `server/routes/playback.js`, `server/screentime.js`, `server/activity.js`, `test/screentime-*.test.js`.
+- **Klart när:** ett test med två uppspelningar (olika `pid`) av samma titel och profil visar att stopp av den ena
+  inte påverkar den andras skärmtid eller aktivitet.
+
+### 4. En flik från före ett profilbyte kan sätta betyg, bevakningslista, "sedd" och bokmärken på fel profil
 
 - **Vad:** framstegen och musikkön tar emot `uid` och nekar en annan profil (`otherProfile` i
   `server/http/context.js`, `save` i `server/musicqueue.js`), men inte `PUT /api/items/:id/rating`
@@ -54,6 +83,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   utan `uid` (apparna) fungerar som förut, och webben laddar om fliken som den nya profilen.
 
 ### 3. Musikkön svarar 409 utan `code`, så en gammal flik laddas inte om
+### 5. Musikkön svarar 409 utan `code`, så en gammal flik laddas inte om
 
 - **Vad:** `save` i `server/musicqueue.js` ger `{ status: 409, error }` och `PUT /api/me/queue` skickar det med `fail()`
   utan `code` (`server/routes/music.js`). Webben laddar bara om fliken som den nya profilen när svaret har
@@ -66,6 +96,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   nya profilen.
 
 ### 4. Nedladdning räknar ingen skärmtid för barn som får ladda ner
+### 6. Nedladdning räknar ingen skärmtid för barn som får ladda ner
 
 - **Vad:** `/direct` och HLS-segmenten bromsas och räknas för profiler med skärmtid (`directPace`, `segPace`,
   `countStream`), men `GET /api/stream/:id/download` och `/api/stream/:id/offline-file` undantas med flit i
@@ -81,6 +112,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   hämtning) på båda adresserna, och en profil utan skärmtid hämtar som förut.
 
 ### 5. Inspelning som startar sent räknas inte som "saknas"
+### 7. Inspelning som startar sent räknas inte som "saknas"
 
 - **Vad:** `gapOf(parts, until)` i `server/dvr.js` räknar uppehållen mellan delarna och slutet när inspelningen tog slut
   i förtid, men inte början: startar första delen efter programmets start (tunern upptagen, `late` i `dvrplan.js`, eller
@@ -91,6 +123,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   skillnaden i `gap` och notisen, och en inspelning som startar i tid fortfarande ger 0.
 
 ### 6. DVR-listan visar fel och planeringens text på svenska för engelska profiler
+### 8. DVR-listan visar fel och planeringens text på svenska för engelska profiler
 
 - **Vad:** `recordings.error` sparas som svensk text (`gapText`, *Avbröts av omstart*, *Kanalen finns inte längre* i
   `server/dvr.js`) och `planText` är svensk (`outcomeText` i `server/dvrplan.js`); `web/js/views/dvr.js` visar båda
@@ -102,6 +135,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   engelska för en profil med engelska; gamla rader med svensk text visas som förut.
 
 ### 7. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
+### 9. Ihopläggningen av en inspelning kan lämna en dold `.hel.ts` kvar (kontrollera först)
 
 - **Vad:** `joinParts` i `server/dvr.js` skriver delarna till `<namn>.hel.ts` och byter namn efteråt. Filen tas bort när
   ffmpeg misslyckas, men dödas processen under ihopläggningen (Docker som stoppas med SIGKILL efter tidsgränsen, strömavbrott)
@@ -230,6 +264,17 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-29: Fälten längst ner i webben staplas utan att täcka varandra (förut punkt 4 i *Näst på tur*), gren
+  `team/webb-falt-2026-11-29`. Musikfältet och filmens lilla fönster låg på samma plats (`bottom: 58px`, båda
+  `z-index: 40`), fjärrkontrollen lades 132 px upp som om musikfältet vore 74 px (det är 130 px på en telefon),
+  Chromecast-fältet låg på musikfältet, musikfältet gick 5 px in i flikraden (63 px, CSS räknade med 58) och meddelandet
+  låg över fjärrkontrollens knappar. Nu staplar `web/js/ui/bars.js` (`stackBars`) flikraden, musikfältet, det lilla
+  fönstret, Chromecast-fältet och fjärrkontrollen efter uppmätt höjd, lägger Feedback-knappen och meddelandet ovanför och
+  sätter `--bars`, som ger `main` luft längst ner och lägger låttexterna ovanför fälten; de fasta avstånden i
+  `style.css` är borta. `test/web-fbbox.test.js`: alla 16 kombinationer (musik, film, fjärrkontroll, Chromecast) i
+  Chrome 390×844 och 1280×800 – varje synlig knapps mitt träffar knappen (`elementFromPoint`), inga fält överlappar och
+  sidans sista rad hamnar ovanför fälten. Före: 14 av 16 kombinationer fel på datorn och på telefonen gick musikfältets ✕
+  inte att klicka (fjärrkontrollen låg över). Chromecast-fältet läggs in av testet (ingen mottagare i testmiljön).
 - 2026-11-29: Tre småfel ur *Idéer*, gren `team/smafel2-2026-11-29`. (1) *Den här dagen* visar bilder från 29 februari
   den 28 februari de år som inte är skottår (`memoryDays` i `server/photos.js`; sista dagen i februari, så de stannar i
   samma månad); på skottår på sin egen dag. (2) ntfy på egen server under en undersökväg (`https://värd/ntfy/ämne`)
