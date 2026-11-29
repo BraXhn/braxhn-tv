@@ -141,6 +141,8 @@ final class PlayerController: ObservableObject {
     // blir klar senare tar inte över) och om en omstart pågår (då är den gamla strömmen stoppad på servern och dess fel
     // ska inte visas)
     private var seekWatch: SeekCore.Watch?
+    /// TS-remux med öppen GOP (pb.gop): spolning utanför bufferten startar om strömmen vid målet (SeekCore.GopWatch)
+    private var gopWatch: SeekCore.GopWatch?
     private var settleTask: Task<Void, Never>?
     private var readyTask: Task<Void, Never>?
     /// Nedladdad titel: sekunder som spelats sedan förra framsteget och förra mätningen (systemets uptime). Kommer
@@ -302,6 +304,7 @@ final class PlayerController: ObservableObject {
             serverSession = true
             canComfort = true
             if p.mode == "transcode" { watchStream(url, from: start) }
+            gopWatch = SeekCore.gopWatch(mode: p.mode, gop: p.gop, idr: p.gopIdr)
             // Bio-läge: trailers och förfilm först (filer som AVPlayer inte klarar hoppas över)
             let queue = (p.preroll ?? []).filter { !($0.mime ?? "").contains("matroska") && !($0.mime ?? "").contains("webm") }
             let urls = queue.compactMap { model.absolute($0.url) }
@@ -454,6 +457,7 @@ final class PlayerController: ObservableObject {
         readyTask?.cancel()
         readyTask = nil
         seekWatch = nil
+        gopWatch = nil
         seekGen += 1
         seekRestarting = false
         localPlayed = 0
@@ -559,7 +563,7 @@ final class PlayerController: ObservableObject {
     private func tick(_ t: Double) {
         guard t.isFinite, !closed, prerollTitle == nil else { return }
         // Spolning i en omkodning: ett hopp utanför bufferten startar om strömmen vid målet
-        if seekWatch != nil, !seekRestarting { observeSeek(t) }
+        if seekWatch != nil || gopWatch != nil, !seekRestarting { observeSeek(t) }
         // Nedladdad titel: tiden som spelas (räknas som skärmtid om framsteget inte kommer fram)
         if isLocal { countLocal() }
         // Undertexter
@@ -1146,7 +1150,7 @@ extension PlayerController {
         preparing = false
         slowStart = false
         // Bara själva filmen räknas – en trailer i bio-läget som spelar betyder inte att filmen har startat
-        if prerollTitle == nil { playbackBegan = true; seekWatch?.markStarted() }
+        if prerollTitle == nil { playbackBegan = true; seekWatch?.markStarted(); gopWatch?.markStarted() }
     }
 
     fileprivate func makeMainItem(_ url: URL) -> AVPlayerItem {
@@ -1453,7 +1457,11 @@ extension PlayerController {
     fileprivate func observeSeek(_ t: Double) {
         let now = SeekCore.Sample(pos: t, buf: bufferedEnd(t), at: ProcessInfo.processInfo.systemUptime,
                                   playing: player.timeControlStatus == .playing, rate: Double(player.rate))
-        guard let action = seekWatch?.observe(now) else { return }
+        // Omkodning: SeekCore.Watch; remux med öppen GOP: SeekCore.GopWatch (samma väntan på fler steg)
+        let action: SeekCore.Action
+        if seekWatch != nil, let a = seekWatch?.observe(now) { action = a }
+        else if gopWatch != nil, let a = gopWatch?.observe(now) { action = a }
+        else { return }
         switch action {
         case .keep:
             break
@@ -1466,7 +1474,7 @@ extension PlayerController {
             let wait = PlayerController.settle
             settleTask = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
-                guard !Task.isCancelled, let self, self.generation == gen, let to = self.seekWatch?.pending else { return }
+                guard !Task.isCancelled, let self, self.generation == gen, let to = self.seekWatch?.pending ?? self.gopWatch?.pending else { return }
                 await self.seekRestart(to: to, gen: gen)
             }
         }
@@ -1482,12 +1490,15 @@ extension PlayerController {
     }
 
     /// Spolning i en omkodning: strömmen startas om vid målet (/playback med start och prev). Servern ger korta
-    /// segment där och stoppar den gamla strömmen. Samma ljudspår, undertext (ritas av appen), hastighet och paus som
-    /// förut; adressen är den som gäller nu (hemadressen hemma, model.get/absolute).
+    /// segment där och stoppar den gamla strömmen. Också spolning utanför bufferten i en TS-remux med öppen GOP
+    /// (gopWatch): servern kodar då om från målet, eftersom AVPlayer inte kan börja visa bild där i remuxen.
+    /// Samma ljudspår, undertext (ritas av appen), hastighet och paus som förut; adressen är den som gäller nu
+    /// (hemadressen hemma, model.get/absolute).
     fileprivate func seekRestart(to t: Double, gen: Int) async {
         guard !closed, generation == gen, let id = currentId, let old = pb else { return }
         seekGen += 1
         let sg = seekGen
+        gopWatch = nil
         seekWatch = nil
         readyTask?.cancel()
         readyTask = nil
@@ -1515,11 +1526,12 @@ extension PlayerController {
             let item = makeMainItem(url)
             seekRestarting = false
             if p.mode == "transcode" { watchStream(url, from: t) }
+            gopWatch = SeekCore.gopWatch(mode: p.mode, gop: p.gop, idr: p.gopIdr)
             await startMain(item, at: t, gen: gen, play: play)
             guard !closed, generation == gen, seekGen == sg else { return }
             if play, rate > 0, rate != 1 { player.rate = rate }
             // Pausad: ingen spelstart som markerar bilden – spelarens egna hopp är klara när startMain är klar
-            if !play { seekWatch?.markStarted() }
+            if !play { seekWatch?.markStarted(); gopWatch?.markStarted() }
         } catch {
             guard !closed, generation == gen, seekGen == sg, !isCancellation(error) else { return }
             seekRestarting = false

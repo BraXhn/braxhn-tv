@@ -156,3 +156,20 @@ export function runAfterSeek(prev: Sample, t: number, s: SeekState, now = Date.n
  * Telefonernas spelare (AVPlayer, ExoPlayer) börjar där spellistan säger (nhls=1 → EXT-X-START).
  */
 export const restartsOn = (platform: string) => platform === 'ios' || platform === 'android';
+
+/**
+ * Spolning i en TS-remux med öppen GOP (pb.gop från servern) på iPhone: AVPlayer börjar inte visa bild på en nyckelbild
+ * som inte är IDR. Med AVPlayers egen seek utanför bufferten kom bilden först 12,5 s senare (8 s efter målet), eller
+ * aldrig med kort buffert (macOS-jobbet, test/media/apple-check.mjs); inom bufferten efter 0,3–0,5 s. Startas om (servern
+ * kodar om från målet) när målet ligger utanför bufferten före spolningen och efter filens första GOP (idr = andra
+ * nyckelbilden, gopIdr). Samma regel som SeekCore.gopRestart i Apple-appen.
+ */
+export function gopRestart(prev: Sample, t: number, idr: number): boolean {
+  if (!Number.isFinite(t)) return false;
+  if (t < idr - 0.05) return false;
+  if (t >= prev.pos - 0.1 && t < prev.buf) return false;
+  return true;
+}
+/** Bevakas spolningen i den här remuxen? Bara på iPhone (AVPlayer): ExoPlayer börjar avkoda på nyckelbilden (exo=1) */
+export const gopRestartsOn = (platform: string, p: { mode: string; gop?: string | null }) =>
+  platform === 'ios' && p.mode === 'remux' && (p.gop === 'tc' || p.gop === 'ra');

@@ -133,7 +133,11 @@ Apples spelare läser dem – ffprobe räknar fel för ett ensamt fragment (den 
      HLS (adressen servern ger, där servern lagt till `xs`, ingen `seek`). Remux (HEVC fMP4, H.264 TS med stängd GOP)
      och omkodning; filer med öppen GOP (`tc` och `ra`, den senare skapas bara här) ska omkodas för Apples spelare;
      omkodningen spolas också till 24 s med omstart vid målet (`/playback` med `start=` och `prev=`). Ett underlag
-     spelar som appen före `needsSeek` (seek alltid: starten hamnade på nyckelbilden före). Varje fall skriver
+     spelar som appen före `needsSeek` (seek alltid: starten hamnade på nyckelbilden före). **Spolning** (`seekTo`):
+     remux från början, spolning till 20 s. Utanför bufferten (`forwardBuffer` 3 s) i en fil med öppen GOP ska appen
+     (`SeekCore.gopRestart`) och Safari (`video.js`, `force=transcode`) starta om strömmen vid målet och få omkodning
+     (`wantSeek`); inom bufferten och i stängd GOP spolar AVPlayer själv. Två underlag spelar som appen före rättningen
+     (alltid AVPlayers seek, med kort och med vanlig buffert). Varje fall skriver
      förloppet till första bild (`förlopp:` – spelarens läge, tid och buffrat). AVPlayer går via en mellanhand
      (`test/media/startlog.mjs`) som loggar varje begäran och sparar medialistan per ström (`segmentlogg.json`).
      Kravet: första bilden inom 2 s från positionen, och det första segmentet är det där positionen ligger (eller

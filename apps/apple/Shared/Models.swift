@@ -231,6 +231,10 @@ struct Playback: Decodable {
     let autoNext: AutoNext?
     /// Kontots val att hoppa över sammanfattning, intro och eftertexter av sig själv (saknas hos äldre servrar; SkipCore.swift)
     let autoSkip: AutoSkip?
+    /// TS-remux av en fil med öppen GOP ("tc", saknas hos äldre servrar): AVPlayer kan inte börja mitt i den – spolning
+    /// utanför bufferten startar om strömmen vid målet (SeekCore.GopWatch). gopIdr: andra nyckelbilden (före den IDR)
+    let gop: String?
+    let gopIdr: Double?
 }
 
 struct Chapter: Decodable, Hashable, Identifiable {

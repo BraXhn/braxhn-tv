@@ -25,7 +25,7 @@ import { nowPlaying, pause as pauseAudio } from '../music';
 import * as off from '../offline';
 import { cueAt, isWatched, parseVtt, startAt, type Cue, type ScreenStatus } from '../offlinecore';
 import { gateLeft, leftView, playerLeft, type Left } from '../screenleft';
-import { decideSeek, fragAt, indexUrl, parseFrags, pidOf, READY_EVERY_MS, readyFrom, readyUrl, restartsOn, runAfterSeek, seekJump, type Frag, type Known, type Sample } from '../seekcore';
+import { decideSeek, fragAt, gopRestart, gopRestartsOn, indexUrl, parseFrags, pidOf, READY_EVERY_MS, readyFrom, readyUrl, restartsOn, runAfterSeek, seekJump, type Frag, type Known, type Sample } from '../seekcore';
 import type { Props } from '../nav';
 import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
@@ -43,7 +43,8 @@ const titleOf = (it: ItemDetail) => (it.kind === 'episode' ? `${it.showTitle || 
 
 // Omkodad ström: adressen, spellistans segment, segmentet där omkodningen på servern började, om bild har visats,
 // serverns senaste svar om vad den har klart (/hls/ready) och ett nummer som ändras när svaret blir inaktuellt
-type Stream = { url: string; frags: Frag[]; runSeg: number; started: boolean; known: Known | null; seq: number };
+// gopIdr: TS-remux med öppen GOP på iPhone (gopRestart) – inga segment eller frågor till servern, bara spolningen
+type Stream = { url: string; frags: Frag[]; runSeg: number; started: boolean; known: Known | null; seq: number; gopIdr?: number };
 
 export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const { id, start } = route.params;
@@ -159,6 +160,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         audioParam.current = r.audio;
         setPb(p);
         if (p.mode === 'transcode' && restartsOn(Platform.OS)) watchStream(p.url, start);
+        else if (gopRestartsOn(Platform.OS, p)) watchGop(p.url, p.gopIdr || 0);
         await player.replaceAsync({ uri: absolute(p.url), contentType: p.mode === 'direct' ? 'auto' : 'hls',
           metadata: { title: titleOf(it) } });
         if (!live) return;
@@ -195,8 +197,14 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     }).catch(() => {}).finally(() => clearTimeout(timer));
   }, []);
 
+  /** TS-remux med öppen GOP på iPhone: spolning utanför bufferten startar om strömmen (servern kodar om från målet) */
+  const watchGop = useCallback((url: string, idr: number) => {
+    stream.current = { url, frags: [], runSeg: -1, started: false, known: null, seq: 0, gopIdr: idr };
+    sample.current = null;
+  }, []);
+
   /**
-   * Spolning utanför bufferten i en omkodning: strömmen startas om vid målet (/playback med start och prev). Servern
+   * Spolning utanför bufferten i en omkodning (och i en remux med öppen GOP på iPhone): strömmen startas om vid målet (/playback med start och prev). Servern
    * ger korta segment där och stoppar den gamla strömmen; ljudspåret är detsamma, spåren i spelaren väljs igen.
    */
   const restartAt = useCallback(async (to: number, play: boolean) => {
@@ -221,9 +229,10 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     if (gen !== restartGen.current || closed.current) { stopReplaced(p.url); return; }
     setPb(p);
     if (p.mode === 'transcode' && restartsOn(Platform.OS)) watchStream(p.url, to);
+    else if (gopRestartsOn(Platform.OS, p)) watchGop(p.url, p.gopIdr || 0);
     await player.replaceAsync({ uri: absolute(p.url), contentType: p.mode === 'direct' ? 'auto' : 'hls', metadata: { title: titleOf(it) } }).catch(() => {});
     if (gen === restartGen.current) setRestarting(false);
-  }, [item, id, player, watchStream]);
+  }, [item, id, player, watchStream, watchGop]);
 
   /** Strömmen ersattes innan den användes: bara den stoppas (replaced=1 – uppspelningen fortsätter, inget stopp räknas) */
   const stopReplaced = useCallback((url: string) => {
@@ -245,6 +254,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     const now: Sample = { pos, buf: Number.isFinite(buf) ? buf : 0, at: Date.now(), playing: player.playing, rate: player.playbackRate };
     sample.current = now;
     if (!prev || !s.started || !seekJump(prev, now)) return;
+    if (s.gopIdr != null) { if (gopRestart(prev, pos, s.gopIdr)) restartAt(pos, prev.playing || player.playing); return; }
     const at = Date.now();
     if (decideSeek(prev, pos, s, at)) { restartAt(pos, prev.playing || player.playing); return; }
     s.runSeg = runAfterSeek(prev, pos, s, at);

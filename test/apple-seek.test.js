@@ -37,8 +37,29 @@ test('spelaren: /playback med start och prev, ersatt ström stoppas med replaced
   assert.match(fn, /SeekCore\.withStart\(p\.url, at: t\)/, 'xs → EXT-X-START även på Apple TV');
   assert.match(player, /stop\?pid=\\\(pid\)&replaced=1/);
   assert.match(player, /error == nil, !seekRestarting else \{ return \}/, 'mainFailed under en omstart');
-  // Bara omkodning bevakas (remux och direktuppspelning spolar som förut)
+  // Omkodning bevakas med Watch; remux bara med öppen GOP (GopWatch nedan), direktuppspelning spolar som förut
   assert.equal((player.match(/if p\.mode == "transcode" \{ watchStream\(/g) || []).length, 2);
+});
+
+// macOS-jobbet: AVPlayers egen seek utanför bufferten i en TS-remux med öppen GOP fastnade (tiden stod still vid
+// nyckelbilden före målet i 150 s), inom bufferten kom bilden efter 0,5 s. Servern svarar med gop 'tc' till AVPlayer,
+// och appen startar då om strömmen vid målet (servern kodar om) – med samma väntan på fler steg som i en omkodning.
+test('remux med öppen GOP: spolning utanför bufferten startar om strömmen vid målet', () => {
+  const rule = swift.slice(swift.indexOf('static func gopRestart('), swift.indexOf('/// Vad spelaren ska göra efter en mätning'));
+  assert.match(rule, /if t < idr - 0\.05 \{ return false \}/, 'första GOP:en (IDR) behöver ingen omstart');
+  assert.match(rule, /if t >= prev\.pos - 0\.1 && t < prev\.buf \{ return false \}/, 'inom bufferten: AVPlayer klarar det');
+  assert.match(swift, /guard mode == "remux", gop == "tc" \|\| gop == "ra" else \{ return nil \}/, 'bara remux med gop');
+  const gw = swift.slice(swift.indexOf('struct GopWatch'));
+  assert.match(gw, /guard started, SeekCore\.seekJump\(prev, now\) else \{ return \.keep \}/);
+  assert.match(gw, /SeekCore\.gopRestart\(base, t: now\.pos, idr: idr\)/);
+  assert.match(read('apps', 'apple', 'Shared', 'Models.swift'), /let gop: String\?\s*let gopIdr: Double\?/);
+  // Bevakningen sätts vid start och efter varje omstart (som kan bli remux igen i första GOP:en), och slutar med titeln
+  assert.equal((player.match(/gopWatch = SeekCore\.gopWatch\(mode: p\.mode, gop: p\.gop, idr: p\.gopIdr\)/g) || []).length, 2);
+  assert.match(player.slice(player.indexOf('func seekRestart(')), /gopWatch = nil\s*seekWatch = nil/);
+  assert.match(player, /seekWatch = nil\s*gopWatch = nil\s*seekGen \+= 1/, 'resetState');
+  assert.match(player, /if seekWatch != nil \|\| gopWatch != nil, !seekRestarting \{ observeSeek\(t\) \}/);
+  assert.match(player, /seekWatch\?\.markStarted\(\); gopWatch\?\.markStarted\(\)/);
+  assert.match(player, /let to = self\.seekWatch\?\.pending \?\? self\.gopWatch\?\.pending/);
 });
 
 // Serverns svar i stället för gissningen (backloggens punkt "fråga servern vad som är kodat"): samma fråga, samma

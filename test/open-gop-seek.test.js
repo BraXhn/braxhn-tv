@@ -247,7 +247,7 @@ t('öppen GOP-provet: stängd GOP, öppen GOP där ra räcker, och öppen GOP so
   assert.equal(await og.classify(FILM, st.keyframesReady(rowOf(FILM)), 60, { at: 21 }), null);
 });
 
-t('webbspelaren (mse=1) och AVPlayer (nhls=1, avp=1): öppen GOP som inte går att börja mitt i remuxas från början och omkodas vid Fortsätt titta – inte övriga appar', async () => {
+t('webbspelaren (mse=1) och AVPlayer (nhls=1, avp=1): öppen GOP som inte går att börja mitt i remuxas från början och omkodas vid Fortsätt titta – inte övriga appar eller ExoPlayer (exo=1)', async () => {
   const flat = rowOf(FLAT), open = rowOf(FILM), closed = rowOf(CLOSED);
   assert.equal(await st.probeGop(flat), 'tc');
   const k1 = st.keyframesReady(flat)[1];
@@ -268,23 +268,38 @@ t('webbspelaren (mse=1) och AVPlayer (nhls=1, avp=1): öppen GOP som inte går a
   assert.equal(st.decide(flat, { ...st.parseCaps(new URLSearchParams('mse=1&start=21')) }).mode, 'transcode');
   assert.equal(st.decide(flat, { ...st.parseCaps(new URLSearchParams('mse=1')) }).gop, 'tc');
   // Apples AVPlayer (iPhone-appen och Safari: nhls=1, Apple TV-appen: avp=1): samma sak – från 14 s i en TS-remux kom
-  // bilden först vid 26 s i macOS-jobbet. Från början remux; inget gop-fält (appen spolar inte med ra=)
-  for (const q of ['nhls=1', 'avp=1', 'nhls=1&avp=1', 'mse=1&nhls=1']) {
+  // bilden först vid 26 s i macOS-jobbet. Från början remux med gop 'tc': AVPlayers seek utanför bufferten fastnade
+  // (macOS-jobbet), så appen och Safari startar om strömmen vid målet – och då omkodas den (start efter gopIdr)
+  for (const q of ['nhls=1', 'avp=1', 'nhls=1&avp=1', 'mse=1&nhls=1', 'nhls=1&exo=1&avp=1']) {
     const av = await info(flat, `${q}&start=21`);
     assert.equal(av.mode, 'transcode', `${q}: Fortsätt titta kodas om`);
     assert.match(av.reasons.join(', '), /öppen GOP – spelaren kan inte börja/);
+    assert.equal(av.gop, undefined, `${q}: omkodning har inget gop-fält`);
     const z = await info(flat, q);
     assert.equal(z.mode, 'remux', `${q}: från början remux`);
-    assert.equal(z.gop, undefined, `${q}: inget gop-fält`);
+    assert.equal(z.gop, 'tc', `${q}: spolning utanför bufferten startar om strömmen`);
+    assert.equal(z.gopIdr, k1, `${q}: före andra nyckelbilden (IDR) behövs ingen omstart`);
+    assert.equal((await info(flat, `${q}&start=${Math.floor(k1 - 1)}`)).mode, 'remux', `${q}: omstart i första GOP:en remuxas`);
   }
   // Andra appar (ingen mse, nhls eller avp) och Chromecast: remux som förut
   assert.equal((await info(flat, 'start=21')).mode, 'remux');
   assert.equal((await info(flat, 'start=0')).gop, undefined, 'apparna får inget gop-fält');
-  // AVPlayer och öppen GOP där ra räcker: också omkodning (bilden kom vid 24,9 s i stället för 14 s); stängd GOP: remux
+  // Expo-appen på Android (ExoPlayer): nhls=1 för EXT-X-START, men exo=1 – nyckelbilden har random_access_indicator och
+  // ExoPlayer börjar avkoda där, så remux som förut (inget gop-fält)
+  for (const f of [flat, open]) {
+    const exo = await info(f, 'nhls=1&exo=1&start=21');
+    assert.equal(exo.mode, 'remux', 'ExoPlayer: Fortsätt titta remuxas');
+    assert.equal(exo.gop, undefined, 'ExoPlayer: inget gop-fält');
+  }
+  // AVPlayer och öppen GOP där ra räcker: också omkodning (bilden kom vid 24,9 s i stället för 14 s) och gop 'tc' från
+  // början (AVPlayer kan inte spola med ra=); stängd GOP: remux utan gop-fält
   for (const q of ['nhls=1', 'avp=1']) {
     assert.equal((await info(open, `${q}&start=21`)).mode, 'transcode', `${q}: 'ra' kodas om för AVPlayer`);
-    assert.equal((await info(open, q)).mode, 'remux', `${q}: 'ra' från början`);
+    const z = await info(open, q);
+    assert.equal(z.mode, 'remux', `${q}: 'ra' från början`);
+    assert.equal(z.gop, 'tc', `${q}: 'ra' räknas som 'tc' för AVPlayer`);
     assert.equal((await info(closed, `${q}&start=21`)).mode, 'remux', `${q}: stängd GOP`);
+    assert.equal((await info(closed, q)).gop, undefined, `${q}: stängd GOP har inget gop-fält`);
   }
   // Öppen GOP där ra räcker och stängd GOP: remux även i webben. Spelaren får veta 'ra' (tömmer bufferten före en
   // spolning inom den, guardSeeks i video.js) – stängd GOP och apparna får inget gop-fält
