@@ -13,7 +13,7 @@ import * as pods from '../podcasts.js';
 import * as screen from '../screentime.js';
 import * as pace from '../pace.js';
 import { reqLang } from '../i18n.js';
-import { sized } from '../imgsize.js';
+import { sendSized } from '../imgsize.js';
 import { route, user, img, admin, feed, remoteDenied, isTrusted } from '../http/router.js';
 import { screenBlock, ctx, libOk, canDownload, otherProfile } from '../http/context.js';
 import { libraryView } from '../libpaths.js';
@@ -66,8 +66,8 @@ route('GET', '/api/audiobooks/cover/:bid', img, async (c) => {
   if (!bookOk(c, c.p.bid)) return fail(c.res, 404, 'Inget omslag');
   const f = books.coverPath(+c.p.bid);
   if (!f) return fail(c.res, 404, 'Inget omslag');
-  const out = await sized(f, c.q.get('w')); // ?w= = nedskalad (imgsize.js)
-  c.res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }); pipeline(fs.createReadStream(out), c.res, () => {});
+  // ?w= = nedskalad (imgsize.js)
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Inget omslag');
 });
 // "Fel bok?" och redigering (administratör): sök i Google Books/Open Library/Audnexus och välj rätt bok – matchningen låses
 const bookOr404 = (c) => { const b = get('SELECT id, library_id, title, author FROM books WHERE id=?', +c.p.bid); if (!b) fail(c.res, 404, 'Finns inte'); return b; };
@@ -228,8 +228,7 @@ route('DELETE', '/api/podcasts/:pid', user, (c) => {
 route('GET', '/api/podcasts/:pid/image', img, async (c) => {
   if (kidPods(c)) return;
   const f = pods.imagePath(+c.p.pid); if (!f) return fail(c.res, 404, 'Ingen bild');
-  const out = await sized(f, c.q.get('w'));
-  c.res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' }); pipeline(fs.createReadStream(out), c.res, () => {});
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Ingen bild');
 });
 route('POST', '/api/podcasts/episodes/:eid/progress', user, async (c) => {
   if (kidPods(c)) return;

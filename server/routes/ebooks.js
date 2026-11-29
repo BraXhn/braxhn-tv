@@ -12,7 +12,6 @@
 //   - OPDS loggar in med Basic och lösenordet för läsappar (server/opds.js) – routealternativet opds i http/router.js.
 import fs from 'node:fs';
 import path from 'node:path';
-import { pipeline } from 'node:stream';
 import { get, run } from '../db.js';
 import { send, fail, readJson, clientIp, streamFile } from '../util.js';
 import { audit, checkPw, ipBlocked, noteFail, verifyTotp } from '../auth.js';
@@ -20,7 +19,7 @@ import * as eb from '../ebooks.js';
 import * as opds from '../opds.js';
 import { openZip, safeName } from '../ebooks/zip.js';
 import { imageType } from '../ebooks/formats.js';
-import { sized } from '../imgsize.js';
+import { sendSized } from '../imgsize.js';
 import { parseQuery } from '../search.js';
 import { route, user, img, opds as opdsRoute, isTrusted, remoteDenied, has2fa } from '../http/router.js';
 import { ctx, householdRoot, canDownload, otherProfile } from '../http/context.js';
@@ -85,9 +84,7 @@ route('GET', '/api/ebooks/:id/cover', img, async (c) => {
   const r = bookOf(c); if (!r) return;
   const f = r.cover ? eb.coverPath(r.id) : null;
   if (!f) return fail(c.res, 404, 'Inget omslag');
-  const out = await sized(f, c.q.get('w'));
-  c.res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
-  pipeline(fs.createReadStream(out), c.res, () => {});
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Inget omslag');
 });
 // En post i EPUB:en: ?p=sökväg i arkivet (som i manifestet)
 route('GET', '/api/ebooks/:id/res', user, async (c) => {
@@ -254,9 +251,7 @@ route('GET', '/api/opds/book/:id/cover', opdsRoute, o(async (c) => {
   const r = bookOf(c); if (!r) return;
   const f = r.cover ? eb.coverPath(r.id) : null;
   if (!f) return fail(c.res, 404, 'Inget omslag');
-  const out = await sized(f, c.q.get('w'));
-  c.res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400' });
-  pipeline(fs.createReadStream(out), c.res, () => {});
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Inget omslag');
 }));
 route('GET', '/api/opds/book/:id/file', opdsRoute, o((c, u) => {
   const r = bookOf(c); if (!r) return;

@@ -9,6 +9,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { CACHE, CONFIG } from './db.js';
 import { readImageInfo } from './exif.js';
+import { send } from './util.js';
 
 export const SIZES = [160, 240, 320, 480, 720, 1280];
 // Foton (server/photos.js) visas även i helskärm: två större bredder, bara för fotobibliotekens bilder
@@ -177,3 +178,21 @@ export async function sizedFile(src, wq, wait = WAIT_MS, { sizes = SIZES, orient
 }
 /** Cache-Control för en bild från sizedFile: long när det är den bild som efterfrågades, annars ingen lagring */
 export const cacheControl = (r, long) => r.temp ? 'no-store' : long;
+/**
+ * Skickar bilden src i bredden ?w= (sizedFile) med Cache-Control cache – eller no-store när originalet bara skickas för
+ * att varianten inte är klar än. Alla bildvägar som skalar bilder ska gå genom den här, så att ingen sparar ett
+ * tillfälligt original i appens cache. Ger false utan att svara när filen inte kan läsas (anroparen svarar 404
+ * eller provar en annan bild).
+ * @param {import('node:http').ServerResponse} res
+ * @param {string} src  källbilden
+ * @param {string|null} wq  värdet på ?w= (null = originalet)
+ * @param {string} cache  Cache-Control för den efterfrågade bilden, t.ex. 'private, max-age=86400'
+ * @param {{ type?: string, etag?: boolean }} [opts]  Content-Type (JPEG om inget anges) och etag = ETag ur innehållet (304)
+ * @returns {Promise<boolean>}
+ */
+export async function sendSized(res, src, wq, cache, { type = 'image/jpeg', etag = false } = {}) {
+  const r = await sizedFile(src, wq);
+  let data; try { data = await fs.promises.readFile(r.file); } catch { return false; }
+  send(res, 200, data, { 'Content-Type': type, 'Cache-Control': cacheControl(r, cache), ...(etag ? { ETag: 'auto' } : {}) });
+  return true;
+}
