@@ -22,6 +22,15 @@
   tryck ⋮: *Markera som färdig*, *Markera som ej påbörjad*, *Ta bort från Fortsätt lyssna*, med *Ångra*). Boken
   öppnar boksidan, poddavsnittet spelas direkt. Nedladdat visar *34 min kvar* som titelsidan i stället för *fortsätt
   från 10:00*. `test/expo-listen.test.js`, `test/expo-length.test.js`.
+- **Android-appen (Google TV, bilen, telefonen): menyn i Fortsätt titta.** Filmer och avsnitt i hyllan Fortsätt titta
+  gick bara att markera som sedda på titelsidan. Nu har varje kort en knapp ⋮ under sig (och långtryck på kortet) med
+  samma val som webbens kortmeny: *Markera som sedd*, *Markera som ej påbörjad* (*Markera som osedd* för en sedd film
+  man ser om) och *Ta bort från Fortsätt titta* (för ett avsnitt döljs serien tills man tittar igen). Kortet försvinner
+  direkt, startsidan laddas om och en rad överst i hyllan säger vad som hände, med *Ångra* (på Google TV får *Ångra*
+  fokus). Ångra lägger tillbaka markeringen och positionen som kortet hade, som webben. Google TV:s egen rad Fortsätt
+  titta följer med när startsidan laddas om. I bilen spärrar bilen appen när den rullar, som förut. Reglerna i
+  `WatchMenuCore.kt` (JVM-test i `WatchMenuCoreTest.kt`), Android-appens nya anrop `POST /api/items/:id/continue` i
+  kontraktet (`test/contracts/apps.json`) och Ångra mot servern i `test/card-actions.test.js`.
 - **Fortsätt lyssna: markera som färdig, ej påbörjad eller ta bort.** Ljudböcker och poddavsnitt i Fortsätt lyssna gick
   inte att ta bort ur hyllan. Nu har korten samma meny (⋮, högerklick, långtryck eller Menu-tangenten) som filmerna:
   *Markera som färdig* (boken räknas som utläst och dyker inte upp igen), *Markera som ej påbörjad* (positionen

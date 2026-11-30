@@ -139,6 +139,12 @@
     <string name="listen_undo_failed">Could not undo: %1$s. Try again.</string>
     <string name="listen_menu_more">More for %1$s</string>
     <string name="undo">Undo</string>
+    <string name="watch_mark_watched">Mark as watched</string>
+    <string name="watch_mark_unwatched">Mark as unwatched</string>
+    <string name="watch_remove">Remove from Continue watching</string>
+    <string name="watch_marked_watched">Marked as watched: %1$s</string>
+    <string name="watch_marked_unwatched">Marked as unwatched: %1$s</string>
+    <string name="watch_removed">Removed from Continue watching: %1$s</string>
     <string name="profiles_title">Who\'s watching?</string>
     <string name="profile_current">In use now</string>
     <string name="profile_kid">Child</string>

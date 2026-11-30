@@ -440,6 +440,14 @@ object Api {
         })
         return runCatching { json.decodeFromString<ListenReply>(text) }.getOrDefault(ListenReply(ok = true))
     }
+
+    /** Menyn i Fortsätt titta (WatchMenuCore.kt): POST /api/items/:id/watched eller …/continue för en film eller ett avsnitt */
+    suspend fun watchCall(c: ListenMenuCore.Call): WatchReply {
+        val text = post(c.path, buildJsonObject {
+            for ((k, v) in c.body) when (v) { is Boolean -> put(k, v); is Number -> put(k, v); else -> put(k, v.toString()) }
+        })
+        return runCatching { json.decodeFromString<WatchReply>(text) }.getOrDefault(WatchReply(ok = true))
+    }
 }
 
 fun formatTime(s: Double): String {
