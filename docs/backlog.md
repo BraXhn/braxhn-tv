@@ -24,7 +24,21 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Musiken i iPhone- och iPad-appen spelar en låt i taget
+### 1. Apples spelare: HDR-strömmarna spelar inte i testsamlingens macOS-jobb
+
+- **Vad:** testsamlingens macOS-jobb (`lage=alla`, AVPlayer) fallerar på main (körning 2026-11-30, även före dagens
+  ändringar): *HEVC HDR10 fMP4-remux (PQ, E-AC-3)* och *HDR10 → tonmappad H.264* ger CoreMediaErrorDomain -12927,
+  *HLG fMP4-remux* och *Dolby Vision 8.1 fMP4-remux* ger NSURLErrorDomain -1002 (unsupported URL) – 0 s spelat. På
+  main fallerade också *Spolning: iOS-appen, öppen GOP-remux, till 20 s*, men inte på grenen med omkodningens
+  startbuffert. Jobbet körs bara när någon startar det (push hoppar över macOS), så det är okänt när det började.
+- **Varför:** kan betyda att HDR-filer inte spelar alls i iPhone-, iPad- och Apple TV-appen och Safari – eller att
+  testet är fel (-1002 tyder på en adress AVPlayer inte förstår, t.ex. ett schema eller en undertextlista).
+- **Filer:** `.github/workflows/conformance.yml` (macOS-jobbet), `test/apple/` eller där AVPlayer-provet ligger,
+  `server/stream.js` (fMP4-remux, HDR-märkning, tonmappning), `docs/testsamling.md`.
+- **Klart när:** orsaken är känd för varje fall (testets fel eller serverns), serverns fel är rättade och jobbet är
+  grönt med `lage=alla`; körs gärna regelbundet (t.ex. en gång om dagen) så att ett rött macOS-jobb märks.
+
+### 2. Musiken i iPhone- och iPad-appen spelar en låt i taget
 
 - **Vad:** `MusicPlayer.load` i `apps/apple/Shared/Music.swift` hämtar spårets adress (`/api/music/tracks/:id/play`) och
   skapar en ny `AVPlayerItem` först när förra låten slutat (`trackEnded` → `next()`). Inget laddas i förväg och appen
@@ -39,7 +53,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   tystnad, kön sparas och hämtas med `/api/me/queue` som i Expo-appen, och glappet är uppmätt i macOS-jobbet eller på
   en riktig iPhone.
 
-### 2. Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (kontrollera först)
+### 3. Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (kontrollera först)
 
 - **Vad:** låsskärmen har bara spola ±10 s för musik (`setActiveForLockScreen` i `apps/expo/src/music.ts`). `expo-audio`
   ger knapparna bara för `AudioPlaylist` (kontrollera först i paketets version), så kön behöver matas in där. Lyft från
@@ -50,7 +64,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** nästa/föregående på låsskärmen och i hörlurarna byter låt i kön (även med låtradio), böcker och poddar
   behåller spola ±15/30 s, och ett test med `test/helpers/expo-fakes.mjs` visar vilka knappar som skickas.
 
-### 3. Somnar man framför: sovtimer för video och *Tittar du fortfarande?* i apparna
+### 4. Somnar man framför: sovtimer för video och *Tittar du fortfarande?* i apparna
 
 - **Vad:** webbspelaren har sovtimer och frågar *Tittar du fortfarande?* (2026-11-30: efter kontots val
   `stillWatching`, förval 3 automatiska avsnitt i rad, eller 150 minuter utan aktivitet – `stillWatchingDue` i
@@ -67,7 +81,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   fortfarande?* med samma inställning som webben (test av kärnan i varje app), och apparna har sovtimer för video som
   webben.
 
-### 4. Ladda ner musik i apparna
+### 5. Ladda ner musik i apparna
 
 - **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
   och podd (`AudioDownloadCore.kt`, `OfflineAudio.kt`), Expo-appen `'movie' | 'episode' | 'book'` (`Kind` i
@@ -81,7 +95,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
   med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
 
-### 5. Låttexter i apparna
+### 6. Låttexter i apparna
 
 - **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
   har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
@@ -92,7 +106,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
   när den saknas.
 
-### 6. Expo-appen: ladda ner poddavsnitt
+### 7. Expo-appen: ladda ner poddavsnitt
 
 - **Vad:** Expo-appen laddar ner filmer, avsnitt och ljudböcker men inte poddavsnitt (`Kind` i
   `apps/expo/src/offlinecore.ts`); Android- och iPhone-appen gör det redan (`AudioDownloadCore.kt`, `OfflineAudio.swift`).
