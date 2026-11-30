@@ -9,7 +9,8 @@ import { C } from '../theme';
 import { api, ensureImageToken, fmtDur, fmtTime, type Library } from '../api';
 import { bookCoverUrl, playBook, playEpisode, podImageUrl, useNowPlayingPart, type Chapter } from '../music';
 import { Button, Empty, ErrorState, Loading } from '../components/ui';
-import { Cover, Header, MiniPlayer, s as as } from '../components/audio';
+import { Cover, Header, MiniPlayer, Sheet, s as as } from '../components/audio';
+import { LISTEN_ACTIONS, runListenAction, type ListenAction } from '../listencore';
 import { DownloadBook, PodcastDownload } from '../components/download';
 import { st } from './Music';
 import type { Props, Stack } from '../nav';
@@ -33,25 +34,49 @@ function useLoad<T>(path: string) {
 }
 const left = (b: { duration?: number | null; position?: number }) => (b.duration && b.position ? Math.max(0, b.duration - b.position) : 0);
 
-function BookCard({ b, width }: { b: Book; width: number }) {
+function BookCard({ b, width, onMenu }: { b: Book; width: number; onMenu?: () => void }) {
   const nav = useNavigation<Nav>();
   const frac = b.duration && b.position ? Math.min(1, b.position / b.duration) : 0;
   return (
-    <Pressable onPress={() => nav.navigate('Book', { id: b.id })} style={({ pressed }) => [{ width }, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={`${b.title}, ${b.author || ''}`}>
+    <Pressable onPress={() => nav.navigate('Book', { id: b.id })} onLongPress={onMenu} style={({ pressed }) => [{ width }, pressed && { opacity: 0.75 }]} accessibilityRole="button"
+      accessibilityLabel={`${b.title}, ${b.author || ''}`} accessibilityHint={onMenu ? t('Håll inne för fler val') : undefined}>
       <View>
         <Cover uri={b.cover ? bookCoverUrl(b.id, 300) : null} size={width} icon="book-outline" />
         {frac > 0 && !b.finished ? <View style={bs.barBg}><View style={[bs.barFill, { width: `${frac * 100}%` }]} /></View> : null}
+        {onMenu ? <Pressable onPress={onMenu} hitSlop={8} style={bs.more} accessibilityRole="button" accessibilityLabel={t('Fler åtgärder för {name}', { name: b.title })}>
+          <Ionicons name="ellipsis-vertical" size={18} color="#fff" />
+        </Pressable> : null}
       </View>
       <Text style={as.cardT} numberOfLines={2}>{b.title}</Text>
       <Text style={as.cardS} numberOfLines={1}>{b.author || ''}</Text>
     </Pressable>
   );
 }
+const LISTEN_UI: Record<ListenAction, { label: () => string; done: () => string; icon: 'checkmark-done-outline' | 'refresh-outline' | 'close-outline' }> = {
+  finished: { label: () => t('Markera som färdig'), done: () => t('Markerad som färdig'), icon: 'checkmark-done-outline' },
+  notStarted: { label: () => t('Markera som ej påbörjad'), done: () => t('Markerad som ej påbörjad'), icon: 'refresh-outline' },
+  hide: { label: () => t('Ta bort från Fortsätt lyssna'), done: () => t('Borttagen från Fortsätt lyssna'), icon: 'close-outline' },
+};
 
 /** Ett ljudboksbibliotek: Fortsätt lyssna överst, sedan alla böcker */
 export function BooksSection({ lib }: { lib: Library }) {
   const { data, error, reload } = useLoad<{ continue: Book[]; books: Book[] }>(`/api/audiobooks/${lib.id}`);
   const [w, setW] = useState(0);
+  // Menyn i Fortsätt lyssna (listencore.ts) och raden med Ångra efter ett val
+  const [menu, setMenu] = useState<Book | null>(null);
+  const [done, setDone] = useState<{ text: string; undo: () => Promise<void> } | null>(null);
+  const [menuErr, setMenuErr] = useState('');
+  const post = (path: string, body: Record<string, unknown>) => api(path, { method: 'POST', body });
+  const choose = async (b: Book, a: ListenAction) => {
+    try { const undo = await runListenAction(post, { type: 'book', id: b.id }, a); setDone({ text: `${b.title}: ${LISTEN_UI[a].done()}`, undo }); setMenuErr(''); }
+    catch (e: any) { setMenuErr(e?.message || t('Det gick inte')); }
+    reload();
+  };
+  const undo = async () => {
+    const d = done; setDone(null);
+    try { await d?.undo(); } catch (e: any) { setMenuErr(e?.message || t('Det gick inte')); }
+    reload();
+  };
   if (error && !data) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   if (!data.books.length) return <Empty text={t('Inga ljudböcker ännu.')} />;
@@ -61,16 +86,23 @@ export function BooksSection({ lib }: { lib: Library }) {
     <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {cw > 0 ? <FlatList key={cols} data={data.books} numColumns={cols} keyExtractor={(x) => String(x.id)}
         contentContainerStyle={{ padding: 14, gap: 18 }} columnWrapperStyle={{ gap: 14 }}
-        ListHeaderComponent={data.continue.length ? (
+        ListHeaderComponent={data.continue.length || done || menuErr ? (
           <View style={{ marginHorizontal: -14 }}>
-            <Text style={st.h2}>{t('Fortsätt lyssna')}</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 14 }}>
-              {data.continue.map((b) => <BookCard key={b.id} b={b} width={130} />)}
-            </ScrollView>
+            {done ? <View style={bs.undo} accessibilityLiveRegion="polite">
+              <Text style={[st.dim, { flex: 1 }]} numberOfLines={2}>{done.text}</Text>
+              <Button label={t('Ångra')} onPress={undo} />
+            </View> : null}
+            {menuErr ? <Text style={[st.dim, { color: C.err, paddingHorizontal: 14 }]}>{menuErr}</Text> : null}
+            {data.continue.length ? <Text style={st.h2}>{t('Fortsätt lyssna')}</Text> : null}
+            {data.continue.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 14 }}>
+              {data.continue.map((b) => <BookCard key={b.id} b={b} width={130} onMenu={() => setMenu(b)} />)}
+            </ScrollView> : null}
             <Text style={[st.h2, { marginTop: 22, marginBottom: 0 }]}>{t('Alla böcker')}</Text>
           </View>
         ) : undefined}
         renderItem={({ item }) => <BookCard b={item} width={cw} />} /> : null}
+      <Sheet visible={!!menu} onClose={() => setMenu(null)} title={menu?.title || ''} items={LISTEN_ACTIONS.map((a) => (
+        { icon: LISTEN_UI[a].icon, label: LISTEN_UI[a].label(), onPress: () => { if (menu) choose(menu, a); } }))} />
     </View>
   );
 }
@@ -189,6 +221,8 @@ export function PodcastScreen({ navigation, route }: Props<'Podcast'>) {
 
 const bs = StyleSheet.create({
   barBg: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 4, backgroundColor: 'rgba(0,0,0,.6)' },
+  more: { position: 'absolute', right: 6, bottom: 10, width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(0,0,0,.62)', alignItems: 'center', justifyContent: 'center' },
+  undo: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 14, marginBottom: 6 },
   barFill: { height: 4, backgroundColor: C.accent },
   desc: { color: C.dim, fontSize: 14, lineHeight: 21, paddingHorizontal: 14, marginTop: 6 },
 });

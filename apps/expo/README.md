@@ -163,7 +163,7 @@ hamnar du också här.
   helt glapplöst som i webben: det kan bli ett kort uppehåll mellan låtarna.
 - **Ljudformat:** appen säger till servern vad telefonen spelar (iPhone: MP3, AAC, FLAC; Android: dessutom Opus och
   Vorbis). Annat kodar servern om, och då spolar appen genom att be om en ny ström från rätt ställe.
-- **Ljudböcker:** *Fortsätt lyssna* och alla böcker. Boksidan har *Fortsätt från …*, *Börja om* och kapitlen. Platsen
+- **Ljudböcker:** *Fortsätt lyssna* och alla böcker. Håll inne en bok i *Fortsätt lyssna* (eller tryck ⋮) för *Markera som färdig*, *Markera som ej påbörjad* och *Ta bort från Fortsätt lyssna*, med *Ångra*. Boksidan har *Fortsätt från …*, *Börja om* och kapitlen. Platsen
   sparas på servern var 15:e sekund, vid paus och när appen går i bakgrunden, så boken fortsätter där du slutade –
   även i webben och de andra apparna. Helskärmsspelaren har 15 s bakåt, 30 s framåt, hastighet (0,8–2×) och kapitel.
 - **Poddar:** poddarna och de senaste avsnitten; tryck på ett avsnitt för att spela det där du slutade. Knappen längst

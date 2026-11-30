@@ -402,5 +402,15 @@ const EN: Record<string, string> = {
   "Ärendet kunde inte skickas – försök igen.": "The report could not be sent – try again.",
   "Öppna spelaren: {title}": "Open the player: {title}",
   "Öppna {server} som {user}": "Open {server} as {user}",
+  // Fortsätt lyssna: menyn på bokkorten (screens/Books.tsx, listencore.ts)
+  "Håll inne för fler val": "Press and hold for more options",
+  "Fler åtgärder för {name}": "More actions for {name}",
+  "Markera som färdig": "Mark as finished",
+  "Markerad som färdig": "Marked as finished",
+  "Markera som ej påbörjad": "Mark as not started",
+  "Markerad som ej påbörjad": "Marked as not started",
+  "Ta bort från Fortsätt lyssna": "Remove from Continue listening",
+  "Borttagen från Fortsätt lyssna": "Removed from Continue listening",
+  "Ångra": "Undo",
 };
 export default EN;
