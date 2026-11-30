@@ -83,7 +83,10 @@ fun castLine(cast: List<CastMember>?): String? {
     val nextId: Int? = null, val prevId: Int? = null,
     /** Kortet i slutet: namn, nummer och bild för nästa avsnitt (NextCardCore.kt; saknas hos äldre servrar) */
     val nextEpisode: NextEpisode? = null,
-    val cast: List<CastMember>? = null, val inWatchlist: Boolean? = null, val onThisDay: DayNote? = null, val userRating: Double? = null, val extras: List<ExtraFile>? = null, val theme: ThemeInfo? = null
+    val cast: List<CastMember>? = null, val inWatchlist: Boolean? = null, val onThisDay: DayNote? = null, val userRating: Double? = null, val extras: List<ExtraFile>? = null, val theme: ThemeInfo? = null,
+    /** Speltid före start i hela sekunder (RuntimeCore.kt): runtime på filmer och avsnitt, episodeRuntime (medianen) och
+     *  antal säsonger på serier. Saknas när längden är okänd och hos äldre servrar */
+    val runtime: Int? = null, val episodeRuntime: Int? = null, val seasons: Int? = null
 ) {
     val isShow get() = kind == "show"
     val isEpisode get() = kind == "episode"
@@ -92,8 +95,10 @@ fun castLine(cast: List<CastMember>?): String? {
     val subtitleLine: String get() = when {
         isEpisode -> listOfNotNull(showTitle, sxe).joinToString(" · ")
         isShow -> listOfNotNull(year?.toString(), episodes?.let { plural(R.plurals.episodes_n, it) }).joinToString(" · ")
-        else -> year?.toString() ?: ""
+        else -> listOfNotNull(year?.toString(), RuntimeCore.lengthText(runtimeInfo(), runtimeWords()).ifEmpty { null }).joinToString(" · ")
     }
+    /** Längden, och tid kvar med sluttid när titeln är påbörjad och inte sedd (filmer och avsnitt) */
+    fun runtimeInfo(nowMs: Long = System.currentTimeMillis()): RuntimeCore.Info? = RuntimeCore.info(runtime, duration, position, watched, nowMs)
 }
 
 @Serializable data class HomeRow(val library: Library, val title: String, val items: List<MediaItem>)
@@ -447,6 +452,16 @@ fun formatDuration(s: Double?): String {
     val m = (s / 60).toInt().coerceAtLeast(1)
     return if (m >= 60) "${m / 60} h ${m % 60} min" else "$m min"
 }
+
+/** Texterna till RuntimeCore ur strings.xml (enhetens språk) */
+fun runtimeWords(): RuntimeCore.Words = RuntimeCore.Words(
+    hoursMinutes = { h, m -> str(R.string.runtime_hm, h, m) }, minutes = { m -> str(R.string.runtime_m, m) },
+    left = { s -> str(R.string.runtime_left, s) }, ends = { s -> str(R.string.runtime_ends, s) },
+    seasons = { n -> plural(R.plurals.seasons_n, n) }, episodes = { n -> plural(R.plurals.episodes_n, n) },
+    perEpisode = { s -> str(R.string.runtime_per_episode, s) })
+
+/** Klockslaget för sluttiden efter enhetens 24-timmarsinställning */
+fun runtimeClock(ms: Long): String = RuntimeCore.clock(ms, java.time.ZoneId.systemDefault(), Strings.is24h(), java.util.Locale.getDefault())
 
 /** Inloggning med kod (POST /api/quickconnect): koden visas, nyckeln används för att polla */
 @Serializable data class QuickConnectStart(val secret: String, val code: String)

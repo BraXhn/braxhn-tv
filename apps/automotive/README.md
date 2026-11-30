@@ -15,6 +15,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - hem med *Fortsätt titta*
 - bibliotek och sök
 - serier med säsonger
+- **speltid före start** på titelsidan: längd, säsonger och avsnitt, tid kvar och när filmen slutar (se nedan)
 - val av ljud och undertext
 - *Hoppa över sammanfattning*, *Hoppa över intro* och *Nästa avsnitt* under eftertexterna, och kontots val att hoppa över dem av sig självt
 - nästa avsnitt efter kontots val *Spela nästa avsnitt automatiskt* (se *Nästa avsnitt* nedan)
@@ -69,6 +70,7 @@ motsvarande meny för filmer i *Fortsätt titta* (där finns *Markera sedd* på 
 gäller samma som för resten av appen: bilen spärrar appen när den rullar (se *Körning*). Anropen:
 `POST /api/audiobooks/book/:bid/watched` och `…/continue`, samma för `/api/podcasts/episodes/:eid` (docs/api.md, i
 `test/contracts/apps.json`). Reglerna: `ListenMenuCore.kt` (JVM-test i `ListenMenuCoreTest.kt`), vyn i `Extras.kt`.
+**Speltid före start:** titelsidan visar hur lång titeln är utan att man startar den: *1 h 52 min* för en film eller ett avsnitt, *3 säsonger · 24 avsnitt · ca 45 min per avsnitt* för en serie. Är filmen eller avsnittet påbörjat (mer än 30 s, samma gräns som *Fortsätt*) och inte sett står *38 min kvar · slutar 21:47* under; klockslaget följer enhetens 24-timmarsinställning (*9:47 PM* med 12-timmarsklocka) och uppdateras medan sidan är öppen. Avsnittslistan visar längd och tid kvar (utan sluttid), och filmkorten i hyllorna längden efter året – samma vyer på Google TV, telefonen och i bilen (bilen spärrar appen när den rullar, se *Körning*). Längden är serverns `runtime` (filmer och avsnitt) och `episodeRuntime` (seriens median), avrundad till närmaste minut; tid kvar = `runtime − position`, avrundad uppåt. Säsonger och avsnitt räknas ur seriens avsnitt utan specialavsnitt när det finns vanliga säsonger (som webben), annars `seasons` och `episodes`. Okänd längd visar ingenting, och en äldre server utan `runtime` ger filens `duration` som förut. Reglerna: `RuntimeCore.kt` (JVM-test i `RuntimeCoreTest.kt`, med midnatt, sommartid och vintertid), texterna i `strings.xml` (svenska och engelska).
 
 ## Nedladdat och utan nät
 

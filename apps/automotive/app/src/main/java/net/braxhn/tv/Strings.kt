@@ -15,6 +15,8 @@ object Strings {
 
     fun get(@StringRes id: Int, vararg args: Any): String = if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
     fun plural(@PluralsRes id: Int, n: Int, vararg args: Any): String = ctx.resources.getQuantityString(id, n, *args)
+    /** Enhetens val 24-timmarsklocka (Inställningar → Datum och tid) */
+    fun is24h(): Boolean = android.text.format.DateFormat.is24HourFormat(ctx)
 }
 
 /** En text ur strings.xml med platshållare (%1$s, %1$d …) */
