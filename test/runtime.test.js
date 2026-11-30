@@ -94,11 +94,21 @@ t('filens längd går före TMDB:s – i titelsidan, avsnittslistan och listorna
   assert.equal(s.runtime, undefined, 'en serie har ingen egen speltid');
   assert.equal(s.episodeRuntime, 120, 'medianen av 120, 180 och 60 s – specialavsnittet (900 s) räknas inte');
   assert.deepEqual(s.children.map(e => e.runtime), [900, 120, 180, 60]);
-  assert.equal(s.seasons, 3); assert.equal(s.episodes, 4);
+  // Specialavsnitten (säsong 0) räknas inte som en säsong när serien har vanliga – som seriesidan i webben
+  assert.equal(s.seasons, 2); assert.equal(s.episodes, 4);
   const list = (await req(`/api/libraries/${ids.shows}/items`)).items;
   assert.equal(list[0].episodeRuntime, 120);
+  assert.equal(list[0].seasons, 2, 'titellistan räknar säsonger som titelsidan');
   const ep = await req(`/api/items/${s.children[1].id}`);
   assert.equal(ep.runtime, 120);
+});
+
+// Bibliotekets filter och sortering på längd (server/libfilter.js) ska följa den visade episodeRuntime (medianen av de
+// vanliga avsnitten), inte snittet av alla avsnitt: med specialavsnittet (900 s) blir snittet 315 s = 5 min 15 s.
+const lenFilter = async (q) => (await req(`/api/libraries/${ids.shows}/items?${q}`)).items.map(x => x.title);
+t('filtret på avsnittslängd följer den visade längden per avsnitt', async () => {
+  assert.deepEqual(await lenFilter('durMax=3'), ['Bron'], 'ca 2 min per avsnitt ska träffas av högst 3 min');
+  assert.deepEqual(await lenFilter('durMin=3'), [], 'ca 2 min per avsnitt ska inte träffas av minst 3 min');
 });
 
 t('seriens avsnittslängd sparas en stund i minnet och räknas om efter skanningen', () => {
@@ -118,7 +128,9 @@ t('utan läsbar fil: TMDB:s längd; utan båda: inget fält', async () => {
   const s = await req(`/api/items/${ids.show}`);
   assert.equal(s.episodeRuntime, 47 * 60, 'medianen av TMDB:s 45, 47 och 50 min');
   assert.deepEqual(s.children.map(e => e.runtime), [90 * 60, 45 * 60, 47 * 60, 50 * 60]);
+  assert.deepEqual(await lenFilter('durMin=46&durMax=48'), ['Bron'], 'filtret använder TMDB:s längd som episodeRuntime');
   set('UPDATE items SET tmdb_runtime=NULL WHERE kind IN (\'movie\',\'episode\')');
+  assert.deepEqual(await lenFilter('durMin=43&durMax=45'), ['Bron'], 'och seriens TMDB-längd när inget avsnitt har en');
   const m = await req(`/api/items/${ids.movie}`);
   assert.ok(!('runtime' in m), 'okänd längd skickas inte');
   const s2 = await req(`/api/items/${ids.show}`);
@@ -127,4 +139,16 @@ t('utan läsbar fil: TMDB:s längd; utan båda: inget fält', async () => {
   set('UPDATE items SET tmdb_runtime=NULL');
   assert.ok(!('episodeRuntime' in await req(`/api/items/${ids.show}`)));
   assert.ok(!('episodeRuntime' in (await req(`/api/libraries/${ids.shows}/items`)).items[0]));
+});
+
+t('en serie med bara specialavsnitt har en säsong – i titellistan, titelsidan och säsongsfiltret', async () => {
+  const lib = ids.shows, sh = D.run("INSERT INTO items(library_id,kind,title,sort_title,added) VALUES(?,'show','Österlen special','österlen special',1)", lib).lastInsertRowid;
+  for (const e of [1, 2]) D.run("INSERT INTO items(library_id,kind,parent_id,title,sort_title,season,episode,path,added) VALUES(?,'episode',?,?,?,0,?,?,1)", lib, sh, 'Sp ' + e, 'sp ' + e, e, path.join(MEDIA, 'saknas', `sp${e}.mp4`));
+  try {
+    const one = (await req(`/api/libraries/${lib}/items`)).items.find(x => x.title === 'Österlen special');
+    assert.equal(one.seasons, 1);
+    assert.equal((await req(`/api/items/${sh}`)).seasons, 1);
+    assert.deepEqual(await lenFilter('seasonsMin=1&seasonsMax=1'), ['Österlen special'], 'Bron har två säsonger, Österlen en');
+    assert.deepEqual(await lenFilter('seasonsMin=2'), ['Bron']);
+  } finally { D.run('DELETE FROM items WHERE parent_id=? OR id=?', sh, sh); }
 });
