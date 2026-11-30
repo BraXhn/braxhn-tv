@@ -69,11 +69,16 @@ final class MusicQueueCoreTests: XCTestCase {
     }
 
     func testLongQueueWindowLikeServer() {
-        let ids = Array(1...1500)
-        let w = MusicQueueSync.window(ids, idx: 800)
+        // Som server/musicqueue.js: from = max(0, min(idx - 200, antal - 1000))
+        let long = Array(1...3000)
+        let w = MusicQueueSync.window(long, idx: 800)
         XCTAssertEqual(w.ids.count, 1000)
         XCTAssertEqual(w.ids.first, 601, "200 låtar före platsen")
         XCTAssertEqual(w.ids[w.idx], 801, "platsen pekar på samma låt")
+        let ids = Array(1...1500)
+        let near = MusicQueueSync.window(ids, idx: 800)
+        XCTAssertEqual(near.ids.first, 501, "nära slutet: fönstret slutar med kön, fler än 200 före")
+        XCTAssertEqual(near.ids[near.idx], 801)
         let end = MusicQueueSync.window(ids, idx: 1499)
         XCTAssertEqual(end.ids.first, 501)
         XCTAssertEqual(end.ids[end.idx], 1500)

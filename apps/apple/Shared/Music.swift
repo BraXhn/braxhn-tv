@@ -209,7 +209,8 @@ final class MusicPlayer: ObservableObject {
         player.removeAllItems()
         player.insert(item, after: nil)
         attach(item, index: i)
-        if start > 0 { player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
+        // Med completionHandler: i en async-funktion väljer Swift annars seek(to:) som är async
+        if start > 0 { player.seek(to: CMTime(seconds: start, preferredTimescale: 600), completionHandler: { _ in }) }
         player.play()
         playing = true
         updateNowPlaying()
