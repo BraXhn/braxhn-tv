@@ -104,6 +104,17 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   konsolfel utöver Cast-skriptet över http. Engelska: ett trettiotal sidor och musikfältets menyer utan svensk text
   utom skälen (rättade, se *Klart*) och administratörens logg.
 
+**Från arbetspasset 2026-11-30 eftermiddag (sett men inte gjort)**
+- Apparna (iOS och Android) har ingen meny för filmer och avsnitt i Fortsätt titta – bara *Markera sedd/osedd* på
+  titelsidan. Menyn för Fortsätt lyssna (`ListenMenuCore.swift`, `ListenMenuCore.kt`) kan utökas med
+  `/api/items/:id/watched` och `/continue`, så att filmerna får samma tre val och Ångra som i webben.
+- Speltid: webben visar sluttid även före start (*Slutar 23:40 om du börjar nu*), apparna bara när titeln är påbörjad
+  (`RuntimeCore.swift`/`RuntimeCore.kt` `info`). Fråga Anton om apparna ska göra som webben.
+- `seasons` i titellistorna räknar specialavsnitt (säsong 0) som en säsong (`server/http/context.js`), så korten kan
+  säga *3 säsonger* för en serie med 2; titelsidorna räknar rätt ur avsnitten.
+- Expo-appens startsida saknar Fortsätt lyssna (`apps/expo/src/screens/Main.tsx`), och Nedladdat visar *fortsätt från
+  10:00* i stället för tid kvar.
+
 **Från arbetspasset 2026-11-30 (sett men inte gjort)**
 - Titta tillsammans: Blanda och *Tittar du fortfarande?* gäller bara den som byter avsnitt – `goNext` skickar bara
   `itemId` till rummet (`web/js/player/video.js`). Beslut behövs om frågan ska gälla rummet.

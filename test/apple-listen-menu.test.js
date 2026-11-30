@@ -136,8 +136,7 @@ function undoSteps(base, choice, prev) {
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-applelisten-'));
 const MEDIA = path.join(TMP, 'media'), CONFIG = path.join(TMP, 'config');
-const PORT = await freePort();
-const B = `http://127.0.0.1:${PORT}`;
+let PORT = 0, B = ''; // sätts i before(), inte på toppnivå efter första test()
 const PW = 'Testlösen-2026!';
 let srv, token = '';
 const S = {};
@@ -162,6 +161,7 @@ async function roundTrip(base, choice, state) {
 }
 
 before(async () => {
+  PORT = await freePort(); B = `http://127.0.0.1:${PORT}`;
   if (!hasFfmpeg) return;
   fs.mkdirSync(MEDIA, { recursive: true });
   srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
