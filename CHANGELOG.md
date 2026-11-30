@@ -9,6 +9,16 @@
   30 avsnitt tar 55 ms (46 ms före ändringen), första gången efter en skanning 170 ms. `test/runtime.test.js`,
   docs/api.md.
 
+- **iPhone-, iPad- och Apple TV-appen visar hur lång en film eller serie är före start.** Titelsidan visar filmens
+  eller avsnittets längd (*1 h 52 min*), och när den är påbörjad och inte sedd också *38 min kvar · slutar 21:47*
+  (sluttiden efter enhetens 12- eller 24-timmarsklocka, uppdateras varje minut). En serie visar *3 säsonger ·
+  24 avsnitt · ca 45 min per avsnitt* – specialavsnitt räknas inte när serien har vanliga säsonger, som webben – och
+  avsnittslistan varje avsnitts längd och tid kvar. Förut syntes bara filens längd, och för en serie bara antalet
+  avsnitt. Bygger på serverns `runtime` och `episodeRuntime`; en äldre server ger filens längd som förut. Formateringen
+  ligger i den rena kärnan `Shared/RuntimeCore.swift` med XCTest i målet CoreTests (`Tests/RuntimeCoreTests.swift`),
+  på svenska och engelska. `test/apple-runtime.test.js`, `test/contracts/apps.json` (MediaItem.ios: `runtime`,
+  `episodeRuntime`, `seasons`; radhänvisningarna i Models.swift rättade).
+
 ## 1.5.2 – 2026-11-30
 - **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret
   zscale (libzimg). ffmpeg utan det – till exempel Homebrews ffmpeg på macOS – gav "No such filter: 'zscale'" vid

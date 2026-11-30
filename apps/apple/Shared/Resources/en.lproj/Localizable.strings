@@ -325,3 +325,11 @@
 /* Musiken (Music.swift MusicPlayer.failed): en låt som inte gick att spela */
 "Låten gick inte att spela – provar nästa." = "The song couldn't be played – trying the next one.";
 "Musiken stannade: låtarna gick inte att spela. Kontrollera nätet och tryck på Spela igen." = "The music stopped: the songs couldn't be played. Check your connection and press Play again.";
+
+/* Speltid före start på titelsidan och i avsnittslistan (RuntimeCore.swift, DetailView.swift) */
+"%d h" = "%d h";
+"slutar %@" = "ends at %@";
+"1 säsong" = "1 season";
+"%d säsonger" = "%d seasons";
+"1 avsnitt" = "1 episode";
+"ca %@ per avsnitt" = "about %@ per episode";

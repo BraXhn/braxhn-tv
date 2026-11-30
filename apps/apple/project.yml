@@ -76,6 +76,7 @@ targets:
     deploymentTarget: "13.0"
     sources:
       - path: Shared/MusicQueueCore.swift
+      - path: Shared/RuntimeCore.swift
       - path: Tests
     settings:
       base:

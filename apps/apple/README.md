@@ -7,6 +7,11 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
 - hem med *Fortsätt titta*
 - bibliotek och sök
 - serier med säsonger
+- hur lång en titel är utan att starta den (`runtime` och `episodeRuntime` från servern, som webben): titelsidan visar
+  filmens eller avsnittets längd (*1 h 52 min*) och, när den är påbörjad och inte sedd, *38 min kvar · slutar 21:47*
+  (sluttiden efter enhetens 12/24-timmarsval, uppdateras varje minut). En serie visar *3 säsonger · 24 avsnitt · ca
+  45 min per avsnitt* (specialavsnitt räknas inte när det finns vanliga säsonger), och avsnittslistan varje avsnitts
+  längd och tid kvar. En äldre server utan fälten ger filens längd som förut. Reglerna: `Shared/RuntimeCore.swift`
 - val av ljudspår och undertext
 - knappen *Hoppa över intro* och *Nästa avsnitt* (på Apple TV visas den i spelarens egna kontroller)
 - hoppar över sammanfattning, intro och eftertexter av sig själv när kontot valt det (`autoSkip` i `/playback`, som
@@ -201,7 +206,8 @@ appen att installera alls. Därför är det inte byggt – hellre en app som all
 Workflowet `.github/workflows/apple.yml` kompilerar båda målen på GitHubs macOS-maskiner vid varje push, utan signering. Koden är skriven och granskad, men **har inte kompilerats** i miljön där den skapades eftersom Xcode saknades där. Kör workflowet, eller bygg i Xcode, och rätta eventuella kompileringsfel.
 
 Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärnorna; i dag musikens kö
-(`Shared/MusicQueueCore.swift`, testerna i `Tests/MusicQueueCoreTests.swift`). Workflowet kör det i jobbet *Rena
+(`Shared/MusicQueueCore.swift`, testerna i `Tests/MusicQueueCoreTests.swift`) och speltiden före start
+(`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 

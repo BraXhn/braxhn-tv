@@ -69,6 +69,11 @@ struct MediaItem: Decodable, Identifiable, Hashable {
     let backdrop: Bool
     let thumb: Bool
     let duration: Double?
+    /// Speltid före start i hela sekunder: runtime för filmer och avsnitt, episodeRuntime (median) och antal säsonger
+    /// för serier. Saknas när längden är okänd och hos äldre servrar (RuntimeCore.swift)
+    let runtime: Int?
+    let episodeRuntime: Int?
+    let seasons: Int?
     let rating: Double?
     let overview: String?
     let hdr: String?
@@ -110,6 +115,8 @@ struct MediaItem: Decodable, Identifiable, Hashable {
         guard let s = season, let e = episode else { return "" }
         return String(format: "S%02dE%02d", s, e)
     }
+    /// Längden att visa: runtime, annars filens längd (äldre servrar)
+    var length: Double? { runtime.map(Double.init) ?? duration }
     var progress: Double {
         guard let p = position, let d = duration, d > 0 else { return 0 }
         return min(1, p / d)

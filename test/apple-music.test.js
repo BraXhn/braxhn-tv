@@ -42,7 +42,7 @@ test('MusicQueueCore.swift är en ren typ (bara Foundation) och har ett XCTest-m
   assert.match(tests, /final class MusicQueueCoreTests: XCTestCase/);
   const yml = read('apps', 'apple', 'project.yml');
   assert.match(yml, /CoreTests:\n\s+type: bundle\.unit-test\n\s+platform: macOS/);
-  assert.match(yml, /- path: Shared\/MusicQueueCore\.swift\n\s+- path: Tests/, 'bara kärnan och testerna (ingen app behövs)');
+  assert.match(yml, /- path: Shared\/MusicQueueCore\.swift\n(?:\s+- path: Shared\/\w+Core\.swift\n)*\s+- path: Tests/, 'bara kärnorna och testerna (ingen app behövs)');
   assert.match(read('.github', 'workflows', 'apple.yml'), /-scheme CoreTests -destination 'platform=macOS' test/);
 });
 
