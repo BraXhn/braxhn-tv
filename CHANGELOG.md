@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.2 – 2026-11-30
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är
