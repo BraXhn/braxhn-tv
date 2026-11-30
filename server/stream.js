@@ -218,13 +218,17 @@ export function encArgs(kind, vc, br, big, fps = null) {
     if (vc === 'h264') return ['-c:v', 'h264_qsv', '-forced_idr', '1', ...hwKeys, ...(cbr || ['-global_quality', '22'])];
     return ['-c:v', `${vc}_qsv`, ...(vc === 'hevc' ? ['-forced_idr', '1'] : []), ...hwKeys, ...(cbr || ['-global_quality', vc === 'av1' ? '28' : '24']), ...tag];
   }
+  // Processorn: bufferten är bara halvfull när kodningen börjar (en halv sekund av taket). Annars (x264/x265 börjar
+  // med 90 %) fick första segmentet – bara 1 s med processorn (h1) – med sig en stor del av bufferten utöver taket och
+  // låg ~10 % över BANDWIDTH (x265, 480p: 1,09–1,11 × BANDWIDTH → 0,91). Gäller varje start, även efter spolning.
+  const init = br ? ['-rc_init_occupancy', Math.round(br / 2) + 'k'] : [];
   // x265/SVT-AV1: bufferten lika stor som taket – med dubbel buffert låg första segmentet över BANDWIDTH
-  const tight = br ? ['-maxrate', br + 'k', '-bufsize', br + 'k'] : [];
+  const tight = br ? ['-maxrate', br + 'k', '-bufsize', br + 'k', ...init] : [];
   if (vc === 'hevc') return ['-c:v', 'libx265', '-preset', process.env.X265_PRESET || (big ? 'superfast' : 'veryfast'), ...(br ? ['-crf', '26', ...tight] : ['-crf', '24']),
     '-profile:v', 'main', '-forced-idr', '1', '-x265-params', 'log-level=error:scenecut=0:open-gop=0:keyint=1000', ...tag];
   if (vc === 'av1') return ['-c:v', 'libsvtav1', '-preset', process.env.SVTAV1_PRESET || (big ? '12' : '10'), ...(br ? ['-crf', '35', ...tight] : ['-crf', '32']),
     ...keys, '-svtav1-params', 'scd=0'];
-  return ['-c:v', 'libx264', '-preset', process.env.X264_PRESET || (big ? 'superfast' : 'veryfast'), ...(br ? ['-crf', '23', ...cap] : ['-crf', '21']), '-profile:v', 'high', '-sc_threshold', '0'];
+  return ['-c:v', 'libx264', '-preset', process.env.X264_PRESET || (big ? 'superfast' : 'veryfast'), ...(br ? ['-crf', '23', ...cap, ...init] : ['-crf', '21']), '-profile:v', 'high', '-sc_threshold', '0'];
 }
 /** Provkör en kodare: fMP4 med tvingade nyckelbilder vid 1 och 2 s ska bli exakt tre segment */
 function probeEncoder(kind, vc) {

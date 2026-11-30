@@ -357,6 +357,8 @@ async function runCase(src, it, c, seen) {
       if (fm) init = await get(new URL(pl2.map, v2Url).href);
       segs.s0 = await fetchSeg(v2Url, pl2, mid2, 'spol');
       if (mid2 + 1 < pl2.segments.length) segs.s1 = await fetchSeg(v2Url, pl2, mid2 + 1, 'spol');
+      // Ett segment till när de första är korta (1 s med processorn): bithastigheten mäts över minst halva TARGETDURATION
+      if (mid2 + 2 < pl2.segments.length && pl2.segments[mid2].dur + pl2.segments[mid2 + 1].dur < pl2.target / 2) segs.s2 = await fetchSeg(v2Url, pl2, mid2 + 2, 'spol');
       segs.sb = await fetchSeg(v2Url, pl2, mid2 - 1, 'spol');
     }
 
@@ -392,10 +394,30 @@ async function runCase(src, it, c, seen) {
         check(ad.every((d, i) => i === 0 || d >= ad[i - 1]), `${id}: ljudets DTS går bakåt`);
         check(Math.min(...ad) >= -0.05 && Math.max(...ad) < it.duration + 30, `${id}: ljudets tidsstämplar negativa eller omslagna`);
       }
-      // Bithastighet mot BANDWIDTH (tak vid omkodning med kvalitetsgräns)
-      const kbps = s.bytes * 8 / s.dur;
-      if (pb.mode === 'transcode' && pb.quality !== 'orig') check(kbps <= variant.bw * 1.1, `${id}: ${Math.round(kbps / 1000)} kbit/s över BANDWIDTH ${Math.round(variant.bw / 1000)}`);
-      else if (kbps > variant.bw * 1.1) warn(`${id}: ${Math.round(kbps / 1000)} kbit/s över BANDWIDTH ${Math.round(variant.bw / 1000)}`);
+    }
+    // Bithastighet mot BANDWIDTH (tak vid omkodning med kvalitetsgräns). BANDWIDTH är toppvärdet enligt RFC 8216
+    // (4.1, 4.3.4.2): högsta bithastigheten över sammanhängande segment som tillsammans är 0,5–1,5 × TARGETDURATION.
+    // Ett ensamt kort segment (1 s först med processorn) räknas alltså ihop med nästa; det blir bara en varning.
+    const bwMsg = (id, kbps) => `${id}: ${Math.round(kbps / 1000)} kbit/s över BANDWIDTH ${Math.round(variant.bw / 1000)}`;
+    const hard = pb.mode === 'transcode' && pb.quality !== 'orig';
+    for (const run of [['a0', 'a1', 'a2'], ['sb', 's0', 's1', 's2']]) {
+      const ss = run.map(k => segs[k]).filter(Boolean);
+      const wins = [];
+      for (let i = 0; i < ss.length; i++) for (let j = i; j < ss.length; j++) {
+        const w = ss.slice(i, j + 1), dur = w.reduce((n, x) => n + x.dur, 0);
+        if ((dur >= pl.target / 2 && dur <= pl.target * 1.5) || (i === j && dur > pl.target * 1.5)) wins.push(w);
+      }
+      if (!wins.length && ss.length) wins.push(ss); // för kort lista: hela (strängare än RFC)
+      for (const w of wins) {
+        const kbps = w.reduce((n, x) => n + x.bytes, 0) * 8 / w.reduce((n, x) => n + x.dur, 0);
+        if (kbps <= variant.bw * 1.1) continue;
+        const id = w.length === 1 ? `${w[0].label} ${w[0].n}` : `${w[0].label} ${w[0].n}–${w.at(-1).n}`;
+        if (hard) fail(bwMsg(id, kbps)); else warn(bwMsg(id, kbps));
+      }
+      for (const s of ss) {
+        const kbps = s.bytes * 8 / s.dur;
+        if (s.dur < pl.target / 2 && kbps > variant.bw * 1.1) warn(bwMsg(`${s.label} ${s.n}`, kbps) + ` (ensamt ${s.dur.toFixed(1)} s-segment, under halva TARGETDURATION)`);
+      }
     }
     // Känd brist (rättas inte här, se docs/testsamling.md): ffmpegs HLS-muxer skriver fel kompositionstid för
     // nyckelbilden först i varje fMP4-fragment (utom det första) – den visas för tidigt och krockar med en annan bild
@@ -407,7 +429,7 @@ async function runCase(src, it, c, seen) {
       }
     }
     // Sammanhängande segment: nästa börjar efter föregående (ingen överlappande DTS – Chrome avbryter då)
-    const pairs = [['a0', 'a1'], ['a1', 'a2'], ['s0', 's1'], ['sb', 's0']];
+    const pairs = [['a0', 'a1'], ['a1', 'a2'], ['s0', 's1'], ['s1', 's2'], ['sb', 's0']];
     for (const [x, y] of pairs) {
       const a = segs[x], b = segs[y];
       if (!a || !b || !a.p.vp.length || !b.p.vp.length) continue;
