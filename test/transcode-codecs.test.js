@@ -292,17 +292,27 @@ test('1 s första segment bara med processorn: grafikkortens kodare behåller 2 
 // Med kvalitetsgräns ska även det första segmentet (bara 1 s med processorn, h1) hålla taket. x264/x265 börjar annars
 // med bufferten 90 % full och lade den på första sekunden: brusig bild 360p vid 400 kbit/s gav före rättelsen
 // x264 1,77 och x265 1,26 × taket för första segmentet (testsamlingen: 1,09–1,11 × BANDWIDTH), efter 0,66 resp. 1,10.
+// x265 varierar mellan maskiner och ffmpeg-versioner (1,10–1,19 efter rättelsen), så den jämförs med samma kodning
+// utan halvfull buffert på samma maskin; x264 har en fast gräns.
 t('kvalitetsgräns med processorn: första 1 s-segmentet håller sig nära taket (bufferten börjar halvfull)', async () => {
   const st = await import('../server/stream.js');
   const br = 400;
   for (const vc of ['h264', 'hevc']) {
     const enc = st.encArgs('none', vc, br, false, 25);
     assert.equal(enc[enc.indexOf('-rc_init_occupancy') + 1], `${br / 2}k`, vc);
-    const out = fs.mkdtempSync(path.join(dir, `vbv-${vc}-`));
-    ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=4,noise=alls=30:allf=t', '-map', '0:v', '-pix_fmt', 'yuv420p', ...enc,
-      '-force_key_frames', '0,1,2', '-bf', '0', '-f', 'segment', '-segment_format', 'mp4',
-      '-segment_format_options', 'movflags=+frag_keyframe+empty_moov+delay_moov+default_base_moof', '-segment_times', '1,2', path.join(out, 's_%d.m4s'));
-    const first = fs.statSync(path.join(out, 's_0.m4s')).size * 8 / 1000;
-    assert.ok(first <= br * 1.18, `${vc}: första sekunden ${Math.round(first)} kbit, taket ${br} kbit/s`);
+    const firstSec = (args, tag) => {
+      const out = fs.mkdtempSync(path.join(dir, `vbv-${vc}-${tag}-`));
+      ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=4,noise=alls=30:allf=t', '-map', '0:v', '-pix_fmt', 'yuv420p', ...args,
+        '-force_key_frames', '0,1,2', '-bf', '0', '-f', 'segment', '-segment_format', 'mp4',
+        '-segment_format_options', 'movflags=+frag_keyframe+empty_moov+delay_moov+default_base_moof', '-segment_times', '1,2', path.join(out, 's_%d.m4s'));
+      return fs.statSync(path.join(out, 's_0.m4s')).size * 8 / 1000;
+    };
+    const first = firstSec(enc, 'med');
+    if (vc === 'h264') { assert.ok(first <= br * 1.18, `${vc}: första sekunden ${Math.round(first)} kbit, taket ${br} kbit/s`); continue; }
+    // Samma kodning utan -rc_init_occupancy (kodarens egen startnivå, ~90 %)
+    const i = enc.indexOf('-rc_init_occupancy');
+    const full = firstSec([...enc.slice(0, i), ...enc.slice(i + 2)], 'utan');
+    assert.ok(first < full, `${vc}: första sekunden ${Math.round(first)} kbit med halvfull buffert, ${Math.round(full)} kbit utan`);
+    assert.ok(first <= br * 1.3, `${vc}: första sekunden ${Math.round(first)} kbit, taket ${br} kbit/s`);
   }
 });
