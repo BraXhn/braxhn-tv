@@ -56,7 +56,7 @@ Varje typ och endpoint har `källa` med fil och rad i appen. Översikt:
 | Bilder (`?t=` bildtoken) | `AppModel.swift:66-77` (401: `imageFailed`, `Views.swift` PosterCard) | `Api.kt:183-188` |
 | Offline och offline-synk | `Offline.swift:5-29, 140-148, 257` (ljudböcker och poddavsnitt: `OfflineAudio.swift:153-191, 332-360`, typer i `AudioOfflineCore.swift:43-57`) | `Offline.kt:21-27, 177-193, 363` (per profil: `DownloadCore.kt`; ljudböcker och poddavsnitt: `OfflineAudio.kt:164-178`, typer i `AudioDownloadCore.kt:32-34`) |
 | Lyssningsinställningar | `Listening.swift:6-55` | `Api.kt:25, 145-154` |
-| Musik | `Music.swift:7-60, 129-149, 203, 223, 316-378` | `MusicService.kt:42-62, 143, 253-256, 277, 314-366, 490, 517-584` |
+| Musik | `Music.swift:7-60, 89-101, 183-217, 324, 408-455, 484, 504, 600-662` (kön `/api/me/queue`: `MusicQueueCore.swift`) | `MusicService.kt:42-62, 143, 253-256, 277, 314-366, 490, 517-584` |
 | Ljudböcker | `Listen.swift:7-33, 162-163, 197, 272, 321, 434-464, 654, 757` | `MusicService.kt:50-53, 233, 289, 296-304, 336, 488` |
 | Poddar | `Listen.swift:35-74, 174-176, 200, 324, 434-464, 619, 661, 780` | `MusicService.kt:54-58, 236, 291-292, 338-342, 464, 489` |
 | Live-TV, guide och inspelningar | `Live.swift:8-56, 85, 149, 171, 276, 290, 298, 325, 385, 391, 419-420` | `Live.kt:57-65, 85, 103, 129, 136, 237-252`, `Guide.kt:49-67, 100, 149, 216-222, 244, 298-383`, `MainActivity.kt:138` |

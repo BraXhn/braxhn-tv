@@ -38,22 +38,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** orsaken är känd för varje fall (testets fel eller serverns), serverns fel är rättade och jobbet är
   grönt med `lage=alla`; körs gärna regelbundet (t.ex. en gång om dagen) så att ett rött macOS-jobb märks.
 
-### 2. Musiken i iPhone- och iPad-appen spelar en låt i taget
-
-- **Vad:** `MusicPlayer.load` i `apps/apple/Shared/Music.swift` hämtar spårets adress (`/api/music/tracks/:id/play`) och
-  skapar en ny `AVPlayerItem` först när förra låten slutat (`trackEnded` → `next()`). Inget laddas i förväg och appen
-  använder ingen `AVQueuePlayer` (sökt i `apps/apple/`). Misslyckas hämtningen stannar musiken tyst (`playing = false`).
-  Kön delas inte heller med webben: `/api/me/queue` används inte i `apps/apple/` (Expo-appen och webben gör det).
-  Pausen mellan låtarna och om iOS hinner stoppa appen med låst skärm innan nästa låt laddats är inte uppmätt
-  (kontrollera först på riktig iPhone).
-- **Varför:** musik i telefonen är det familjen använder mest i appen, och ett glapp eller tystnad mellan varje låt
-  märks direkt – Plexamp och Expo-appen (`preloadNext` i `apps/expo/src/music.ts`) laddar nästa låt i förväg.
-- **Filer:** `apps/apple/Shared/Music.swift`, gärna en ren kärna med test som `AudioOfflineCore.swift`.
-- **Klart när:** nästa låt ligger klar (förladdad eller i en `AVQueuePlayer`) före slutet, ett fel visas i stället för
-  tystnad, kön sparas och hämtas med `/api/me/queue` som i Expo-appen, och glappet är uppmätt i macOS-jobbet eller på
-  en riktig iPhone.
-
-### 3. Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (kontrollera först)
+### 2. Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (kontrollera först)
 
 - **Vad:** låsskärmen har bara spola ±10 s för musik (`setActiveForLockScreen` i `apps/expo/src/music.ts`). `expo-audio`
   ger knapparna bara för `AudioPlaylist` (kontrollera först i paketets version), så kön behöver matas in där. Lyft från
@@ -64,7 +49,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** nästa/föregående på låsskärmen och i hörlurarna byter låt i kön (även med låtradio), böcker och poddar
   behåller spola ±15/30 s, och ett test med `test/helpers/expo-fakes.mjs` visar vilka knappar som skickas.
 
-### 4. Somnar man framför: sovtimer för video och *Tittar du fortfarande?* i apparna
+### 3. Somnar man framför: sovtimer för video och *Tittar du fortfarande?* i apparna
 
 - **Vad:** webbspelaren har sovtimer och frågar *Tittar du fortfarande?* (2026-11-30: efter kontots val
   `stillWatching`, förval 3 automatiska avsnitt i rad, eller 150 minuter utan aktivitet – `stillWatchingDue` i
@@ -81,7 +66,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   fortfarande?* med samma inställning som webben (test av kärnan i varje app), och apparna har sovtimer för video som
   webben.
 
-### 5. Ladda ner musik i apparna
+### 4. Ladda ner musik i apparna
 
 - **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
   och podd (`AudioDownloadCore.kt`, `OfflineAudio.kt`), Expo-appen `'movie' | 'episode' | 'book'` (`Kind` i
@@ -95,7 +80,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
   med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
 
-### 6. Låttexter i apparna
+### 5. Låttexter i apparna
 
 - **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
   har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
@@ -106,7 +91,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
   när den saknas.
 
-### 7. Expo-appen: ladda ner poddavsnitt
+### 6. Expo-appen: ladda ner poddavsnitt
 
 - **Vad:** Expo-appen laddar ner filmer, avsnitt och ljudböcker men inte poddavsnitt (`Kind` i
   `apps/expo/src/offlinecore.ts`); Android- och iPhone-appen gör det redan (`AudioDownloadCore.kt`, `OfflineAudio.swift`).
@@ -259,6 +244,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-30: Musiken i iPhone- och iPad-appen spelar en låt i taget (förut punkt 2 i *Näst på tur*), gren
+  `team/ios-musik-2026-11-30`. `MusicPlayer` i `apps/apple/Shared/Music.swift` använder en `AVQueuePlayer` där nästa
+  låt läggs in 30 s före slutet (direkt med okänd längd), en låt som inte går att spela visar ett fel i minispelaren och
+  nästa provas (högst tre i rad), och kön sparas och hämtas med `/api/me/queue` som i Expo-appen. Reglerna i
+  `MusicQueueCore.swift` med XCTest (nytt mål `CoreTests`, jobbet *Rena kärnor* i `apple.yml`),
+  `test/apple-music.test.js` (8 tester, alla föll före) och kontraktstestet (`PUT`/`GET`/`DELETE /api/me/queue` för
+  iOS). Inte kompilerat här (ingen Mac); glappet mellan låtarna är inte uppmätt på riktig iPhone (står under
+  *Bara Anton kan göra*).
 - 2026-11-30: Musikappar (Subsonic): okända anrop, låtradio och delad kö (förut punkt 3 i *Näst på tur*), gren
   `team/subsonic-2026-11-30`. Okända metoder svarade HTTP 404 (HEAD dessutom med serverns JSON-fel); nu HTTP 200 med
   Subsonic-fel 0 i XML eller JSON (även `f` i formulärkroppen och HEAD), efter inloggningen. Nya metoder:
@@ -953,6 +946,10 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   nedräkningen väntar vid paus, att *Avbryt* fungerar (på Apple TV med fjärrkontrollen: Avbryt ska gå att välja direkt)
   och att introt inte hoppas över igen efter en spolning bakåt. Låt avsnittet ta slut: kortet ska visa bild, *S1 · A2*
   och namnet.
+- **Musiken i appen för iPhone och iPad** (bygg med `apple.yml`): spela ett album och lyssna på övergången mellan
+  två låtar, med skärmen på och med låst skärm i mer än tre minuter – blir det en paus, och hur lång? Tryck *Nästa*
+  nära slutet av en låt (ska starta direkt). Pausa, öppna webben (kön ska stå där på samma ställe), stäng appen helt
+  och öppna igen (kön ska stå pausad). Slå på flygplansläget mitt i en låt och vänta: felet ska synas i minispelaren.
 - **Expo-appen i Expo Go** på en riktig iPhone och Android-telefon (`apps/expo/README.md`), på svenska och med
   telefonen på engelska:
   - musik med låst skärm i mer än tre minuter, hörlurarnas knappar och omslaget på låsskärmen;
