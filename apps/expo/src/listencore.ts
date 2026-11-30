@@ -1,5 +1,6 @@
 // Fortsätt lyssna: Markera som färdig, Markera som ej påbörjad och Ta bort från Fortsätt lyssna för en ljudbok eller ett
-// poddavsnitt (menyn i screens/Books.tsx). Samma anrop och kroppar som webbens kortmeny (web/js/ui/cardmenu.js
+// poddavsnitt (menyn i screens/Books.tsx, på ljudbokssidan och i startsidans hylla), och korten i startsidans hylla
+// (listenCards, ur /api/home listening). Samma anrop och kroppar som webbens kortmeny (web/js/ui/cardmenu.js
 // listenActions) och filmernas /api/items/:id/watched och /continue – se docs/api.md. Ren logik utan React, så att den
 // kan provas i Node (test/expo-listen.test.js).
 
@@ -32,4 +33,28 @@ export async function runListenAction(post: Post, x: ListenTarget, a: ListenActi
     await post(`${listenBase(x)}/watched`, { watched: !!(prev.finished || prev.played) });
     if (prev.position > 0) await post(`${listenBase(x)}/continue`, { hide: false, position: prev.position });
   };
+}
+
+/** En rad i /api/home listening (server/homeshelves.js listening): påbörjade ljudböcker och poddavsnitt, senast först */
+export interface ListenEntry {
+  type: 'book' | 'podcast'; id: number; title: string; author?: string | null; cover?: boolean;
+  podcast?: number; podcastTitle?: string | null; image?: boolean; duration?: number | null; position?: number | null;
+}
+/** Ett kort i startsidans Fortsätt lyssna: menyns mål, texterna, hur långt man kommit (0–1) och bilden */
+export interface ListenCard { key: string; target: ListenTarget; title: string; sub: string; frac: number; cover: boolean; podcast: number | null }
+
+/** Korten i startsidans hylla; okända rader hoppas över och en äldre server utan listening ger inga kort */
+export function listenCards(list: unknown): ListenCard[] {
+  if (!Array.isArray(list)) return [];
+  const out: ListenCard[] = [];
+  for (const x of list as Partial<ListenEntry>[]) {
+    if (!x || (x.type !== 'book' && x.type !== 'podcast') || !Number.isFinite(x.id)) continue;
+    const book = x.type === 'book', d = x.duration || 0, p = x.position || 0;
+    out.push({
+      key: `${x.type}:${x.id}`, target: { type: x.type, id: x.id as number }, title: x.title || '',
+      sub: (book ? x.author : x.podcastTitle) || '', frac: d > 0 && p > 0 ? Math.min(1, p / d) : 0,
+      cover: !!(book ? x.cover : x.image), podcast: book ? null : x.podcast ?? null,
+    });
+  }
+  return out;
 }

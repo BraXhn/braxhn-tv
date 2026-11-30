@@ -1,7 +1,8 @@
 // Hur lång en titel är, före start: speltid, tid kvar, sluttid och seriens säsonger, avsnitt och avsnittslängd.
 // Samma regler och texter som webbens titelsida (web/js/views/item.js, web/js/core.js lenOf/leftOf). Servern skickar
 // runtime (filmer och avsnitt) och episodeRuntime (serier), docs/api.md "Speltid före start"; äldre servrar bara
-// duration. Bara i18n importeras: testas i repots test/expo-length.test.js. Visas i screens/Item.tsx.
+// duration. Bara i18n importeras: testas i repots test/expo-length.test.js. Visas i screens/Item.tsx och
+// screens/Downloads.tsx (downloadState).
 import { t, tn } from './i18n';
 
 export interface LengthLike {
@@ -46,3 +47,12 @@ export function showFacts(it: LengthLike): string[] {
 /** Avsnittets rad i listan: "44 min · 34 min kvar", "43 min · Sedd" */
 export const episodeLine = (e: LengthLike): string =>
   [fmtDur(lenOf(e)), e.watched ? t('Sedd') : leftOf(e) ? t('{v} kvar', { v: fmtDur(leftOf(e)) }) : ''].filter(Boolean).join(' · ');
+/**
+ * Läget för en nedladdad titel (screens/Downloads.tsx): "34 min kvar" när den är påbörjad – samma regel och text som
+ * titelsidan (leftOf) – annars "sedd", "utläst" eller "lyssnat" när den är klar, annars tom text.
+ */
+export function downloadState(e: { kind: string; duration?: number | null; position?: number | null; finished?: number | boolean | null }): string {
+  if (e.finished) return e.kind === 'book' ? t('utläst') : e.kind === 'podcast' ? t('lyssnat') : t('sedd');
+  const left = leftOf({ duration: e.duration, position: e.position });
+  return left ? t('{v} kvar', { v: fmtDur(left) }) : '';
+}

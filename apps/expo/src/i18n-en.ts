@@ -212,7 +212,6 @@ const EN: Record<string, string> = {
   "Filen tas bort från telefonen. Du kan ladda ner den igen när du har nät.": "The file will be removed from the phone. You can download it again when you have a connection.",
   "Finns inte på servern (404). Servern kan vara äldre än appen.": "Not found on the server (404). The server may be older than the app.",
   "Fortsätt från {v}": "Continue from {v}",
-  "fortsätt från {v}": "continue from {v}",
   "Fortsätt {v}": "Continue {v}",
   "fram till {to}": "until {to}",
   "Frågar servern…": "Asking the server…",

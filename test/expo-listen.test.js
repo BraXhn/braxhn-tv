@@ -1,5 +1,7 @@
 // Expo-appens meny i Fortsätt lyssna (apps/expo/src/listencore.ts, används av screens/Books.tsx): vilka anrop valen
 // gör, att Ångra lägger tillbaka läget, och samma anrop mot en riktig server (/api/audiobooks/:lib ändras rätt).
+// Startsidans hylla Fortsätt lyssna (listenCards, ListenShelf i screens/Books.tsx, visas i screens/Main.tsx) läser
+// /api/home listening och har samma meny.
 // Telefonens gränssnitt (Sheet, långtryck) provas inte här. Node 22.18+ läser TypeScript.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -53,6 +55,30 @@ test('Ångra: tillbaka i hyllan, och efter färdig samma läge och position som 
   assert.deepEqual(r.calls.slice(1), [['/api/podcasts/episodes/3/watched', { watched: true }]]);
 });
 
+test('startsidans hylla: listenCards gör kort av /api/home listening (böcker och poddavsnitt)', { skip: skipTs }, () => {
+  const cards = c.listenCards([
+    { type: 'book', id: 7, title: 'Mio min Mio', author: 'Astrid Lindgren', cover: true, duration: 36000, position: 9000, updated: 9 },
+    { type: 'podcast', id: 7, podcast: 2, podcastTitle: 'Testpodden', title: 'Avsnitt ett', image: true, duration: 3600, position: 1200, updated: 8 },
+    { type: 'podcast', id: 8, podcast: 2, title: 'Utan längd', position: 50 },
+    { type: 'musik', id: 1, title: 'Okänd typ' }, { type: 'book', title: 'Utan id' }, null,
+  ]);
+  assert.deepEqual(cards, [
+    { key: 'book:7', target: { type: 'book', id: 7 }, title: 'Mio min Mio', sub: 'Astrid Lindgren', frac: 0.25, cover: true, podcast: null },
+    { key: 'podcast:7', target: { type: 'podcast', id: 7 }, title: 'Avsnitt ett', sub: 'Testpodden', frac: 1 / 3, cover: true, podcast: 2 },
+    { key: 'podcast:8', target: { type: 'podcast', id: 8 }, title: 'Utan längd', sub: '', frac: 0, cover: false, podcast: 2 },
+  ], 'samma id för bok och podd ger olika nycklar; okända rader hoppas över');
+  assert.deepEqual(c.listenCards(undefined), [], 'äldre server utan listening: ingen hylla');
+});
+
+test('startsidan visar hyllan med menyn, efter Fortsätt titta som i webben', { skip: skipTs }, () => {
+  const main = fs.readFileSync(new URL('../apps/expo/src/screens/Main.tsx', import.meta.url), 'utf8');
+  const books = fs.readFileSync(new URL('../apps/expo/src/screens/Books.tsx', import.meta.url), 'utf8');
+  assert.match(main, /<ListenShelf entries=\{data\.listening\}/, 'Main.tsx ritar Fortsätt lyssna ur /api/home');
+  assert.ok(main.indexOf('<ListenShelf') > main.indexOf("<Shelf title={t('Fortsätt titta')}") && main.indexOf('<ListenShelf') < main.indexOf("<Shelf title={t('Min lista')}"), 'mellan Fortsätt titta och Min lista');
+  assert.match(books, /export function ListenShelf/);
+  assert.equal((books.match(/useListenMenu\(/g) || []).length, 3, 'samma meny (useListenMenu) på ljudbokssidan och startsidan');
+});
+
 test('ett fel från servern kastas vidare (appen visar det) och ger ingen Ångra', { skip: skipTs }, async () => {
   await assert.rejects(c.runListenAction(async () => { throw new Error('Finns inte'); }, { type: 'book', id: 1 }, 'hide'), /Finns inte/);
 });
@@ -73,6 +99,9 @@ before(async () => {
   const ins = db.prepare('INSERT INTO books(library_id,key,title,sort_title,duration,added) VALUES(?,?,?,?,36000,?)');
   ids = ['Ett', 'Två', 'Tre'].map((n) => Number(ins.run(lib, n, n, n, now).lastInsertRowid));
   ids.forEach((id, i) => db.prepare('INSERT INTO book_progress(user_id,book_id,position,finished,updated) VALUES(?,?,?,0,?)').run(uid, id, 1000 * (i + 1), now - i));
+  db.exec(`INSERT INTO podcasts(id,url,title,added) VALUES(1,'https://example.invalid/feed','Testpodden',${now})`);
+  db.exec(`INSERT INTO podcast_episodes(id,podcast_id,guid,title,duration,url,added) VALUES(1,1,'g1','Avsnitt ett',3600,'https://example.invalid/1.mp3',${now})`);
+  db.prepare('INSERT INTO podcast_progress(user_id,episode_id,position,played,updated) VALUES(?,1,1200,0,?)').run(uid, now - 40);
   db.close();
 });
 after(async () => { await srv?.stop(); fs.rmSync(ROOT, { recursive: true, force: true }); });
@@ -93,4 +122,22 @@ test('mot servern: ljudbokssidans Fortsätt lyssna följer valen och Ångra', { 
   await c.runListenAction(post, { type: 'book', id: ids[2] }, 'notStarted');
   assert.deepEqual(await shelf(), [ids[0], ids[1]]);
   assert.equal((await srv.req(`/api/audiobooks/book/${ids[2]}`)).data.position, 0);
+});
+
+test('mot servern: startsidans Fortsätt lyssna (/api/home) – korten och menyn med Ångra', { skip: skipSrv }, async () => {
+  const post = async (p, body) => { const r = await srv.req(p, { method: 'POST', body }); if (r.status !== 200) throw new Error(r.data?.error || String(r.status)); return r.data; };
+  const home = async () => c.listenCards((await srv.req('/api/home')).data.listening);
+  // Testet ovan har ändrat böckerna (den tredje är ej påbörjad): hyllan har två böcker och poddavsnittet
+  const before = await home(), keys = (l) => l.map((x) => x.key).sort();
+  assert.deepEqual(keys(before), [`book:${ids[0]}`, `book:${ids[1]}`, 'podcast:1'].sort());
+  const pod = before.find((x) => x.key === 'podcast:1'), book = before.find((x) => x.target.type === 'book');
+  assert.deepEqual(pod, { key: 'podcast:1', target: { type: 'podcast', id: 1 }, title: 'Avsnitt ett', sub: 'Testpodden', frac: 1 / 3, cover: false, podcast: 1 });
+  const undo = await c.runListenAction(post, pod.target, 'hide');
+  assert.ok(!(await home()).some((x) => x.key === 'podcast:1'), 'borttagen från hyllan');
+  await undo();
+  assert.ok((await home()).some((x) => x.key === 'podcast:1'), 'Ångra lägger tillbaka den');
+  const undoDone = await c.runListenAction(post, book.target, 'finished');
+  assert.ok(!(await home()).some((x) => x.key === book.key), 'färdig: borta från hyllan');
+  await undoDone();
+  assert.deepEqual(keys(await home()), keys(before));
 });
