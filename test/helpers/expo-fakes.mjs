@@ -66,7 +66,7 @@ export const Paths = { document: new Directory('mem:/doc'), get availableDiskSpa
 
 // ---------- expo-audio ----------
 // Spelarna som skapats (en per ljudfil): testet ser vilka filer som laddats och om de spelar
-export const audioState = { players: [], reset() { this.players.length = 0; } };
+export const audioState = { players: [], playlists: [], reset() { this.players.length = 0; this.playlists.length = 0; } };
 export async function setAudioModeAsync() {}
 export function createAudioPlayer(source, opts) {
   const p = {
@@ -74,10 +74,40 @@ export function createAudioPlayer(source, opts) {
     addListener(_ev, fn) { this.listeners.push(fn); return { remove() {} }; },
     play() { this.playing = true; }, pause() { this.playing = false; },
     async seekTo(t) { this.at = t; }, setPlaybackRate(r) { this.rate = r; },
-    setActiveForLockScreen() {}, clearLockScreenControls() {}, remove() { this.removed = true; this.playing = false; },
+    lock: null, setActiveForLockScreen(on, meta, options) { this.lock = on ? { meta, options } : null; },
+    clearLockScreenControls() { this.lock = null; }, remove() { this.removed = true; this.playing = false; },
   };
   audioState.players.push(p);
   return p;
+}
+/** Spelarlistan (AudioPlaylist): next()/previous() är det låsskärmen och hörlurarna anropar i telefonen. Byter låt
+ *  direkt och skickar trackChanged som telefonen gör. lock = det senaste setActiveForLockScreen (knappar och text). */
+export function createAudioPlaylist(opts = {}) {
+  const l = {
+    sources: (opts.sources || []).slice(), opts, currentIndex: 0, playing: false, isLoaded: false, playbackRate: 1, at: 0,
+    destroyed: false, lock: null, meta: [], calls: [], ev: {},
+    addListener(ev, fn) { const a = (this.ev[ev] ||= []); a.push(fn); return { remove() { const k = a.indexOf(fn); if (k >= 0) a.splice(k, 1); } }; },
+    emit(ev, d) { (this.ev[ev] || []).slice().forEach((fn) => fn(d)); },
+    go(i) { const p = this.currentIndex; if (i === p || i < 0 || i >= this.sources.length) return; this.currentIndex = i; this.at = 0; this.emit('trackChanged', { previousIndex: p, currentIndex: i }); },
+    play() { this.playing = true; }, pause() { this.playing = false; },
+    next() { this.calls.push('next'); this.go(this.currentIndex + 1); },
+    previous() { this.calls.push('previous'); this.go(this.currentIndex - 1); },
+    skipTo(i) { this.calls.push('skipTo:' + i); this.go(i); },
+    async seekTo(t) { this.at = t; },
+    add(s) { this.calls.push('add'); this.sources.push(s); },
+    remove(i) { this.calls.push('remove:' + i); this.sources.splice(i, 1); if (i < this.currentIndex) this.currentIndex--; },
+    setActiveForLockScreen(on, meta, options) { this.lock = on ? { meta, options } : null; },
+    updateLockScreenMetadata(m) { this.meta.push(m); if (this.lock) this.lock.meta = m; },
+    clearLockScreenControls() { this.lock = null; },
+    destroy() { this.destroyed = true; this.playing = false; }, release() {},
+    /** Telefonen rapporterar läget (playlistStatusUpdate) */
+    status(extra = {}) {
+      const st = { currentIndex: this.currentIndex, trackCount: this.sources.length, isLoaded: true, playing: this.playing, isBuffering: false, currentTime: this.at, duration: 200, didJustFinish: false, ...extra };
+      this.emit('playlistStatusUpdate', st);
+    },
+  };
+  audioState.playlists.push(l);
+  return l;
 }
 
 // ---------- appens api.ts ----------

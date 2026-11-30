@@ -182,9 +182,10 @@ hamnar du också här.
 
 Appen ber om att få spela i bakgrunden och med ljudet avstängt (`setAudioModeAsync` med `shouldPlayInBackground`,
 `playsInSilentMode` och `interruptionMode: 'doNotMix'`) och visar titel, artist, album och omslag på låsskärmen
-(`setActiveForLockScreen`). På låsskärmen och i hörlurarna fungerar spela/pausa och spola (±10 s för musik, −15/+30 s
-för böcker och poddar). **Nästa och föregående låt på låsskärmen finns inte än:** `expo-audio` visar de knapparna bara
-för sin spellista (`AudioPlaylist`), och appen använder två vanliga spelare.
+(`setActiveForLockScreen`). På låsskärmen och i hörlurarna fungerar spela/pausa, för musik nästa och föregående låt och
+för böcker och poddar spola −15/+30 s. `expo-audio` visar nästa/föregående bara för sin spelarlista (`AudioPlaylist`),
+så musiken spelas i en sådan med låten före, låten och låten efter (`src/lockcore.ts`, testas i repots
+`test/expo-lockscreen.test.js`). Med nästa/föregående visar iPhone inte spolknapparna för musik.
 
 Det här är **inte provat på en riktig telefon**, bara i webbläget (Chrome, där låsskärmen motsvaras av webbläsarens
 mediakontroller). Det här vet vi från Expos dokumentation för SDK 58:
@@ -294,7 +295,7 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   sådan går inte att ladda i Expo Go.
 - Live-TV finns inte i den här appen än. Nedladdning finns (se *Nedladdat*), men utan automatisk synk av följda serier
   (`/api/offline/sync`, som Android-appen har) och utan musikalbum. Musik, ljudböcker och poddar finns (se ovan), men utan
-  nästa/föregående på låsskärmen, utan helt glapplösa låtbyten och utan jämn ljudnivå (ReplayGain), övertoning,
+  helt glapplösa låtbyten och utan jämn ljudnivå (ReplayGain), övertoning,
   sovtimer, låttexter, bokmärken och redigering av spellistor – det finns i webben.
 - Undertexter och val av ljudspår sköts av telefonens spelare, för de spår som strömmen innehåller.
 - Mätningen av uppkopplingen utanför hemmet uppdateras inte från segmenten under uppspelningen (expo-video ger ingen
