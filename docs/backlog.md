@@ -116,15 +116,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   (vägens egna huvuden går före `no-store` i `send`, `server/util.js`). I Chrome gav en tvingad kontroll `304` och
   nästa hämtning kom åter ur diskcachen utan anrop till servern. `no-store` på `304` gäller bara svar som saknar egen
   `Cache-Control` (t.ex. JSON med `ETag: 'auto'`).
-- Musik: med Web Audio-motorn (glapplöst på, standard) uppdateras inte tiden, linjen och `aria-valuenow` när man spolar
-  medan musiken är pausad utan att röra linjen: *Föregående* (>3 s → början), mediatangenterna bakåt/framåt och
-  mediesessionens `seekto`/`seekbackward`. Uppmätt: pausad vid 12 s, *Föregående* → positionen 0 men fältet visar 0:11
-  tills man trycker Spela. Elementet (glapplöst av) visar rätt (`timeupdate`). Motorns `time`-krok tickar inte i paus
-  (`seek` i `web/js/audioengine.js`, `seekTo` i `web/js/audio.js` anropar inte `showPos`).
-- Musik: första låten efter att sidan laddats spelas av Web Audio-motorn även när glapplöst och övertoning är av,
-  eftersom lyssningsinställningarna hämtas efter att låten startat (`playQueue` → `loadListenPrefs` utan att vänta,
-  standardvärdena i `E.prefs`). Uppmätt: `AE.on()` sann för låt 1, falsk för resten. Om jämn ljudnivå *Av* då hörs på
-  första låten är inte provat.
 - Gått igenom utan fel (Chrome, 2026-11-30): albumkö, nästa/föregående (även tre klick i rad), spolning med tangenter,
   mus och under byte av låt, kön, upprepa, omladdning mitt i låt och mitt i bok (plats och hastighet kvar), ljudbok
   över filgränser och snabba hopp mellan filer, kapitel i m4b, bokens slut, byte bok ↔ musik med omladdning. Inga
