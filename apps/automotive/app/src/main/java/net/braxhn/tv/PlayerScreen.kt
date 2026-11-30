@@ -3,6 +3,7 @@ package net.braxhn.tv
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -87,6 +88,8 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
     // ("Nästa avsnitt om N s"); annars står "Nästa avsnitt" kvar utan nedräkning (valet är av)
     var endCard by remember(req) { mutableStateOf<Int?>(null) }
     var endAuto by remember(req) { mutableStateOf(false) }
+    // endStill = kortet frågar "Tittar du fortfarande?" i stället (StillWatch): inget startar av sig självt
+    var endStill by remember(req) { mutableStateOf(false) }
     val nextFocus = remember { FocusRequester() }
     var status by remember(req) { mutableStateOf("") }
     var currentSub by remember(req) { mutableStateOf<SubtitleTrack?>(null) }
@@ -284,19 +287,25 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
      */
     fun warmNext() { item?.nextId?.let { next -> Start.warm(next, 0.0, null, null) } }
 
-    /** Till nästa avsnitt (knappen, kortet, nedräkningen): positionen först, sedan nästa i samma spelare */
-    fun playNext() {
+    /**
+     * Till nästa avsnitt (knappen, kortet, nedräkningen): positionen först, sedan nästa i samma spelare. auto = nästa
+     * avsnitt startar av sig självt (räknas för "Tittar du fortfarande?")
+     */
+    fun playNext(auto: Boolean = false) {
         val next = item?.nextId ?: return
+        if (auto) StillWatch.auto()
         endCard = null; skipCd = null
         report(final = true); player.stop()
         onPlay(Screen.Play(next, 0.0, null, null))
     }
 
-    /** Knappen eller nedräkningen: hoppa förbi delen (eller till nästa avsnitt); delen hoppas inte över igen */
-    fun doSkip(p: SkipCore.Plan) {
+    /**
+     * Knappen eller nedräkningen (auto): hoppa förbi delen (eller till nästa avsnitt); delen hoppas inte över igen
+     */
+    fun doSkip(p: SkipCore.Plan, auto: Boolean = false) {
         skipDone.add(p.kind); skipCd = null
         val to = p.to
-        if (to == null) playNext() else seekMain((to * 1000).toLong())
+        if (to == null) playNext(auto) else seekMain((to * 1000).toLong())
     }
 
     // Läs in objekt + uppspelningsbeslut och starta
@@ -374,9 +383,11 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             val vs = player.videoSize
             if (pipOk) Pip.aspect = Pip.ratio((vs.width * vs.pixelWidthHeightRatio).toInt(), vs.height)
             // Delen som spelas (inte under trailers, inte när kortet i slutet visas). En ny del (eller ett ändrat
-            // auto) startar nedräkningen när kontot valt att hoppa över den, annars visas bara knappen.
+            // auto) startar nedräkningen när kontot valt att hoppa över den, annars visas bara knappen. Eftertexterna
+            // när "Tittar du fortfarande?" ska fråga: bara knappen, avsnittet spelar klart och frågan kommer i slutet.
             val np = if (idx >= mainIndex && endCard == null) SkipCore.plan(p?.marks, t, item?.nextId != null, skipDone) else null
-            if (np?.kind != plan?.kind || np?.auto != plan?.auto) skipCd = if (np != null && np.auto) np.kind to SkipCore.SKIP_DELAY else null
+            if (np?.kind != plan?.kind || np?.auto != plan?.auto)
+                skipCd = if (np != null && np.auto && !(np.kind == SkipCore.Kind.CREDITS && StillWatch.due(p))) np.kind to SkipCore.SKIP_DELAY else null
             plan = np
             skip = when {
                 idx < mainIndex -> "pre"
@@ -458,12 +469,15 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                     skipCd = null
                     // Kontots val (autoNext i /playback): på = kortet med nedräkningen (0 s = direkt), av = kortet utan
                     // nedräkning. I bilen inget kort (SkipCore.atEnd). Utan /playback (nedladdad titel) är valet okänt: kortet utan nedräkning.
+                    // Har nästa avsnitt startat av sig självt för många gånger i rad (eller rörde ingen något på länge)
+                    // frågar kortet "Tittar du fortfarande?" i stället (stillWatching i autoNext).
                     val an = pb?.autoNext
-                    val end = SkipCore.atEnd(SkipCore.next(an != null, an?.enabled, an?.countdown?.content, item?.nextId != null, known = pb != null), car)
+                    val end = SkipCore.atEnd(SkipCore.next(an != null, an?.enabled, an?.countdown?.content, item?.nextId != null, known = pb != null), car, still = StillWatch.due(pb))
                     when (end.action) {
                         SkipCore.EndAction.CLOSE -> onClose()
-                        SkipCore.EndAction.PLAY_NEXT -> playNext()
-                        SkipCore.EndAction.CARD -> { if (!offline) warmNext(); endAuto = end.auto; endCard = end.seconds }
+                        SkipCore.EndAction.PLAY_NEXT -> playNext(auto = true)
+                        SkipCore.EndAction.CARD -> { if (!offline) warmNext(); endStill = false; endAuto = end.auto; endCard = end.seconds }
+                        SkipCore.EndAction.STILL -> { endStill = true; endAuto = false; endCard = 0 }
                     }
                 }
             }
@@ -507,7 +521,7 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             if (c.first != kind) break
             if (c.second - 1 > 0) { skipCd = kind to c.second - 1; continue }
             skipCd = null
-            plan?.takeIf { p -> p.kind == kind }?.let { p -> doSkip(p) }
+            plan?.takeIf { p -> p.kind == kind }?.let { p -> doSkip(p, auto = true) }
             break
         }
     }
@@ -520,7 +534,7 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) continue
             val n = endCard ?: break
             if (!offline) warmNext()
-            if (n - 1 > 0) endCard = n - 1 else { playNext(); break }
+            if (n - 1 > 0) endCard = n - 1 else { playNext(auto = true); break }
         }
     }
     // Skärmläget tillbaka till det vanliga när spelaren stängs
@@ -719,12 +733,15 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             }
         }
         // Avsnittet är slut: "Nästa avsnitt om N s" med Spela nu och Avbryt, eller (valet av) "Nästa avsnitt" med
-        // Spela nu och Stäng. Avbryt/Stäng tar bort kortet och lämnar spelaren kvar i slutet, som webben
+        // Spela nu och Stäng, eller "Tittar du fortfarande?" med Fortsätt titta och Stäng (endStill, som webben).
+        // Avbryt/Stäng tar bort kortet och lämnar spelaren kvar i slutet, som webben
         endCard?.let { n ->
+            val still = endStill
             Column(Modifier.align(Alignment.BottomEnd).padding(end = 32.dp, bottom = 110.dp).widthIn(max = 460.dp)
                 .background(Surface2, RoundedCornerShape(14.dp)).padding(20.dp)) {
-                Text(if (endAuto) tr(R.string.player_next_in, n) else tr(R.string.player_next_episode), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(if (still) tr(R.string.player_still_watching) else if (endAuto) tr(R.string.player_next_in, n) else tr(R.string.player_next_episode), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp,
+                    modifier = Modifier.semantics { liveRegion = if (still) LiveRegionMode.Assertive else LiveRegionMode.Polite })
+                if (still) Text(tr(R.string.player_still_wait), color = Color.LightGray, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
                 // Vad som kommer (nextEpisode, NextCardCore): bild, S1 · A2 och namnet. Saknas det (äldre server,
                 // nedladdad titel utan nät) visas seriens namn som förut. Bilden med appens bildtoken som andra bilder.
                 val nc = NextCardCore.card(item?.nextEpisode, item?.nextId)
@@ -746,16 +763,16 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                 }
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { playNext() }, modifier = Modifier.height(52.dp).focusRequester(nextFocus).focusRing(RoundedCornerShape(26.dp))) {
-                        Icon(Icons.Filled.SkipNext, null); Text(" " + tr(R.string.player_play_now), fontSize = 17.sp)
+                    Button(onClick = { StillWatch.activity(); playNext() }, modifier = Modifier.height(52.dp).focusRequester(nextFocus).focusRing(RoundedCornerShape(26.dp))) {
+                        Icon(Icons.Filled.SkipNext, null); Text(" " + tr(if (still) R.string.player_keep_watching else R.string.player_play_now), fontSize = 17.sp)
                     }
-                    OutlinedButton(onClick = { endCard = null }, modifier = Modifier.height(52.dp).focusRing(RoundedCornerShape(26.dp))) {
+                    OutlinedButton(onClick = { StillWatch.activity(); endCard = null }, modifier = Modifier.height(52.dp).focusRing(RoundedCornerShape(26.dp))) {
                         Text(tr(if (endAuto) R.string.cancel else R.string.close), fontSize = 17.sp)
                     }
                 }
             }
         }
-        // Google TV: fokus på Spela nu när kortet dyker upp (OK startar nästa avsnitt, pilarna når Avbryt)
+        // Google TV: fokus på Spela nu (Fortsätt titta) när kortet dyker upp (OK startar nästa avsnitt, pilarna når Avbryt/Stäng)
         LaunchedEffect(endCard != null) { if (tv && endCard != null) runCatching { nextFocus.requestFocus() } }
         // Google TV: flytta fokus till knappen när den dyker upp så att den kan väljas direkt med fjärrkontrollen
         LaunchedEffect(skip) { if (tv && skip != null) runCatching { skipFocus.requestFocus() } }
@@ -777,6 +794,23 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             LaunchedEffect(head, text) { runCatching { closeFocus.requestFocus() } }
         }
         } // !inPip
+    }
+}
+
+/**
+ * "Tittar du fortfarande?": automatiska starter av nästa avsnitt (nedräkningen i slutet, eftertexterna) sedan någon
+ * senast tryckte på fjärrkontrollen eller skärmen (MainActivity), eller pausade eller spolade i spelarens kontroller
+ * (SeekingPlayer; inte appens egna hopp eller pausen i slutet), och när det var. Gäller över avsnitten så länge appen
+ * kör, som webben under besöket. Regeln (kontots val, autoNext.stillWatching i /playback) är SkipCore.stillWatchingDue.
+ */
+object StillWatch {
+    private val w = SkipCore.Watch(SystemClock.elapsedRealtime())
+    fun activity() = w.activity(SystemClock.elapsedRealtime())
+    fun auto() = w.auto()
+    /** Ska spelaren fråga i stället för att starta nästa avsnitt av sig självt? Utan /playback aldrig. */
+    fun due(p: Playback?): Boolean {
+        val an = p?.autoNext ?: return false
+        return SkipCore.stillWatchingDue(an.stillWatching?.content, an.stillWatchingMinutes?.content, w.count, w.since, SystemClock.elapsedRealtime())
     }
 }
 
@@ -816,22 +850,29 @@ private fun fmtTime(s: Double): String {
 /**
  * Spelaren som PlayerView (tidslinjen, snabbspolning, fjärrkontrollens media- och pilknappar) styr: varje spolning går
  * först till onSeek, som kan starta om strömmen vid målet i stället (omkodning, SeekCore). Medan en omstart pågår
- * visar tidslinjen målet, och nästa steg räknas därifrån.
+ * visar tidslinjen målet, och nästa steg räknas därifrån. Paus, spela och spolning här görs av någon som sitter där
+ * (appens egna hopp och pauser går direkt till ExoPlayer): räknas som aktivitet för "Tittar du fortfarande?".
  */
 @OptIn(UnstableApi::class)
 private class SeekingPlayer(p: Player, private val onSeek: State<(Long, Boolean) -> Boolean>, private val pending: LongArray) : ForwardingPlayer(p) {
     private fun pos(): Long = if (pending[0] >= 0) pending[0] else super.getCurrentPosition()
     override fun getCurrentPosition(): Long = pos()
     override fun getContentPosition(): Long = if (pending[0] >= 0) pending[0] else super.getContentPosition()
-    override fun seekTo(positionMs: Long) { if (!onSeek.value(positionMs, false)) super.seekTo(positionMs) }
+    override fun play() { StillWatch.activity(); super.play() }
+    override fun pause() { StillWatch.activity(); super.pause() }
+    override fun setPlayWhenReady(playWhenReady: Boolean) { StillWatch.activity(); super.setPlayWhenReady(playWhenReady) }
+    override fun seekTo(positionMs: Long) { StillWatch.activity(); if (!onSeek.value(positionMs, false)) super.seekTo(positionMs) }
     override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        StillWatch.activity()
         if (mediaItemIndex != currentMediaItemIndex || !onSeek.value(positionMs, false)) super.seekTo(mediaItemIndex, positionMs)
     }
     override fun seekForward() {
+        StillWatch.activity()
         val t = SeekCore.stepTarget(pos(), seekForwardIncrement, duration)
         if (!onSeek.value(t, true)) super.seekForward()
     }
     override fun seekBack() {
+        StillWatch.activity()
         val t = SeekCore.stepTarget(pos(), -seekBackIncrement, duration)
         if (!onSeek.value(t, true)) super.seekBack()
     }

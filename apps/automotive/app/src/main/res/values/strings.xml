@@ -216,6 +216,9 @@
     <string name="player_next_starting">The next episode is starting…</string>
     <string name="player_next_in">Next episode in %1$d s</string>
     <string name="player_play_now">Play now</string>
+    <string name="player_still_watching">Are you still watching?</string>
+    <string name="player_still_wait">The next episode won\'t start until you answer.</string>
+    <string name="player_keep_watching">Continue watching</string>
     <string name="player_next_sxe">S%1$d · E%2$d</string>
     <string name="player_next_special">Special · %1$d</string>
     <string name="player_skipped_scene">Skipped: %1$s</string>

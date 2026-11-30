@@ -131,7 +131,7 @@ En översikt. Allt i detalj, med hur det fungerar, finns i [docs/funktioner.md](
 
 **Uppspelning**
 - Direktuppspelning när enheten klarar filen, annars remux eller omkodning – med Intel, AMD eller NVIDIA och tonmappning av HDR.
-- Undertexter (även PGS och automatisk synk mot ljudet), nattläge och tydligare dialog, hoppa över intro och eftertexter, *Tittar du fortfarande?* efter några avsnitt i rad (webben och Expo-appen), förhandsbilder vid spolning, bio-läge.
+- Undertexter (även PGS och automatisk synk mot ljudet), nattläge och tydligare dialog, hoppa över intro och eftertexter, *Tittar du fortfarande?* efter några avsnitt i rad (webben, Expo-appen och Android-appen), förhandsbilder vid spolning, bio-läge.
 - Kvaliteten anpassas efter nätet utanför hemmet. Snabbstart när arraydiskarna sover. Statistik i spelaren när något hackar.
 - Offline: ladda ner filmer och avsnitt i apparna, eller spara dem offline i webbläsaren.
 
