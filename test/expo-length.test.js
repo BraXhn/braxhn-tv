@@ -1,0 +1,70 @@
+// Expo-appens speltid före start (apps/expo/src/lengthcore.ts, visas i screens/Item.tsx): speltid, tid kvar, sluttid,
+// seriens säsonger, avsnitt och avsnittslängd – på svenska och engelska och med samma längdregler som webben
+// (web/js/core.js fmtDur, lenOf, leftOf). Fälten runtime/episodeRuntime: docs/api.md, test/runtime.test.js.
+// Node 22.18+ läser TypeScript.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const skip = process.features?.typescript ? false : 'Node utan TypeScript-stöd';
+let c, I, web;
+if (!skip) {
+  // Lastaren först: lengthcore.ts importerar i18n.ts utan filändelse (som Metro)
+  const { register } = await import('node:module');
+  register('./helpers/expo-loader.mjs', import.meta.url);
+  I = await import('../apps/expo/src/i18n.ts');
+  c = await import('../apps/expo/src/lengthcore.ts');
+  web = await import('../web/js/core.js');
+}
+const at = (h, m) => new Date(2026, 10, 30, h, m).getTime();
+
+test('fmtDur, lenOf och leftOf: samma som webben, runtime före duration', { skip }, () => {
+  for (const s of [0, null, 30, 59, 60, 89, 2700, 3599, 3600, 6720, 7200, 7230, 36000]) assert.equal(c.fmtDur(s), web.fmtDur(s), String(s));
+  assert.equal(c.fmtDur(6720), '1 h 52 min'); assert.equal(c.fmtDur(7200), '2 h'); assert.equal(c.fmtDur(2700), '45 min');
+  const cases = [
+    { runtime: 6720, duration: 6719.6, position: 6720 - 38 * 60 },
+    { duration: 2640, position: 600 },
+    { runtime: 2640, position: 60 },              // under 2 min: inte påbörjad
+    { runtime: 2640, position: 1200, watched: true },
+    { runtime: 300, position: 90 },               // kort klipp: en fjärdedel räcker
+    { runtime: 2640, position: 3000 },            // efter slutet
+    {}, null,
+  ];
+  for (const it of cases) {
+    assert.equal(c.lenOf(it), web.lenOf(it), JSON.stringify(it));
+    assert.equal(c.leftOf(it), web.leftOf(it), JSON.stringify(it));
+  }
+  assert.equal(c.lenOf(cases[0]), 6720, 'runtime (filen/TMDB) går före duration');
+  assert.equal(c.leftOf(cases[0]), 38 * 60);
+});
+
+test('whenLine: tid kvar och sluttid för en påbörjad titel, annars sluttid om man börjar nu', { skip }, (t) => {
+  t.after(() => I.setLangChoice(''));
+  I.setLangChoice('sv');
+  const now = at(21, 9);
+  assert.equal(c.whenLine({ runtime: 6720, position: 6720 - 38 * 60 }, now), '38 min kvar · slutar 21:47');
+  assert.equal(c.whenLine({ runtime: 6720 }, now), 'Slutar 23:01 om du börjar nu');
+  assert.equal(c.whenLine({ runtime: 6720, watched: true, position: 0 }, now), '', 'sedd: ingen sluttid');
+  assert.equal(c.whenLine({}, now), '', 'okänd längd: inget');
+  assert.equal(c.whenLine({ runtime: 3 * 3600 }, at(23, 30)), 'Slutar 02:30 om du börjar nu', 'över midnatt');
+  I.setLangChoice('en');
+  assert.equal(c.whenLine({ runtime: 6720, position: 6720 - 38 * 60 }, now), '38 min left · ends 21:47');
+  assert.equal(c.whenLine({ runtime: 6720 }, now), 'Ends 23:01 if you start now');
+});
+
+test('showFacts och episodeLine: säsonger, avsnitt och ungefärlig längd – specialavsnitt räknas inte', { skip }, (t) => {
+  t.after(() => I.setLangChoice(''));
+  I.setLangChoice('sv');
+  const eps = (s, n) => Array.from({ length: n }, () => ({ season: s }));
+  const show = { kind: 'show', episodes: 25, episodeRuntime: 2700, children: [...eps(0, 1), ...eps(1, 8), ...eps(2, 8), ...eps(3, 8)] };
+  assert.deepEqual(c.showFacts(show), ['3 säsonger', '24 avsnitt', 'ca 45 min per avsnitt']);
+  assert.deepEqual(c.showFacts({ kind: 'show', children: eps(1, 1) }), ['1 säsong', '1 avsnitt'], 'okänd längd: ingen avsnittslängd');
+  assert.deepEqual(c.showFacts({ kind: 'show', children: eps(0, 3), episodeRuntime: 1500 }), ['3 avsnitt', 'ca 25 min per avsnitt'], 'bara specialavsnitt: ingen säsong');
+  assert.deepEqual(c.showFacts({ kind: 'show', episodes: 6 }), ['6 avsnitt'], 'utan avsnittslista: seriens antal');
+  assert.equal(c.episodeLine({ runtime: 2640, position: 600 }), '44 min · 34 min kvar');
+  assert.equal(c.episodeLine({ runtime: 2580, watched: true }), '43 min · Sedd');
+  assert.equal(c.episodeLine({ duration: 2760 }), '46 min');
+  assert.equal(c.episodeLine({}), '');
+  I.setLangChoice('en');
+  assert.deepEqual(c.showFacts(show), ['3 seasons', '24 episodes', 'about 45 min per episode']);
+  assert.equal(c.episodeLine({ runtime: 2640, position: 600 }), '44 min · 34 min left');
+});

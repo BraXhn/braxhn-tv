@@ -83,7 +83,9 @@ test('card: ett namn för länken, menyknapp med aria-label och aria-haspopup, b
   const it = { id: 7, kind: 'movie', title: EVIL, year: 2020, poster: true, position: 600, duration: 1200, watched: false };
   const h = card(it);
   noRawTag(h);
-  assert.match(h, /<a class="clink" href="#\/item\/7" aria-label="&lt;img[^"]*, 2020, 50 % sett">/);
+  // Påbörjad film: tiden kvar i undertexten (och därför inte andelen sett i namnet)
+  assert.match(h, /<a class="clink" href="#\/item\/7" aria-label="&lt;img[^"]*, 2020, 10 min kvar">/);
+  assert.match(h, /<div class="s">2020<\/div><div class="s s2">10 min kvar<\/div>/);
   assert.match(h, /class="cmenu" data-cmenu="7" aria-haspopup="menu" aria-expanded="false" aria-label="Fler åtgärder för &lt;img/);
   // Bilden hämtas i kortets storlek (standardbredd 125 px × 1,2 → 160 px), inte i full storlek
   assert.match(h, /<img loading="(lazy|eager" fetchpriority="high)" decoding="async" src="\/api\/image\/7\/poster\?w=160" alt="" width="300" height="450"/);
@@ -97,6 +99,16 @@ test('card: ett namn för länken, menyknapp med aria-label och aria-haspopup, b
 
 test('card: Plex-rader under affischen, ▶ med namn, märke för osedda avsnitt', () => {
   const mv = card({ id: 21, kind: 'movie', title: 'Film', year: 2001, poster: true });
+  // Speltiden på raden under året: runtime (filen eller TMDB) går före duration, ingen längd = bara året
+  assert.match(card({ id: 24, kind: 'movie', title: 'Lång', year: 2020, runtime: 6720, duration: 10 }), /<div class="s">2020<\/div><div class="s s2">1 h 52 min<\/div>/);
+  assert.match(card({ id: 25, kind: 'movie', title: 'Jämn', year: 2020, runtime: 7200 }), /<div class="s s2">2 h<\/div>/);
+  assert.match(card({ id: 28, kind: 'movie', title: 'Utan år', runtime: 5400 }), /<div class="t">Utan år<\/div><div class="s">1 h 30 min<\/div><\/a>/);
+  assert.match(mv, /<div class="s">2001<\/div><\/a>/);
+  assert.match(card({ id: 26, kind: 'movie', title: 'Sedd', year: 2020, runtime: 6000, position: 3000, watched: true }), /<div class="s s2">1 h 40 min<\/div>/);
+  // Påbörjat avsnitt (Fortsätt titta): tiden kvar i namnet för skärmläsare, raden under bilden har bara numret (smala kort)
+  const pe = card({ id: 27, kind: 'episode', title: 'Pilot', season: 1, episode: 2, show: 4, showTitle: 'Serien', runtime: 2640, position: 600 });
+  assert.match(pe, /<div class="s s2">S1 · A2<\/div>/);
+  assert.match(pe, /aria-label="Serien, Pilot, S1 · A2, 34 min kvar"/);
   assert.match(mv, /class="cplay" data-cplay="21" aria-label="Spela Film"/);
   assert.doesNotMatch(mv, /cedit/); // bara administratörer
   const ep = card({ id: 22, kind: 'episode', title: 'Pilot', season: 3, episode: 23, show: 4, showTitle: 'Serien', showPoster: true, position: 0 });

@@ -1,5 +1,5 @@
 // Återanvändbara kort och hyllor: titlar, säsonger, samlingar och personer
-import { coverImg, esc, hue, me, sxe, imgSrc, cardW, routeGen, t, locale } from '../core.js';
+import { coverImg, esc, hue, me, sxe, imgSrc, cardW, routeGen, t, locale, fmtDur, lenOf, leftOf } from '../core.js';
 
 // ---------- kort ----------
 // Titlarna bakom korten som visas just nu – kortens meny (⋮) behöver hela titeln, inte bara id:t
@@ -66,7 +66,8 @@ function cardLabel(it, parts) {
   const left = (it.episodes || 0) - (it.watchedEpisodes || 0);
   const st = it.kind === 'show'
     ? (it.watched ? t('sedd') : left > 0 ? t('{left} osedda avsnitt', { left }) : '')
-    : it.watched ? t('sedd') : it.position > 0 && it.duration ? t('{v} % sett', { v: Math.round(it.position / it.duration * 100) }) : '';
+    // Filmer: tiden kvar står redan i undertexten (lines) – då inte även andelen. Avsnitt: tiden kvar här.
+    : it.watched ? t('sedd') : leftOf(it) ? (it.kind === 'episode' ? t('{v} kvar', { v: fmtDur(leftOf(it)) }) : '') : it.position > 0 && it.duration ? t('{v} % sett', { v: Math.round(it.position / it.duration * 100) }) : '';
   return [...parts, st].filter(Boolean).join(', ');
 }
 const se = (season, episode) => t('S{season} · A{episode}', { season, episode }); // A = avsnitt (E på engelska)
@@ -74,13 +75,17 @@ const se = (season, episode) => t('S{season} · A{episode}', { season, episode }
 function lines(it, land) {
   if (it.kind === 'episode') {
     if (land) return [land && it.showTitle ? it.showTitle : it.title, `${sxe(it)}${land && it.showTitle ? ' · ' + it.title : ''}`, ''];
+    // Tiden kvar ryms inte på raden med numret i ett smalt kort (390 px: "S1 · A2 · 34 min k…") – stapeln visar framsteget
     return [it.showTitle || it.title, it.showTitle ? it.title : '', se(it.season, it.episode)];
   }
   // note: egen rad 2 från hyllan (t.ex. "Premiär för 30 år sedan" i Den här dagen)
   if (it.kind === 'show') return [it.title, it.note || (it.seasons > 1 ? t('{seasons} säsonger', { seasons: it.seasons }) : it.seasons === 1 ? t('1 säsong') : it.year ? String(it.year) : ''), ''];
   // Hemvideor: inspelningsdagen i stället för året
   if (it.taken) return [it.title, it.note || fmtTaken(it.taken), ''];
-  return [it.title, it.note || (it.year ? String(it.year) : ''), ''];
+  // Filmer: året, och speltiden på en egen rad – för en påbörjad film tiden kvar. På samma rad som året kortades den av
+  // i smala kort (108 px på telefonen: "2020 · 38 min k…").
+  const len = leftOf(it) ? t('{v} kvar', { v: fmtDur(leftOf(it)) }) : fmtDur(lenOf(it));
+  return it.year || it.note ? [it.title, it.note || String(it.year), len] : [it.title, len, ''];
 }
 /** Hemvideons datum ("24 juni 2023") */
 export const fmtTaken = (t) => new Date(t * 1000).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });

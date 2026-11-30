@@ -260,6 +260,8 @@ export interface MediaItem {
   season?: number; episode?: number; show?: number; showTitle?: string; showPoster?: boolean; height?: number | null;
   overview?: string | null; genres?: string[]; rating?: number | null; cert?: string | null;
   episodes?: number; watchedEpisodes?: number; seasons?: number; phThumb?: string; showPh?: string; ph?: string;
+  /** Speltid i sekunder (filen, annars TMDB) och seriens ungefärliga avsnittslängd – saknas när okänd eller äldre server */
+  runtime?: number; episodeRuntime?: number;
 }
 export interface ItemDetail extends MediaItem {
   children?: MediaItem[]; next?: (MediaItem & { position?: number }) | null; inWatchlist?: boolean;
@@ -286,11 +288,7 @@ export function resumeAt(pos?: number | null, dur?: number | null): number {
   return p > 0 && p >= Math.min(120, d * 0.25) ? p : 0;
 }
 export const sxe = (it: MediaItem) => (it.season != null && it.episode != null ? t('S{s} · A{e}', { s: it.season, e: it.episode }) : '');
-export function fmtDur(s?: number | null): string {
-  if (!s || s <= 0) return '';
-  const m = Math.round(s / 60);
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${Math.max(1, m)} min`;
-}
+export { fmtDur } from './lengthcore'; // speltid: lengthcore.ts (samma som webben)
 export function fmtTime(s: number): string {
   s = Math.max(0, Math.floor(s));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = String(s % 60).padStart(2, '0');

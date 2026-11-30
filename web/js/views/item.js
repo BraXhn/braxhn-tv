@@ -1,6 +1,6 @@
 // Vyer: film-, avsnitts- och seriesidor med trailers, extramaterial, eget betyg, temamusik, metadataverktyg, undertextsökning och följ-knapp
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, tmdbImg, fmtDur, fmtRating, fmtSize, fmtTime, heroUrl, imgSrc, main, me, onLeave, resLabel, resumeAt, store, sxe, toast, toastErr, views, t } from '../core.js';
+import { $, $$, act, api, esc, tmdbImg, fmtDur, fmtRating, fmtSize, fmtTime, heroUrl, imgSrc, main, me, onLeave, resLabel, resumeAt, store, sxe, toast, toastErr, views, t, tn, lenOf, leftOf } from '../core.js';
 import { capsQuery } from '../player/caps.js';
 import { curPlayer, liveOpen, loadPlayer, need, openRemotePicker, startPlay } from '../lazy.js';
 import { route } from '../router.js';
@@ -35,9 +35,31 @@ export async function fillWatch() {
   if (html && el.isConnected) el.innerHTML = `<h3 style="font-size:.9375rem;margin:14px 0 6px">${t('Finns även på')}</h3>${html}`;
 }
 
+// Klockslag hh:mm (24 timmar på båda språken, som resten av webben visar tider)
+const clock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+/** Raden under fakta för en film eller ett avsnitt: "38 min kvar · slutar 21:47", eller "Slutar 23:40 om du börjar nu" */
+function whenText(it) {
+  const left = leftOf(it), len = lenOf(it);
+  if (left) return `${t('{v} kvar', { v: fmtDur(left) })} · ${t('slutar {time}', { time: clock(Date.now() + left * 1000) })}`;
+  return len && !it.watched ? t('Slutar {time} om du börjar nu', { time: clock(Date.now() + len * 1000) }) : '';
+}
+/** Sluttiden följer klockan medan sidan är öppen (räknas om varje halvminut, slutar när man lämnar vyn) */
+function tickWhen(it) {
+  const el = $('#when'); if (!el) return;
+  const iv = setInterval(() => { if (el.isConnected) el.textContent = whenText(it); }, 30000);
+  onLeave(() => clearInterval(iv));
+}
+/** Seriens fakta: "3 säsonger · 24 avsnitt · ca 45 min per avsnitt" – specialavsnitt räknas bara när serien inte har annat */
+function showFacts(it) {
+  const kids = it.children || [], reg = kids.filter(e => e.season > 0), eps = reg.length ? reg : kids;
+  const n = new Set(eps.map(e => e.season)).size;
+  return [n > 1 || reg.length ? tn(n, '1 säsong', '{n} säsonger') : '', eps.length ? tn(eps.length, '1 avsnitt', '{n} avsnitt') : (it.episodes ? tn(it.episodes, '1 avsnitt', '{n} avsnitt') : ''),
+    it.episodeRuntime ? t('ca {v} per avsnitt', { v: fmtDur(it.episodeRuntime) }) : ''].filter(Boolean).join(' · ');
+}
+
 function heroHtml(it, extra = '') {
   // Hemvideor (taken): inspelningsdagen i stället för året
-  const meta = [it.taken ? esc(fmtTaken(it.taken)) : it.year, it.kind === 'movie' ? fmtDur(it.duration) : (it.episodes ? t('{episodes} avsnitt', { episodes: it.episodes }) : ''),
+  const meta = [it.taken ? esc(fmtTaken(it.taken)) : it.year, it.kind === 'show' ? esc(showFacts(it)) : fmtDur(lenOf(it)),
     it.rating ? `<span class="star">★ ${fmtRating(it.rating)}</span>` : '', it.kind === 'movie' ? resLabel(it.height) : '',
     it.age != null ? `<span class="agebadge" title="${esc(it.cert || '')}">${it.age === 0 ? t('Barntillåten') : it.age + '+'}</span>` : '',
     (it.genres || []).slice(0, 3).map(esc).join(', '), it.studio ? esc(it.studio) : '']
@@ -46,7 +68,7 @@ function heroHtml(it, extra = '') {
   const bg = /^#[0-9a-f]{6}$/i.test(it.phBackdrop || '') ? `background-color:${it.phBackdrop};` : '';
   return `<div class="hero">${it.backdrop ? `<div class="bd" style="${bg}background-image:url(${heroUrl(`/api/image/${+it.id}/backdrop`)})"></div>` : ''}
     <div class="in"><div class="poster card">${art({ ...it, position: 0 }, false, innerWidth <= 700 ? 130 : 210)}</div>
-    <div>${it.logo ? `<h1 class="hlogo"><img src="/api/image/${+it.id}/logo" alt="${esc(it.title)}" decoding="async" data-fb="1"></h1>` : `<h1>${esc(it.title)}</h1>`}<div class="meta">${meta}</div>
+    <div>${it.logo ? `<h1 class="hlogo"><img src="/api/image/${+it.id}/logo" alt="${esc(it.title)}" decoding="async" data-fb="1"></h1>` : `<h1>${esc(it.title)}</h1>`}<div class="meta">${meta}</div>${it.kind !== 'show' && whenText(it) ? `<p class="when muted" id="when">${esc(whenText(it))}</p>` : ''}
     ${it.tagline ? `<p class="tagline">${esc(it.tagline)}</p>` : ''}${it.overview ? `<p class="overview">${esc(it.overview)}</p>` : ''}${extra}${it.kind !== 'episode' && !me.kid ? `<div class="watchprov" data-wid="${it.id}"></div>` : ''}</div></div></div>`;
 }
 
@@ -113,6 +135,7 @@ views.item = async (id, season) => {
     if ($('#match')) $('#match').onclick = () => matchItem(it);
     $('#edit').onclick = () => editItem(it);
   }
+  tickWhen(it);
   playTheme(it);
 };
 
@@ -138,7 +161,7 @@ function showView(it, season) {
     const sp = (it.seasonPosters || []).includes(cur) ? `<img class="season-poster" ${imgSrc(`/api/image/${+it.id}/season${+cur}`, 90)} alt="" width="90" height="135" data-fb="1">` : '';
     $('#eps').innerHTML = `<div class="row" style="margin-bottom:10px">${sp}${eps.length > 1 && seasons.length > 1 ? `<button class="ghost small" id="seasonShuffle" title="${t('Spela säsongens avsnitt i slumpad ordning')}">${t('🔀 Blanda säsongen')}</button>` : ''}<button class="ghost small" id="seasonSeen">${allSeen ? t('Markera säsongen som osedd') : t('Markera säsongen som sedd')}</button>${me.canDownload === false || !offlineOk() ? '' : t('<button class="ghost small" id="seasonOff" title="Spara avsnitten i webbläsaren och titta utan nät">⤓ Spara säsongen offline</button>')}</div>
       <h2 class="sr-only">${cur === 0 ? t('Specialavsnitt') : t('Säsong ') + cur}</h2><div class="eps">${eps.map(e => `<div class="ep">${card(e, true).replace(`href="#/item/${e.id}"`, `href="#/item/${e.id}"`)}
-      <div class="info"><h3>${e.episode}. ${esc(e.title)}</h3><div class="muted">${fmtDur(e.duration)}${e.watched ? t(' · Sedd') : e.position ? ` ${t('· {position} kvar: {v}', { position: fmtTime(e.position), v: fmtTime(e.duration - e.position) })}` : ''}</div>
+      <div class="info"><h3>${e.episode}. ${esc(e.title)}</h3><div class="muted">${[fmtDur(lenOf(e)), e.watched ? t('Sedd') : leftOf(e) ? t('{v} kvar', { v: fmtDur(leftOf(e)) }) : ''].filter(Boolean).join(' · ')}</div>
       ${e.overview ? `<p>${esc(e.overview)}</p>` : ''}
       <div class="acts" style="margin-top:8px"><button class="primary small" data-play="${e.id}" data-pos="${e.position}" data-warm="${+e.id}:${+e.position || 0}">${t('▶ Spela')}</button>
       <button class="ghost small" data-seen="${e.id}" data-w="${e.watched ? 1 : 0}">${e.watched ? t('Markera som osedd') : t('Markera som sedd')}</button></div></div></div>`).join('')}</div>`;

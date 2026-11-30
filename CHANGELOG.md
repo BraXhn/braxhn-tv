@@ -1,6 +1,15 @@
 # Ändringar
 
 ## Ej utgiven
+- **Man ser hur lång en film eller serie är innan man startar den.** Titelsidan för en film eller ett avsnitt visar
+  speltiden ("1 h 52 min") och en rad med "38 min kvar · slutar 21:47" när man har börjat, annars "Slutar 23:40 om du
+  börjar nu". Sluttiden följer klockan medan sidan är öppen. Seriesidan visar "2 säsonger · 6 avsnitt · ca 44 min per
+  avsnitt" (förut bara antalet avsnitt), och avsnittslistan "44 min · 34 min kvar" i stället för den svårlästa
+  "10:00 kvar: 34:27". Avsnittssidan visade ingen längd alls, nu gör den det. Filmkorten i hyllor och bibliotek har
+  speltiden på en egen rad under året, och för en påbörjad film tiden kvar. På samma rad som året kortades texten av i
+  telefonens smala kort. Avsnittskort har tiden kvar bara i skärmläsarens namn (raden med numret ryms inte). Okänd
+  längd visas inte. Expo-appens titelsida och avsnittslista visar samma sak med samma texter (`src/lengthcore.ts`).
+  Skärmbilder i Chrome 1280×800 och 390×844. `test/ui-components.test.js`, `test/expo-length.test.js`.
 - **Servern skickar hur lång en titel är, så att webben och apparna kan visa det före start.** Nya valfria fält:
   `runtime` (sekunder) på filmer och avsnitt – filens längd i första hand, annars TMDB:s speltid – och
   `episodeRuntime` på serier, medianen av de vanliga avsnittens längd (specialavsnitt räknas inte), annars TMDB:s
