@@ -10,6 +10,7 @@ import * as ver from '../versions.js';
 import * as screen from '../screentime.js';
 import { reqLang } from '../i18n.js';
 import * as st from '../stream.js';
+import * as pre from '../prestart.js';
 import { permsOf, libsOf, libOk, libFilter, canDownload, remoteMax } from '../perms.js';
 import { resumeAt, startedSql } from '../resume.js';
 import { rootsOf, rootOf } from '../libpaths.js';
@@ -333,6 +334,8 @@ function present(p, ms = 1000) {
 /** Varför filen till titeln inte kan spelas (FILE_GONE/FOLDER_GONE), eller null när den finns */
 export async function fileGone(it) {
   if (!it?.path) return FILE_GONE;
+  // Startcachen har titeln: uppspelningen kan börja ur den medan disken sover (prestart.js), så frågan till disken väntar
+  if (pre.cached(it)) return null;
   if (await present(it.path)) return null;
   const lib = get('SELECT * FROM libraries WHERE id=?', it.library_id);
   const root = lib && rootOf(rootsOf(lib), it.path);

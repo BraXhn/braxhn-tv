@@ -510,6 +510,14 @@ export function serveDirect(req, res, it, type, through = null) {
   return true;
 }
 
+/** Har startcachen titeln (samma fil, storlek och ändringstid)? Då kan uppspelningen börja utan disken, även när
+ *  originalfilen inte går att nå just nu (disken sover) – http/context.js fileGone räknar den då som befintlig. */
+export function cached(it) {
+  const c = cacheOn(); if (!c) return false;
+  load(c);
+  return !!usable(it);
+}
+
 /** Sammansatt indata till ffmpeg (från början av filen) – null när titeln inte kan matas som ström ur cachen */
 export function inputFor(it) {
   const c = cacheOn(); if (!c) return null;
