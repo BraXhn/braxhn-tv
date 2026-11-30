@@ -107,6 +107,9 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   utom skälen (rättade, se *Klart*) och administratörens logg.
 
 **Från arbetspasset 2026-11-30 eftermiddag (sett men inte gjort)**
+- Android-appen har ingen meny för filmer och avsnitt i Fortsätt titta – bara *Markera sedd/osedd* på titelsidan
+  (iOS-appen har den nu, se CHANGELOG). `ListenMenuCore.kt` kan utökas med `/api/items/:id/watched` och `/continue` som
+  `ListenMenuCore.swift` (`kind: .item`).
 - Speltid: webben visar sluttid även före start (*Slutar 23:40 om du börjar nu*), apparna bara när titeln är påbörjad
   (`RuntimeCore.swift`/`RuntimeCore.kt` `info`). Fråga Anton om apparna ska göra som webben.
 - `episodes` i titellistorna räknar specialavsnitten med (som `watchedEpisodes` och `watched`), men seriesidorna räknar

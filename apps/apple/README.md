@@ -102,10 +102,17 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   podden laddas om. Efteråt syns en rad ovanför flikarna med vad som hände och *Ångra* i 8 s (på Apple TV får *Ångra*
   fokus); Ångra gör samma steg som webbens kortmeny och gäller bara inloggningen som gjorde valet. Ta bort behåller
   positionen och boken kommer tillbaka när man lyssnar vidare. Spelas boken eller avsnittet när det markeras som färdigt
-  eller ej påbörjat stoppas det utan att positionen sparas. Filmerna har ännu inte den här menyn i appen (bara
-  *Markera sedd* på titelsidan). Anropen: `POST /api/audiobooks/book/:id/watched` och `…/continue` och samma för
+  eller ej påbörjat stoppas det utan att positionen sparas. Anropen: `POST /api/audiobooks/book/:id/watched` och `…/continue` och samma för
   `/api/podcasts/episodes/:id` (docs/api.md). Reglerna: `Shared/ListenMenuCore.swift` (XCTest i
   `Tests/ListenMenuCoreTests.swift`), vyerna: `Shared/ListenMenu.swift`, testade i `test/apple-listen-menu.test.js`
+- Fortsätt titta: håll inne en film eller ett avsnitt på startsidans hylla (Apple TV: håll inne Välj) för *Markera som
+  sedd*, *Markera som osedd* (sedd) eller *Markera som ej påbörjad* (påbörjad) och *Ta bort från Fortsätt titta*, som
+  webbens kortmeny. Titelsidan har samma knappar utom *Ta bort* (där gör den samma sak som *ej påbörjad*). Ett avsnitt
+  gäller bara avsnittet; *Ta bort* döljer serien i hyllan tills man tittar igen, som i webben. Ångra som för
+  Fortsätt lyssna: läget före (sedd och position) tas från kortet, eftersom servern inte skickar det för filmer, och
+  efter *Ta bort* skickas positionen ur svaret tillbaka. Fel visas som andra fel i appen. Anropen:
+  `POST /api/items/:id/watched` och `…/continue`. Samma kärna (`Shared/ListenMenuCore.swift`, `kind: .item`), hyllan:
+  `ContinueShelf` i `Shared/Home.swift`
 - feedback och felrapporter (Inställningar → *Skicka feedback* och *Mina ärenden*), som knappen *Feedback* i webben:
   typ, *Gäller* (förvalt efter skärmen du var på), meddelande och teknisk information med *Visa vad som skickas med*.
   *Mina ärenden* visar status och teamets svar, och där svarar du när teamet ber om mer information. Går en film inte

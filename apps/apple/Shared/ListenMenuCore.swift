@@ -1,7 +1,9 @@
 import Foundation
 
 // Fortsätt lyssna: Markera som färdig, Markera som ej påbörjad och Ta bort från Fortsätt lyssna för ljudböcker och
-// poddavsnitt (vyerna: ListenMenu.swift). Servern har samma kroppar som filmernas /api/items/:id/watched och /continue
+// poddavsnitt. Fortsätt titta: Markera som sedd, Markera som osedd/ej påbörjad och Ta bort från Fortsätt titta för
+// filmer och avsnitt (kind .item, /api/items/:id; ett avsnitt gäller bara avsnittet, som i webben). Vyerna:
+// ListenMenu.swift. Böckerna och poddarna har samma kroppar som filmernas /api/items/:id/watched och /continue
 // (docs/api.md, "Fortsätt lyssna: färdig, ej påbörjad och ta bort"); Ångra gör samma steg som webbens kortmeny
 // (web/js/ui/cardmenu.js). Ren kärna utan SwiftUI: provas i CoreTests (Tests/ListenMenuCoreTests.swift) och
 // test/apple-listen-menu.test.js.
@@ -9,14 +11,17 @@ import Foundation
 enum ListenKind: Equatable {
     case book
     case episode
+    /// Film eller avsnitt (Fortsätt titta och titelsidan)
+    case item
 }
 
 enum ListenChoice: Hashable {
-    /// Ljudboken utläst, poddavsnittet lyssnat (watched: true)
+    /// Ljudboken utläst, poddavsnittet lyssnat, filmen sedd (watched: true)
     case finished
-    /// Positionen nollställs och den är inte färdig (watched: false)
+    /// Positionen nollställs och den är inte färdig eller sedd (watched: false)
     case notStarted
-    /// Döljs i hyllan men positionen finns kvar (continue, hide: true)
+    /// Döljs i hyllan (continue, hide: true). Böcker och poddavsnitt behåller positionen, filmer och avsnitt nollställs
+    /// (ett avsnitts serie döljs tills man tittar igen)
     case remove
 }
 
@@ -27,10 +32,22 @@ struct ListenPrev: Decodable, Equatable {
     var played: Bool?
     var hidden: Bool?
     var done: Bool { finished == true || played == true }
+
+    /// Filmer och avsnitt: servern skickar inget prev (…/watched svarar { ok: true }), så läget före tas från titeln
+    /// som appen redan har – som webbens kortmeny (setWatched). Sedd läggs i finished.
+    static func item(position: Double, watched: Bool) -> ListenPrev {
+        ListenPrev(position: position, finished: watched, played: nil, hidden: nil)
+    }
 }
 
 struct ListenWatchedReply: Decodable {
     let prev: ListenPrev?
+}
+
+/// Svaret på …/continue med hide: true. Filmerna nollställer positionen och skickar den gamla (för Ångra); böckerna
+/// och poddavsnitten behåller den (kept: true) och skickar samma position.
+struct ListenHideReply: Decodable {
+    let position: Double?
 }
 
 /// Ett anrop: POST path med de fält som är satta
@@ -54,6 +71,7 @@ enum ListenMenuCore {
         switch kind {
         case .book: return "/api/audiobooks/book/\(id)"
         case .episode: return "/api/podcasts/episodes/\(id)"
+        case .item: return "/api/items/\(id)"
         }
     }
 
@@ -67,12 +85,14 @@ enum ListenMenuCore {
         }
     }
 
-    /// Stegen som ångrar valet. prev = läget före (svaret på …/watched); tom lista = ingen Ångra.
-    static func undo(_ choice: ListenChoice, kind: ListenKind, id: Int, prev: ListenPrev?) -> [ListenCall] {
+    /// Stegen som ångrar valet. prev = läget före (svaret på …/watched, för filmer ListenPrev.item); removedAt =
+    /// position i svaret på …/continue med hide: true. Tom lista = ingen Ångra.
+    static func undo(_ choice: ListenChoice, kind: ListenKind, id: Int, prev: ListenPrev?, removedAt: Double? = nil) -> [ListenCall] {
         let p = base(kind, id)
         switch choice {
-        // Positionen finns kvar på servern: bara tillbaka i hyllan
-        case .remove: return [ListenCall(path: p + "/continue", hide: false)]
+        // Tillbaka i hyllan. Filmerna nollställde positionen: den skickas med och sätts tillbaka (servern gör det bara
+        // när den är 0, så för böckerna, som behöll den, ändras inget)
+        case .remove: return [ListenCall(path: p + "/continue", hide: false, position: removedAt)]
         case .finished, .notStarted:
             guard let prev = prev else { return [] }
             var steps = [ListenCall(path: p + "/watched", watched: prev.done)]
@@ -84,13 +104,15 @@ enum ListenMenuCore {
         }
     }
 
-    /// Valen i menyn. inShelf = kortet ligger i Fortsätt lyssna; annars visas Ta bort bara när den kan ligga där
-    /// (servern visar påbörjade, inte färdiga, med position > 30 s).
-    static func choices(position: Double, done: Bool, inShelf: Bool) -> [ListenChoice] {
+    /// Valen i menyn. inShelf = kortet ligger i Fortsätt lyssna/titta; annars visas Ta bort bara när den kan ligga där
+    /// (servern visar påbörjade böcker och avsnitt, inte färdiga, med position > 30 s; för filmer och avsnitt är
+    /// position 0 under gränsen för påbörjad i server/resume.js, så varje position > 0 räknas).
+    static func choices(position: Double, done: Bool, inShelf: Bool, kind: ListenKind = .book) -> [ListenChoice] {
+        let shelfFrom: Double = kind == .item ? 0 : 30
         var out: [ListenChoice] = []
         if !done { out.append(.finished) }
         if done || position > 0 { out.append(.notStarted) }
-        if inShelf || (!done && position > 30) { out.append(.remove) }
+        if inShelf || (!done && position > shelfFrom) { out.append(.remove) }
         return out
     }
 }

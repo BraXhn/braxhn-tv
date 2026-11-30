@@ -992,6 +992,7 @@ app kan återanvända sin meny för Fortsätt titta med en annan bas-sökväg. G
   gör det inte.
 - Databasen: kolumnen `hidden` (Unix-sekunder, `NULL` = syns) i `book_progress` och `podcast_progress`, läggs till vid start.
 - **Android-appen** använder alla fyra från menyn i *Fortsätt lyssna* (utan `uid`) och läser `prev` respektive `position` för Ångra (`ListenMenuCore.kt`, i `test/contracts/apps.json`).
+- **iOS/tvOS-appen** använder alla fyra från samma meny, och filmernas `POST /api/items/:id/watched` och `…/continue` från menyn i *Fortsätt titta* och titelsidan (`ListenMenuCore.swift`, `kind: .item`). För filmerna tas läget före från titeln (servern skickar inget `prev`), och `position` i svaret på `{ hide: true }` skickas tillbaka av Ångra.
 
 ## Import av tittarhistorik: `/api/import/*` (admin, betrott nät)
 

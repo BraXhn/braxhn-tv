@@ -31,6 +31,16 @@
   titta följer med när startsidan laddas om. I bilen spärrar bilen appen när den rullar, som förut. Reglerna i
   `WatchMenuCore.kt` (JVM-test i `WatchMenuCoreTest.kt`), Android-appens nya anrop `POST /api/items/:id/continue` i
   kontraktet (`test/contracts/apps.json`) och Ångra mot servern i `test/card-actions.test.js`.
+- **iPhone, iPad och Apple TV: samma val i Fortsätt titta som i webben.** Filmer och avsnitt i Fortsätt titta gick inte
+  att ta bort ur hyllan i Apple-appen, och knappen *Markera sedd* på titelsidan sa ingenting när den inte fungerade. Håll
+  nu inne kortet i Fortsätt titta på startsidan (Apple TV: håll inne Välj) för *Markera som sedd*, *Markera som
+  osedd* eller *ej påbörjad* och *Ta bort från Fortsätt titta*. Titelsidan har *Markera som sedd/osedd* och, när filmen
+  är påbörjad, *Markera som ej påbörjad*. Ett avsnitt gäller bara avsnittet, som i webben. Kortet försvinner direkt och
+  raden ovanför flikarna visar vad som hände med *Ångra* i 8 sekunder: Ångra ger tillbaka sedd/osedd och positionen,
+  också efter *Ta bort*, som nollställer positionen för filmer. Gick det inte visas felet, och kortet kommer tillbaka.
+  Samma regler som Fortsätt lyssna (`ListenMenuCore.swift`, XCTest i CoreTests). Svenska och engelska.
+  `test/apple-listen-menu.test.js` (Ångra-stegen för filmer, avsnitt och nästa avsnitt mot en riktig server),
+  `POST /api/items/:id/continue` för iOS i kontraktet. Inte provat på en riktig iPhone eller Apple TV.
 - **Fortsätt lyssna: markera som färdig, ej påbörjad eller ta bort.** Ljudböcker och poddavsnitt i Fortsätt lyssna gick
   inte att ta bort ur hyllan. Nu har korten samma meny (⋮, högerklick, långtryck eller Menu-tangenten) som filmerna:
   *Markera som färdig* (boken räknas som utläst och dyker inte upp igen), *Markera som ej påbörjad* (positionen

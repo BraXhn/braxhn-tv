@@ -122,7 +122,7 @@ struct HomeShelves: View {
         case "foryou":
             if let f = home.forYou, !f.isEmpty { Shelf(title: L("Nytt för dig"), items: f, landscape: true) }
         case "continue":
-            if !home.continueWatching.isEmpty { Shelf(title: L("Fortsätt titta"), items: home.continueWatching, landscape: true) }
+            if !home.continueWatching.isEmpty { ContinueShelf(items: home.continueWatching) }
         case "listening":
             if !listening.isEmpty { ListeningShelf(entries: listening) }
         case "watchlist":
@@ -469,5 +469,45 @@ struct SecretSheet: View {
         }
         .padding(32)
         .frame(maxWidth: 520)
+    }
+}
+
+// MARK: - Fortsätt titta
+
+/// Fortsätt titta: som de andra hyllorna, men håll inne kortet (Apple TV: håll inne Välj) för Markera som sedd,
+/// Markera som osedd/ej påbörjad och Ta bort från Fortsätt titta (ListenMenu.swift, samma som webbens kortmeny).
+/// (sist i filen så att radhänvisningarna i test/contracts/apps.json står kvar)
+struct ContinueShelf: View {
+    @EnvironmentObject var model: AppModel
+    let items: [MediaItem]
+    /// Kort som tagits bort med menyn innan startsidan laddats om (ny data från servern rensar listan)
+    @State private var removed: Set<Int> = []
+
+    private var shown: [MediaItem] { items.filter { !removed.contains($0.id) } }
+
+    // Hyllan står kvar (utan kort) tills startsidan laddats om efter valet – då döljer HomeShelves en tom hylla
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Fortsätt titta").font(.title3.bold()).padding(.horizontal)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 16) {
+                    ForEach(shown) { it in
+                        NavigationLink(value: Route.item(it.id)) { PosterCard(item: it, landscape: true) }
+                            .cardButton()
+                            .contextMenu {
+                                ListenMenuItems(model: model, kind: .item, id: it.id, position: it.position ?? 0, done: it.watched == true, inShelf: true) { gone in
+                                    if gone { removed.insert(it.id) } else { removed.remove(it.id) }
+                                }
+                            }
+                    }
+                }
+                .padding(.horizontal)
+                #if os(tvOS)
+                .padding(.vertical, 30)
+                #endif
+            }
+        }
+        // Startsidan laddades om (efter valet eller Ångra): serverns lista gäller
+        .onChange(of: items.map(\.id)) { _ in removed.removeAll() }
     }
 }
