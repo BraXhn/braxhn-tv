@@ -6,9 +6,10 @@
   tills man tryckte Spela: pausad vid 5 s och Föregående till början stod det kvar *0:04*. Nu visas den nya tiden,
   linjen och skärmläsarens värde direkt, som med ljudelementet. `test/web-musicpause.test.js` provar det i Chrome.
 - **Första låten efter att sidan laddats följer inställningen för glapplöst och övertoning.** Inställningarna hämtades
-  först när låten redan startat, så första låten spelades av ljudmotorn även med glapplöst och övertoning av. Nu sparas
-  de i webbläsaren per profil och gäller direkt nästa gång; första gången (inget sparat) väntar spelaren högst 0,3 s på
-  svaret, samtidigt som låten hämtas. Uppmätt i Chrome: låten startar efter 0,15–0,25 s, som förut.
+  först när låten redan startat, så första låten spelades av ljudmotorn även med glapplöst och övertoning av. Nu hämtas
+  de redan när musiken öppnas och sparas i webbläsaren per profil, så de gäller direkt nästa gång. Har svaret inte
+  kommit när låten ska börja väntar spelaren högst 0,3 s på det, samtidigt som låten hämtas. Uppmätt i Chrome: låten
+  startar efter 0,12–0,17 s (förut 0,25 s i motorn).
 - **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
   redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i

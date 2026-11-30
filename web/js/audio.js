@@ -407,9 +407,9 @@ async function loadTrack(i, pos = 0) {
     // Långsamt nät där hämtningen ändå hinner med låten: början är snart framme – vänta på den i stället för att börja om i elementet
     if (!dec && seq === M.loadSeq && AE.hopeful(t)) dec = await Promise.race([AE.first(t), new Promise(r => {
       const end = Date.now() + 2 * AE.GRACE, iv = setInterval(() => { if (Date.now() > end || seq !== M.loadSeq || !AE.hopeful(t)) { clearInterval(iv); r(null); } }, 150); })]);
-    // Inställningarna kan ha ändrats (första gången: inget sparat i webbläsaren) – vänta kort på svaret om det inte kommit;
+    // Inställningarna är inte kända än (inget sparat i webbläsaren och inget svar) – vänta kort på svaret;
     // med glapplöst och övertoning av spelar elementet
-    if (!LP_DONE) await Promise.race([LP_LOADING, new Promise(r => setTimeout(r, 300))]);
+    if (LP_KNOWN !== me?.id && LP_LOADING) await Promise.race([LP_LOADING, new Promise(r => setTimeout(r, 300))]);
     if (seq !== M.loadSeq) return; // en annan låt hann starta
     if (!AE.wants(t)) dec = null;
     // Fortsätter efter omladdning: räcker inte början av låten till positionen tar elementet den (spolar dit)
@@ -644,16 +644,15 @@ let LPREFS = { normalize: true, normMode: 'track', gapless: true, crossfade: 0, 
   choices: { skipBack: [5, 10, 15, 30, 45, 60], skipForward: [10, 15, 30, 45, 60, 90], crossfade: [0, 2, 4, 6, 8, 10, 12] } };
 const normMode = () => LPREFS.normalize === false ? 'off' : (LPREFS.normMode || 'track');
 function enginePrefs() { AE.setPrefs({ gapless: LPREFS.gapless !== false, crossfade: +LPREFS.crossfade || 0, normMode: M.spoken ? 'off' : normMode() }); AE.setVoice(!!M.spoken && !!LPREFS.speechLevel); }
-// Hämtas när uppspelning startar (kan ha ändrats i en annan app eller profil). Svaret sparas i webbläsaren per profil
-// (listen), så att första låten efter omladdning följer inställningen direkt – hämtningen hinner sällan före den.
-// LP_DONE: senaste hämtningen har svarat (eller misslyckats).
-let LP_LOADING = null, LP_DONE = true;
-const keepListen = (p) => { if (me?.id) store.set('listen', { uid: me.id, p }); };
+// Hämtas när uppspelning startar (kan ha ändrats i en annan app eller profil) och när modulen laddas (musiken öppnas).
+// Svaret sparas i webbläsaren per profil (listen), så att första låten efter omladdning följer inställningen direkt.
+// LP_KNOWN: profilen vars inställningar LPREFS har (sparade eller hämtade) – annars är det standardvärdena.
+let LP_LOADING = null, LP_KNOWN = 0;
+const keepListen = (p) => { if (me?.id) { store.set('listen', { uid: me.id, p }); LP_KNOWN = me.id; } };
 function loadListenPrefs() {
   const kept = store.get('listen', null);
-  if (kept?.p && kept.uid === me?.id) { LPREFS = kept.p; enginePrefs(); }
-  LP_DONE = false;
-  return LP_LOADING = api('/me/listening', { bg: true }).finally(() => { LP_DONE = true; }).then(p => {
+  if (kept?.p && me?.id && kept.uid === me.id) { LPREFS = kept.p; LP_KNOWN = me.id; enginePrefs(); }
+  return LP_LOADING = api('/me/listening', { bg: true }).then(p => {
     LPREFS = p;
     keepListen(p);
     enginePrefs();
@@ -661,6 +660,7 @@ function loadListenPrefs() {
     return p;
   }).catch(() => LPREFS);
 }
+if (me) loadListenPrefs();
 async function saveListen(body) {
   LPREFS = await api('/me/listening', { method: 'PUT', body, bg: true });
   keepListen(LPREFS);
