@@ -223,7 +223,10 @@ Kräver att kontot och profilen får ladda ner (rätten ställs in i webbgränss
   spelaren vidare till nästa *nedladdade* avsnitt.
 - **Var du är:** med nät skickas positionen till servern som vanligt. Utan nät sparas den i telefonen och skickas med
   tidpunkten (`at`) när servern svarar igen – en senare position från en annan enhet vinner. Nedladdat visar hur många
-  som väntar. Ett poddavsnitt med under 45 sekunder kvar räknas som lyssnat (som på servern) och börjar om nästa gång.
+  som väntar. Ett poddavsnitt med under 45 sekunder kvar räknas som lyssnat och en bok med under 30 sekunder (eller 2 %)
+  kvar som utläst, som på servern – de börjar om nästa gång.
+- **Ljudfilerna** får en ändelse efter innehållet (`.mp3`, `.m4b`, `.ogg` …), eftersom iPhonens spelare känner igen
+  filen på ändelsen. Äldre nedladdningar med `.audio` byter namn när listan öppnas, eller spelas som förut om det inte går.
   Med nät börjar en nedladdad bok eller ett nedladdat avsnitt där servern säger (kanske från webben).
 - **Per server och profil:** varje profil har sina egna nedladdningar. Byter du profil syns den profilens. **Logga ut**
   frågar först och tar sedan bort allt som laddats ner från servern; att ta bort servern ur listan gör samma sak.

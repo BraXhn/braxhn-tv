@@ -10,6 +10,11 @@
   Servern säger nej direkt när skärmtiden är slut, och ett avsnitt som profilen inte får ha längre tas bort när servern
   svarar. Samma sak gäller nu också nedladdade böcker: en ny plats efter *utläst* börjar där i stället för från början.
   `test/expo-offline.test.js`, `test/expo-spoken.test.js`.
+- **Expo-appen: nedladdade ljudböcker och poddavsnitt får rätt filändelse.** Filerna hette `.audio`, men iPhonens
+  spelare känner igen en fil på ändelsen. Nu får filen `.mp3`, `.m4a`, `.m4b`, `.aac`, `.flac`, `.ogg`, `.opus` eller
+  `.wav` efter hur den börjar (reserv `.mp3`, som iPhone-appen). Böcker och avsnitt som redan är nedladdade byter namn
+  när Nedladdat öppnas; går det inte spelas de som förut. En nedladdad bok som spelas till slut utan nät blir *utläst*
+  i telefonen och på servern när nätet är tillbaka, och börjar om nästa gång.
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är

@@ -18,7 +18,9 @@ export const fsState = {
   /** Svaret på api(path, opts) */
   api: async () => ({}),
   apiCalls: [],
-  reset() { files.clear(); dirs.clear(); this.tasks.length = 0; this.apiCalls.length = 0; },
+  /** true = File.rename kastar (namnbytet misslyckas) */
+  failRename: false,
+  reset() { files.clear(); dirs.clear(); this.tasks.length = 0; this.apiCalls.length = 0; this.failRename = false; },
 };
 export class Directory {
   constructor(...p) { this.uri = uriOf(p); }
@@ -43,6 +45,18 @@ export class File {
   async text() { return this.textSync(); }
   writeSync(t) { if (!dirs.has(parentOf(this.uri))) throw new Error('mappen saknas: ' + parentOf(this.uri)); files.set(this.uri, { text: String(t), size: String(t).length }); }
   delete() { if (!files.has(this.uri)) throw new Error('finns inte'); files.delete(this.uri); }
+  /** Filens början (som FileHandle.readBytesSync): innehållet är texten, eller head om testet satt den */
+  open() {
+    if (!files.has(this.uri)) throw new Error('finns inte');
+    const f = files.get(this.uri);
+    return { readBytesSync: (n) => Uint8Array.from((f.head || Buffer.from(f.text, 'latin1')).slice(0, n)), close() {} };
+  }
+  rename(name) {
+    if (fsState.failRename) throw new Error('kunde inte byta namn');
+    if (!files.has(this.uri)) throw new Error('finns inte');
+    const to = parentOf(this.uri) + '/' + name;
+    files.set(to, files.get(this.uri)); files.delete(this.uri); this.uri = to;
+  }
   static async downloadFileAsync(url, file) { const t = await fsState.net(url); new Directory(parentOf(file.uri)).create(); files.set(file.uri, { text: String(t), size: String(t).length }); return file; }
   static createDownloadTask(url, file, opts) { return new DownloadTask(url, file, opts); }
 }
@@ -54,7 +68,8 @@ export class DownloadTask {
   resumeAsync() { return this.run('resume'); }
   progress(n, total) { this.opts?.onProgress?.({ bytesWritten: n, totalBytes: total }); }
   partial(n) { new Directory(parentOf(this.file.uri)).create(); files.set(this.file.uri, { text: '', size: n }); }
-  finish(size) { this.partial(size); this.state = 'completed'; this.res(this.file); }
+  /** head = filens första byte (t.ex. ID3 eller ftyp), så att appen kan välja ändelse */
+  finish(size, head = null) { this.partial(size); if (head) files.get(this.file.uri).head = Uint8Array.from(head); this.state = 'completed'; this.res(this.file); }
   fail(msg) { this.state = 'error'; this.rej(new Error(msg)); }
   pause() { this.state = 'paused'; this.res?.(null); }
   async pauseAsync() { this.pause(); }

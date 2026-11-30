@@ -177,7 +177,7 @@ test('efter omstart: en nedladdad bok spelas från telefonen när man trycker Sp
   assert.equal(F.audioState.players.length, 0);
   await M.toggle();
   const p = loaded(F.audioState.players.at(-1));
-  assert.match(p.source.uri, /^mem:\/doc\/offline\/.*b9\.0\.audio$/, 'filen i telefonen');
+  assert.match(p.source.uri, /^mem:\/doc\/offline\/.*b9\.0\.mp3$/, 'filen i telefonen (nedladdad som .audio, bytt namn vid start)');
   assert.equal(p.at, 1800); assert.equal(p.playing, true);
   assert.equal(playCalls().length, 0, 'ingen ström från servern');
   assert.deepEqual(calls(/^\/api\/me\/queue$/, 'PUT').at(-1).body, { uid: 1, ids: [], spoken: { kind: 'book', id: 9 } });
@@ -218,7 +218,7 @@ test('nedladdat poddavsnitt: spelas från telefonen utan nät, positionen och sk
   F.fsState.api = noNet;
   await M.playEpisode(44);
   const p = loaded(F.audioState.players.at(-1));
-  assert.match(p.source.uri, /^mem:\/doc\/offline\/.*p44\.0\.audio$/, 'filen i telefonen');
+  assert.match(p.source.uri, /^mem:\/doc\/offline\/.*p44\.0\.mp3$/, 'filen i telefonen');
   assert.equal(p.at, 600, 'telefonens position'); assert.equal(p.playing, true);
   let s = M.nowPlaying.get();
   assert.equal(s.mode, 'podcast'); assert.equal(s.episode.title, 'Avsnitt 44'); assert.equal(s.episode.podcastTitle, 'Podden');
@@ -278,7 +278,7 @@ test('nedladdat poddavsnitt med nät: serverns position gäller och framsteget g
   srv.ep.position = 900;
   await M.playEpisode(44);
   const p = loaded(F.audioState.players.at(-1));
-  assert.match(p.source.uri, /p44\.0\.audio$/);
+  assert.match(p.source.uri, /p44\.0\.mp3$/);
   assert.equal(p.at, 900, 'serverns position (t.ex. från webben)');
   assert.equal(playCalls().length, 0);
   assert.deepEqual(calls(/^\/api\/me\/queue$/, 'PUT').at(-1).body, { uid: 1, ids: [], spoken: { kind: 'podcast', id: 44 } });
@@ -286,4 +286,33 @@ test('nedladdat poddavsnitt med nät: serverns position gäller och framsteget g
   assert.equal(progressCalls().at(-1).path, '/api/podcasts/episodes/44/progress');
   assert.equal(podEntry().pending, null, 'servern fick positionen: inget väntar');
   assert.equal(podEntry().position, 900);
+});
+
+test('nedladdad bok som slutar utan nät: utläst i telefonen, utläst till servern, börjar om nästa gång', { skip }, async () => {
+  await fresh();
+  globalThis.__os = 'android';
+  off.closeScope();
+  const e = { ...core.bookEntry({ ...BOOK, files: BOOK.files }), state: 'done' };
+  e.files = e.files.map((f) => ({ ...f, done: true, size: 10 }));
+  const dir = new F.Directory('mem:/doc/offline/' + core.scopeOf('srv1', 1));
+  dir.create();
+  for (const f of e.files) new F.File(dir, f.name).writeSync('ID3ljud');
+  new F.File(dir, 'list.json').writeSync(JSON.stringify({ list: [e] }));
+  off.openScope('srv1', { id: 1, name: 'Anna' });
+  off.noteScreen({ limited: false });
+  F.fsState.api = noNet;
+  await M.playBook(9, 7000);
+  const p = loaded(F.audioState.players.at(-1));
+  assert.match(p.source.uri, /b9\.1\.mp3$/, 'andra filen');
+  // Sista filen tar slut
+  p.listeners.forEach((fn) => fn({ isLoaded: true, playing: false, isBuffering: false, currentTime: 3600, duration: 3600, didJustFinish: true }));
+  await tick();
+  const b = off.getList().find((x) => x.key === 'b9');
+  assert.ok(b.finished, 'utläst'); assert.equal(b.position, 0);
+  assert.equal(b.pending.pos, 7200, 'hela längden till servern (utläst där också)');
+  // Att lämna boken efteråt (en ny titel startar) tar inte bort utläst
+  await M.playBook(9);
+  assert.equal(loaded(F.audioState.players.at(-1)).at, 0, 'börjar om');
+  assert.match(F.audioState.players.at(-1).source.uri, /b9\.0\.mp3$/);
+  M.pause(); await tick();
 });

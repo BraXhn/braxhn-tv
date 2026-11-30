@@ -97,6 +97,45 @@ test('nedladdat tal: var det börjar (vald plats, serverns position, telefonens)
   assert.equal(c.spokenStartAt(heard, null), 0, 'lyssnat till slut: från början');
 });
 
+test('ljudfilens ändelse: efter innehållet, sedan Content-Type, annars mp3', { skip }, () => {
+  const B = (...p) => p.flatMap((x) => (typeof x === 'string' ? [...Buffer.from(x, 'latin1')] : [x]));
+  assert.equal(c.audioExt(B('ID3', 4, 0, 0)), 'mp3');
+  assert.equal(c.audioExt(B(0xff, 0xfb, 0x90, 0x64)), 'mp3', 'MPEG lager 3 utan ID3');
+  assert.equal(c.audioExt(B(0xff, 0xf1, 0x50, 0x80)), 'aac', 'ADTS');
+  assert.equal(c.audioExt(B(0, 0, 0, 0x20, 'ftypM4A ')), 'm4a');
+  assert.equal(c.audioExt(B(0, 0, 0, 0x20, 'ftypM4B ')), 'm4b');
+  assert.equal(c.audioExt(B(0, 0, 0, 0x18, 'ftypisom')), 'm4a');
+  assert.equal(c.audioExt(B('fLaC', 0, 0, 0, 0x22)), 'flac');
+  assert.equal(c.audioExt(B('OggS', 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 'OpusHead')), 'opus');
+  assert.equal(c.audioExt(B('OggS', 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 'vorbis')), 'ogg');
+  assert.equal(c.audioExt(B('RIFF', 0, 0, 0, 0, 'WAVE')), 'wav');
+  assert.equal(c.audioExt(B('xxxx'), 'audio/mp4; charset=binary'), 'm4a', 'okänd början: Content-Type');
+  assert.equal(c.audioExt(null, 'audio/x-m4b'), 'm4b');
+  assert.equal(c.audioExt(B('ID3', 4), 'audio/mp4'), 'mp3', 'innehållet går före Content-Type');
+  assert.equal(c.audioExt(B('xxxx'), 'text/html'), 'mp3', 'säker reserv, som iPhone-appens AudioExt');
+  assert.equal(c.audioExt([], null), 'mp3');
+  assert.equal(c.audioName('b9.0.audio', 'm4b'), 'b9.0.m4b');
+  assert.equal(c.audioName('v7.mp4', 'mp3'), 'v7.mp4', 'bara .audio byter namn');
+  assert.equal(c.audioName('b9.0.audio', '../x'), 'b9.0.audio', 'konstig ändelse: inget byte');
+  assert.equal(c.renamedFile('p4.0.audio', ['list.json', 'p4.0.m4a', 'p4.jpg', 'p44.0.mp3']), 'p4.0.m4a');
+  assert.equal(c.renamedFile('p4.0.audio', ['p44.0.mp3']), null, 'ett annat avsnitt');
+  assert.equal(c.renamedFile('v7.mp4', ['v7.mp4']), null);
+});
+
+test('slutet som servern räknar: utläst bok, lyssnat poddavsnitt', { skip }, () => {
+  const b = c.bookEntry({ id: 9, title: 'B', duration: 7200, files: [{ id: 1, offset: 0, duration: 7200 }] });
+  assert.equal(c.nearEnd(b, 7175), true, 'under 30 s kvar');
+  assert.equal(c.nearEnd(b, 7160), false);
+  const short = { ...b, duration: 1000 };
+  assert.equal(c.nearEnd(short, 985), true, '2 % av en kort bok (20 s)');
+  assert.equal(c.nearEnd(short, 975), false);
+  assert.equal(c.nearEnd(c.videoEntry(movie, '480'), 5399), false, 'filmer avgör spelaren');
+  const now = Date.UTC(2026, 10, 30, 8, 0, 0);
+  const done = c.recordPosition(b, 7190, { now });
+  assert.equal(done.position, 0); assert.equal(done.finished, now); assert.equal(done.pending.pos, 7200, 'hela längden till servern: utläst');
+  assert.equal(c.spokenStartAt({ ...done, pending: null }, null), 0, 'utläst: från början nästa gång');
+});
+
 test('kvalitet: val efter filmens höjd och uppskattad storlek', { skip }, () => {
   assert.deepEqual(c.qualityOptions(1080, 3600).map((o) => o.q), ['480', '720', '1080', 'orig']);
   assert.deepEqual(c.qualityOptions(720, 3600).map((o) => o.q), ['480', '720', 'orig'], 'inget 1080 för en 720p-film');
@@ -543,12 +582,15 @@ test('offline.ts: avbryt tar bort filen, nej från servern syns direkt, fel och 
 test('offline.ts: ljudbok med flera filer', { skip }, async () => {
   server.books[9] = { id: 9, title: 'Boken', author: 'A', duration: 7200, position: 0, chapters: [], files: [{ id: 1, offset: 0, duration: 3600, url: '/f1?t=b' }, { id: 2, offset: 3600, duration: 3600, url: '/f2?t=b' }] };
   assert.equal(await off.downloadBook(9), true);
-  (await until(() => lastTask('b9.0.audio'), 'första filen')).finish(400);
-  (await until(() => lastTask('b9.1.audio'), 'andra filen')).finish(600);
+  // Filen laddas ner som .audio och får sedan ändelse efter innehållet (MP3 med ID3, M4B med ftyp)
+  (await until(() => lastTask('b9.0.audio'), 'första filen')).finish(400, [...Buffer.from('ID3'), 4, 0]);
+  (await until(() => lastTask('b9.1.audio'), 'andra filen')).finish(600, [0, 0, 0, 0x20, ...Buffer.from('ftypM4B ')]);
   await until(() => entry('b9').state === 'done');
   assert.equal(entry('b9').size, 1000);
   const b = off.localBook(9);
-  assert.equal(b.files.length, 2); assert.equal(b.files[1].offset, 3600); assert.ok(b.files[1].uri.endsWith('b9.1.audio'));
+  assert.equal(b.files.length, 2); assert.equal(b.files[1].offset, 3600); assert.ok(b.files[1].uri.endsWith('b9.1.m4b'), b.files[1].uri);
+  assert.deepEqual(entry('b9').files.map((f) => f.name), ['b9.0.mp3', 'b9.1.m4b']);
+  assert.equal(new F.File('mem:/doc/offline/srv1-4/b9.0.audio').exists, false, 'den gamla filen finns inte kvar');
   assert.ok(off.localArt('book', 9));
 });
 
@@ -579,7 +621,7 @@ test('offline.ts: poddavsnitt – play-adressen, filen, bilden, positionen utan 
   assert.ok(nets.some((u) => u.includes('/api/podcasts/5/image?w=300')), 'poddens bild sparas');
   F.fsState.net = realNet;
   const local = off.localEpisode(44);
-  assert.ok(local.uri.endsWith('/p44.0.audio'), local.uri);
+  assert.ok(local.uri.endsWith('/p44.0.mp3'), 'okänt innehåll: mp3, som iPhone-appen – ' + local.uri);
   assert.ok(local.art && off.localArt('podcast', 44));
   assert.equal(off.localVideo(44), null, 'inte en film');
   // Positionen utan nät: sparas och skickas med at när nätet kommer tillbaka
@@ -598,6 +640,47 @@ test('offline.ts: poddavsnitt – play-adressen, filen, bilden, positionen utan 
   await until(() => lastTask('p46.0.audio'));
   await off.remove('p46');
   assert.equal(F.fsState.apiCalls.filter((x) => /\/api\/items\/46\//.test(x.path)).length, 0);
+});
+
+test('offline.ts: ljud som laddades ner som .audio får rätt ändelse när listan öppnas – och spelas som förut när det inte går', { skip }, async () => {
+  globalThis.__os = 'ios';
+  const dir = 'mem:/doc/offline/' + c.scopeOf('srv9', 1);
+  const old = (fail) => {
+    off.closeScope();
+    F.fsState.failRename = fail;
+    for (const k of [...F.fsState.files.keys()]) if (k.startsWith(dir + '/')) F.fsState.files.delete(k);
+    const d = new F.Directory(dir); d.create();
+    const b = { ...c.bookEntry({ id: 9, title: 'Boken', duration: 7200, files: [{ id: 1, offset: 0, duration: 3600 }, { id: 2, offset: 3600, duration: 3600 }] }), state: 'done' };
+    b.files = b.files.map((f) => ({ ...f, done: true, size: 10 }));
+    const p = { ...c.podEpisodeEntry(pod), state: 'done', files: [{ ...c.podEpisodeEntry(pod).files[0], done: true, size: 10 }] };
+    new F.File(d, 'b9.0.audio').writeSync('ID3xxxx'); new F.File(d, 'b9.1.audio').writeSync('\0\0\0 ftypM4B xx');
+    new F.File(d, 'p44.0.audio').writeSync('OggSxxxx');
+    new F.File(d, 'list.json').writeSync(JSON.stringify({ list: [b, p] }));
+    off.openScope('srv9', { id: 1, name: 'Anna' });
+  };
+  old(false);
+  assert.deepEqual(entry('b9').files.map((f) => f.name), ['b9.0.mp3', 'b9.1.m4b']);
+  assert.equal(entry('p44').files[0].name, 'p44.0.ogg');
+  assert.ok(off.localBook(9).files[1].uri.endsWith('/b9.1.m4b'));
+  assert.ok(off.localEpisode(44).uri.endsWith('/p44.0.ogg'));
+  assert.equal(new F.File(dir + '/b9.0.audio').exists, false);
+  const saved = JSON.parse(new F.File(dir + '/list.json').textSync());
+  assert.deepEqual(saved.list.map((e) => e.files.map((f) => f.name)), [['b9.0.mp3', 'b9.1.m4b'], ['p44.0.ogg']], 'sparas direkt');
+  // Namnbytet misslyckas: filerna behåller .audio och spelas som förut
+  old(true);
+  assert.deepEqual(entry('b9').files.map((f) => f.name), ['b9.0.audio', 'b9.1.audio']);
+  assert.ok(off.localBook(9).files[0].uri.endsWith('/b9.0.audio'));
+  assert.ok(off.localEpisode(44).uri.endsWith('/p44.0.audio'));
+  // Bytt namn förut men listan hann inte sparas (appen stängdes): filen hittas med sin nya ändelse, posten finns kvar
+  off.closeScope();
+  F.fsState.failRename = false;
+  new F.File(dir + '/p44.0.audio').rename('p44.0.ogg');
+  off.openScope('srv9', { id: 1, name: 'Anna' });
+  assert.equal(entry('p44').files[0].name, 'p44.0.ogg');
+  assert.ok(off.localEpisode(44));
+  off.closeScope();
+  off.openScope('srv1', { id: 4, name: 'Kid', kid: true });
+  globalThis.__os = 'android';
 });
 
 test('offline.ts: positioner utan nät skickas med at när servern svarar', { skip }, async () => {

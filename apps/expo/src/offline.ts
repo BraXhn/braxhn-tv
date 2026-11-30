@@ -2,7 +2,8 @@
 // Logiken utan filsystem (kön, väntande positioner, skärmtid utan nät) ligger i offlinecore.ts och testas med Node.
 //
 // Lagring: Paths.document/offline/<server>-<profil>/ med list.json (posterna, senaste skärmtidsstatus) och filerna
-// (<nyckel>.mp4, <nyckel>.subN.vtt, <nyckel>.N.audio för bokens och poddavsnittets filer, <nyckel>.jpg för omslaget). last.json säger vilken
+// (<nyckel>.mp4, <nyckel>.subN.vtt, <nyckel>.N.<mp3|m4a|…> för bokens och poddavsnittets filer – .audio medan de laddas ner,
+// sedan ändelse efter innehållet (audioExt; AVPlayer kräver den) –, <nyckel>.jpg för omslaget). last.json säger vilken
 // profil som senast var inloggad per server – den visas när appen startar utan nät.
 //
 // Servern bestämmer behörigheten: rätten att ladda ner, åldersgräns, bibliotek och familjefiltret kontrolleras när
@@ -66,6 +67,39 @@ function persist(now = false) {
   const go = () => { try { const d = dirOf(s); ensureDir(d); new File(d, 'list.json').writeSync(data); } catch (e) { console.warn('[offline] kunde inte spara listan', e); } };
   if (now) go(); else saveTimer = setTimeout(go, timing.save);
 }
+/**
+ * Ger en nedladdad ljudfil (<nyckel>.N.audio) rätt ändelse efter dess första byte. Går det inte (läsfel, namnbytet
+ * misslyckas) behålls .audio och filen spelas som förut. Returnerar namnet som gäller.
+ */
+function renameAudio(d: Directory, name: string): string {
+  if (!/\.audio$/.test(name)) return name;
+  try {
+    const f = new File(d, name);
+    if (!f.exists) return core.renamedFile(name, d.list().map((x) => x.name)) || name; // bytt förut, listan hann inte sparas
+    let head: Uint8Array | null = null;
+    const h = f.open();
+    try { head = h.readBytesSync(64); } finally { try { h.close(); } catch {} }
+    const next = core.audioName(name, core.audioExt(head));
+    if (next === name) return name;
+    const old = new File(d, next);
+    if (old.exists) old.delete(); // en rest från ett tidigare försök
+    f.rename(next);
+    return new File(d, next).exists ? next : name;
+  } catch { return name; }
+}
+/** Bokens och poddavsnittets klara filer med .audio (nedladdade före ändelserna) får rätt ändelse. Samma post om inget ändrats. */
+function fixAudioNames(d: Directory, e: DlEntry): DlEntry {
+  if (e.kind !== 'book' && e.kind !== 'podcast') return e;
+  let changed = false;
+  const files = e.files.map((f) => {
+    if (!f.done) return f;
+    const name = renameAudio(d, f.name);
+    if (name === f.name) return f;
+    changed = true;
+    return { ...f, name };
+  });
+  return changed ? { ...e, files } : e;
+}
 type LastProfile = { uid: number; name: string; kid?: boolean };
 function readIndex(): Record<string, LastProfile> {
   try { const f = new File(root(), 'last.json'); return f.exists ? JSON.parse(f.textSync()) || {} : {}; } catch { return {}; }
@@ -97,11 +131,15 @@ export function openScope(serverId: string, user: { id: number; name: string; ki
     const f = new File(dirOf(s), 'list.json');
     if (f.exists) { const j = JSON.parse(f.textSync()); list = Array.isArray(j?.list) ? j.list : []; screen = core.readScreen(j?.screen); device = typeof j?.device === 'string' ? j.device : ''; }
   } catch {}
-  // En klar fil som försvunnit (telefonen rensade, appens data togs bort) tas bort ur listan
+  // En klar fil som försvunnit (telefonen rensade, appens data togs bort) tas bort ur listan. Ljudfiler som laddades ner
+  // med .audio får rätt ändelse först (sparas direkt, så att listan och filerna stämmer).
   const d = dirOf(s);
+  let renamed = false;
   list = list.filter((e) => e && e.key && Array.isArray(e.files)).map(core.afterRestart)
-    .filter((e) => e.state !== 'done' || e.files.every((f) => { try { return new File(d, f.name).exists; } catch { return false; } }));
+    .map((e) => { const n = fixAudioNames(d, e); if (n !== e) renamed = true; return n; });
+  list = list.filter((e) => e.state !== 'done' || e.files.every((f) => { try { return new File(d, f.name).exists; } catch { return false; } }));
   emit();
+  if (renamed) persist(true);
 }
 /** Servern svarar inte: visa nedladdningarna för profilen som senast var inloggad på servern */
 export function openLast(serverId: string): LastProfile | null {
@@ -399,8 +437,9 @@ async function fetchFile(my: string, key: string, i: number, rel: string, size: 
   }
   if (stopped()) throw abortErr();
   const got = partial();
+  const name = renameAudio(dir, f0.name); // ljud: rätt ändelse efter innehållet (AVPlayer på iPhone kräver den)
   updateIn(my, key, (x) => {
-    const files = x.files.map((f, j) => (j === i ? { ...f, done: true, size: got } : f));
+    const files = x.files.map((f, j) => (j === i ? { ...f, done: true, size: got, name } : f));
     return { ...x, files, resume: null, got: files.reduce((s, f) => s + (f.done ? f.size : 0), 0) };
   });
 }

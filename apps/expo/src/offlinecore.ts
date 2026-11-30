@@ -144,10 +144,21 @@ export const joinUrl = (base: string, rel: string) => (/^https?:\/\//i.test(rel)
 // ---------- positioner som väntar på nätet ----------
 /** Poddavsnittet räknas som lyssnat när så här lite är kvar (sekunder), som servern (saveProgress i server/podcasts.js) */
 export const POD_DONE_LEFT = 45;
+/**
+ * Är positionen slutet, som servern räknar? Poddavsnitt: under 45 s kvar. Ljudböcker: under 30 s eller 2 % kvar
+ * (saveProgress i server/audiobooks.js). Filmer och avsnitt avgör spelaren (isWatched).
+ */
+export function nearEnd(e: { kind: Kind | string; duration: number }, pos: number): boolean {
+  const d = e.duration;
+  if (!(d > 0)) return false;
+  if (e.kind === 'podcast') return d - pos < POD_DONE_LEFT;
+  if (e.kind === 'book') return d - pos < Math.min(30, d * 0.02);
+  return false;
+}
 /** Sparar positionen i posten. sent = servern har redan fått den (inget väntar). done = slutet nått. */
 export function recordPosition(e: DlEntry, pos: number, o: { now?: number; done?: boolean; sent?: boolean; speed?: number } = {}): DlEntry {
   const now = o.now ?? Date.now(), p = Math.max(0, Math.round(pos || 0));
-  if (e.kind === 'podcast' && !o.done && e.duration > 0 && e.duration - p < POD_DONE_LEFT) o = { ...o, done: true };
+  if (!o.done && nearEnd(e, p)) o = { ...o, done: true }; // utläst/lyssnat: börjar om nästa gång
   const out: DlEntry = { ...e, position: o.done ? 0 : p, played: now, ...(o.speed ? { speed: o.speed } : {}) };
   if (o.done) out.finished = now;
   else if (p > 0) delete out.finished; // lyssnar/tittar igen: börjar där, inte om från början
@@ -188,6 +199,41 @@ export function spokenStartAt(e: DlEntry, server: { position?: number; done?: bo
   if (server && !e.pending) return server.done ? 0 : Math.max(0, server.position || 0);
   return e.finished && !e.pending ? 0 : e.position || 0;
 }
+// ---------- ljudfilens ändelse ----------
+// AVPlayer (iPhone) känner igen en lokal fil på ändelsen, ExoPlayer (Android) på innehållet. Bokens och poddavsnittets
+// filer laddas ner som <nyckel>.N.audio och får sedan rätt ändelse efter filens början (DownloadTask ger inte svarets
+// Content-Type); Content-Type används när den är känd och början inte säger något. Okänt: mp3, som iPhone-appens AudioExt.
+const MIME_EXT: Record<string, string> = {
+  'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mpeg3': 'mp3', 'audio/x-mpeg': 'mp3',
+  'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/m4a': 'm4a', 'audio/x-m4b': 'm4b', 'audio/m4b': 'm4b',
+  'audio/aac': 'aac', 'audio/x-aac': 'aac', 'audio/aacp': 'aac', 'audio/flac': 'flac', 'audio/x-flac': 'flac',
+  'audio/wav': 'wav', 'audio/x-wav': 'wav', 'audio/wave': 'wav', 'audio/ogg': 'ogg', 'audio/opus': 'opus',
+};
+const ascii = (b: ArrayLike<number>, at: number, n: number) => { let s = ''; for (let i = at; i < at + n && i < b.length; i++) s += String.fromCharCode(b[i]); return s; };
+/** Ändelsen för en ljudfil efter dess första byte (64 räcker) och, i andra hand, Content-Type */
+export function audioExt(head?: ArrayLike<number> | null, mime?: string | null): string {
+  const b = head || [];
+  if (b.length >= 4) {
+    if (ascii(b, 0, 3) === 'ID3') return 'mp3';
+    if (ascii(b, 4, 4) === 'ftyp') return /^M4B/.test(ascii(b, 8, 4)) ? 'm4b' : 'm4a';
+    if (ascii(b, 0, 4) === 'fLaC') return 'flac';
+    if (ascii(b, 0, 4) === 'OggS') return ascii(b, 0, b.length).includes('OpusHead') ? 'opus' : 'ogg';
+    if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 4) === 'WAVE') return 'wav';
+    if (b[0] === 0xff && (b[1] & 0xf6) === 0xf0) return 'aac'; // ADTS (lager 0)
+    if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && (b[1] & 0x06) !== 0) return 'mp3'; // MPEG-ljud lager 1–3
+  }
+  const m = String(mime || '').toLowerCase().split(';')[0].trim();
+  return MIME_EXT[m] || 'mp3';
+}
+/** Det nya namnet för en nedladdad ljudfil (<nyckel>.N.audio → <nyckel>.N.mp3); andra namn ändras inte */
+export const audioName = (name: string, ext: string) => (/\.audio$/.test(name) && /^[a-z0-9]{2,5}$/.test(ext) ? name.replace(/\.audio$/, '.' + ext) : name);
+/** Filen med samma början (<nyckel>.N.) bland mappens filer – en .audio-fil som fått ny ändelse men listan inte hann sparas */
+export function renamedFile(name: string, names: string[]): string | null {
+  if (!/\.audio$/.test(name)) return null;
+  const stem = name.slice(0, -'audio'.length);
+  return names.find((n) => n.startsWith(stem) && n !== name && /^[a-z0-9]{2,5}$/.test(n.slice(stem.length))) || null;
+}
+
 /** Bokens fil för en position: index och platsen i filen */
 export function bookFileAt(files: { offset?: number }[], pos: number): { index: number; at: number } {
   let index = 0;
