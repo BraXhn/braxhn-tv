@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-fast-'));
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
@@ -240,6 +240,36 @@ test('tonmappning fungerar även när bilderna saknar färginformation (som efte
   ff('-i', src, '-vf', 'setparams=color_trc=unknown:color_primaries=unknown:colorspace=unknown,' + vf, '-c:v', 'libx264', '-preset', 'ultrafast', out);
   const p = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=color_transfer,pix_fmt', '-of', 'csv=p=0', out]).toString().trim();
   assert.equal(p, 'yuv420p,bt709');
+  // Samma kedja när ffmpeg saknar zscale (sonderingen vid start): lutrgb i stället, och omkodningen går igenom
+  const { ffcaps, ffReady } = await import('../server/ffcaps.js');
+  await ffReady;
+  const had = ffcaps.filters.has('zscale');
+  ffcaps.filters.delete('zscale');
+  try {
+    const vf2 = st._segs.videoArgs(it, { q: '360', tonemap: true, burn: '' }, true).filter[1];
+    assert.doesNotMatch(vf2, /zscale/); assert.match(vf2, /lutrgb=/);
+    const out2 = path.join(dir, 'tm-lut.mp4');
+    ff('-i', src, '-vf', 'setparams=color_trc=unknown:color_primaries=unknown:colorspace=unknown,' + vf2, '-c:v', 'libx264', '-preset', 'ultrafast', out2);
+    assert.equal(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=color_transfer,pix_fmt,height', '-of', 'csv=p=0', out2]).toString().trim(), '360,yuv420p,bt709');
+  } finally { if (had) ffcaps.filters.add('zscale'); }
+});
+
+test('tonmappning utan zscale (ffmpeg utan libzimg, som Homebrew på macOS): nästan samma bild som med zscale', async (t) => {
+  const st = await import('../server/stream.js');
+  const yavg = (f) => +(/YAVG=([0-9.]+)/.exec(spawnSync('ffmpeg', ['-hide_banner', '-i', f, '-vf', 'signalstats,metadata=print:key=lavfi.signalstats.YAVG', '-frames:v', '1', '-f', 'null', '-']).stderr.toString())?.[1] ?? NaN);
+  for (const [hdr, trc] of [['hdr10', 'smpte2084'], ['hlg', 'arib-std-b67']]) {
+    // En vanlig bild omvandlad till HDR (vitt = 100 nits): rätt tonmappning ger ungefär originalet tillbaka
+    const src = path.join(dir, `tm-${hdr}.mkv`);
+    try { ff('-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=0.2', '-vf', `zscale=tin=bt709:min=bt709:pin=bt709:t=${trc}:p=bt2020:m=bt2020nc:npl=100,format=yuv420p10le`, '-c:v', 'libx265', '-x265-params', 'log-level=error', src); }
+    catch { return t.skip('zscale eller libx265 saknas här'); }
+    const run = (zs) => { const o = path.join(dir, `tm-${hdr}-${zs}.mp4`); ff('-i', src, '-vf', st.tonemapCpu(hdr, zs), '-c:v', 'libx264', '-preset', 'ultrafast', o); return o; };
+    const a = run(true), b = run(false);
+    assert.doesNotMatch(st.tonemapCpu(hdr, false), /zscale/);
+    const p = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=color_transfer,color_primaries,pix_fmt', '-of', 'csv=p=0', b]).toString().trim();
+    assert.equal(p, 'yuv420p,bt709,bt709', hdr);
+    const ya = yavg(a), yb = yavg(b);
+    assert.ok(Math.abs(ya - yb) < 15, `${hdr}: medelluminans med zscale ${ya}, utan ${yb}`);
+  }
 });
 
 test('HEVC i fMP4: initsegmentet får Apples tagg även när ffmpeg skrev hev1', async (t) => {

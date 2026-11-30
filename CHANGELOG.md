@@ -1,6 +1,13 @@
 # Ändringar
 
 ## Ej utgiven
+- **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret
+  zscale (libzimg). ffmpeg utan det – till exempel Homebrews ffmpeg på macOS – gav "No such filter: 'zscale'" vid
+  varje försök, och spelaren fick HTTP 500 om och om igen: HDR-filer gick inte att se alls på en enhet utan HDR
+  (testsamlingens macOS-jobb, körning 46382462717). Nu används då en tabell per färgkanal (`lutrgb`) med samma
+  Hable-kurva, och servern skriver en varning vid start. Bilden blir nästan densamma (medelluminans 77 mot 84 av 255
+  på samma testbild), men mättade färger kan skifta lite. Gäller också nedladdning för offline, ögonblick och
+  sammanfattningar. Docker-imagen har zscale och påverkas inte. `test/fast-start.test.js`.
 - **HEVC-remux till Apples spelare: initsegmentet följer hvc1-regeln även för Matroska-filer.** Vid remux av HEVC i
   fMP4 behåller ffmpeg källans hvcC, och från Matroska (de flesta HEVC- och HDR-filer) är parameteruppsättningarna där
   inte markerade som kompletta, fast posten heter `hvc1` – det kräver ISO/IEC 14496-15 för `hvc1` och `dvh1`.

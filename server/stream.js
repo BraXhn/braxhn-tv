@@ -311,6 +311,7 @@ export const transcodeReady = hwReady.then(probeEncoders).catch(() => {}).then((
   const i = transcodeInfo();
   const list = (o) => Object.values(o).filter(Boolean).join(', ') || 'inga';
   console.log(`[omkodning] ffmpeg ${i.ffmpeg || '?'} – HEVC/AV1: grafikkortet ${HW === 'none' ? '–' : list(vEnc.hw)}, processorn ${list(vEnc.cpu)}${i.setting === 'cpu' ? ' (tillåten)' : ' (bara om admin väljer det)'}`);
+  if (ffcaps.filters.size && !ffcaps.filters.has('zscale')) console.warn('[omkodning] ffmpeg saknar zscale (libzimg) – HDR tonmappas med en enklare kurva (lutrgb); färgerna kan avvika lite');
 });
 // Segment-muxerns -segment_times jämförs med olika tider beroende på ffmpeg-version: 5.1 (Debian/Docker-imagen)
 // mot utdatans tid inklusive -output_ts_offset, 6.x mot tiden från körningens start. Fel tolkning efter spolning
@@ -1098,8 +1099,30 @@ export function servePlaylist(res, it, query) {
 // ---------------- ffmpeg-argument ----------------
 // Källans färgegenskaper sätts uttryckligen först: efter avkodning på grafikkortet (NVDEC) saknas de ofta i
 // bilderna, och då stannar zscale med "no path between colorspaces" – omkodningen kommer aldrig igång.
-const TM_CPU = (hdr) => `setparams=color_trc=${hdr === 'hlg' ? 'arib-std-b67' : 'smpte2084'}:color_primaries=bt2020:colorspace=bt2020nc:range=tv,` +
-  `zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=${TONEMAP}:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p`;
+// Utan zscale (ffmpeg byggd utan libzimg, t.ex. Homebrews ffmpeg på macOS) stannade varje HDR-omkodning med "No such
+// filter: 'zscale'" och spelaren fick HTTP 500 om och om igen. Då används i stället en tabell per färgkanal (lutrgb,
+// räknas en gång): PQ/HLG → ljus (100 nits = 1, HLG som en 1000-nits skärm) → Hable-kurva för 1000 nits →
+// BT.709-gamma, och sedan colorspace från BT.2020 till BT.709. Ger nästan samma bild (medelluminans 77 mot 84 av 255
+// i test/fast-start.test.js), men tonmappar per kanal i stället för i linjärt ljus – mättade färger kan skifta lite.
+const HABLE = (e) => `((${e})*(0.15*(${e})+0.05)+0.004)/((${e})*(0.15*(${e})+0.5)+0.06)-0.0666667`;
+const HABLE_PEAK = 0.706214; // HABLE(10) – vitt för 1000 nits
+const LIN = {
+  pq: 'st(0,pow(val/maxval,0.0126833));st(1,100*pow(max(ld(0)-0.8359375,0)/(18.8515625-18.6875*ld(0)),6.2773438))',
+  hlg: 'st(0,val/maxval);st(1,10*pow(if(lte(ld(0),0.5),ld(0)*ld(0)/3,(exp((ld(0)-0.55991073)/0.17883277)+0.28466892)/12),1.2))'
+};
+export function tonemapCpu(hdr, zscale = true) {
+  const trc = hdr === 'hlg' ? 'arib-std-b67' : 'smpte2084';
+  const src = `setparams=color_trc=${trc}:color_primaries=bt2020:colorspace=bt2020nc:range=tv,`;
+  if (zscale) return src + `zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=${TONEMAP}:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p`;
+  const e = `${LIN[hdr === 'hlg' ? 'hlg' : 'pq']};st(2,max(0,min(1,(${HABLE('ld(1)')})/${HABLE_PEAK})));maxval*if(lt(ld(2),0.018),4.5*ld(2),1.099*pow(ld(2),0.45)-0.099)`;
+  return src + `scale=in_color_matrix=bt2020:in_range=tv,format=gbrp16le,lutrgb=r='${e}':g='${e}':b='${e}',` +
+    'scale=out_color_matrix=bt2020:out_range=tv,format=yuv420p10le,setparams=color_trc=bt709:color_primaries=bt2020:colorspace=bt2020nc:range=tv,' +
+    'colorspace=all=bt709:iall=bt2020:itrc=bt709:format=yuv420p,format=yuv420p';
+}
+// zscale saknas bara om sonderingen vid start är klar och inte hittade det (före det: zscale som förut)
+const TM_CPU = (hdr) => tonemapCpu(hdr, !ffcaps.filters.size || ffcaps.filters.has('zscale'));
+/** HDR → SDR med processorn för andra ffmpeg-körningar (nedladdning för offline, ögonblick, sammanfattningar) */
+export const hdrToSdr = (hdr) => TM_CPU(hdr);
 
 // Tvingade nyckelbilder exakt på segmentgränserna, relativt ffmpegs start: rel = [0, nästa gräns − start, …].
 // Gränserna är några få jämna följder (2 s i de korta startsegmenten, annars SEG s), så uttrycket blir en kort kedja

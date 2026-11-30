@@ -42,10 +42,16 @@ const TV_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1'
 // det ett serverfel – annars spelade "tonmappad H.264" en HEVC-remux utan att någon märkte det (macOS, ffmpeg 9.0).
 // diag: HDR-remux – spelas också som underlag med medialistan direkt, med CODECS i mastern och utan VIDEO-RANGE, så
 // att ett fel visar om det är mastern (variantvalet), initsegmentet eller avkodaren AVPlayer stannar på.
+// hdrOnly: kräver en maskin som kan spela HDR (AVPlayer.eligibleForHDRPlayback). Apparna skickar hdr=1 bara då
+// (AppModel.capabilities), Safari bara med (dynamic-range: high). GitHubs virtuella Mac kan inte: där väljer AVPlayer
+// bort varianter med VIDEO-RANGE (-1002) och PQ avkodas inte (-12927), så fallen blir underlag. Det appen skickar på
+// en sådan enhet (hdr=0) provas av tonmappningsfallen, som alltid krävs.
 const ALL = [
-  { name: 'HEVC HDR10 fMP4-remux (PQ, E-AC-3)', src: 'hevc-hdr10', q: SAFARI + '&hdr=1', want: 'remux', hdr: 'hdr10', diag: true },
-  { name: 'HLG fMP4-remux', src: 'hevc-hlg', q: SAFARI + '&hdr=1&force=hls', want: 'remux', hdr: 'hlg', diag: true },
-  { name: 'Dolby Vision 8.1 fMP4-remux (hvc1)', src: 'dv81', q: SAFARI + '&hdr=1&force=hls', want: 'remux', hdr: 'dovi', diag: true },
+  { name: 'HEVC HDR10 fMP4-remux (PQ, E-AC-3)', src: 'hevc-hdr10', q: SAFARI + '&hdr=1', want: 'remux', hdr: 'hdr10', diag: true, hdrOnly: true },
+  { name: 'HLG fMP4-remux', src: 'hevc-hlg', q: SAFARI + '&hdr=1&force=hls', want: 'remux', hdr: 'hlg', diag: true, hdrOnly: true },
+  { name: 'Dolby Vision 8.1 fMP4-remux (hvc1)', src: 'dv81', q: SAFARI + '&hdr=1&force=hls', want: 'remux', hdr: 'dovi', diag: true, hdrOnly: true },
+  { name: 'HLG → tonmappad H.264 (SDR-skärm)', src: 'hevc-hlg', q: SAFARI + '&hdr=0', want: 'transcode', tonemap: true },
+  { name: 'Dolby Vision 8.1 → tonmappad H.264 (iOS-appen utan HDR)', src: 'dv81', q: IOS_APP.replace('hdr=1', 'hdr=0'), want: 'transcode', tonemap: true },
   { name: 'HEVC 8 bit fMP4-remux, E-AC-3 orört', src: 'hevc-8', q: SAFARI + '&hdr=1', want: 'remux', hdr: null },
   // Main 10 utan HDR: skiljer "10 bitar går inte att avkoda här" från "HDR-märkningen stoppar"
   { name: 'Underlag: HEVC 10 bit SDR fMP4-remux', src: 'hevc-10-sdr', q: SAFARI + '&hdr=1', want: 'remux', hdr: null, required: false },
@@ -96,7 +102,14 @@ const EXTRA = [{ id: 'h264-opengop-ra', ext: '.mkv', fast: true, openGop: true,
   args: () => ['-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=25:d=30', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=30', '-map', '0', '-map', '1',
     '-c:v', 'libx264', '-preset', 'superfast', '-bf', '2', '-x264-params', 'keyint=48:min-keyint=4:open-gop=1:b-pyramid=normal:scenecut=0:b-adapt=0',
     '-pix_fmt', 'yuv420p', '-c:a', 'ac3', '-b:a', '192k'] }];
-const CASES = ONLY_START ? [] : ALL;
+// Maskinens förmåga (AVPlayerCheck --maskin). Utan AVPlayer (lokalt) antas HDR gå.
+const machine = (() => {
+  const av = arg('--avplayer');
+  if (!av) return { hdr: true, text: null };
+  const r = spawnSync(av, ['--maskin'], { encoding: 'utf8' });
+  try { const j = JSON.parse(r.stdout.trim()); return { ...j, text: r.stdout.trim() }; } catch { return { hdr: true, text: `okänt (${(r.stderr || r.stdout || '').trim().slice(0, 200)})` }; }
+})();
+const CASES = (ONLY_START ? [] : ALL).map(c => c.hdrOnly && !machine.hdr ? { ...c, required: false } : c);
 // Webbspelaren i WebKit: källa och förväntat läge (HEVC-remux om WebKit anger HEVC, annars omkodning)
 const WEB = ONLY_START ? [] : [{ name: 'Webbspelaren: HEVC (remux om WebKit klarar HEVC)', src: 'hevc-8' }, { name: 'Webbspelaren: H.264 High 10 (omkodning)', src: 'h264-hi10', mode: 'transcode' }];
 
@@ -244,8 +257,8 @@ try {
     let rows = [];
     try { rows = JSON.parse(fs.readFileSync(res, 'utf8')); } catch { results.push({ tool: 'AVPlayer', name: 'körningen', ok: false, required: true, detail: `avslutades med ${r.code} utan resultat` }); }
     // Maskinen (AVPlayerCheck skriver en rad först): HDR-uppspelning och HEVC-avkodning i hårdvara
-    const machine = /^\[maskin\] (.*)$/m.exec(r.out)?.[1];
-    if (machine) results.push({ tool: 'AVPlayer', name: 'maskinen', ok: true, required: false, detail: machine });
+    const line = /^\[maskin\] (.*)$/m.exec(r.out)?.[1];
+    if (line) results.push({ tool: 'AVPlayer', name: 'maskinen', ok: true, required: false, detail: line + (machine.hdr ? '' : ' – kan inte spela HDR: HDR-remuxfallen är underlag') });
     for (const x of rows) {
       const sc = START.find(c => c.name === x.name);
       if (sc) { results.push(startRow(sc, x)); continue; }

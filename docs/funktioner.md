@@ -82,7 +82,7 @@ Behövs bara för t.ex. HEVC till enheter utan HEVC-stöd, lägre kvalitet eller
 
 ### HDR → SDR
 
-HDR10, HLG och Dolby Vision (bas-lagret) tonmappas automatiskt när skärmen saknar HDR. På grafikkortet när det går – NVIDIA med libplacebo (Vulkan) eller OpenCL efter nedskalningen, Intel/AMD med libplacebo eller tonemap_vaapi – annars med processorn (zscale). Servern provar vid start vilka vägar som fungerar. Dolby Vision profil 5 (utan HDR10-baslager) får rätt färger med libplacebo på ett grafikkort; utan det kan färgerna avvika.
+HDR10, HLG och Dolby Vision (bas-lagret) tonmappas automatiskt när skärmen saknar HDR. På grafikkortet när det går – NVIDIA med libplacebo (Vulkan) eller OpenCL efter nedskalningen, Intel/AMD med libplacebo eller tonemap_vaapi – annars med processorn (zscale, eller en enklare kurva när ffmpeg saknar zscale). Servern provar vid start vilka vägar som fungerar. Dolby Vision profil 5 (utan HDR10-baslager) får rätt färger med libplacebo på ett grafikkort; utan det kan färgerna avvika.
 
 ### Undertexter
 

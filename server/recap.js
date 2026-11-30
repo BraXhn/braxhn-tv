@@ -28,7 +28,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { all, get, run, now, CONFIG } from './db.js';
-import { SAFE_IN, streamsOf } from './stream.js';
+import { SAFE_IN, streamsOf, hdrToSdr } from './stream.js';
 import { lowPriority } from './util.js';
 import { wordsOf } from './sublines.js';
 import { copyStart } from './moments.js';
@@ -271,7 +271,7 @@ async function cut(it, c, out, mute, cwd) {
   if (kf != null) video = ['-map', '0:v:0', '-c:v', 'copy'];
   else {
     const vf = [];
-    if (it.hdr) vf.push('zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv');
+    if (it.hdr) vf.push(hdrToSdr(it.hdr));
     if (/^(tt|bb|tb|bt)$/.test(v?.field || '')) vf.push('yadif=mode=0:deint=interlaced');
     if ((v?.height || 0) > 720) vf.push('scale=-2:720');
     vf.push(`fade=t=in:st=0:d=${FADE}`, `fade=t=out:st=${Math.max(0, dur - FADE).toFixed(3)}:d=${FADE}`, 'format=yuv420p');

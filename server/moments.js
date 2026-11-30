@@ -21,7 +21,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { all, get, run, now, CONFIG, getSetting, setSetting } from './db.js';
-import { SAFE_IN, streamsOf, subtitlesOf, subtitleVtt } from './stream.js';
+import { SAFE_IN, streamsOf, subtitlesOf, subtitleVtt, hdrToSdr } from './stream.js';
 import { lowPriority } from './util.js';
 import { cuesOf } from './sublines.js';
 import { adjustment } from './subsync.js';
@@ -165,7 +165,7 @@ export async function make(m) {
         fs.writeFileSync(ass, assFile(b.cues, m.watermark ? `${m.title} · ${m.source}` : '', dur));
       }
       const v = streamsOf(it).find(s => s.type === 'video');
-      if (it.hdr) vf.push('zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv');
+      if (it.hdr) vf.push(hdrToSdr(it.hdr));
       if (/^(tt|bb|tb|bt)$/.test(v?.field || '')) vf.push('yadif=mode=0:deint=interlaced');
       if ((v?.height || 0) > 720) vf.push('scale=-2:720');
       if (sub || m.watermark) vf.push(`subtitles=${path.basename(ass)}`);

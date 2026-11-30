@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { CACHE, getSetting } from './db.js';
-import { streamsOf, subtitlesOf, subtitleVtt, shiftVtt } from './stream.js';
+import { streamsOf, subtitlesOf, subtitleVtt, shiftVtt, hdrToSdr } from './stream.js';
 import { fail, streamFile, MIME } from './util.js';
 import * as family from './familyfilter.js';
 import * as playprefs from './playprefs.js';
@@ -194,7 +194,7 @@ function run(it, q, key, job, until = 99) {
     const Qq = Q[q];
     const scale = Qq.h && v?.height > Qq.h;
     const copyV = !scale && v?.codec === 'h264' && !/10/.test(v.pix || '') && !it.hdr;
-    const tm = it.hdr ? 'zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,' : '';
+    const tm = it.hdr ? hdrToSdr(it.hdr) + ',' : '';
     const vf = `${scale ? `scale=-2:${Qq.h},` : ''}${tm}format=yuv420p`;
     // Unikt tillfälligt namn per jobb (ett avbrutet jobb får inte krocka med ett nytt för samma titel)
     const tmp = `${fileOf(key)}.${crypto.randomBytes(4).toString('hex')}.part`;

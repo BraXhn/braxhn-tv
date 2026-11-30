@@ -2,6 +2,7 @@
 // Apple TV (och Safari). Används av macOS-jobbet i .github/workflows/conformance.yml via test/media/apple-check.mjs.
 //
 //   swiftc -O test/media/AVPlayerCheck.swift -o avcheck && ./avcheck fall.json resultat.json
+//   ./avcheck --maskin   → {"hdr": AVPlayer.eligibleForHDRPlayback, "hevcHw": …}
 //
 // fall.json: [{ "name": "...", "url": "http://127.0.0.1:…/master.m3u8?…&t=…", "required": true }]
 // Först skrivs en rad "[maskin] …" (HDR-uppspelning, HEVC i hårdvara, macOS-version) som apple-check.mjs visar.
@@ -428,6 +429,11 @@ func runStart(_ c: Case) -> Outcome {
 }
 
 let args = CommandLine.arguments
+// avcheck --maskin: bara maskinens förmåga som JSON (apple-check.mjs frågar som appen: hdr=1 bara om HDR går)
+if args.count >= 2, args[1] == "--maskin" {
+    print("{\"hdr\": \(AVPlayer.eligibleForHDRPlayback), \"hevcHw\": \(VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC))}")
+    exit(0)
+}
 guard args.count >= 3, let data = FileManager.default.contents(atPath: args[1]) else {
     FileHandle.standardError.write("användning: avcheck fall.json resultat.json\n".data(using: .utf8)!)
     exit(2)

@@ -189,3 +189,21 @@ känt att det fungerat. Ur loggarna och artefakterna:
 - Servern skriver inga `CODECS` i mastern, som Apples HLS-krav vill ha; underlaget med `CODECS` visar om det spelar
   roll för AVPlayer.
 - Rättat i servern: vid HEVC-remux ur Matroska hade `hvc1`-posten parameteruppsättningarna omarkerade (se CHANGELOG).
+
+Körningen 46382462717 (med underlagen) visade orsaken:
+
+- `[maskin] AVPlayer.eligibleForHDRPlayback false, HEVC i hårdvara true` (macOS 26.7 i en virtuell maskin). Maskinen
+  kan inte spela HDR. Testet frågade ändå med `hdr=1`, vilket apparna aldrig gör på en sådan enhet: de skickar
+  `hdr=1` bara när `AVPlayer.eligibleForHDRPlayback` är sant (`AppModel.capabilities`), och webbspelaren bara med
+  `(dynamic-range: high)` (`web/js/player/caps.js`). Med `hdr=0` tonmappar servern.
+- Med `VIDEO-RANGE` hämtade AVPlayer bara mastern och gav -1002: den väljer bort HDR-varianter och har inga kvar.
+  Utan `VIDEO-RANGE` eller via medialistan direkt spelade HLG (som är bakåtkompatibelt med SDR), men PQ (HDR10,
+  Dolby Vision 8.1) gav -12927 eller 0 bilder. HEVC 10 bit SDR spelade, så det är inte 10 bitar i sig. Med `CODECS`
+  gav alla -12646 – på en maskin som inte kan spela HDR säger det inget om `CODECS`.
+- **Serverns fel:** *HDR10 → tonmappad H.264* gav HTTP 500 (-1008/-16847): Homebrews ffmpeg saknar `zscale`, och
+  tonmappningen med processorn krävde det. Rättat (se CHANGELOG): utan `zscale` används `lutrgb`.
+
+Därför: HDR-remuxfallen (`hdrOnly`) krävs bara när `avcheck --maskin` säger att maskinen kan spela HDR, annars är de
+underlag. Det appen skickar på en enhet utan HDR provas i stället av tre tonmappningsfall som alltid krävs: HDR10
+(Safari, `hdr=0`), HLG (Safari) och Dolby Vision 8.1 (iOS-appen med `hdr=0`). Att HDR-remux spelar i Apples spelare
+går alltså inte att visa på GitHubs maskiner; det kräver en riktig Mac, iPhone eller Apple TV med HDR.
