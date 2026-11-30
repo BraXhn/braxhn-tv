@@ -9,7 +9,7 @@ i själva filen – den här sidan är översikten.
 |---|---|---|
 | `ui/dialog.js` | `openDialog`, `confirmDialog`, `promptDialog`, `formDialog`, `choiceDialog` | `document.createElement('dialog')`, `confirm()`, `prompt()`, `alert()` |
 | `ui/states.js` | `emptyState`, `errorState` + `bindRetry`, `loadingState`, `noLib` | `<div class="empty">`, `<div class="spin">`, egna felrutor |
-| `core.js` → `toast` | `toast(msg, { error, action, ms })`, `toastErr(e)` | `toast(e.message)` |
+| `core.js` → `toast` | `toast(msg, { error, action, focus, ms })`, `toastErr(e)` | `toast(e.message)` |
 | `ui/buttons.js` | `iconButton`, `setIconButton` | knappar med bara ✕ ♥ ⏮ utan namn |
 | `ui/tabs.js` | `tabsHtml`, `bindTabs` | `.tabs` med knappar/länkar utan roller |
 | `ui/menu.js` | `openMenu`, `openPopover`, `closeMenu`, `contextMenu` | – (nytt) |
@@ -109,6 +109,9 @@ När används vad:
   övrigt fungerar: `toastErr(e)` (ignorerar avbrutna anrop). Ångringsbara åtgärder får en knapp:
   `toast('Borttagen från Min lista', { action: { label: 'Ångra', onClick: undo } })`. Toasten är
   `role=status` (fel: `role=alert`), står kvar längre med en knapp och pausar när musen eller fokus är på den.
+  Med `focus: true` (kortmenyns Ångra) får knappen fokus direkt när pilarna navigerar (TV-läge) – annars går den
+  inte att nå med fjärrkontrollen; en pil, Bakåt eller tiden (10 s) lämnar meddelandet. Göms meddelandet med fokus i
+  sig går fokus tillbaka dit det var (aldrig till `body`); Ångra i kortmenyn sätter fokus på kortet som kom tillbaka.
 
 ## Knappar med ikon – `ui/buttons.js`
 

@@ -61,22 +61,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   `test/web-listen-menu.test.js` spelar en riktig fil, markerar den som färdig och ej påbörjad och ser att servern
   har samma läge 20 s senare; Ångra fungerar som förut.
 
-### 3. Fel: *Ångra* går inte att nå med fjärrkontrollen, och fokus försvinner efter Ångra
-
-- **Vad:** i TV-läge (`?tv=1`) går fokus efter *Ta bort från Fortsätt lyssna* till nästa kort (bra), men meddelandet med
-  *Ångra* går inte att nå: sex pil ned och tre pil höger gick genom korten, *Anpassa startsidan* och musikfältet till
-  tidslinjen utan att nå `.toast-act` (uppmätt i Chrome 1280×800). Med tangentbordet (fokus på knappen och Enter) ångras
-  det, men efter Ångra hamnar fokus på `body` (`hide()` i `toast`, `web/js/core.js`, gör meddelandet `inert` medan
-  knappen har fokus) och nästa pil går till första kortet på sidan (*Langfilmen*), inte kortet som kom tillbaka.
-  Samma meddelande används för *Ta bort från Fortsätt titta*, *Markera som sedd* m.fl. i kortmenyn. Android- och
-  Apple TV-appen ger *Ångra* fokus (CHANGELOG 1.5.3).
-- **Varför:** på TV:n är Ångra bara en text som försvinner efter 7 s; ett felaktigt tryck i menyn går inte att ta
-  tillbaka utan att öppna boken och lyssna eller gå via mobilen.
-- **Filer:** `web/js/core.js` (`toast`), `web/js/ui/cardmenu.js` (`undoToast`, `removeCard` – återställningen sätter
-  inte tillbaka fokus), `web/js/ui/spatial.js`.
-- **Klart när:** i TV-läge får *Ångra* fokus (eller nås med en pil) och efter Ångra står fokus på kortet som kom
-  tillbaka; Chrome-test med `?tv=1` i `test/web-listen-menu.test.js` (pilar och Enter, inga `focus()`-genvägar).
-
 ### 4. Fel: skärmtid utan nät använder gårdagens regler en ny veckodag
 
 - **Vad:** skärmtiden kan ha egna regler per veckodag (`rules.days`, `server/screentime.js`), men statusen som sparas för
@@ -320,6 +304,12 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-30: *Ångra* med fjärrkontrollen (förut punkt 3 i *Näst på tur*), gren `team/angra-tv-2026-11-30`. I TV-läge
+  får kortmenyns *Ångra* fokus när meddelandet visas (`toast(…, { focus: true })` i `web/js/core.js`, `undoToast` i
+  `web/js/ui/cardmenu.js`); en pil, Bakåt eller tiden (10 s) lämnar det och fokus går till kortet bredvid. `toast`
+  flyttar fokus tillbaka innan meddelandet görs `inert`, och `removeCard`s återställning sätter fokus på kortet som kom
+  tillbaka. Chrome-test med `?tv=1`, pilar, Menu och Enter för Fortsätt titta och Fortsätt lyssna i
+  `test/web-listen-menu.test.js` (föll före rättningen: nio pilar nådde inte Ångra).
 - 2026-11-30: Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (förut punkt 3 i *Näst på tur*), gren
   `team/expo-las-2026-11-30`. Kontrollerat i `expo-audio` 58.0.12: en `AudioPlayer` säger alltid att nästa/föregående
   saknas (`supportsNextTrack` false i `ios/MediaController.swift` rad 25–31 och `android/.../LockScreenPlayable.kt` rad

@@ -1,7 +1,8 @@
 // Kortmenyn i Fortsätt lyssna i riktig Chrome (web/js/ui/cardmenu.js listenActions, ui/cards.js listenCard): ⋮ på en
 // ljudbok på startsidan ger Markera som färdig, Markera som ej påbörjad och Ta bort från Fortsätt lyssna; kortet lämnar
 // hyllan, servern sparar valet och Ångra lägger tillbaka det. Menyn öppnas också med tangentbordet (Shift+F10, som
-// fjärrkontrollens Menu-knapp) och finns på poddavsnitt och på ljudbokssidans hylla.
+// fjärrkontrollens Menu-knapp) och finns på poddavsnitt och på ljudbokssidans hylla. I TV-läge (?tv=1) nås Ångra med
+// fjärrkontrollen och fokus hamnar på kortet som kom tillbaka (Fortsätt titta och Fortsätt lyssna).
 // Hoppas över utan Google Chrome, Playwright eller ffmpeg. SHOTS=<mapp> sparar skärmbilder (1280×800 och 390×844).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +25,10 @@ const S = {};
 before(async () => {
   if (skip) return;
   fs.mkdirSync(path.join(ROOT, 'media', 'Filmer'), { recursive: true });
+  // Tre korta filmer till Fortsätt titta (TV-testet)
+  const f = path.join(ROOT, 'media', 'Filmer', 'Alfa (2001).mp4');
+  spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=5', '-t', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', f]);
+  for (const n of ['Beta (2002)', 'Gamma (2003)']) fs.copyFileSync(f, path.join(ROOT, 'media', 'Filmer', n + '.mp4'));
   srv = await startServer({ root: ROOT, media: path.join(ROOT, 'media'), port: await freePort(), env: { NODE_ENV: 'test', TMDB_API_KEY: '', WATCH_FILES: '0', HWACCEL: 'none' } });
   await srv.setup();
   const db = new DatabaseSync(path.join(ROOT, 'config', 'braxhn-tv.db'));
@@ -39,6 +44,12 @@ before(async () => {
   db.exec(`INSERT INTO podcasts(id,url,title,added) VALUES(1,'https://example.invalid/feed','Testpodden',${now})`);
   db.exec(`INSERT INTO podcast_episodes(id,podcast_id,guid,title,duration,url,added) VALUES(1,1,'g1','Avsnitt ett',3600,'https://example.invalid/1.mp3',${now})`);
   db.prepare('INSERT INTO podcast_progress(user_id,episode_id,position,played,updated) VALUES(?,1,1200,0,?)').run(uid, now - 40);
+  // Filmerna: långa (positionen räknas inte som sedd) och påbörjade i ordningen Alfa, Beta, Gamma
+  db.exec('UPDATE items SET duration=3600');
+  const film = (n) => db.prepare('SELECT id FROM items WHERE title=?').get(n).id;
+  [S.alfa, S.beta, S.gamma] = ['Alfa', 'Beta', 'Gamma'].map(film);
+  const pr = db.prepare('INSERT INTO progress(user_id,item_id,position,duration,watched,updated) VALUES(?,?,600,3600,0,?)');
+  pr.run(uid, S.alfa, now - 5); pr.run(uid, S.beta, now - 6); pr.run(uid, S.gamma, now - 7);
   db.close();
   browser = await launchChrome();
 });
@@ -142,6 +153,111 @@ test('Fortsätt lyssna på telefonen och på ljudbokssidan', { skip }, async () 
     await choose(p, `book:${S.a}`, 'Ta bort från Fortsätt lyssna');
     assert.deepEqual((await srv.req(`/api/audiobooks/${S.lib}`)).data.continue, []);
     assert.equal(await p.$('[data-row="listening"]').then(el => el?.evaluate(e => e.closest('.section').hidden)), true, 'den tomma hyllan döljs');
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+// Fjärrkontrollen: bara pilar, Enter och Menu-knappen (ContextMenu) – inga focus()- eller klickgenvägar
+const active = (p) => p.evaluate(() => {
+  const a = document.activeElement, c = a?.closest('.card');
+  return { card: c ? c.dataset.listen || c.dataset.id : null, clink: !!a?.matches('.card > .clink'), undo: !!a?.matches('#toast .toast-act'),
+    text: (a?.textContent || '').trim().slice(0, 60), tag: a?.tagName };
+});
+/** Pilar tills fokus står på kortet (sel) */
+async function arrowTo(p, sel) {
+  for (let i = 0; i < 40; i++) {
+    const key = await p.evaluate((sel) => {
+      const a = document.activeElement, t = document.querySelector(sel);
+      if (!t) return 'saknas';
+      if (a && t.contains(a)) return '';
+      if (!a || a === document.body) return 'ArrowDown';
+      const r = a.getBoundingClientRect(), q = t.getBoundingClientRect();
+      if (q.top >= r.bottom - 2) return 'ArrowDown';
+      if (q.bottom <= r.top + 2) return 'ArrowUp';
+      return q.left > r.left ? 'ArrowRight' : 'ArrowLeft';
+    }, sel);
+    if (!key) return;
+    assert.notEqual(key, 'saknas', sel + ' finns inte');
+    await p.keyboard.press(key); await sleep(120);
+  }
+  assert.fail(`nådde inte ${sel} med pilarna (fokus: ${JSON.stringify(await active(p))})`);
+}
+/** Menu-knappen på kortet, pilar till raden och Enter */
+async function remoteChoose(p, sel, label) {
+  await arrowTo(p, sel);
+  await p.keyboard.press('ContextMenu');
+  await p.waitForSelector('[role=menu]');
+  await sleep(150);
+  for (let i = 0; i < 15 && !(await p.evaluate((l) => document.activeElement?.textContent.includes(l), label)); i++) await p.keyboard.press('ArrowDown');
+  assert.ok(await p.evaluate((l) => document.activeElement?.textContent.includes(l), label), `${label} i menyn`);
+  await p.keyboard.press('Enter');
+  await p.waitForSelector(sel, { state: 'detached' });
+  await sleep(300);
+}
+/** Högst nio pilar (ned, sedan höger) för att nå Ångra */
+async function arrowToUndo(p) {
+  for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight']) {
+    if ((await active(p)).undo) return true;
+    await p.keyboard.press(key); await sleep(120);
+  }
+  return (await active(p)).undo;
+}
+
+test('TV-läge: Ångra nås med fjärrkontrollen och fokus går till kortet som kom tillbaka', { skip }, async () => {
+  // Fortsätt lyssna som från början (de andra testerna har tagit bort böcker och podden)
+  const db = new DatabaseSync(path.join(ROOT, 'config', 'braxhn-tv.db'));
+  db.exec('PRAGMA busy_timeout=5000');
+  const now = Math.floor(Date.now() / 1000);
+  const bp = db.prepare('UPDATE book_progress SET position=?, finished=0, hidden=NULL, updated=? WHERE book_id=?');
+  bp.run(9000, now - 10, S.a); bp.run(2000, now - 20, S.b); bp.run(30000, now - 30, S.c);
+  db.prepare('UPDATE podcast_progress SET position=1200, played=0, hidden=NULL, updated=? WHERE episode_id=1').run(now - 40);
+  db.close();
+  const continueIds = async () => (await srv.req('/api/home')).data.continue.map(i => i.id);
+  assert.deepEqual(await continueIds(), [S.alfa, S.beta, S.gamma]);
+  assert.deepEqual(await listening(), [`book:${S.a}`, `book:${S.b}`, `book:${S.c}`, 'podcast:1']);
+
+  const { p, close } = await loginPage(browser, srv.base, null, { viewport: { width: 1280, height: 800 }, locale: 'sv-SE' });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  try {
+    await p.goto(srv.base + '/?tv=1#/');
+    await p.waitForSelector('[data-row="continue"] .card[data-id]', { timeout: 20000 });
+    await p.waitForSelector('[data-row="listening"] .card[data-listen]', { timeout: 20000 });
+    assert.ok(await p.evaluate(() => document.documentElement.classList.contains('tv')), 'TV-läge');
+    await sleep(500);
+
+    const cases = [
+      { row: 'continue', key: String(S.beta), attr: 'id', label: 'Ta bort från Fortsätt titta', next: String(S.gamma),
+        onServer: async () => (await continueIds()).includes(S.beta) },
+      { row: 'listening', key: `book:${S.b}`, attr: 'listen', label: 'Ta bort från Fortsätt lyssna', next: `book:${S.c}`,
+        onServer: async () => (await listening()).includes(`book:${S.b}`) },
+    ];
+    for (const c of cases) {
+      const sel = `[data-row="${c.row}"] .card[data-${c.attr}="${c.key}"]`;
+      // 1. Ta bort och Ångra: Ångra nås med pilarna, Enter ångrar och fokus står på kortet som kom tillbaka
+      await remoteChoose(p, sel, c.label);
+      assert.equal(await c.onServer(), false, `${c.key} borttaget på servern`);
+      assert.ok(await arrowToUndo(p), `${c.row}: Ångra nås inte med pilarna (fokus: ${JSON.stringify(await active(p))})`);
+      if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `tv-angra-${c.row}-1280x800.png`) });
+      await p.keyboard.press('Enter');
+      await p.waitForSelector(sel);
+      await sleep(400);
+      let a = await active(p);
+      assert.deepEqual([a.card, a.clink], [c.key, true], `${c.row}: fokus efter Ångra på kortet som kom tillbaka (${JSON.stringify(a)})`);
+      assert.equal(await c.onServer(), true, `${c.key} tillbaka på servern`);
+      // Nästa pil går från kortet, inte från början av sidan
+      await p.keyboard.press('ArrowRight'); await sleep(150);
+      assert.equal((await active(p)).card, c.next, `${c.row}: → efter Ångra går till kortet bredvid`);
+
+      // 2. Ta bort utan Ångra: en pil från meddelandet lämnar det och fokus står på kortet bredvid det borttagna
+      await remoteChoose(p, sel, c.label);
+      assert.ok(await arrowToUndo(p), `${c.row}: Ångra nås inte andra gången`);
+      await p.keyboard.press('ArrowUp'); await sleep(300);
+      a = await active(p);
+      assert.deepEqual([a.card, a.clink], [c.next, true], `${c.row}: fokus på kortet bredvid efter val utan Ångra (${JSON.stringify(a)})`);
+      assert.equal(await p.evaluate(() => document.querySelector('#toast').classList.contains('on')), false, 'meddelandet stängs');
+      assert.equal(await c.onServer(), false, `${c.key} borta utan Ångra`);
+    }
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

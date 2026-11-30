@@ -220,34 +220,58 @@ export const isTyping = (el) => !!el && (el.isContentEditable || el.tagName === 
 /**
  * Kort meddelande längst ner på skärmen. Läses upp av skärmläsare (role=status, fel med role=alert).
  * @param {string} msg
- * @param {{ error?: boolean, action?: { label: string, onClick: () => void }, ms?: number }} [opts]
+ * @param {{ error?: boolean, action?: { label: string, onClick: () => void }, focus?: boolean, ms?: number }} [opts]
  *   action: en knapp i meddelandet, t.ex. { label: 'Ångra', onClick }. Meddelandet står då kvar längre.
+ *   focus: med fjärrkontroll/pilar (spatialOn) får knappen fokus direkt – annars går den inte att nå med pilarna.
+ *   En pil eller Bakåt lämnar meddelandet och fokus går tillbaka dit det var (t.ex. kortet bredvid det borttagna).
  */
 export function toast(msg, opts = {}) {
   if (!msg) return;
-  const { error = false, action = null, ms } = opts;
+  const { error = false, action = null, focus = false, ms } = opts;
   const el = $('#toast');
   clearTimeout(toast.t);
+  // Dit fokus går när meddelandet göms med fokus i sig: där det var innan (står fokus redan i meddelandet, det förra)
+  const inside = el.contains(document.activeElement);
+  if (!inside) toast.back = document.activeElement;
   // Fel läses upp direkt (assertive), annat när skärmläsaren är klar (polite)
   el.setAttribute('role', error ? 'alert' : 'status');
   el.setAttribute('aria-live', error ? 'assertive' : 'polite');
   el.classList.toggle('err', !!error);
   const text = document.createElement('span'); text.textContent = msg;
+  const refocus = () => { const b = toast.back; toast.back = null; if (b?.isConnected && b !== document.body) b.focus({ preventScroll: true }); else document.activeElement?.blur?.(); };
+  // Göms med fokus i sig: fokus tillbaka först – ett inert element tappar fokus till body, och nästa pil börjar då
+  // om från sidans första kort
+  const hide = () => {
+    clearTimeout(toast.t);
+    el.onfocusout = null;
+    if (el.contains(document.activeElement)) refocus();
+    el.classList.remove('on'); el.inert = true;
+  };
   el.replaceChildren(text);
-  const hide = () => { clearTimeout(toast.t); el.classList.remove('on'); el.inert = true; };
+  let b = null;
   if (action) {
-    const b = document.createElement('button');
+    b = document.createElement('button');
     b.type = 'button'; b.className = 'toast-act'; b.textContent = action.label;
     b.onclick = () => { hide(); action.onClick(); };
     el.append(b);
   }
   el.inert = false;
   el.classList.add('on');
-  const wait = ms || (action ? 7000 : error ? 5000 : 3200);
+  const auto = !!(b && focus && spatialOn);
+  if (auto) b.focus({ preventScroll: true });
+  else if (inside) refocus(); // knappen som hade fokus är borta
+  const wait = ms || (auto ? 10000 : action ? 7000 : error ? 5000 : 3200);
   const arm = () => { clearTimeout(toast.t); toast.t = setTimeout(hide, wait); };
-  // Står kvar medan muspekaren eller fokus är på meddelandet (hinner trycka på Ångra)
-  el.onmouseenter = el.onfocusin = () => clearTimeout(toast.t);
+  // Står kvar medan muspekaren eller fokus är på meddelandet (hinner trycka på Ångra). Har knappen fått fokus av sig
+  // själv (fjärrkontroll) går tiden ändå – då flyttas fokus tillbaka när meddelandet försvinner.
+  el.onmouseenter = () => clearTimeout(toast.t);
+  el.onfocusin = auto ? null : () => clearTimeout(toast.t);
   el.onmouseleave = el.onfocusout = arm;
+  // Pilar (med fjärrkontroll) och Escape/Bakåt lämnar meddelandet
+  el.onkeydown = (e) => {
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === 'Escape' || (spatialOn && /^Arrow(Up|Down|Left|Right)$/.test(e.key))) { e.preventDefault(); e.stopPropagation(); hide(); }
+  };
   arm();
 }
 /** Visar ett fel som toast (avbrutna anrop ignoreras) */
