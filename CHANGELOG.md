@@ -45,6 +45,23 @@
   Skälen står samlade i `server/reasons.js`; `test/server-i18n.test.js` kräver en engelsk text för varje skäl och
   att `decide` inte lägger till fri text. Uppmätt i Chrome med engelsk profil: titelsidan för en MKV med AC-3 visar
   *Remux (the picture is copied without transcoding, the audio is converted to AAC)* (förut svensk text).
+- **Pausad musik förblir pausad när man spolar.** Spolade man förbi den del av låten som ljudmotorn hunnit avkoda (snabbstart)
+  tog ljudelementet över och började spela trots pausen; detsamma hände i en omkodad ström (låtar webbläsaren inte kan
+  spela själv), som startas om på den nya platsen. Nu laddas låten på platsen men spelar först när man trycker Spela,
+  och tiden och tidslinjen visar den nya platsen direkt – efter Föregående, tidslinjen, mediatangenterna och telefonens
+  eller datorns mediekontroller. `test/web-musicpause.test.js` provar båda i Chrome.
+- **Låsskärmens och systemets mediekontroller visar låtens längd och plats.** Webben satte aldrig mediesessionens
+  tidslinje, så telefonens låsskärm och datorns mediekontroller saknade längd och förlopp. Nu sätts den vid låtbyte,
+  spolning, spela/paus och ändrad hastighet (ljudböcker och poddar), och töms när spelaren stängs eller en film startar.
+- **Musikfältet visar rätt tid när man spolar medan musiken är pausad.** Med glapplös uppspelning (ljudmotorn) visade
+  fältet förra tiden efter Föregående, mediatangenterna eller telefonens/datorns mediekontroller (spola, föregående)
+  tills man tryckte Spela: pausad vid 5 s och Föregående till början stod det kvar *0:04*. Nu visas den nya tiden,
+  linjen och skärmläsarens värde direkt, som med ljudelementet. `test/web-musicpause.test.js` provar det i Chrome.
+- **Första låten efter att sidan laddats följer inställningen för glapplöst och övertoning.** Inställningarna hämtades
+  först när låten redan startat, så första låten spelades av ljudmotorn även med glapplöst och övertoning av. Nu hämtas
+  de redan när musiken öppnas och sparas i webbläsaren per profil, så de gäller direkt nästa gång. Har svaret inte
+  kommit när låten ska börja väntar spelaren högst 0,3 s på det, samtidigt som låten hämtas. Uppmätt i Chrome: låten
+  startar efter 0,12–0,17 s (förut 0,25 s i motorn).
 - **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
   redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i

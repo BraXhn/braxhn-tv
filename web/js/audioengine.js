@@ -371,6 +371,8 @@ export function seek(p) {
   kill(c);
   startVoice(v, E.ctx.currentTime, p);
   E.cur = v;
+  // Förloppet visas annars av tick(), som inte går medan musiken är pausad – fältet ska visa den nya platsen direkt
+  E.hooks.time?.();
 }
 /** Tar bort en schemalagd nästa låt som inte börjat (kön ändrades, inställningarna ändrades eller spolning). */
 function cancelNext(started = false) {
