@@ -325,3 +325,14 @@
 /* Musiken (Music.swift MusicPlayer.failed): en låt som inte gick att spela */
 "Låten gick inte att spela – provar nästa." = "The song couldn't be played – trying the next one.";
 "Musiken stannade: låtarna gick inte att spela. Kontrollera nätet och tryck på Spela igen." = "The music stopped: the songs couldn't be played. Check your connection and press Play again.";
+
+/* Fortsätt lyssna (ListenMenu.swift): menyn på ljudböcker och poddavsnitt och raden med Ångra */
+"Markera som färdig" = "Mark as finished";
+"Markera som ej påbörjad" = "Mark as not started";
+"Ta bort från Fortsätt lyssna" = "Remove from Continue listening";
+"Markerad som färdig" = "Marked as finished";
+"Markerat som färdigt" = "Marked as finished";
+"Markerad som ej påbörjad" = "Marked as not started";
+"Markerat som ej påbörjat" = "Marked as not started";
+"Borttagen från Fortsätt lyssna" = "Removed from Continue listening";
+"Ångra" = "Undo";

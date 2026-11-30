@@ -8,6 +8,12 @@
   lyssnar vidare). Alla tre går att ångra. Bara den egna profilen påverkas. Servern gör jobbet, så apparnas hylla
   Fortsätt lyssna följer också valen. Nya anrop `POST /api/audiobooks/book/:bid/watched` och `…/continue` (och samma för
   `/api/podcasts/episodes/:eid`) med samma kroppar som filmernas, se docs/api.md. `test/listen-actions.test.js`.
+- **iPhone, iPad och Apple TV: samma val i Fortsätt lyssna.** Ljudböcker och poddavsnitt gick inte att ta bort ur
+  hyllan i Apple-appen. Håll nu inne kortet (Apple TV: håll inne Välj) för *Markera som färdig*, *Markera som ej
+  påbörjad* och *Ta bort från Fortsätt lyssna* – på startsidan, i Lyssna och på poddavsnitten, och som knappar på
+  bokens sida. Kortet försvinner direkt, och en rad ovanför flikarna visar vad som hände med *Ångra* i 8 sekunder.
+  Spelas boken när den markeras stoppas den, annars skulle nästa sparade position ta tillbaka den. Svenska och
+  engelska. `test/apple-listen-menu.test.js` (Ångra-stegen mot en riktig server) och XCTest för reglerna.
 
 ## 1.5.2 – 2026-11-30
 - **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret

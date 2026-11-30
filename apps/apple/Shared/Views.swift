@@ -61,7 +61,8 @@ struct MainTabs: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             tabs.id(profiles.generation)
-            VStack(spacing: 6) { MiniPlayer(); SpokenMiniPlayer() }.padding(.bottom, miniPlayerPadding)
+            // Ångra efter ett val i Fortsätt lyssna (ListenMenu.swift) ovanför minispelarna
+            VStack(spacing: 6) { ListenUndoBar(); MiniPlayer(); SpokenMiniPlayer() }.padding(.bottom, miniPlayerPadding)
         }
         // T.ex. skärmtiden pausade en ljudbok (ProgressReply.stop)
         .alert(Text(model.notice ?? ""), isPresented: Binding(get: { model.notice != nil }, set: { if !$0 { model.notice = nil } })) {
@@ -259,6 +260,8 @@ struct Shelf: View {
 
 struct HomeView: View {
     @EnvironmentObject var model: AppModel
+    /// Fortsätt lyssna: efter ett val i menyn eller Ångra (ListenMenu.swift) laddas startsidan om
+    @ObservedObject private var listenGen = ListenActions.shared
     @State private var home: HomeResponse?
     @State private var libs: [Library] = []
     @State private var error: String?
@@ -298,6 +301,7 @@ struct HomeView: View {
         .navigationTitle("BraXhn TV")
         .onAppear { Task { await model.refreshImageToken(); await load() } }
         .refreshable { await load() }
+        .onChange(of: listenGen.generation) { _ in Task { await load() } }
     }
 
     @MainActor func load() async {

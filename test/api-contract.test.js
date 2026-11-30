@@ -423,6 +423,10 @@ const CASES = {
   'GET /api/audiobooks/book/:bid': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/book/:bid/play': () => [{ p: { bid: S.book } }],
   'POST /api/audiobooks/book/:bid/progress': () => [{ p: { bid: S.book } }],
+  // Fortsätt lyssna (iOS: ListenMenu.swift): ej påbörjad och sedan Ångra med positionen (kontraktets kroppar i den
+  // ordningen), så att boken och avsnittet är påbörjade igen för resten av testet
+  'POST /api/audiobooks/book/:bid/watched': () => [{ p: { bid: S.book } }],
+  'POST /api/audiobooks/book/:bid/continue': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/book/:bid/offline': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/files/:fid/stream': async (app) => app === 'ios'
     ? (await json(app, `/api/audiobooks/book/${S.book}/play?a=mp3,aac,flac,alac`)).files.map(f => ({ url: f.url, auth: false }))
@@ -439,6 +443,8 @@ const CASES = {
     // Android: strömmen med Bearer, och nedladdningen (DownloadManager) med play-adressen
     : [{ p: { eid: S.episode } }, { url: (await json(app, `/api/podcasts/episodes/${S.episode}/play`)).url, auth: false }],
   'POST /api/podcasts/episodes/:eid/progress': () => [{ p: { eid: S.episode } }],
+  'POST /api/podcasts/episodes/:eid/watched': () => [{ p: { eid: S.episode } }],
+  'POST /api/podcasts/episodes/:eid/continue': () => [{ p: { eid: S.episode } }],
   'GET /api/live/channels': () => [{}],
   'GET /api/live/logo/:cid': (app) => [{ url: `/api/live/logo/${S.channel}?t=${TOK[app + 'Img']}`, auth: false }],
   'POST /api/live/:cid/play': () => [{ p: { cid: S.channel } }],
