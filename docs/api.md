@@ -990,6 +990,11 @@ app kan återanvända sin meny för Fortsätt titta med en annan bas-sökväg. G
   `GET /api/audiobooks/book/:bid` och `GET /api/podcasts/episodes/:eid` är kvar. Nästa `…/progress` utan `at`, eller med
   ett `at` som inte är äldre än borttagningen (man lyssnar vidare), tar tillbaka den i hyllan. En gammal offline-position
   gör det inte.
+- Efter `watched` ignoreras ett `…/progress` med ett `at` som är äldre än markeringen (`stale: true`), så en
+  offlinekö tar inte tillbaka valet. Ett `…/progress` utan `at` gäller däremot alltid (servern kan inte skilja det från
+  att man lyssnar vidare): **en klient som spelar boken/avsnittet ska stänga spelaren utan att spara innan den skickar
+  `watched`** – webben (`stopSpoken` i `web/js/audio.js`), Expo-appen (`stopsPlayer` i `listencore.ts`), Android-appen
+  (`ListenMenuCore.stopsPlayer`) och iOS-appen (`ListenMenu.swift`) gör det.
 - Databasen: kolumnen `hidden` (Unix-sekunder, `NULL` = syns) i `book_progress` och `podcast_progress`, läggs till vid start.
 - **Android-appen** använder alla fyra från menyn i *Fortsätt lyssna* (utan `uid`) och läser `prev` respektive `position` för Ångra (`ListenMenuCore.kt`, i `test/contracts/apps.json`).
 - **iOS/tvOS-appen** använder alla fyra från samma meny, och filmernas `POST /api/items/:id/watched` och `…/continue` från menyn i *Fortsätt titta* och titelsidan (`ListenMenuCore.swift`, `kind: .item`). För filmerna tas läget före från titeln (servern skickar inget `prev`), och `position` i svaret på `{ hide: true }` skickas tillbaka av Ångra.

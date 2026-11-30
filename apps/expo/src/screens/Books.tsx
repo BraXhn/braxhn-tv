@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 import { C } from '../theme';
 import { api, ensureImageToken, fmtDur, fmtTime, type Library } from '../api';
-import { bookCoverUrl, playBook, playEpisode, podImageUrl, useNowPlayingPart, type Chapter } from '../music';
+import { bookCoverUrl, close as closePlayer, playBook, playEpisode, playingNow, podImageUrl, useNowPlayingPart, type Chapter } from '../music';
 import { Button, Empty, ErrorState, Loading } from '../components/ui';
 import { Cover, Header, MiniPlayer, Sheet, s as as } from '../components/audio';
 import { LISTEN_ACTIONS, listenCards, runListenAction, type ListenAction, type ListenCard, type ListenEntry, type ListenTarget } from '../listencore';
@@ -68,7 +68,8 @@ function useListenMenu(reload: () => unknown) {
   const [menuErr, setMenuErr] = useState('');
   const post = (path: string, body: Record<string, unknown>) => api(path, { method: 'POST', body });
   const choose = async (m: { target: ListenTarget; title: string }, a: ListenAction) => {
-    try { const undo = await runListenAction(post, m.target, a); setDone({ text: `${m.title}: ${LISTEN_UI[a].done()}`, undo }); setMenuErr(''); }
+    // Spelas boken/avsnittet stängs spelaren först utan att spara (stopsPlayer) – annars tar nästa sparning tillbaka valet
+    try { const undo = await runListenAction(post, m.target, a, { now: playingNow, stop: () => closePlayer(false) }); setDone({ text: `${m.title}: ${LISTEN_UI[a].done()}`, undo }); setMenuErr(''); }
     catch (e: any) { setMenuErr(e?.message || t('Det gick inte')); }
     reload();
   };

@@ -150,6 +150,33 @@ t('markera som ej påbörjad: positionen nollställs och boken försvinner ur hy
   assert.equal((await book(S.c)).finished, false);
 });
 
+t('en sparning från före markeringen (offlinekön, at) tar inte tillbaka färdig eller ej påbörjad', async () => {
+  // Spelaren hann spara offline innan boken markerades; kön skickar positionen efteråt med sin tid (at)
+  const before = Math.floor(Date.now() / 1000) - 5;
+  await bookWatched(S.b, { watched: true });
+  let r = await req(`/api/audiobooks/book/${S.b}/progress`, { method: 'POST', body: { position: 2150, at: before } });
+  assert.equal(r.status, 200); assert.equal(r.data.stale, true);
+  assert.deepEqual([(await book(S.b)).finished, (await book(S.b)).position], [true, 0], 'fortfarande utläst');
+  await bookWatched(S.c, { watched: false });
+  r = await req(`/api/audiobooks/book/${S.c}/progress`, { method: 'POST', body: { position: 3150, at: before } });
+  assert.equal(r.data.stale, true);
+  assert.deepEqual([(await book(S.c)).finished, (await book(S.c)).position], [false, 0], 'fortfarande ej påbörjad');
+  assert.ok(!(await listening()).includes(`book:${S.c}`));
+  // Poddavsnitt: samma skydd
+  await epWatched(S.ep, { watched: true });
+  r = await req(`/api/podcasts/episodes/${S.ep}/progress`, { method: 'POST', body: { position: 1300, at: before } });
+  assert.equal(r.data.stale, true);
+  assert.deepEqual([(await episode(S.ep)).played, (await episode(S.ep)).position], [true, 0]);
+  // En sparning utan at (spelaren som fortsätter spela) går inte att skilja från att lyssna vidare – den gäller.
+  // Därför stänger klienterna spelaren utan att spara när det som spelas markeras.
+  assert.equal((await req(`/api/audiobooks/book/${S.c}/progress`, { method: 'POST', body: { position: 3160 } })).data.stale, undefined);
+  assert.equal((await book(S.c)).position, 3160);
+  // Tillbaka som förut för testerna nedan
+  await bookWatched(S.b, { watched: false }); await bookContinue(S.b, { hide: false, position: 2000 });
+  await bookWatched(S.c, { watched: false });
+  await epWatched(S.ep, { watched: false }); await epContinue(S.ep, { hide: false, position: 1200 });
+});
+
 t('poddavsnitt: ta bort, markera som lyssnat och som ej påbörjat – bara för den egna profilen', async () => {
   let r = await epContinue(S.ep, { hide: true });
   assert.equal(r.status, 200, JSON.stringify(r.data));

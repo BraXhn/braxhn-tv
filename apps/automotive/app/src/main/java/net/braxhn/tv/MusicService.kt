@@ -100,6 +100,9 @@ class MusicService : MediaLibraryService() {
     private var sleepJob: Job? = null
     private val sleepCommand = SessionCommand(CMD_SLEEP, Bundle.EMPTY)
     private val downloadCommand = SessionCommand(CMD_DOWNLOAD, Bundle.EMPTY)
+    private val stopSpokenCommand = SessionCommand(CMD_STOP_SPOKEN, Bundle.EMPTY)
+    /** Boken/avsnittet (AudioKey.of) som markerats som färdig eller ej påbörjad och stängts: dess position sparas inte (stopSpoken) */
+    @Volatile private var dropped: String? = null
     /** Det som spelas från en nedladdad fil just nu (AudioKey.of, t.ex. "b12"), null = ström eller musik */
     @Volatile private var localNow: String? = null
     /** Tiden som spelats sedan förra framsteget (skärmtid utan nät för nedladdade filer) */
@@ -151,6 +154,7 @@ class MusicService : MediaLibraryService() {
             }
             // Spelade låtar syns under "Spelat nyligen" (som i webben och iOS)
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                playingKey = spokenOf(mediaItem?.mediaId)?.let { (k, id) -> AudioKey.of(k, id) }
                 val p = mediaItem?.mediaId?.split(":") ?: return
                 val tid = if (p[0] == "t") p.getOrNull(1)?.toIntOrNull() else null
                 // Jämn ljudnivå för musik (ExoPlayer kan bara dämpa), hoppa över tystnad bara i poddar
@@ -237,6 +241,20 @@ class MusicService : MediaLibraryService() {
     }
 
     /**
+     * Boken/avsnittet key markerades som färdig eller ej påbörjad i appens meny (ListenMenu i Extras.kt): stoppa och töm
+     * kön utan att spara positionen – annars tar nästa sparning (paus, byte, var 15:e s) tillbaka valet. Stängd i stället
+     * för pausad, som i webben och Apple-appen: en pausad bok skulle komma tillbaka på första tryck på Spela.
+     */
+    private fun stopSpoken(key: String?) {
+        val p = exo ?: return
+        if (key == null || spokenOf(p.currentMediaItem?.mediaId)?.let { (k, id) -> AudioKey.of(k, id) } != key) return
+        dropped = key
+        p.stop()
+        p.clearMediaItems()
+        currentBook = null; localNow = null; playingKey = null
+    }
+
+    /**
      * Skärmtiden är slut (enligt servern eller appens egen räkning utan nät) eller en vuxen stoppade: pausa och visa
      * beskedet i bilens/telefonens mediaspelare (som undertitel) och som en kort text
      */
@@ -296,6 +314,7 @@ class MusicService : MediaLibraryService() {
     }
 
     private fun saveSpoken(mediaId: String, pos: Double) {
+        if (dropped != null && spokenOf(mediaId)?.let { (k, id) -> AudioKey.of(k, id) } == dropped) return
         val p = mediaId.split(":")
         when (p[0]) {
             "bf" -> {
@@ -355,6 +374,7 @@ class MusicService : MediaLibraryService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = session
 
     override fun onDestroy() {
+        playingKey = null
         sleepJob?.cancel()
         session?.let { saveSpoken(it.player) }
         session?.run { player.release(); release() }
@@ -569,12 +589,16 @@ class MusicService : MediaLibraryService() {
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
             val r = super.onConnect(session, controller)
             if (!r.isAccepted) return r
-            return MediaSession.ConnectionResult.accept(r.availableSessionCommands.buildUpon().add(sleepCommand).add(downloadCommand).build(), r.availablePlayerCommands)
+            return MediaSession.ConnectionResult.accept(r.availableSessionCommands.buildUpon().add(sleepCommand).add(downloadCommand).add(stopSpokenCommand).build(), r.availablePlayerCommands)
         }
 
         override fun onCustomCommand(session: MediaSession, controller: MediaSession.ControllerInfo, customCommand: SessionCommand, args: Bundle): ListenableFuture<SessionResult> {
             if (customCommand.customAction == CMD_SLEEP) {
                 cycleSleep()
+                return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+            }
+            if (customCommand.customAction == CMD_STOP_SPOKEN) {
+                stopSpoken(args.getString("key"))
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
             if (customCommand.customAction == CMD_DOWNLOAD) {
@@ -628,6 +652,7 @@ class MusicService : MediaLibraryService() {
             // Spara positionen i boken/podden som spelas innan kön byts – currentBook ersätts nedan och
             // de senare paus-/bytehändelserna kan då inte längre spara den
             mediaSession.player.currentMediaItem?.mediaId?.let { saveSpoken(it, mediaSession.player.currentPosition / 1000.0) }
+            dropped = null // något startar igen (också samma bok): positionen sparas som vanligt
             return scope.future { setItems(mediaItems, startIndex, startPositionMs) }
         }
 
@@ -766,6 +791,10 @@ class MusicService : MediaLibraryService() {
         private const val AUTO_PACKAGE = "com.google.android.projection.gearhead"
         private const val CMD_SLEEP = "net.braxhn.tv.SLEEP"
         private const val CMD_DOWNLOAD = "net.braxhn.tv.DOWNLOAD"
+        /** Appens meny i Fortsätt lyssna: stäng boken/avsnittet (args "key", AudioKey.of) utan att spara (stopSpoken) */
+        const val CMD_STOP_SPOKEN = "net.braxhn.tv.STOP_SPOKEN"
+        /** Boken/avsnittet som ligger i spelaren (AudioKey.of, "b12"/"p7"), null = musik eller inget. Samma process som appen. */
+        @Volatile var playingKey: String? = null
         private const val DOWNLOADED = "downloaded"
         private const val SLEEP_FADE = 10.0
         private const val CACHE_TTL = 60_000L

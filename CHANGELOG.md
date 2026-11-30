@@ -1,6 +1,18 @@
 # Ändringar
 
 ## Ej utgiven
+- **Markera som färdig eller ej påbörjad på boken som spelas står kvar.** Markerades en ljudbok eller ett poddavsnitt
+  i Fortsätt lyssna medan det spelades i webbens musikfält, sparade spelaren positionen igen inom 15 s och valet
+  ångrades tyst (uppmätt: utläst → *inte utläst, position 165* och kortet tillbaka efter 20 s). Nu stängs spelaren
+  först, utan att spara, och kön glöms – som i iPhone-appen. Stängd i stället för pausad: kortet lämnar hyllan, och en
+  pausad bok skulle komma tillbaka vid första tryck på Spela. *Ångra* fungerar som förut (boken går att starta igen
+  från kortet). Samma sak på boksidan (*Markera som utläst/oläst*) och poddsidan (✓/↺ vid avsnittet). Expo- och
+  Android-appen hade samma fel och gör nu likadant (`stopsPlayer` i `apps/expo/src/listencore.ts` och
+  `ListenMenuCore.kt`; Android stänger spelaren i `MusicService` med ett eget kommando). Servern ignorerade redan en
+  offline-sparning med ett `at` äldre än markeringen; nu provat för böcker och poddavsnitt. Chrome-test med en riktig
+  mp3 som spelas: utläst och ej påbörjad står kvar 20 s senare (`test/web-listen-menu.test.js`), samt
+  `test/expo-listen.test.js`, `test/listen-actions.test.js` och `ListenMenuCoreTest.kt`. Android-appen är inte provad
+  på en enhet.
 
 ## 1.5.3 – 2026-11-30
 - **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många

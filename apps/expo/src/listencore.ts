@@ -20,11 +20,25 @@ export function listenRequest(x: ListenTarget, a: ListenAction): { path: string;
   return { path: `${listenBase(x)}/watched`, body: { watched: a === 'finished' } };
 }
 
+/** Det som spelas just nu (playingNow i music.ts): läget och bokens eller avsnittets id */
+export interface PlayingNow { mode: 'music' | 'book' | 'podcast' | null; id: number | null }
+/**
+ * Ska spelaren stängas utan att spara före valet? Ja när färdig/ej påbörjad gäller boken/avsnittet som spelas – annars
+ * skriver nästa sparning (var 15:e s) tillbaka positionen och valet ångras. Inte för Ta bort: den som lyssnar vidare
+ * ska få tillbaka kortet, som servern gör. Samma som webben (stopSpoken) och Apple-appen (ListenMenu.swift).
+ */
+export function stopsPlayer(x: ListenTarget, a: ListenAction, now: PlayingNow | null | undefined): boolean {
+  return a !== 'hide' && !!now && now.mode === x.type && now.id != null && Math.trunc(now.id) === Math.trunc(x.id);
+}
+
 /**
  * Gör valet och ger en funktion som ångrar det: tillbaka i hyllan, och efter färdig/ej påbörjad samma läge och
- * position som före (osedd och sedan positionen, som webbens Ångra).
+ * position som före (osedd och sedan positionen, som webbens Ångra). player: det som spelas och hur spelaren stängs
+ * utan att spara (stopsPlayer) – stängs före anropet, så att ingen sparning hinner emellan.
  */
-export async function runListenAction(post: Post, x: ListenTarget, a: ListenAction): Promise<() => Promise<void>> {
+export async function runListenAction(post: Post, x: ListenTarget, a: ListenAction,
+  player?: { now: () => PlayingNow | null; stop: () => unknown }): Promise<() => Promise<void>> {
+  if (player && stopsPlayer(x, a, player.now())) await player.stop();
   const req = listenRequest(x, a);
   const r = await post(req.path, req.body);
   if (a === 'hide') return async () => { await post(`${listenBase(x)}/continue`, { hide: false }); };

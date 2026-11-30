@@ -261,6 +261,8 @@ class ListenMenu(private val scope: CoroutineScope, private val reload: () -> Un
         val key = ListenMenuCore.key(e.type, e.id)
         open = null; busy = true; removed = removed + key
         scope.launch { try {
+            // Spelas den just nu: stäng ljudspelaren utan att spara först, annars tar nästa sparning tillbaka valet
+            if (ListenMenuCore.stopsPlayer(choice, e.type, e.id, MusicService.playingKey)) AudioRemote.stopSpoken(ctx, MusicService.playingKey)
             val r = Api.listenCall(call)
             val text = ctx.getString(when (choice) {
                 ListenMenuCore.Choice.FINISHED -> R.string.listen_marked_finished
@@ -485,6 +487,19 @@ object AudioRemote {
         c.setMediaItem(androidx.media3.common.MediaItem.Builder().setMediaId(mediaId).build())
         c.prepare()
         c.play()
+    }
+
+    /**
+     * Stänger boken/avsnittet key (AudioKey.of) i ljudspelaren utan att spara positionen (MusicService.CMD_STOP_SPOKEN).
+     * Inget händer om något annat spelas. Anropas från huvudtråden.
+     */
+    suspend fun stopSpoken(ctx: Context, key: String?) {
+        if (key == null || MusicService.playingKey != key) return
+        val app = ctx.applicationContext
+        val c = controller?.takeIf { it.isConnected }
+            ?: MediaController.Builder(app, SessionToken(app, ComponentName(app, MusicService::class.java))).buildAsync().await().also { controller = it }
+        runCatching { c.sendCustomCommand(androidx.media3.session.SessionCommand(MusicService.CMD_STOP_SPOKEN, android.os.Bundle.EMPTY),
+            android.os.Bundle().apply { putString("key", key) }).await() }
     }
 
     /** Spelar en post från Fortsätt lyssna och visar en kort bekräftelse (eller felet). */

@@ -1,14 +1,15 @@
 // Kortmenyn i Fortsätt lyssna i riktig Chrome (web/js/ui/cardmenu.js listenActions, ui/cards.js listenCard): ⋮ på en
 // ljudbok på startsidan ger Markera som färdig, Markera som ej påbörjad och Ta bort från Fortsätt lyssna; kortet lämnar
 // hyllan, servern sparar valet och Ångra lägger tillbaka det. Menyn öppnas också med tangentbordet (Shift+F10, som
-// fjärrkontrollens Menu-knapp) och finns på poddavsnitt och på ljudbokssidans hylla.
+// fjärrkontrollens Menu-knapp) och finns på poddavsnitt och på ljudbokssidans hylla. Markeras boken som spelas i
+// musikfältet stängs spelaren utan att spara, så att nästa sparning (var 15:e s) inte tar tillbaka valet.
 // Hoppas över utan Google Chrome, Playwright eller ffmpeg. SHOTS=<mapp> sparar skärmbilder (1280×800 och 390×844).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { startServer } from './media/server.mjs';
 import { freePort } from './helpers/port.js';
@@ -24,6 +25,11 @@ const S = {};
 before(async () => {
   if (skip) return;
   fs.mkdirSync(path.join(ROOT, 'media', 'Filmer'), { recursive: true });
+  // En riktig bok (5 min mp3) som spelas i musikfältet – skannas in först i det sista testet
+  const bdir = path.join(ROOT, 'media', 'Böcker', 'Testförfattaren', 'Spelboken');
+  fs.mkdirSync(bdir, { recursive: true });
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=f=440:r=44100:d=300', '-ac', '1', '-b:a', '32k',
+    '-metadata', 'album=Spelboken', '-metadata', 'artist=Testförfattaren', path.join(bdir, '01.mp3')]);
   srv = await startServer({ root: ROOT, media: path.join(ROOT, 'media'), port: await freePort(), env: { NODE_ENV: 'test', TMDB_API_KEY: '', WATCH_FILES: '0', HWACCEL: 'none' } });
   await srv.setup();
   const db = new DatabaseSync(path.join(ROOT, 'config', 'braxhn-tv.db'));
@@ -142,6 +148,78 @@ test('Fortsätt lyssna på telefonen och på ljudbokssidan', { skip }, async () 
     await choose(p, `book:${S.a}`, 'Ta bort från Fortsätt lyssna');
     assert.deepEqual((await srv.req(`/api/audiobooks/${S.lib}`)).data.continue, []);
     assert.equal(await p.$('[data-row="listening"]').then(el => el?.evaluate(e => e.closest('.section').hidden)), true, 'den tomma hyllan döljs');
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('Markeras boken som spelas som färdig eller ej påbörjad stängs spelaren – valet står kvar 20 s senare', { skip }, async () => {
+  // Ett andra ljudboksbibliotek med den riktiga boken
+  assert.equal((await srv.req('/api/libraries', { method: 'POST', body: { name: 'Böcker', type: 'audiobook', path: path.join(ROOT, 'media', 'Böcker') } })).status, 200);
+  const db = new DatabaseSync(path.join(ROOT, 'config', 'braxhn-tv.db'));
+  db.exec('PRAGMA busy_timeout=5000');
+  let id = 0;
+  for (let i = 0; i < 240 && !id; i++) {
+    await sleep(500);
+    if (!(await srv.req('/api/scan')).data.running) id = db.prepare("SELECT b.id FROM books b JOIN book_files f ON f.book_id=b.id WHERE b.title='Spelboken'").get()?.id || 0;
+  }
+  db.close();
+  assert.ok(id, 'boken är inläst');
+  assert.equal((await srv.req(`/api/audiobooks/book/${id}/progress`, { method: 'POST', body: { position: 150 } })).status, 200);
+  const { p, close } = await loginPage(browser, srv.base, null, { viewport: { width: 1280, height: 800 }, locale: 'sv-SE' });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  const key = `book:${id}`;
+  const state = async () => { const b = await book(id); return [b.finished, Math.round(b.position)]; };
+  const barOpen = () => p.evaluate(() => !document.querySelector('#mbar')?.hidden);
+  /** Spelar boken från boksidan (Fortsätt) tills elementet gått minst 2 s */
+  async function playBook() {
+    await p.evaluate((i) => { location.hash = `#/book/${i}`; }, id);
+    await p.click('#bp');
+    await p.waitForFunction(() => { const a = document.querySelector('#maudio'); return a && !a.paused && a.currentTime > 2; }, null, { timeout: 20000 });
+  }
+  const home = async () => { await p.evaluate(() => { location.hash = '#/'; }); await p.waitForSelector(`[data-row="listening"] .card[data-listen="${key}"]`, { timeout: 20000 }); };
+  try {
+    // 1. Markera som färdig medan boken spelas
+    await playBook();
+    await home();
+    await choose(p, key, 'Markera som färdig');
+    assert.deepEqual(await state(), [true, 0]);
+    await sleep(20000); // musikfältet sparar var 15:e sekund medan boken spelas
+    assert.deepEqual(await state(), [true, 0], 'fortfarande utläst 20 s senare');
+    assert.ok(!(await listening()).includes(key), 'kortet kommer inte tillbaka');
+    assert.equal(await barOpen(), false, 'spelaren är stängd');
+
+    // 2. Ångra (toasten är kvar några sekunder): läget före tillbaka, positionen där boken var när den markerades
+    assert.equal((await srv.req(`/api/audiobooks/book/${id}/progress`, { method: 'POST', body: { position: 150 } })).status, 200);
+    await playBook();
+    await home();
+    await choose(p, key, 'Markera som färdig');
+    assert.equal(await barOpen(), false);
+    await undo(p);
+    const [fin, pos] = await state();
+    assert.equal(fin, false); assert.ok(pos >= 150 && pos < 200, `positionen efter Ångra: ${pos}`);
+    assert.ok((await listening()).includes(key));
+    assert.ok((await shelfKeys(p)).includes(key), 'kortet tillbaka efter Ångra');
+
+    // 3. Markera som ej påbörjad medan boken spelas
+    await playBook();
+    await home();
+    await choose(p, key, 'Markera som ej påbörjad');
+    assert.deepEqual(await state(), [false, 0]);
+    await sleep(20000);
+    assert.deepEqual(await state(), [false, 0], 'fortfarande ej påbörjad 20 s senare');
+    assert.ok(!(await listening()).includes(key));
+    assert.equal(await barOpen(), false);
+
+    // 4. Boksidans Markera som utläst medan boken spelas
+    assert.equal((await srv.req(`/api/audiobooks/book/${id}/progress`, { method: 'POST', body: { position: 150 } })).status, 200);
+    await playBook();
+    await p.click('#bdone');
+    await p.waitForSelector('#bundone');
+    assert.deepEqual(await state(), [true, 0]);
+    await sleep(20000);
+    assert.deepEqual(await state(), [true, 0], 'boksidans val står kvar 20 s senare');
+    assert.equal(await barOpen(), false);
     assert.deepEqual(errors, []);
   } finally { await close(); }
 });

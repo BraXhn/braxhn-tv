@@ -79,6 +79,39 @@ test('startsidan visar hyllan med menyn, efter Fortsätt titta som i webben', { 
   assert.equal((books.match(/useListenMenu\(/g) || []).length, 3, 'samma meny (useListenMenu) på ljudbokssidan och startsidan');
 });
 
+test('boken/avsnittet som spelas: spelaren stängs utan att spara före färdig och ej påbörjad, inte före Ta bort', { skip: skipTs }, async () => {
+  const bok = { type: 'book', id: 7 }, pod = { type: 'podcast', id: 7 };
+  // stopsPlayer: bara samma slag och id, och inte musik eller Ta bort
+  assert.equal(c.stopsPlayer(bok, 'finished', { mode: 'book', id: 7 }), true);
+  assert.equal(c.stopsPlayer(bok, 'notStarted', { mode: 'book', id: 7 }), true);
+  assert.equal(c.stopsPlayer(bok, 'hide', { mode: 'book', id: 7 }), false);
+  assert.equal(c.stopsPlayer(bok, 'finished', { mode: 'book', id: 8 }), false);
+  assert.equal(c.stopsPlayer(bok, 'finished', { mode: 'podcast', id: 7 }), false, 'avsnitt 7 är inte bok 7');
+  assert.equal(c.stopsPlayer(pod, 'notStarted', { mode: 'podcast', id: 7 }), true);
+  assert.equal(c.stopsPlayer(bok, 'finished', { mode: 'music', id: null }), false);
+  assert.equal(c.stopsPlayer(bok, 'finished', { mode: null, id: null }), false);
+  assert.equal(c.stopsPlayer(bok, 'finished', null), false);
+  // runListenAction: spelaren stängs före anropet (ingen sparning hinner emellan)
+  const order = [];
+  const post = async (p, body) => { order.push(p); return p.endsWith('/watched') ? { ok: true, prev: { position: 150, finished: false } } : { ok: true }; };
+  const player = (mode, id) => ({ now: () => ({ mode, id }), stop: async () => { order.push('stopp'); } });
+  await c.runListenAction(post, bok, 'finished', player('book', 7));
+  assert.deepEqual(order, ['stopp', '/api/audiobooks/book/7/watched']);
+  order.length = 0;
+  await c.runListenAction(post, pod, 'notStarted', player('podcast', 7));
+  assert.deepEqual(order, ['stopp', '/api/podcasts/episodes/7/watched']);
+  order.length = 0;
+  await c.runListenAction(post, bok, 'hide', player('book', 7));
+  await c.runListenAction(post, bok, 'finished', player('book', 9));
+  await c.runListenAction(post, bok, 'finished'); // utan spelare (som förut)
+  assert.ok(!order.includes('stopp'), 'Ta bort och en annan bok stänger inte spelaren');
+  // Ångra fungerar som förut efter att spelaren stängts
+  order.length = 0;
+  const undo = await c.runListenAction(post, bok, 'finished', player('book', 7));
+  await undo();
+  assert.deepEqual(order, ['stopp', '/api/audiobooks/book/7/watched', '/api/audiobooks/book/7/watched', '/api/audiobooks/book/7/continue']);
+});
+
 test('ett fel från servern kastas vidare (appen visar det) och ger ingen Ångra', { skip: skipTs }, async () => {
   await assert.rejects(c.runListenAction(async () => { throw new Error('Finns inte'); }, { type: 'book', id: 1 }, 'hide'), /Finns inte/);
 });
