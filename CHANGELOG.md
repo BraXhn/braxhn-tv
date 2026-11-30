@@ -1,6 +1,12 @@
 # Ändringar
 
 ## Ej utgiven
+- **Nästa avsnitt hoppar över avsnitt som profilen inte får se.** Hade ett avsnitt en egen högre åldersgräns än
+  serien pekade *Nästa avsnitt* för en barnprofil ändå dit, och spelaren stannade med ett fel i stället för att gå
+  vidare. Nu går nästa (och förra) avsnitt till närmaste avsnitt som profilen får se, i webben, Chromecast och apparna
+  (de läser samma `nextId`). Seriesidans *Spela* föreslår inte längre ett osett specialavsnitt (säsong 0) före nästa
+  vanliga avsnitt: den väljer samma avsnitt som *Fortsätt titta* på startsidan (efter det senast sedda), och
+  specialavsnitt bara när serien inte har några vanliga säsonger. `test/next-episode-age.test.js`.
 - **Blanda en serie.** Seriesidan har fått *🔀 Blanda* (och varje säsong *🔀 Blanda säsongen*). Avsnitten spelas i
   slumpad ordning: när ett avsnitt tar slut kommer nästa slumpade, inte nästa i ordning, och inget avsnitt kommer två
   gånger förrän alla spelats – sedan tar det slut. Bibliotekets och samlingarnas *Blanda* gör likadant när det blir en

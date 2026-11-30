@@ -310,7 +310,14 @@ route('GET', '/api/items/:id', user, (c) => {
     // position är 0 för det man sett mindre än 2 min (shape i http/context.js) – det räknas inte som påbörjat
     // Ett avsnitt som påbörjats i Blanda är inte "Fortsätt" för serien (progress.shuffled)
     const mixed = new Set(all(`SELECT p.item_id FROM progress p JOIN items e ON e.id=p.item_id WHERE p.user_id=? AND e.parent_id=? AND p.shuffled=1`, uid, it.id).map(r => r.item_id));
-    out.next = out.children.find(e => !e.watched && e.position > 0 && !mixed.has(e.id)) || out.children.find(e => !e.watched) || out.children[0] || null;
+    // Som Fortsätt titta på startsidan (/api/home): påbörjat avsnitt först, sedan första osedda efter det senast sedda
+    // (sett i Blanda räknas inte som senast sett). Specialavsnitt (säsong 0) bara när serien saknar vanliga säsonger.
+    // Har man hoppat över ett avsnitt och sett resten föreslås det osedda (startsidan visar då inget).
+    const regular = out.children.filter(e => e.season > 0), eps = regular.length ? regular : out.children;
+    const key = (e) => e.season * 10000 + e.episode;
+    const last = Math.max(-1, ...eps.filter(e => e.watched && !mixed.has(e.id)).map(key));
+    out.next = out.children.find(e => !e.watched && e.position > 0 && !mixed.has(e.id)) || eps.find(e => !e.watched && key(e) > last)
+      || eps.find(e => !e.watched) || eps[0] || null;
     if (out.next) prestart.wake(get('SELECT * FROM items WHERE id=?', out.next.id), uid);
   } else {
     Object.assign(out, {
@@ -324,7 +331,11 @@ route('GET', '/api/items/:id', user, (c) => {
     out.defaultSub = playprefs.pickSub(out.subtitles, a, prefs, { pgs: true })?.id ?? null;
     if (it.kind === 'episode') {
       // Versioner (samma avsnitt i två mappar, mergeShows) hoppas över; spelas en version räknas huvudradens plats
-      const sib = all(`SELECT id FROM items WHERE parent_id=? AND version_of IS NULL ORDER BY season, episode`, it.parent_id).map(r => r.id);
+      // Bara avsnitt som profilen får se (åldersgräns, bibliotek): annars pekar nästa på ett avsnitt som sedan ger 403
+      // och spelaren stannar. Avsnittet som spelas är alltid med (det är redan tillåtet ovan).
+      const age = ageFilter(uid);
+      const sib = all(`SELECT i.id FROM items i LEFT JOIN items s ON s.id=i.parent_id WHERE i.parent_id=? AND i.version_of IS NULL
+        AND (i.id=?${age.sql ? ` OR (1${age.sql})` : ' OR 1'}) ORDER BY i.season, i.episode`, it.parent_id, it.version_of ?? it.id, ...age.params).map(r => r.id);
       const i = sib.indexOf(it.version_of ?? it.id);
       out.prevId = sib[i - 1] || null; out.nextId = sib[i + 1] || null;
       // Blanda (?shuffle=<nyckel>): nästa och förra avsnitt i den blandade ordningen i stället
