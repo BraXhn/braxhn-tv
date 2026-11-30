@@ -4,7 +4,9 @@
 // paus/stängning, och fortsätter med nästa avsnitt. Sammanfattning, intro och eftertexter har knappar (eftertexterna =
 // Nästa avsnitt), som trycks av sig själva efter en kort nedräkning när kontot valt det (skipcore.ts, som webben); när
 // eftertexterna börjar förvärms nästa avsnitt, och när avsnittet är slut visas kortet med nedräkning (autoNext) och
-// nästa avsnitts bild, nummer och namn (nextEpisode, nextCard i skipcore.ts).
+// nästa avsnitts bild, nummer och namn (nextEpisode, nextCard i skipcore.ts). Har nästa avsnitt startat av sig självt
+// flera gånger i rad utan att någon rört skärmen eller knapparna, eller pausat/spolat, frågar kortet i stället
+// "Tittar du fortfarande?" (kontots val stillWatching, stillWatchingDue i skipcore.ts, som webben).
 // En nedladdad titel spelas från telefonen (fungerar utan nät), med de nedladdade undertexterna ritade ovanpå bilden.
 // Positionen går till servern som vanligt när den svarar (skärmtiden räknas och kan säga stopp); utan nät sparas den i
 // telefonen och skickas med "at" senare, och den senaste skärmtidsstatusen avgör om det får spelas (offline.ts).
@@ -29,7 +31,7 @@ import { decideSeek, fragAt, gopRestart, gopRestartsOn, indexUrl, parseFrags, pi
 import type { Props } from '../nav';
 import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
-import { nextCard, nextPlan, SKIP_DELAY, skipPlan, type SkipKind, type SkipPlan } from '../skipcore';
+import { nextCard, nextPlan, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
 import { t } from '../i18n';
 
 const PROGRESS_EVERY = 10; // sekunder mellan framsteg till servern (som webbspelaren)
@@ -39,6 +41,14 @@ const SKIP_TEXT: Record<SkipKind, () => [string, string]> = {
   intro: () => [t('Hoppa över intro'), t('Hoppar över intro…')],
   credits: () => [t('Nästa avsnitt'), t('Nästa avsnitt startar…')],
 };
+// "Tittar du fortfarande?": automatiska starter av nästa avsnitt (nedräkningen i slutet, eftertexterna) sedan någon
+// senast rörde skärmen eller spelarens knappar, eller pausade eller spolade, och när det var. Gäller över avsnitten
+// (nästa avsnitt öppnar en ny spelare); autoOpen = spelaren som öppnas nu startades av sig själv (nollställer inte).
+const AUTO = { count: 0, since: Date.now() };
+let autoOpen = false;
+const noteActivity = () => { AUTO.count = 0; AUTO.since = Date.now(); };
+/** Millisekunder efter appens egen spolning (startpositionen, hoppa över intro) då ett hopp inte räknas som användarens */
+const SELF_SEEK_MS = 3000;
 const titleOf = (it: ItemDetail) => (it.kind === 'episode' ? `${it.showTitle || ''} – ${sxe(it)} ${it.title}` : it.title);
 
 // Omkodad ström: adressen, spellistans segment, segmentet där omkodningen på servern började, om bild har visats,
@@ -70,7 +80,10 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   // kortet när avsnittet är slut
   const skipDone = useRef(new Set<string>());
   const [skipCd, setSkipCd] = useState<{ kind: SkipKind; n: number } | null>(null);
-  const [endCard, setEndCard] = useState<{ auto: boolean; n: number } | null>(null);
+  // still = "Tittar du fortfarande?" i stället för nedräkningen (inget startar av sig självt)
+  const [endCard, setEndCard] = useState<{ auto: boolean; n: number; still?: boolean } | null>(null);
+  // Aktivitet: senaste mätningen (för att se en spolning) och när appen själv flyttade positionen
+  const seen = useRef<Sample | null>(null), selfSeekAt = useRef(0);
   // Var och om spelaren ska börja när källan är redo (start, och efter en omstart vid en spolning)
   const want = useRef<{ t: number; play: boolean } | null>({ t: start, play: true });
   // Omkodad ström (Stream ovan)
@@ -91,6 +104,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const player = useVideoPlayer(null, (p) => { p.timeUpdateEventInterval = 0.25; p.staysActiveInBackground = true; });
   const { status, error: playerError } = useEvent(player, 'statusChange', { status: player.status });
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
+
+  // Öppnad med ett tryck (inte nästa avsnitt av sig självt): räkningen börjar om
+  useEffect(() => { if (autoOpen) autoOpen = false; else noteActivity(); }, []);
 
   // Liggande läge går bra i spelaren; resten av appen är stående. Musik eller en ljudbok som spelar pausas.
   useEffect(() => {
@@ -181,7 +197,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     const w = want.current;
     if (status !== 'readyToPlay' || !w || !pb || restarting) return;
     want.current = null;
-    if (w.t > 0 && Math.abs(player.currentTime - w.t) > 2) player.currentTime = w.t;
+    if (w.t > 0 && Math.abs(player.currentTime - w.t) > 2) { selfSeekAt.current = Date.now(); player.currentTime = w.t; }
     if (w.play) player.play();
   }, [status, player, pb, restarting]);
 
@@ -322,11 +338,22 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   useEventListener(player, 'timeUpdate', (e) => {
     setPos(subs.length ? e.currentTime : Math.floor(e.currentTime)); send();
     if (!restarting) watchSeek(e.currentTime, e.bufferedPosition ?? player.bufferedPosition);
+    noteSeek(e.currentTime);
   });
   useEventListener(player, 'playingChange', (e) => {
     if (e.isPlaying) { beat.current = Date.now(); markStarted(); }
-    else send(true);
+    else {
+      send(true);
+      // Pausad av användaren (inte i slutet eller vid buffring): räknas som aktivitet
+      if (!closed.current && !restarting && pauseIsActivity({ ready: player.status === 'readyToPlay', ended: ended.current, pos: player.currentTime, duration: player.duration })) noteActivity();
+    }
   });
+  /** Användaren spolade (positionen hoppade, och inte strax efter appens egen spolning): räknas som aktivitet */
+  const noteSeek = (t: number) => {
+    const prev = seen.current, now: Sample = { pos: t, buf: 0, at: Date.now(), playing: player.playing, rate: player.playbackRate };
+    seen.current = restarting || player.status !== 'readyToPlay' ? null : now;
+    if (prev && seen.current && seekJump(prev, now) && now.at - selfSeekAt.current > SELF_SEEK_MS) noteActivity();
+  };
   // Den nya strömmen efter en omstart: samma ljud- och undertextspår som förut (om spelaren visar några)
   useEventListener(player, 'sourceLoad', () => {
     const k = keepTracks.current;
@@ -344,20 +371,30 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   planRef.current = plan;
   /** Förvärm nästa avsnitt (samma fråga som starten i startcore.ts, plus warm=1). warmPlay frågar högst var 15:e s. */
   const warmNext = useCallback(() => { if (next && !nextLocal.current) warmPlay(next.id, next.start); }, [next]);
-  const openNext = useCallback(() => { if (next && !closed.current) navigation.replace('Player', next); }, [next, navigation]);
+  /** auto: nästa avsnitt startar av sig självt (räknas för "Tittar du fortfarande?") */
+  const openNext = useCallback((auto = false) => {
+    if (!next || closed.current) return;
+    if (auto) { AUTO.count++; autoOpen = true; }
+    navigation.replace('Player', next);
+  }, [next, navigation]);
   /** Till nästa avsnitt mitt i eftertexterna: positionen först (som när avsnittet tar slut) */
-  const goNext = useCallback(() => {
+  const goNext = useCallback((auto = false) => {
     if (ended.current) return;
     ended.current = true;
-    send(true).finally(openNext);
+    send(true).finally(() => openNext(auto));
   }, [send, openNext]);
-  const doSkip = useCallback((p: SkipPlan) => {
+  /** auto = nedräkningen tryckte knappen, annars användaren */
+  const doSkip = useCallback((p: SkipPlan, auto = false) => {
+    if (!auto) noteActivity();
     skipDone.current.add(p.kind); setSkipCd(null);
-    if (p.to === 'next') goNext(); else player.currentTime = p.to;
+    if (p.to === 'next') goNext(auto); else { selfSeekAt.current = Date.now(); player.currentTime = p.to; }
   }, [goNext, player]);
-  // En ny del börjar: nedräkningen när kontot valt att hoppa över den, annars bara knappen
+  // En ny del börjar: nedräkningen när kontot valt att hoppa över den, annars bara knappen. Eftertexterna när
+  // "Tittar du fortfarande?" ska fråga: bara knappen, avsnittet spelar klart och frågan kommer i slutet (som webben).
   const planKey = plan ? `${plan.kind}:${plan.auto ? 1 : 0}` : '';
-  useEffect(() => { setSkipCd(plan?.auto ? { kind: plan.kind, n: SKIP_DELAY } : null); }, [planKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setSkipCd(plan?.auto && !(plan.to === 'next' && stillWatchingDue(pbNow.current, AUTO)) ? { kind: plan.kind, n: SKIP_DELAY } : null);
+  }, [planKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu
   useEffect(() => { if (plan?.to === 'next') warmNext(); }, [pos, plan?.to, warmNext]);
   // Nedräkningen väntar medan spelaren är pausad
@@ -370,11 +407,12 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     if (!skipCd || skipCd.n > 0) return;
     const p = planRef.current;
     setSkipCd(null);
-    if (p && p.kind === skipCd.kind) doSkip(p);
+    if (p && p.kind === skipCd.kind) doSkip(p, true);
   }, [skipCd, doSkip]);
-  const cancelSkip = () => { if (skipCd) skipDone.current.add(skipCd.kind); setSkipCd(null); };
+  const cancelSkip = () => { noteActivity(); if (skipCd) skipDone.current.add(skipCd.kind); setSkipCd(null); };
 
-  // Slut: kortet med nedräkning till nästa avsnitt (kontots val, autoNext), direkt med 0 s, annars tillbaka
+  // Slut: kortet med nedräkning till nästa avsnitt (kontots val, autoNext), direkt med 0 s, annars tillbaka. Har nästa
+  // avsnitt startat av sig självt för många gånger i rad (eller rörde ingen något på länge) frågar kortet i stället.
   useEventListener(player, 'playToEnd', () => {
     if (ended.current) return;
     ended.current = true;
@@ -383,7 +421,8 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
       if (closed.current) return;
       const np = nextPlan(pb, !!next);
       if (!np) { navigation.goBack(); return; }
-      if (np.auto && np.seconds === 0) { openNext(); return; }
+      if (np.auto && stillWatchingDue(pb, AUTO)) { setEndCard({ auto: false, n: 0, still: true }); return; }
+      if (np.auto && np.seconds === 0) { openNext(true); return; }
       warmNext();
       setEndCard({ auto: np.auto, n: np.seconds });
     });
@@ -393,7 +432,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     const iv = setInterval(() => { warmNext(); setEndCard((c) => (c ? { ...c, n: c.n - 1 } : c)); }, 1000);
     return () => clearInterval(iv);
   }, [endCard?.auto, warmNext]);
-  useEffect(() => { if (endCard?.auto && endCard.n <= 0) { setEndCard(null); openNext(); } }, [endCard, openNext]);
+  useEffect(() => { if (endCard?.auto && endCard.n <= 0) { setEndCard(null); openNext(true); } }, [endCard, openNext]);
 
   // Stängning: sista framsteget och stopp av strömmen på servern
   useEffect(() => () => {
@@ -431,7 +470,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const cardImg = card?.image ? imagePathUrl(card.image, 320) : '';
   const cardNum = card?.num ? (card.num.special ? `${t('Specialavsnitt')} · ${card.num.episode}` : t('S{s} · A{e}', { s: card.num.season, e: card.num.episode })) : '';
   return (
-    <View style={st.root}>
+    <View style={st.root} onTouchStart={noteActivity}>
       <StatusBar hidden />
       <VideoView player={player} style={st.video} contentFit="contain" nativeControls allowsPictureInPicture
         fullscreenOptions={{ enable: true }} onFirstFrameRender={() => { setChrome(false); if (!want.current) markStarted(); }} />
@@ -485,7 +524,8 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
       ) : null}
       {endCard && next && !msg ? (
         <View style={[st.next, { bottom: insets.bottom + 90, right: insets.right + 16, left: insets.left + 16 }]}>
-          <Text style={st.nextHead}>{endCard.auto ? t('Nästa avsnitt om {n} s', { n: Math.max(0, endCard.n) }) : t('Nästa avsnitt')}</Text>
+          <Text style={st.nextHead} accessibilityRole={endCard.still ? 'alert' : undefined}>{endCard.still ? t('Tittar du fortfarande?') : endCard.auto ? t('Nästa avsnitt om {n} s', { n: Math.max(0, endCard.n) }) : t('Nästa avsnitt')}</Text>
+          {endCard.still ? <Text style={st.nextTitle}>{t('Nästa avsnitt startar inte förrän du svarar.')}</Text> : null}
           {card ? (
             <View style={st.nx}>
               {cardImg ? <Image source={{ uri: cardImg }} onError={() => imageFailed(cardImg)} style={st.nxImg} contentFit="cover" transition={120} accessibilityIgnoresInvertColors /> : null}
@@ -496,8 +536,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
             </View>
           ) : <Text style={st.nextTitle} numberOfLines={1}>{next.title}</Text>}
           <View style={{ flexDirection: 'row', gap: 10 }}>
-            <Button label={t('Spela nu')} icon="play" kind="primary" small onPressIn={warmNext} onPress={() => { setEndCard(null); openNext(); }} />
-            <Button label={endCard.auto ? t('Avbryt') : t('Stäng')} small onPress={() => setEndCard(null)} />
+            <Button label={endCard.still ? t('Fortsätt titta') : t('Spela nu')} icon="play" kind="primary" small tvFocus onPressIn={warmNext}
+              onPress={() => { noteActivity(); setEndCard(null); openNext(); }} />
+            <Button label={endCard.auto ? t('Avbryt') : t('Stäng')} small onPress={() => { noteActivity(); setEndCard(null); }} />
           </View>
         </View>
       ) : null}

@@ -1,7 +1,7 @@
 // Sammanfattning, intro och eftertexter i spelaren: vilken knapp som visas, om den trycks av sig själv efter en kort
-// nedräkning (kontots val, autoSkip i /playback) och vad som händer när avsnittet är slut (autoNext). Samma regler som
-// webbspelaren (web/js/player/autoskip.js). Utan importer: testas i repots test/expo-skip.test.js; spelaren är
-// screens/Player.tsx.
+// nedräkning (kontots val, autoSkip i /playback), vad som händer när avsnittet är slut (autoNext) och när spelaren
+// frågar "Tittar du fortfarande?" (stillWatching). Samma regler som webbspelaren (web/js/player/autoskip.js). Utan
+// importer: testas i repots test/expo-skip.test.js och test/expo-still-watching.test.js; spelaren är screens/Player.tsx.
 
 /** Sekunder som "Hoppar över intro… Avbryt" visas innan spelaren hoppar (som webben) */
 export const SKIP_DELAY = 3;
@@ -9,7 +9,7 @@ export const SKIP_DELAY = 3;
 export type SkipKind = 'recap' | 'intro' | 'credits';
 export interface SkipPb {
   intro?: { start: number; end: number } | null; recap?: { start: number; end: number } | null; credits?: number | null;
-  autoSkip?: Partial<Record<SkipKind, boolean>> | null; autoNext?: { enabled?: boolean; countdown?: number | string } | null;
+  autoSkip?: Partial<Record<SkipKind, boolean>> | null; autoNext?: { enabled?: boolean; countdown?: number | string; stillWatching?: number | string; stillWatchingMinutes?: number | string } | null;
 }
 export interface SkipPlan { kind: SkipKind; to: number | 'next'; auto: boolean }
 
@@ -39,6 +39,35 @@ export function nextPlan(pb: SkipPb | null | undefined, hasNext: boolean): { aut
   if (!n) return { auto: true, seconds: 8 };
   const s = Math.max(0, Math.min(60, parseInt(String(n.countdown), 10)));
   return { auto: !!n.enabled, seconds: Number.isFinite(s) ? s : 8 };
+}
+
+/** Minuter utan aktivitet innan "Tittar du fortfarande?" när servern inte skickar stillWatchingMinutes (som webben) */
+export const STILL_MINUTES = 150;
+
+/**
+ * Ska spelaren fråga "Tittar du fortfarande?" i stället för att starta nästa avsnitt av sig självt? Samma regel som
+ * webbens stillWatchingDue: autoNext.stillWatching = antal automatiska avsnitt i rad (0 = aldrig),
+ * stillWatchingMinutes = minuter utan aktivitet. count = automatiska starter sedan någon senast rörde skärmen,
+ * knapparna eller pausade/spolade, since = när det var (ms), now = nu (ms). En äldre server utan fältet (och en
+ * nedladdad titel utan nät) frågar aldrig.
+ */
+export function stillWatchingDue(pb: SkipPb | null | undefined, { count = 0, since = 0 }: { count?: number; since?: number } = {}, now = Date.now()): boolean {
+  const n = parseInt(String(pb?.autoNext?.stillWatching), 10);
+  if (!(n > 0)) return false;
+  if (count >= n) return true;
+  const m = parseInt(String(pb?.autoNext?.stillWatchingMinutes), 10);
+  const min = Number.isFinite(m) ? m : STILL_MINUTES;
+  return min > 0 && since > 0 && now - since >= min * 60e3;
+}
+
+/**
+ * Är en paus något användaren gjort (nollställer räkningen ovan)? Inte när avsnittet tagit slut eller är i sista
+ * sekunderna (spelaren pausar själv i slutet), och inte medan spelaren laddar eller buffrar (ready = false).
+ * Okänd längd: bara ended avgör.
+ */
+export function pauseIsActivity(o: { ready: boolean; ended: boolean; pos: number; duration: number }): boolean {
+  if (!o.ready || o.ended) return false;
+  return !(o.duration > 0) || !(o.pos >= o.duration - 1.5);
 }
 
 /** nextEpisode i /api/items/:id (bara avsnitt): image = relativ bildadress (/api/image/…) eller null */

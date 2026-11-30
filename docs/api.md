@@ -311,7 +311,7 @@ början om appen inte har ett eget val), `autoSkip` (`{ intro, recap, credits }`
 en kort nedräkning; `credits` = gå till nästa avsnitt när eftertexterna börjar) och `autoNext`
 (`{ enabled: bool, countdown: heltal sekunder, stillWatching: heltal, stillWatchingMinutes: heltal }`: efter
 `stillWatching` automatiska avsnitt i rad, eller `stillWatchingMinutes` minuter, utan aktivitet ska klienten fråga
-*Tittar du fortfarande?* i stället för att starta nästa; 0 = aldrig. Saknas fälten (äldre server) frågar webben inte). `/api/items/:id` har också `defaultAudio`/`defaultSub`, där
+*Tittar du fortfarande?* i stället för att starta nästa; 0 = aldrig. Saknas fälten (äldre server) frågar webben och Expo-appen inte). `/api/items/:id` har också `defaultAudio`/`defaultSub`, där
 `defaultSub` kan vara en PGS-bildundertext (webbspelaren ritar dem själv). Avsnitt har dessutom `nextEpisode`
 (`{ id, title, season, episode, image }` eller `null` när `nextId` saknas): `image` är avsnittets stillbild
 (`/api/image/<id>/thumb`), annars seriens bakgrund eller affisch, eller `null`. Webbspelaren visar det på kortet i

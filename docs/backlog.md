@@ -28,18 +28,20 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 - **Vad:** webbspelaren har sovtimer och frågar *Tittar du fortfarande?* (2026-11-30: efter kontots val
   `stillWatching`, förval 3 automatiska avsnitt i rad, eller 150 minuter utan aktivitet – `stillWatchingDue` i
-  `web/js/player/autoskip.js`). Apparna har inget av det: ingen sovtimer för video (inget om sovtimer i
-  `apps/apple/Shared/Player.swift`, `apps/automotive/.../PlayerScreen.kt` eller `apps/expo/src/screens/Player.tsx`) och
-  ingen fråga – de startar nästa avsnitt utan slut. Servern skickar redan valet i `/playback`
-  (`autoNext.stillWatching`, `autoNext.stillWatchingMinutes`; 0 = aldrig). Inte heller Windows-appens inbyggda spelare
+  `web/js/player/autoskip.js`). Expo-appen frågar sedan 2026-11-30 (`stillWatchingDue` i `apps/expo/src/skipcore.ts`,
+  räkningen i `Player.tsx`, `test/expo-still-watching.test.js`). Kvar: iPhone/Apple TV- och Android-appen frågar inte
+  utan startar nästa avsnitt utan slut, och ingen app har sovtimer för video (inget om sovtimer i
+  `apps/apple/Shared/Player.swift`, `apps/automotive/.../PlayerScreen.kt` eller `apps/expo/src/screens/Player.tsx`).
+  Servern skickar redan valet i `/playback` (`autoNext.stillWatching`, `autoNext.stillWatchingMinutes`; 0 = aldrig).
+  Inte heller Windows-appens inbyggda spelare
   (mpv, `native-next` i `web/js/player/native.js`) frågar – webben ser inte tangenterna i mpv-fönstret.
 - **Varför:** barnen somnar med iPaden och vuxna framför TV:n; då spelas avsnitt efter avsnitt hela natten, framsteget
   hamnar långt fram och skärmtiden räknas. Netflix frågar *Tittar du fortfarande?*.
-- **Filer:** apparnas spelare ovan och deras rena kärnor (`NextCore.swift`, `SkipCore.kt`, `apps/expo/src/skipcore.ts`
-  – samma regel som webbens `stillWatchingDue`), `test/contracts/apps.json` (fälten i `autoNext`).
-- **Klart när:** apparna räknar automatiska starter, nollställer vid tryck/fjärrkontroll och visar *Tittar du
-  fortfarande?* med samma inställning som webben (test av kärnan i varje app), och apparna har sovtimer för video som
-  webben.
+- **Filer:** apparnas spelare ovan och deras rena kärnor (`NextCore.swift`, `SkipCore.kt` – samma regel som webbens
+  och Expo-appens `stillWatchingDue`), `test/contracts/apps.json` (fälten i `autoNext`).
+- **Klart när:** (Expo klart; iPhone, Android, Windows och sovtimern för video kvar) apparna räknar automatiska
+  starter, nollställer vid tryck/fjärrkontroll och visar *Tittar du fortfarande?* med samma inställning som webben
+  (test av kärnan i varje app), och apparna har sovtimer för video som webben.
 
 ### 2. Ladda ner musik i apparna
 

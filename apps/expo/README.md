@@ -326,7 +326,9 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   Spolning i en omkodning: `src/seekcore.ts` (reglerna, testas i repots `test/expo-seek.test.js`) och `src/screens/Player.tsx`.
   Sammanfattning, intro, eftertexter och kortet för nästa avsnitt: `src/skipcore.ts` (reglerna, samma som webbens
   `web/js/player/autoskip.js`, och `nextCard` för kortets bild, nummer och namn; testas i repots `test/expo-skip.test.js`,
-  som jämför med webben) och `src/screens/Player.tsx`.
+  som jämför med webben) och `src/screens/Player.tsx`. *Tittar du fortfarande?*: `stillWatchingDue` och
+  `pauseIsActivity` i `src/skipcore.ts` (`test/expo-still-watching.test.js`, jämför med webben); räkningen (`AUTO`)
+  ligger i `Player.tsx` och gäller över avsnitten.
   Skärmtiden kvar i spelaren: `src/screenleft.ts` (testas i `test/expo-screenleft.test.js`).
 - **Texter:** skriv all text som syns på svenska i `t('…')` från `src/i18n.ts` (variabler `t('Säsong {n}', { n })`,
   plural `tn(n, '1 avsnitt', '{n} avsnitt')`) och lägg den engelska raden i `src/i18n-en.ts`. Finns texten redan i

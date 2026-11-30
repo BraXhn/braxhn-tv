@@ -7,14 +7,16 @@ import { C, R, TOUCH } from '../theme';
 import { imageFailed, imageToken, imageUrl, sxe, type MediaItem } from '../api';
 import { t, tn } from '../i18n';
 
-export function Button({ label, onPress, onPressIn, kind = 'ghost', icon, disabled, style, small }: {
+export function Button({ label, onPress, onPressIn, kind = 'ghost', icon, disabled, style, small, tvFocus }: {
   label: string; onPress?: () => void; onPressIn?: () => void; kind?: 'primary' | 'ghost' | 'danger';
   icon?: keyof typeof Ionicons.glyphMap; disabled?: boolean; style?: StyleProp<ViewStyle>; small?: boolean;
+  /** TV: knappen får fokus när den visas (fjärrkontrollens OK trycker den) */
+  tvFocus?: boolean;
 }) {
   const fg = kind === 'primary' ? C.onAccent : kind === 'danger' ? C.err : C.text;
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} onPressIn={onPressIn}
-      style={({ pressed }) => [s.btn, small && s.btnSmall, kind === 'primary' && s.btnPrimary, pressed && (kind === 'primary' ? s.btnPrimaryDown : s.btnDown), disabled && { opacity: 0.5 }, style]}>
+      hasTVPreferredFocus={tvFocus} style={({ pressed }) => [s.btn, small && s.btnSmall, kind === 'primary' && s.btnPrimary, pressed && (kind === 'primary' ? s.btnPrimaryDown : s.btnDown), disabled && { opacity: 0.5 }, style]}>
       {icon ? <Ionicons name={icon} size={small ? 15 : 17} color={fg} /> : null}
       <Text style={[s.btnText, { color: fg }]} numberOfLines={1}>{label}</Text>
     </Pressable>

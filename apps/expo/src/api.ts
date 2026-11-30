@@ -276,7 +276,7 @@ export interface Playback {
   intro?: { start: number; end: number } | null; credits?: number | null; remote?: boolean; audioSelected?: string | null;
   /** Kontots val (/api/me/playback-prefs): hoppa över av sig själv, och nästa avsnitt efter nedräkningen */
   recap?: { start: number; end: number } | null; autoSkip?: { intro?: boolean; recap?: boolean; credits?: boolean } | null;
-  autoNext?: { enabled: boolean; countdown: number } | null;
+  autoNext?: { enabled: boolean; countdown: number; stillWatching?: number; stillWatchingMinutes?: number } | null;
   /** TS-remux av en fil med öppen GOP (bara till AVPlayer, avp=1): spolning utanför bufferten startar om strömmen
    *  (seekcore.ts gopRestart). gopIdr: andra nyckelbilden – före den börjar filen på en IDR-bild */
   gop?: 'tc' | 'ra' | null; gopIdr?: number;

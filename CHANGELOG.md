@@ -1,6 +1,14 @@
 # Ändringar
 
 ## Ej utgiven
+- **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många
+  gånger i rad som kontot valt (*Mitt konto → Uppspelning*, förval 3), eller har ingen rört något på två och en halv
+  timme, visar kortet i slutet *Tittar du fortfarande?* med *Fortsätt titta* och *Stäng* i stället för nedräkningen
+  till nästa avsnitt. Eftertexternas automatiska nedräkning startar då inte heller, avsnittet spelar klart. Räkningen
+  börjar om vid tryck på skärmen eller spelarens knappar, paus och spolning (också med fjärrkontrollen, och med
+  låsskärmens knappar) och när man själv startar en titel. *Fortsätt titta* har fokus på TV. Svenska och engelska.
+  Samma regel som webben (`stillWatchingDue` i `apps/expo/src/skipcore.ts`), `test/expo-still-watching.test.js`
+  jämför med webbens modul fall för fall. Inte provat på en riktig telefon eller TV.
 - **Fortsätt lyssna: markera som färdig, ej påbörjad eller ta bort.** Ljudböcker och poddavsnitt i Fortsätt lyssna gick
   inte att ta bort ur hyllan. Nu har korten samma meny (⋮, högerklick, långtryck eller Menu-tangenten) som filmerna:
   *Markera som färdig* (boken räknas som utläst och dyker inte upp igen), *Markera som ej påbörjad* (positionen

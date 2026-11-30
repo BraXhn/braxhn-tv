@@ -234,6 +234,8 @@ const EN: Record<string, string> = {
   "Nästa avsnitt om {n} s": "Next episode in {n} s",
   "Specialavsnitt": "Specials",
   "Spela nu": "Play now",
+  "Tittar du fortfarande?": "Are you still watching?",
+  "Nästa avsnitt startar inte förrän du svarar.": "The next episode won't start until you answer.",
   "Här finns ingen musik, inga ljudböcker och inga poddar som den här profilen får lyssna på.": "There is no music, no audiobooks and no podcasts here that this profile may listen to.",
   "Här finns inget som den här profilen får se än.": "There is nothing here this profile may see yet.",
   "Håll inne för att ta bort": "Press and hold to remove",
