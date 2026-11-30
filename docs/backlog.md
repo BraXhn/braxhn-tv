@@ -50,23 +50,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** nästa/föregående på låsskärmen och i hörlurarna byter låt i kön (även med låtradio), böcker och poddar
   behåller spola ±15/30 s, och ett test med `test/helpers/expo-fakes.mjs` visar vilka knappar som skickas.
 
-### 3. Musikappar (Subsonic): okända anrop, låtradio och delad kö
-
-- **Vad:** en metod som inte finns svarar HTTP 404 med serverns vanliga JSON-fel, inte ett Subsonic-svar (uppmätt
-  2026-11-29: `/rest/getPlayQueue` och `/rest/getSimilarSongs2` → 404). Subsonic-API:t svarar annars med
-  `status="failed"`. Saknas helt (listan `api('…')` i `server/routes/subsonic.js`): `getSimilarSongs`/`getSimilarSongs2`
-  (låtradio, *Instant mix* i Symfonium), `getPlayQueue`/`savePlayQueue` (fortsätt kön på en annan enhet) och
-  `getBookmarks`/`createBookmark`. Ljudanalysen har redan `sonic.similarTracks` och `sonic.radio`, och kön finns i
-  `server/musicqueue.js`. Ersätter raden om `savePlayQueue` under *Idéer*.
-- **Varför:** jämförelsen säger att Symfonium och Amperfy är bästa sättet att lyssna i mobilen i dag. Låtradio och att
-  fortsätta kön mellan telefonen och webben är det Plexamp gör bäst; hur apparna hanterar 404 är inte provat.
-- **Filer:** `server/routes/subsonic.js`, `server/subsonic.js`, `server/sonic.js`, `server/musicqueue.js`,
-  `test/subsonic.test.js`.
-- **Klart när:** okända metoder svarar som Subsonic (fel 0 i XML och JSON), `getSimilarSongs2` ger låtar från
-  ljudanalysen som profilen får se, `savePlayQueue`/`getPlayQueue` läser och skriver samma kö som webben, och testerna
-  täcker alla tre.
-
-### 4. Somnar man framför: sovtimer för video i apparna och *Tittar du fortfarande?*
+### 3. Somnar man framför: sovtimer för video i apparna och *Tittar du fortfarande?*
 
 - **Vad:** webbspelaren har sovtimer, men ingen av apparna har det för video (inget om sovtimer i
   `apps/apple/Shared/Player.swift`, `apps/automotive/.../PlayerScreen.kt` eller `apps/expo/src/screens/Player.tsx`).
@@ -80,7 +64,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   fortfarande?* (webben och apparna, samma inställning), apparna har sovtimer för video som webben, och ett
   webbtest visar att fjärde avsnittet inte startar av sig självt.
 
-### 5. Ladda ner musik i apparna
+### 4. Ladda ner musik i apparna
 
 - **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
   och podd (`AudioDownloadCore.kt`, `OfflineAudio.kt`), Expo-appen `'movie' | 'episode' | 'book'` (`Kind` i
@@ -94,7 +78,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
   med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
 
-### 6. Blanda en serie
+### 5. Blanda en serie
 
 - **Vad:** seriesidan har *Spela/Fortsätt*, men ingen *Blanda* (`showView` i `web/js/views/item.js`). *Blanda* finns bara
   i biblioteket och ger en enda slumpad titel (`/api/libraries/:id/shuffle`, `libfilter.shuffle`); efter det avsnittet
@@ -106,7 +90,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** *Blanda* på seriesidan (och säsongen) startar ett slumpat avsnitt, nästa avsnitt fortsätter i samma
   slumpade ordning utan upprepning, *Fortsätt titta* rubbas inte för resten av serien, och ett webbtest visar ordningen.
 
-### 7. Låttexter i apparna
+### 6. Låttexter i apparna
 
 - **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
   har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
@@ -117,7 +101,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
   när den saknas.
 
-### 8. Expo-appen: ladda ner poddavsnitt
+### 7. Expo-appen: ladda ner poddavsnitt
 
 - **Vad:** Expo-appen laddar ner filmer, avsnitt och ljudböcker men inte poddavsnitt (`Kind` i
   `apps/expo/src/offlinecore.ts`); Android- och iPhone-appen gör det redan (`AudioDownloadCore.kt`, `OfflineAudio.swift`).
@@ -160,7 +144,7 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   livstecken – kort efter start eller spolning, och med en långsam omkodning, kan några sekunder av pausen räknas
   (inte uppmätt med omkodning; remux hemma fyllde bufferten på 6 s och räknade 0 s).
 - Sovtimern i videospelaren tonar ner med `video.volume`; med Nattläge/Tydligare dialog (Web Audio, `player/comfort.js`)
-  är nedtoningen inte provad (apparnas sovtimer för video är punkt 5 i *Näst på tur*).
+  är nedtoningen inte provad (apparnas sovtimer för video är punkt 3 i *Näst på tur*).
 - Engelska i servern, det som är kvar: fel med variabler som saknar nyckel i `web/i18n/en.js` (t.ex. bibliotekets
   mappfel i `server/routes/library.js`, Sonarr/Radarr i `server/routes/health.js`), administratörens tekniska fel
   (ffmpeg, nätet, IPTV) och diskens namn i disklarmet (`server/diskmon.js`, *Konfiguration*). Fältet `weekday` i
@@ -250,6 +234,13 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-30: Musikappar (Subsonic): okända anrop, låtradio och delad kö (förut punkt 3 i *Näst på tur*), gren
+  `team/subsonic-2026-11-30`. Okända metoder svarade HTTP 404 (HEAD dessutom med serverns JSON-fel); nu HTTP 200 med
+  Subsonic-fel 0 i XML eller JSON (även `f` i formulärkroppen och HEAD), efter inloggningen. Nya metoder:
+  `getSimilarSongs`/`getSimilarSongs2` (`sonic.radio`, startlåten utesluten), `getPlayQueue`/`savePlayQueue` och
+  OpenSubsonic `getPlayQueueByIndex`/`savePlayQueueByIndex` (tillägget `indexBasedQueue`) mot samma kö som webben
+  (`musicqueue.saveFromApp`, `music_queue.client` för `changedBy`), och `getBookmarks`/`createBookmark`/`deleteBookmark`
+  (tabellen `subsonic_bookmarks`). `test/subsonic.test.js`: 3 nya tester och det om okända metoder utökat – alla föll före.
 - 2026-11-29: Luckor efter öppen GOP och Apples spelare, gren `team/uppspelning-rest-2026-11-29`. (1) Safari kodade om
   vid spolning till filmens första GOP i en `tc`-remux; nu `tcRestart` (`web/js/player/hlsconfig.js`) med samma regel
   som `SeekCore.gopRestart` (jämförs med Expo-appens i testet). (2) Testsamlingens `apple-app`/`apple-tv` saknade

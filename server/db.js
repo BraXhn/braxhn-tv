@@ -470,6 +470,12 @@ db.exec(`CREATE TABLE IF NOT EXISTS music_queue(user_id INTEGER PRIMARY KEY REFE
   updated INTEGER NOT NULL);`);
 // Boken eller poddavsnittet som spelades sist i stället för musik (JSON { kind, id }); positionen är profilens framsteg
 addCol('music_queue', 'spoken', 'TEXT');
+// Appen som sparade kön sist (Subsonic: savePlayQueue → changedBy i getPlayQueue); NULL = BraXhn TV själv
+addCol('music_queue', 'client', 'TEXT');
+// Bokmärken från musikappar (Subsonic createBookmark/getBookmarks): en position (ms) per låt och profil
+db.exec(`CREATE TABLE IF NOT EXISTS subsonic_bookmarks(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE, position INTEGER NOT NULL, comment TEXT,
+  created INTEGER NOT NULL, changed INTEGER NOT NULL, PRIMARY KEY(user_id, track_id));`);
 
 // Originaltitel från TMDB (sökbar: "Le Fabuleux Destin d'Amélie Poulain" hittar Amélie)
 addCol('items', 'original_title', 'TEXT');

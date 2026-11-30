@@ -1,6 +1,16 @@
 # Ändringar
 
 ## Ej utgiven
+- **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
+  (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
+  låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är
+  samma kö som i webben och Expo-appen: lyssna i telefonen, öppna webben och fortsätt där du var, eller tvärtom.
+  Upprepningen följer med, och låtradion när appen sparar samma kö som den fick. OpenSubsonic-tillägget
+  `indexBasedQueue` (`getPlayQueueByIndex`/`savePlayQueueByIndex`) pekar ut rätt plats även när samma låt ligger två
+  gånger i kön. Bokmärken i låtar (`getBookmarks`/`createBookmark`/`deleteBookmark`) sparas per profil. Metoder som
+  inte finns svarade HTTP 404 (med HEAD dessutom serverns eget JSON-fel), som appar kan tolka som att servern är fel
+  inställd; nu svarar de som Subsonic: HTTP 200 med `status="failed"` och fel 0, i XML eller JSON som appen bad om.
+  `test/subsonic.test.js`.
 - **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
   redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i

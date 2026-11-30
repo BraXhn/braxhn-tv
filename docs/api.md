@@ -583,6 +583,9 @@ med mellan enheter. Apparna kan använda samma adresser.
   musiken (webben gör det när talet startar; positionen sparas som vanligt med `/progress`). En vanlig kö tar bort det.
 - `DELETE /api/me/queue` tar bort kön (webben och Expo-appen gör det när spelaren stängs med ✕). Expo-appen sparar en
   bok eller ett avsnitt med `spoken` när det startar, som webben.
+- Musikappar (Subsonic) läser och skriver samma kö med `getPlayQueue`/`savePlayQueue` (och OpenSubsonic
+  `getPlayQueueByIndex`/`savePlayQueueByIndex`); appen som sparade kön sist visas där som `changedBy` (*BraXhn TV* när
+  webben eller apparna sparade). En kö från en musikapp behåller upprepningen, och låtradion bara om låtarna är desamma.
 
 ## Bibliotekets filter: `/api/libraries/:id/items`, `/facets`, `/shuffle`
 

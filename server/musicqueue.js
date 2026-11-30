@@ -61,23 +61,25 @@ export function load(uid) {
   if (tracks[idx].duration > 0 && pos > tracks[idx].duration - 1) pos = 0;
   return { tracks, idx, pos, repeat: !!r.rep, radio, spoken: null, updated: r.updated };
 }
+/** Musikappen som sparade kön sist (Subsonics changedBy), null om BraXhn TV själv sparade den */
+export const clientOf = (uid) => get('SELECT client FROM music_queue WHERE user_id=?', uid)?.client || null;
 
 /**
  * Sparar kön. b = { ids, idx, pos, repeat, radio: { seed: { trackId | albumId | artistId }, name }, uid }, eller
  * { ids: [], spoken: { kind: 'book' | 'podcast', id }, uid } för en bok eller ett avsnitt (ersätter musiken).
  * uid (webben skickar det) måste vara den inloggade – en flik från före ett profilbyte får inte skriva över den nya
  * profilens kö (409 med code other_profile, som otherProfile i server/http/context.js). Tom lista tar bort kön.
- * Fel: { status, error, code? }.
+ * client = musikappen som sparar (Subsonic, visas som changedBy); webben skickar inget. Fel: { status, error, code? }.
  */
-export function save(uid, b) {
+export function save(uid, b, { client = null } = {}) {
   if (!b || typeof b !== 'object' || Array.isArray(b)) return { status: 400, error: 'Ogiltig kö' };
   if (b.uid != null && Number(b.uid) !== uid) return { status: 409, error: 'Kön hör till en annan profil', code: 'other_profile' };
   if (b.spoken != null) {
     const s = b.spoken;
     if (typeof s !== 'object' || !KINDS.includes(s.kind) || !okId(s.id)) return { status: 400, error: 'Ogiltig kö' };
-    run(`INSERT INTO music_queue(user_id, tracks, idx, pos, rep, radio, spoken, updated) VALUES(?,'[]',0,0,0,NULL,?,?)
-      ON CONFLICT(user_id) DO UPDATE SET tracks='[]', idx=0, pos=0, rep=0, radio=NULL, spoken=excluded.spoken, updated=excluded.updated`,
-      uid, JSON.stringify({ kind: s.kind, id: s.id }), now());
+    run(`INSERT INTO music_queue(user_id, tracks, idx, pos, rep, radio, spoken, updated, client) VALUES(?,'[]',0,0,0,NULL,?,?,?)
+      ON CONFLICT(user_id) DO UPDATE SET tracks='[]', idx=0, pos=0, rep=0, radio=NULL, spoken=excluded.spoken, updated=excluded.updated, client=excluded.client`,
+      uid, JSON.stringify({ kind: s.kind, id: s.id }), now(), client);
     return null;
   }
   if (!Array.isArray(b.ids) || !b.ids.every(okId)) return { status: 400, error: 'Ogiltig kö' };
@@ -96,9 +98,20 @@ export function save(uid, b) {
     for (const k of ['trackId', 'albumId', 'artistId']) if (okId(s[k])) seed[k] = s[k];
     if (Object.keys(seed).length) radio = { seed, name: String(b.radio.name || '').slice(0, 200) };
   }
-  run(`INSERT INTO music_queue(user_id, tracks, idx, pos, rep, radio, updated) VALUES(?,?,?,?,?,?,?)
-    ON CONFLICT(user_id) DO UPDATE SET tracks=excluded.tracks, idx=excluded.idx, pos=excluded.pos, rep=excluded.rep, radio=excluded.radio, spoken=NULL, updated=excluded.updated`,
-    uid, JSON.stringify(ids), idx, pos, b.repeat ? 1 : 0, radio ? JSON.stringify(radio) : null, now());
+  run(`INSERT INTO music_queue(user_id, tracks, idx, pos, rep, radio, updated, client) VALUES(?,?,?,?,?,?,?,?)
+    ON CONFLICT(user_id) DO UPDATE SET tracks=excluded.tracks, idx=excluded.idx, pos=excluded.pos, rep=excluded.rep, radio=excluded.radio, spoken=NULL, updated=excluded.updated, client=excluded.client`,
+    uid, JSON.stringify(ids), idx, pos, b.repeat ? 1 : 0, radio ? JSON.stringify(radio) : null, now(), client);
   return null;
+}
+
+/**
+ * Kön från en musikapp (Subsonic savePlayQueue): appen känner inte till upprepning och låtradio, så upprepningen behålls,
+ * och låtradion behålls bara när låtarna är exakt desamma som förut (appen sparar om kön den fick). Tom lista tar bort kön.
+ */
+export function saveFromApp(uid, { ids, idx, pos, client }) {
+  const r = get('SELECT tracks, rep, radio FROM music_queue WHERE user_id=?', uid);
+  let radio = null;
+  if (r?.radio && r.tracks === JSON.stringify(ids)) { try { radio = JSON.parse(r.radio); } catch {} }
+  return save(uid, { ids, idx, pos, repeat: !!r?.rep, radio }, { client });
 }
 export function clear(uid) { run('DELETE FROM music_queue WHERE user_id=?', uid); }

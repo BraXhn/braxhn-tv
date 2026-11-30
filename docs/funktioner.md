@@ -264,7 +264,7 @@ Varje person kan koppla ListenBrainz (med sin användartoken) och Last.fm under 
 
 ### Musikappar (Subsonic)
 
-Lyssna på musiken i färdiga musikappar: Symfonium (Android, Android Auto), Amperfy och play:Sub (iPhone med CarPlay), Feishin och Supersonic (dator) eller Sonos via Music Assistant. Servern talar Subsonic/OpenSubsonic-API:t under `/rest`. Var och en skapar ett eget *lösenord för musikappar* under Mitt konto – det ger bara tillgång till musiken. Favoriter, spellistor (även de smarta), låttexter och scrobbling är desamma som i webben. Se *Musikappar (Subsonic)* i [guide.md](guide.md).
+Lyssna på musiken i färdiga musikappar: Symfonium (Android, Android Auto), Amperfy och play:Sub (iPhone med CarPlay), Feishin och Supersonic (dator) eller Sonos via Music Assistant. Servern talar Subsonic/OpenSubsonic-API:t under `/rest`. Var och en skapar ett eget *lösenord för musikappar* under Mitt konto – det ger bara tillgång till musiken. Favoriter, betyg, spellistor (även de smarta), låttexter, scrobbling och kön är desamma som i webben – börja en kö i webben och fortsätt i appen, eller tvärtom. *Instant mix* i appen ger samma låtradio som webben. Se *Musikappar (Subsonic)* i [guide.md](guide.md).
 
 ### Ljudböcker
 

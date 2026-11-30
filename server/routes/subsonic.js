@@ -29,6 +29,7 @@ import * as music from '../music.js';
 import * as listen from '../listening.js';
 import * as mmeta from '../musicmeta.js';
 import * as sonic from '../sonic.js';
+import * as mqueue from '../musicqueue.js';
 import * as scrobble from '../scrobble.js';
 import * as screen from '../screentime.js';
 import { sendSized } from '../imgsize.js';
@@ -52,14 +53,15 @@ function reply(c, P, payload, err = null) {
   const r = S.render(payload, P?.get('f'), err);
   send(c.res, err?.http || 200, r.body, { 'Content-Type': r.type });
 }
-/** Registrerar en Subsonic-metod för /rest/<namn> och /rest/<namn>.view (GET och POST; HEAD för strömmar och bilder). */
-function api(name, fn, { pub = false, head = false } = {}) {
-  const handler = async (c) => {
+/** Handler för en Subsonic-metod: inloggning, parametrar och svaret (eller felet) i det format appen bad om. */
+function handler(fn, { pub = false, write = false } = {}) {
+  return async (c) => {
     let P = c.q;
     try {
       if (!S.enabled()) throw E(0, 'Musikappar (Subsonic) är avstängda på servern', 403);
       P = await params(c);
       if (!pub) c.user = login(c, P);
+      if (write && c.req.method === 'HEAD') throw E(0, 'Använd GET eller POST för att ändra något'); // HEAD ändrar aldrig
       const out = await fn(c, P);
       if (out !== undefined && !c.res.headersSent) reply(c, P, out);
     } catch (e) {
@@ -67,7 +69,14 @@ function api(name, fn, { pub = false, head = false } = {}) {
       if (!c.res.headersSent) reply(c, P, null, e);
     }
   };
-  for (const m of ['GET', 'POST', ...(head ? ['HEAD'] : [])]) route(m, `/rest/${name}(?:\\.view)?`, sub, handler);
+}
+// HEAD för alla metoder (strömmar och bilder, men även appar som kollar servern med HEAD): samma svar utan kropp.
+// Metoder som ändrar något (write) gör ingenting på HEAD.
+const METHODS = ['GET', 'POST', 'HEAD'];
+/** Registrerar en Subsonic-metod för /rest/<namn> och /rest/<namn>.view. */
+function api(name, fn, opts) {
+  const h = handler(fn, opts);
+  for (const m of METHODS) route(m, `/rest/${name}(?:\\.view)?`, sub, h);
 }
 function login(c, P) {
   const ip = clientIp(c.req), trusted = isTrusted(c.req);
@@ -246,7 +255,8 @@ const nowSec = () => now();
 api('ping', () => ({}));
 api('getLicense', () => ({ license: { valid: true, email: '', licenseExpires: '2099-12-31T00:00:00.000Z' } }));
 api('getOpenSubsonicExtensions', () => ({ openSubsonicExtensions: [
-  { name: 'apiKeyAuthentication', versions: [1] }, { name: 'formPost', versions: [1] }, { name: 'songLyrics', versions: [1] }, { name: 'transcodeOffset', versions: [1] },
+  { name: 'apiKeyAuthentication', versions: [1] }, { name: 'formPost', versions: [1] }, { name: 'indexBasedQueue', versions: [1] }, { name: 'songLyrics', versions: [1] },
+  { name: 'transcodeOffset', versions: [1] },
 ] }), { pub: true });
 api('getUser', (c, P) => {
   const name = P.get('username');
@@ -449,7 +459,7 @@ api('createPlaylist', (c, P) => {
   if (get('SELECT COUNT(*) AS n FROM playlists WHERE user_id=?', c.user.id).n >= 200) throw E(0, 'För många spellistor');
   const id = tx(() => { const id = Number(run('INSERT INTO playlists(user_id,name,created,changed) VALUES(?,?,?,?)', c.user.id, name, nowSec(), nowSec()).lastInsertRowid); setItems(id, ids, c.user.id); return id; });
   return playlistPayload(c, 'pl-' + id);
-});
+}, { write: true });
 api('updatePlaylist', (c, P) => {
   const p = ownPlaylist(c.user.id, need(P, 'playlistId'));
   const add = songIds(P, 'songIdToAdd');
@@ -464,8 +474,8 @@ api('updatePlaylist', (c, P) => {
     run('UPDATE playlists SET changed=? WHERE id=?', nowSec(), p.id);
   });
   return {};
-});
-api('deletePlaylist', (c, P) => { const p = ownPlaylist(c.user.id, need(P, 'id')); run('DELETE FROM playlists WHERE id=?', p.id); return {}; });
+}, { write: true });
+api('deletePlaylist', (c, P) => { const p = ownPlaylist(c.user.id, need(P, 'id')); run('DELETE FROM playlists WHERE id=?', p.id); return {}; }, { write: true });
 
 // ---------- stjärnor (favoriter) ----------
 function starTargets(P) {
@@ -484,7 +494,7 @@ api('star', (c, P) => {
     for (const id of t.ar) if (rowOk(uid, 'artists', id)) run('INSERT OR IGNORE INTO artist_stars(user_id,artist_id,created) VALUES(?,?,?)', uid, id, at);
   });
   return {};
-});
+}, { write: true });
 api('unstar', (c, P) => {
   const t = starTargets(P), uid = c.user.id;
   tx(() => {
@@ -493,7 +503,7 @@ api('unstar', (c, P) => {
     for (const id of t.ar) run('DELETE FROM artist_stars WHERE user_id=? AND artist_id=?', uid, id);
   });
   return {};
-});
+}, { write: true });
 // Egna betyg (server/ratings.js): Subsonic använder heltal 1–5, 0 tar bort. Artister har inga betyg (svaret är ändå ok).
 api('setRating', (c, P) => {
   const r = idOf(need(P, 'id')), v = String(need(P, 'rating')).trim(), uid = c.user.id;
@@ -505,7 +515,7 @@ api('setRating', (c, P) => {
   ratings.set(uid, kind, r.id, +v * 2);
   listen.clearSmartCache(); // smarta listor med "Mitt betyg"
   return {};
-});
+}, { write: true });
 function starred(c, P) {
   const uid = c.user.id, lib = folder(P, uid), fa = libFilter(uid, 'ar.library_id');
   return {
@@ -536,7 +546,7 @@ api('scrobble', (c, P) => {
     scrobble.listened(c.user, r.id, ts, at);
   });
   return {};
-});
+}, { write: true });
 
 // ---------- strömmar, nedladdning, omslag och låttexter ----------
 function raw(c, t, attachment) {
@@ -564,13 +574,13 @@ api('stream', (c, P) => {
   const off = parseFloat(P.get('timeOffset'));
   if (off > 0) q.set('ss', String(off));
   music.streamTrack(c.req, c.res, t, q, c.user.id);
-}, { head: true });
+});
 // Nedladdning (offline i appen) kräver rätten att ladda ner (perms.js) – strömning fungerar ändå
 api('download', (c, P) => {
   const t = trackFile(P, c.user.id);
   if (!canDownload(c.user.id)) throw E(50, 'Ditt konto får inte ladda ner', 403);
   raw(c, t, true);
-}, { head: true });
+});
 api('getCoverArt', async (c, P) => {
   const v = need(P, 'id'), r = idOf(v), size = int(P.get('size'), 0, 0, 4000);
   let alb = null;
@@ -587,7 +597,7 @@ api('getCoverArt', async (c, P) => {
   const f = alb && rowOk(c.user.id, 'albums', alb) ? music.coverPath(alb) : null;
   if (!f) throw E(70, 'Omslaget finns inte', 404);
   if (!await sendSized(c.res, f, size ? String(size) : null, 'private, max-age=604800')) throw E(70, 'Omslaget finns inte', 404);
-}, { head: true });
+});
 api('getLyrics', async (c, P) => {
   const a = String(P.get('artist') || '').trim(), ti = String(P.get('title') || '').trim();
   if (!ti) return { lyrics: {} };
@@ -608,9 +618,92 @@ api('getLyricsBySongId', async (c, P) => {
   return { lyricsList: { structuredLyrics: [{ displayArtist: who || undefined, displayTitle: t.title, lang: 'und', synced: l.synced, offset: 0,
     line: l.lines.map(x => (l.synced ? { start: Math.round(x.t * 1000), value: x.text } : { value: x.text })) }] } };
 });
-// Allt annat under /rest/: inte inbyggt (podcaster, radio, delning, jukebox …)
-route('GET', '/rest/.*', sub, (c) => reply(c, c.q, null, E(0, 'Funktionen stöds inte av BraXhn TV', 404)));
-route('POST', '/rest/.*', sub, (c) => reply(c, c.q, null, E(0, 'Funktionen stöds inte av BraXhn TV', 404)));
+// ---------- låtradio ----------
+// Instant mix (Symfonium m.fl.): samma låtradio som webben (sonic.radio – ljudanalysen, eller artist och genre när
+// låtarna inte är analyserade än). id kan vara en låt, ett album eller en artist i båda metoderna. Startlåten tas
+// inte med: appen spelar den redan. Bara låtar i bibliotek som profilen får se (startpunkten och svaret).
+function similar(c, P) {
+  const r = idOf(need(P, 'id'));
+  const table = { tr: 'tracks', al: 'albums', ar: 'artists' }[r?.kind];
+  if (!table || !rowOk(c.user.id, table, r.id)) throw NOT_FOUND('Låten, albumet eller artisten');
+  const count = int(P.get('count'), 50, 1, 100);
+  const seed = r.kind === 'tr' ? { trackId: r.id } : r.kind === 'al' ? { albumId: r.id } : { artistId: r.id };
+  const out = sonic.radio({ ...seed, exclude: r.kind === 'tr' ? [r.id] : [], count, uid: c.user.id });
+  return songsByIds(c.user.id, (out?.trackList || []).map(t => t.id).filter(id => id !== seed.trackId));
+}
+api('getSimilarSongs', (c, P) => ({ similarSongs: { song: similar(c, P) } }));
+api('getSimilarSongs2', (c, P) => ({ similarSongs2: { song: similar(c, P) } }));
+
+// ---------- kön (delas med webben och Expo-appen: server/musicqueue.js) ----------
+// Subsonic räknar positionen i ms, kön i BraXhn TV i sekunder. En ljudbok eller ett poddavsnitt i kön syns inte här
+// (bara musik nås via /rest) – appen får då ingen kö, och sparar den en kö ersätter den boken som i webben.
+// getPlayQueue pekar ut låten med current (id); är samma låt med flera gånger gäller den första. Index-varianten
+// (OpenSubsonic indexBasedQueue) pekar ut platsen exakt.
+function queueOut(c, byIndex) {
+  const q = mqueue.load(c.user.id);
+  if (!q.tracks.length) return {};
+  const entry = songsByIds(c.user.id, q.tracks.map(t => t.id));
+  if (entry.length !== q.tracks.length) return {}; // bör inte hända: båda filtrerar på profilens bibliotek
+  const head = { position: Math.round(q.pos * 1000), username: c.user.name, changed: iso(q.updated), changedBy: mqueue.clientOf(c.user.id) || 'BraXhn TV' };
+  return byIndex ? { playQueueByIndex: { currentIndex: q.idx, ...head, entry } } : { playQueue: { current: entry[q.idx].id, ...head, entry } };
+}
+function queueIn(c, P, byIndex) {
+  const ids = songIds(P, 'id');
+  const uid = c.user.id;
+  if (ids.length > 5000) throw E(0, 'Kön är för lång (högst 5000 låtar)');
+  if (!ids.length) { mqueue.clear(uid); return {}; }
+  for (const id of new Set(ids)) if (!rowOk(uid, 'tracks', id)) throw NOT_FOUND('Låten');
+  let idx = 0;
+  if (byIndex) {
+    const v = P.get('currentIndex');
+    if (v != null && v !== '') { idx = Number(v); if (!Number.isInteger(idx) || idx < 0 || idx >= ids.length) throw E(0, 'currentIndex finns inte i kön'); }
+  } else if (P.get('current')) {
+    const cur = idOf(P.get('current'), 'tr');
+    idx = cur ? ids.indexOf(cur.id) : -1;
+    if (idx < 0) throw E(0, 'Låten i current finns inte i kön');
+  }
+  const ms = Number(P.get('position') || 0);
+  const client = String(P.get('c') || '').replace(/[\u0000-\u001f]/g, '').slice(0, 60) || null;
+  const e = mqueue.saveFromApp(uid, { ids, idx, pos: Number.isFinite(ms) && ms > 0 ? ms / 1000 : 0, client });
+  if (e) throw E(0, e.error);
+  return {};
+}
+api('getPlayQueue', (c) => queueOut(c, false));
+api('getPlayQueueByIndex', (c) => queueOut(c, true));
+api('savePlayQueue', (c, P) => queueIn(c, P, false), { write: true });
+api('savePlayQueueByIndex', (c, P) => queueIn(c, P, true), { write: true });
+
+// ---------- bokmärken ----------
+// En position (ms) per låt och profil, sparad för musikappen (ljudböcker och poddar nås inte via /rest, så de
+// har egna bokmärken och positioner i BraXhn TV). Låtar som profilen inte längre får se visas inte.
+api('getBookmarks', (c) => {
+  const uid = c.user.id;
+  const rows = all('SELECT track_id, position, comment, created, changed FROM subsonic_bookmarks WHERE user_id=? ORDER BY changed DESC LIMIT 1000', uid);
+  const byId = new Map(songsByIds(uid, rows.map(r => r.track_id)).map(s => [s.id, s]));
+  return { bookmarks: { bookmark: rows.filter(r => byId.has('tr-' + r.track_id)).map(r => ({ position: r.position, username: c.user.name, comment: r.comment ?? undefined,
+    created: iso(r.created), changed: iso(r.changed), entry: byId.get('tr-' + r.track_id) })) } };
+});
+api('createBookmark', (c, P) => {
+  const t = trackFile(P, c.user.id);
+  const ms = Number(need(P, 'position'));
+  if (!Number.isFinite(ms) || ms < 0) throw E(10, 'Parametern position ska vara millisekunder');
+  const comment = P.get('comment') ? String(P.get('comment')).slice(0, 500) : null, at = nowSec();
+  if (get('SELECT COUNT(*) AS n FROM subsonic_bookmarks WHERE user_id=?', c.user.id).n >= 1000 && !get('SELECT 1 FROM subsonic_bookmarks WHERE user_id=? AND track_id=?', c.user.id, t.id)) throw E(0, 'För många bokmärken – ta bort några först');
+  run(`INSERT INTO subsonic_bookmarks(user_id, track_id, position, comment, created, changed) VALUES(?,?,?,?,?,?)
+    ON CONFLICT(user_id, track_id) DO UPDATE SET position=excluded.position, comment=excluded.comment, changed=excluded.changed`, c.user.id, t.id, Math.round(ms), comment, at, at);
+  return {};
+}, { write: true });
+api('deleteBookmark', (c, P) => {
+  const r = idOf(need(P, 'id'), 'tr');
+  if (!r) throw NOT_FOUND('Låten');
+  run('DELETE FROM subsonic_bookmarks WHERE user_id=? AND track_id=?', c.user.id, r.id);
+  return {};
+}, { write: true });
+
+// Allt annat under /rest/: inte inbyggt (podcaster, radio, delning, jukebox …). Som alla Subsonic-fel: HTTP 200 med
+// status="failed" och kod 0, i det format appen bad om (även f i formulärkroppen), efter inloggningen.
+const unsupported = handler(() => { throw E(0, 'Funktionen stöds inte av BraXhn TV'); });
+for (const m of METHODS) route(m, '/rest/.*', sub, unsupported);
 
 // ---------- Mitt konto: app-lösenord för musikappar ----------
 const accountInfo = (c) => ({ enabled: S.enabled(), username: c.user.name, atHome: isTrusted(c.req), ...S.info(c.user.id),

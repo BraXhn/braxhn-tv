@@ -563,11 +563,33 @@ t('låttexter: getLyrics och getLyricsBySongId (synkade rader i ms)', async () =
   assert.deepEqual((await json('getLyricsBySongId', { id: `tr-${IDS.dq}` })).body.lyricsList.structuredLyrics, []);
 });
 
-t('okända metoder och .view-suffix', async () => {
+t('okända metoder och .view-suffix: Subsonic-fel 0 med HTTP 200 i det format appen bad om', async () => {
   assert.equal((await rest('ping.view')).ok, true);
+  // Subsonic svarar alltid HTTP 200 med status="failed" – en app som får 404 tror att servern är fel inställd
   const u = await json('getPodcasts');
-  assert.equal(u.code, 0); assert.equal(u.http, 404);
+  assert.equal(u.http, 200); assert.equal(u.ok, false); assert.equal(u.code, 0);
   assert.match(u.body.error.message, /stöds inte/);
+  const x = await rest('getInternetRadioStations.view');
+  assert.equal(x.http, 200); assert.equal(x.code, 0); assert.match(x.ct, /text\/xml/);
+  wellFormed(x.text);
+  // f=json i formulärkroppen (OpenSubsonic formPost) gäller även okända metoder
+  const p = await rest('getPodcasts', {}, { post: true, f: 'json' });
+  assert.equal(p.http, 200); assert.match(p.ct, /json/); assert.equal(p.code, 0);
+  // HEAD: Subsonic-svar (utan kropp) i stället för serverns JSON-fel
+  for (const m of ['getPodcasts', 'ping.view']) {
+    const q = new URLSearchParams({ u: 'anna', p: creds[ANNA], v: '1.16.1', c: 'testklient', f: 'json' });
+    const r = await fetch(`${B}/rest/${m}?${q}`, { method: 'HEAD' });
+    assert.equal(r.status, 200, 'HEAD ' + m); assert.match(r.headers.get('content-type'), /json/, 'HEAD ' + m);
+  }
+  // Okänd metod med fel lösenord: inloggningen prövas först (40), som för alla metoder
+  S.resetLimits();
+  assert.equal((await json('getPodcasts', { u: 'anna', p: 'fel' }, { as: 'none' })).code, 40);
+  S.resetLimits();
+  // Metoderna som tidigare saknades är inte längre okända
+  for (const m of ['getSimilarSongs', 'getSimilarSongs2', 'getPlayQueue', 'savePlayQueue', 'getPlayQueueByIndex', 'savePlayQueueByIndex', 'getBookmarks', 'createBookmark', 'deleteBookmark']) {
+    const r = await json(m);
+    assert.doesNotMatch(r.body.error?.message || '', /stöds inte/, m + ' ska finnas');
+  }
 });
 
 t('egna betyg: setRating för låtar och album, userRating i svaren, webben och smarta listor ser samma betyg', async () => {
@@ -599,4 +621,120 @@ t('egna betyg: setRating för låtar och album, userRating i svaren, webben och 
   // 0 tar bort
   assert.equal((await json('setRating', { id: `tr-${IDS.dq}`, rating: 0 })).ok, true);
   assert.equal((await json('getSong', { id: `tr-${IDS.dq}` })).body.song.userRating, undefined);
+});
+
+// ---------- låtradio, delad kö och bokmärken ----------
+const sonic = await import('../server/sonic.js');
+const ids = (list) => (list || []).map(s => s.id);
+
+t('getSimilarSongs2 och getSimilarSongs: låtradion från ljudanalysen, bara låtar profilen får se', async () => {
+  await sonic.runAll();
+  sonic.index(true); // indexet byggs annars om högst var 20:e sekund (det byggdes redan av getArtistInfo2 ovan)
+  assert.equal(D.get('SELECT COUNT(*) AS n FROM track_sonic WHERE ok=1').n, 3, 'alla tre låtarna analyserade');
+  // Från en låt: startlåten är inte med (appen spelar den redan), högst count låtar
+  const s2 = await both('getSimilarSongs2', { id: `tr-${IDS.dq}` });
+  const got = ids(s2.json.similarSongs2.song);
+  assert.ok(!got.includes(`tr-${IDS.dq}`), 'startlåten ingår inte');
+  // Robyn (annan artist och genre) kommer bara med via ljudanalysen – reserven utan analys tar samma artist och genre
+  assert.deepEqual([...got].sort(), [`tr-${IDS.km}`, `tr-${IDS.rob}`].sort());
+  assert.match(s2.xml, /<similarSongs2><song id="tr-/);
+  assert.equal((await json('getSimilarSongs2', { id: `tr-${IDS.dq}`, count: 1 })).body.similarSongs2.song.length, 1);
+  // Från en artist (Subsonics getSimilarSongs2) och ett album (getSimilarSongs)
+  assert.ok(ids((await both('getSimilarSongs2', { id: `ar-${IDS.robyn}` })).json.similarSongs2.song).length >= 1);
+  const s1 = await both('getSimilarSongs', { id: `al-${IDS.arrival}` });
+  assert.ok(s1.json.similarSongs.song.length >= 1);
+  assert.equal(s1.json.similarSongs.song[0].mediaType, 'song');
+  // Fel: saknat id, okänt id, och ett bibliotek profilen inte får se
+  assert.equal((await json('getSimilarSongs2')).code, 10);
+  assert.equal((await json('getSimilarSongs2', { id: 'tr-999999' })).code, 70);
+  assert.equal((await json('getSimilarSongs2', { id: `pl-1` })).code, 70);
+  if (!creds[KID]) assert.equal((await makePassword(KID)).status, 200);
+  assert.equal((await json('getSimilarSongs2', { id: `tr-${IDS.dq}` }, { uid: KID })).ok, true);
+  D.run("UPDATE users SET libraries='[]' WHERE id=?", KID);
+  try {
+    assert.equal((await json('getSimilarSongs2', { id: `tr-${IDS.dq}` }, { uid: KID })).code, 70);
+  } finally { D.run('UPDATE users SET libraries=NULL WHERE id=?', KID); }
+});
+
+t('savePlayQueue/getPlayQueue: samma kö som webben (/api/me/queue), åt båda hållen', async () => {
+  // Appen sparar → webben läser
+  const save = await rest('savePlayQueue', { id: [`tr-${IDS.km}`, `tr-${IDS.dq}`, `tr-${IDS.rob}`], current: `tr-${IDS.dq}`, position: 12345 });
+  assert.equal(save.ok, true, save.text);
+  const web = await api(ANNA, '/api/me/queue');
+  assert.deepEqual(web.data.tracks.map(x => x.id), [IDS.km, IDS.dq, IDS.rob]);
+  assert.equal(web.data.idx, 1); assert.equal(web.data.pos, 12.3);
+  // Appen läser
+  const q = (await both('getPlayQueue')).json.playQueue;
+  assert.deepEqual(ids(q.entry), [`tr-${IDS.km}`, `tr-${IDS.dq}`, `tr-${IDS.rob}`]);
+  assert.equal(q.current, `tr-${IDS.dq}`); assert.equal(q.position, 12300);
+  assert.equal(q.username, 'anna'); assert.equal(q.changedBy, 'testklient');
+  assert.ok(!Number.isNaN(Date.parse(q.changed)));
+  // Webben sparar (med upprepning och låtradio) → appen läser; appen sparar samma kö → upprepningen och radion finns kvar
+  assert.equal((await api(ANNA, '/api/me/queue', { method: 'PUT', body: { ids: [IDS.rob, IDS.dq], idx: 0, pos: 3, repeat: true, radio: { seed: { trackId: IDS.rob }, name: 'Radio' } } })).status, 200);
+  const q2 = (await json('getPlayQueue')).body.playQueue;
+  assert.deepEqual(ids(q2.entry), [`tr-${IDS.rob}`, `tr-${IDS.dq}`]);
+  assert.equal(q2.current, `tr-${IDS.rob}`); assert.equal(q2.position, 3000); assert.equal(q2.changedBy, 'BraXhn TV');
+  assert.equal((await json('savePlayQueue', { id: [`tr-${IDS.rob}`, `tr-${IDS.dq}`], current: `tr-${IDS.dq}`, position: 1000 }, { post: true })).ok, true);
+  const w2 = (await api(ANNA, '/api/me/queue')).data;
+  assert.equal(w2.idx, 1); assert.equal(w2.pos, 1); assert.equal(w2.repeat, true); assert.equal(w2.radio?.seed?.trackId, IDS.rob);
+  // En ny kö från appen: radion gäller inte längre, upprepningen följer med
+  assert.equal((await json('savePlayQueue', { id: [`tr-${IDS.km}`] })).ok, true);
+  const w3 = (await api(ANNA, '/api/me/queue')).data;
+  assert.deepEqual(w3.tracks.map(x => x.id), [IDS.km]); assert.equal(w3.idx, 0); assert.equal(w3.pos, 0);
+  assert.equal(w3.radio, null); assert.equal(w3.repeat, true);
+  // Fel: okänd låt (70), låt i kön som saknas, current som inte finns i kön
+  assert.equal((await json('savePlayQueue', { id: ['tr-999999'] })).code, 70);
+  assert.equal((await json('savePlayQueue', { id: [`tr-${IDS.km}`], current: `tr-${IDS.dq}` })).code, 0);
+  // Index-baserad kö (OpenSubsonic indexBasedQueue): samma låt två gånger
+  assert.equal((await json('savePlayQueueByIndex', { id: [`tr-${IDS.dq}`, `tr-${IDS.km}`, `tr-${IDS.dq}`], currentIndex: 2, position: 2000 })).ok, true);
+  const bi = (await both('getPlayQueueByIndex')).json.playQueueByIndex;
+  assert.equal(bi.currentIndex, 2); assert.equal(bi.position, 2000); assert.equal(bi.entry.length, 3);
+  assert.equal((await api(ANNA, '/api/me/queue')).data.idx, 2);
+  assert.equal((await json('getPlayQueue')).body.playQueue.current, `tr-${IDS.dq}`);
+  assert.equal((await json('savePlayQueueByIndex', { id: [`tr-${IDS.dq}`], currentIndex: 5 })).code, 0);
+  // Profilens kö är sin egen
+  assert.equal((await json('getPlayQueue', {}, { uid: KID })).body.playQueue, undefined);
+  // Tom kö: savePlayQueue utan id tar bort kön
+  assert.equal((await json('savePlayQueue')).ok, true);
+  assert.deepEqual((await api(ANNA, '/api/me/queue')).data.tracks, []);
+  const empty = await both('getPlayQueue');
+  assert.equal(empty.json.playQueue, undefined);
+  assert.equal((await json('getPlayQueueByIndex')).body.playQueueByIndex, undefined);
+  const ext = (await fetch(`${B}/rest/getOpenSubsonicExtensions?f=json`).then(r => r.json()))['subsonic-response'].openSubsonicExtensions;
+  assert.ok(ext.some(e => e.name === 'indexBasedQueue'), 'indexBasedQueue');
+});
+
+t('bokmärken: createBookmark, getBookmarks, deleteBookmark per profil', async () => {
+  assert.equal((await json('getBookmarks')).body.bookmarks.bookmark.length, 0);
+  assert.equal((await json('createBookmark', { id: `tr-${IDS.dq}`, position: 15000, comment: 'Refrängen <&>' })).ok, true);
+  assert.equal((await json('createBookmark', { id: `tr-${IDS.rob}`, position: 1000 })).ok, true);
+  assert.equal((await json('createBookmark', { id: `tr-${IDS.dq}`, position: 20000 })).ok, true, 'samma låt igen ändrar bokmärket');
+  const b = await both('getBookmarks');
+  const list = b.json.bookmarks.bookmark;
+  assert.equal(list.length, 2);
+  const dq = list.find(x => x.entry.id === `tr-${IDS.dq}`);
+  assert.equal(dq.position, 20000); assert.equal(dq.comment, undefined, 'ny kommentar saknas = ingen kommentar');
+  assert.equal(dq.username, 'anna'); assert.ok(Date.parse(dq.created) <= Date.parse(dq.changed));
+  assert.match(b.xml, /<bookmarks><bookmark position="\d+" username="anna"[^>]*><entry id="tr-/);
+  // Andra profiler ser inte annas bokmärken
+  assert.equal((await json('getBookmarks', {}, { uid: KID })).body.bookmarks.bookmark.length, 0);
+  // Låtar profilen inte får se visas inte och kan inte bokmärkas
+  D.run("UPDATE users SET libraries='[]' WHERE id=?", KID);
+  try {
+    assert.equal((await json('createBookmark', { id: `tr-${IDS.dq}`, position: 1 }, { uid: KID })).code, 70);
+  } finally { D.run('UPDATE users SET libraries=NULL WHERE id=?', KID); }
+  // Fel
+  assert.equal((await json('createBookmark', { id: `tr-${IDS.dq}` })).code, 10, 'position saknas');
+  assert.equal((await json('createBookmark', { id: `tr-${IDS.dq}`, position: 'x' })).code, 10);
+  assert.equal((await json('createBookmark', { id: 'tr-999999', position: 1 })).code, 70);
+  assert.equal((await json('createBookmark', { id: `al-${IDS.arrival}`, position: 1 })).code, 70);
+  // Ta bort
+  assert.equal((await json('deleteBookmark', { id: `tr-${IDS.dq}` })).ok, true);
+  assert.equal((await json('deleteBookmark', { id: `tr-${IDS.dq}` })).ok, true, 'redan borttaget: ok');
+  assert.deepEqual(ids((await json('getBookmarks')).body.bookmarks.bookmark.map(x => x.entry)), [`tr-${IDS.rob}`]);
+  assert.equal((await json('deleteBookmark')).code, 10);
+  // HEAD ändrar aldrig något (HEAD finns för alla metoder)
+  const q = new URLSearchParams({ u: 'anna', p: creds[ANNA], v: '1.16.1', c: 'testklient', id: `tr-${IDS.km}`, position: '1' });
+  assert.equal((await fetch(`${B}/rest/createBookmark?${q}`, { method: 'HEAD' })).status, 200);
+  assert.equal(D.get('SELECT COUNT(*) AS n FROM subsonic_bookmarks WHERE track_id=?', IDS.km).n, 0);
 });
