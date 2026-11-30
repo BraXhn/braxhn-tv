@@ -56,6 +56,13 @@
   där. Mätt i riktig Chrome (sex starter efter tvingad skräpsamling): 0 lösa videoelement, noder och lyssnare står
   stilla (förut +690 noder och +88 lyssnare per start). `test/web-player-leak.test.js` (direktuppspelning och
   omkodning med hls.js).
+- **Omkodning till AV1 med processorn (SVT-AV1) håller BANDWIDTH.** SVT-AV1 följer inte taket lika strikt som x264
+  och x265 i läget kvalitetsstyrt med tak, och segmenten blev större än strömmens BANDWIDTH. Testsamlingen var röd i CI
+  (ffmpeg 7.1, SVT-AV1 2.x, AV1 720p med BANDWIDTH 2 392 kbit/s: 2 639 kbit/s efter spolning, ensamma 1 s-segment
+  2 717–2 779). Nu får SVT-AV1 ett tak som är 0,85 × det BANDWIDTH räknas från (720p: 1 700 i stället för 2 000
+  kbit/s). BANDWIDTH är oförändrat, så spelarna väljer samma steg som förut, och grafikkortens AV1-kodare, x264 och
+  x265 påverkas inte. Inte provat mot SVT-AV1 2.x på utvecklingsmaskinen (ffmpeg 6.1 där väljer bort SVT-AV1).
+  `test/hw-gop.test.js`.
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är

@@ -94,6 +94,10 @@ uppspelning med `start=` mitt i filmen, segmentet där, nästa och föregående 
   TARGETDURATION (ett ensamt längre segment för sig). Det korta första segmentet med processorn (1 s, `h1`) räknas
   därför ihop med nästa; ligger det ensamt över gränsen blir det en varning. Efter spolningen hämtas ett tredje
   segment när de två första är kortare än halva TARGETDURATION.
+  SVT-AV1 (processorns AV1) håller inte taket strikt och gick upp till ~1,29 × taket i CI (ffmpeg 7.1, SVT-AV1
+  2.x); den får därför ett tak som är 0,85 × det BANDWIDTH räknas från (`SVTAV1_CAP` i `stream.js` `encArgs`),
+  medan BANDWIDTH och gränsen här är desamma som för andra kodare. Lokalt (ffmpeg 6.1) väljs SVT-AV1 bort och
+  `tc-av1` blir H.264 – AV1-fönstren kontrolleras bara i CI-jobbet med trixie.
 - **Remux:** samma codec och HDR-märkning som källan, HEVC i fMP4 med `hvc1`/`dvh1`.
 - **Ljud:** codec i klientens lista, aldrig AC-3/E-AC-3 i TS för Apples HLS-spelare, AAC stereo utanför
   hemmet, valt ljudspår används, rimlig samplingsfrekvens och kanalantal.
