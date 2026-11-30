@@ -107,6 +107,10 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   utom skälen (rättade, se *Klart*) och administratörens logg.
 
 **Från arbetspasset 2026-11-30 eftermiddag (sett men inte gjort)**
+- `GET /api/items/:id` ger 500 för en film eller ett avsnitt utan `path` (`path.basename(file.path)` i
+  `server/routes/library.js`). Kontrollera först om sådana rader kan finnas (IPTV-, import- eller inspelningskällor).
+- `episodes` på serier räknar specialavsnitt, medan `seasons` nu inte gör det; `watchedEpisodes` och sedd/osedd räknas på
+  samma avsnitt, så en ändring påverkar när en serie räknas som sedd – beslut behövs (`server/http/context.js`).
 - Android-appen har ingen meny för filmer och avsnitt i Fortsätt titta – bara *Markera sedd/osedd* på titelsidan
   (iOS-appen har den nu, se CHANGELOG). `ListenMenuCore.kt` kan utökas med `/api/items/:id/watched` och `/continue` som
   `ListenMenuCore.swift` (`kind: .item`).
