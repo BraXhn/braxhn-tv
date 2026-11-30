@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.3 – 2026-11-30
 - **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många
   gånger i rad som kontot valt (*Mitt konto → Uppspelning*, förval 3), eller har ingen rört något på två och en halv
   timme, visar kortet i slutet *Tittar du fortfarande?* med *Fortsätt titta* och *Stäng* i stället för nedräkningen
