@@ -63,6 +63,8 @@
   kbit/s). BANDWIDTH är oförändrat, så spelarna väljer samma steg som förut, och grafikkortens AV1-kodare, x264 och
   x265 påverkas inte. Inte provat mot SVT-AV1 2.x på utvecklingsmaskinen (ffmpeg 6.1 där väljer bort SVT-AV1).
   `test/hw-gop.test.js`.
+
+## 1.5.2 – 2026-11-30
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är
