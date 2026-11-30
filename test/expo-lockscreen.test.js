@@ -17,9 +17,10 @@ if (!skip) {
 const SRV = 'https://tv.example.com';
 const tick = () => new Promise((r) => setTimeout(r, 5));
 const tr = (id, extra = {}) => ({ id, title: 'Låt ' + id, artist: 'A', album: 'B', albumId: 1, duration: 200, codec: 'mp3', ...extra });
-const srv = { radio: [] };
+const srv = { radio: [], offline: false };
 async function routes(path, o) {
   let m;
+  if (path === '/api/screentime') { if (srv.offline) throw new F.ApiError('nätet', 0); return { limited: false }; }
   if (path === '/api/me/queue') return o.method === 'GET' || !o.method ? { tracks: [], idx: -1 } : { ok: true };
   if ((m = /^\/api\/music\/tracks\/(\d+)\/play$/.exec(path))) return { url: `/api/music/stream/${m[1]}?t=x` };
   if (/^\/api\/music\/tracks\/\d+\/played$/.test(path)) return {};
@@ -34,7 +35,7 @@ async function fresh() {
   M.reset(false); await tick();
   F.fsState.apiCalls.length = 0; F.audioState.reset();
   F.session.server = SRV; F.session.userId = 1;
-  F.fsState.api = routes; srv.radio = [];
+  F.fsState.api = routes; srv.radio = []; srv.offline = false;
 }
 const list = () => F.audioState.playlists.at(-1);
 /** Låtarna i telefonens spelarlista, som id (ur adressen) */
@@ -185,4 +186,85 @@ test('från musik till bok: listan stängs och låsskärmens knappar byts', { sk
   assert.ok(l.destroyed); assert.equal(l.lock, null);
   l.next(); await tick(); // en sen händelse från den stängda listan rör inte boken
   assert.equal(M.nowPlaying.get().mode, 'book');
+});
+
+// ---------- låten som inte kommer igång (iPhones AudioPlaylist rapporterar inga fel) ----------
+const ERR = 'Det gick inte att spela – kontrollera nätet och försök igen.';
+const NET = 'Ingen kontakt med servern – kontrollera nätet och tryck Spela igen.';
+const base = { want: true, playing: false, buffering: false, pos: 0, error: false };
+const run = (steps, w = L.watchStart(0, 0)) => steps.map((x) => { const r = L.watchStep(w, { ...base, ...x }); w = r.w; return r.stalled; });
+
+test('vakten: står still utan buffring i 10 s = trasig; pausad, långsam buffring som går framåt och paus efter start räknas inte', { skip }, () => {
+  assert.deepEqual(run([{ now: 5000 }, { now: 9900 }, { now: 10000 }]), [false, false, true]);
+  assert.deepEqual(run([{ now: 10000, playing: true }]), [true]); // säger spelar men positionen står still
+  assert.deepEqual(run([{ now: 60000, want: false }]), [false]); // pausad i appen
+  assert.deepEqual(run([{ now: 10000, buffering: true }, { now: 29000, buffering: true }, { now: 30000, buffering: true }]), [false, false, true]);
+  assert.deepEqual(run([{ now: 9000, buffering: true, pos: 1 }, { now: 18000, buffering: true, pos: 2 }, { now: 27000, buffering: true, pos: 3 }, { now: 36000, buffering: true, pos: 4 }]), [false, false, false, false]);
+  assert.deepEqual(run([{ now: 2000, playing: true, pos: 2 }, { now: 60000, playing: false, pos: 2 }]), [false, false]); // pausad på låsskärmen
+  assert.deepEqual(run([{ now: 2000, playing: true, pos: 2 }, { now: 13000, playing: true, pos: 2 }]), [false, true]); // fastnade mitt i
+  assert.deepEqual(run([{ now: 100, error: true }]), [true]); // telefonen sa fel (Android)
+});
+
+test('trasig låt: nästa låt högst två gånger i rad, utan nät ett nätfel', { skip }, () => {
+  assert.equal(L.stallAction(0, true), 'skip'); assert.equal(L.stallAction(1, true), 'skip'); assert.equal(L.stallAction(2, true), 'stop');
+  assert.equal(L.stallAction(0, false), 'offline');
+});
+
+test('en låt som inte kommer igång: felet visas och nästa låt spelas, efter två i rad stopp med fel', { skip }, async () => {
+  await fresh();
+  await M.playTracks([tr(1), tr(2), tr(3), tr(4)], 0);
+  M.watchTick(Date.now() + 5000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 0); // 5 s: väntar
+  M.watchTick(Date.now() + 11000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 1); assert.equal(M.nowPlaying.get().error, ERR);
+  M.watchTick(Date.now() + 11000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 2);
+  M.watchTick(Date.now() + 11000); await tick();
+  const s = M.nowPlaying.get();
+  assert.equal(s.idx, 2); assert.equal(s.playing, false); assert.equal(s.error, ERR);
+  assert.equal(list().playing, false);
+  M.watchTick(Date.now() + 60000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 2, 'stoppad: inget mer hoppas över');
+});
+
+test('låten som kommer igång nollställer räkningen, och felet försvinner när nästa låt spelar', { skip }, async () => {
+  await fresh();
+  await M.playTracks([tr(1), tr(2), tr(3), tr(4), tr(5)], 0);
+  M.watchTick(Date.now() + 11000); await tick();
+  M.watchTick(Date.now() + 11000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 2);
+  const l = list();
+  l.play(); l.at = 3; l.status(); await tick(); // låt 3 spelar
+  assert.equal(M.nowPlaying.get().error, '');
+  M.watchTick(Date.now() + 1000);
+  l.next(); await tick(); // låt 4 kommer inte igång
+  l.playing = false; l.status({ playing: false, isLoaded: false });
+  M.watchTick(Date.now() + 11000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 4, 'räkningen började om: hoppar igen i stället för att stoppa');
+});
+
+test('ingen falsk varning: pausad, långsam buffring som går framåt och paus på låsskärmen', { skip }, async () => {
+  await fresh();
+  await M.playTracks([tr(1), tr(2), tr(3)], 0);
+  const l = list();
+  M.pause(); M.watchTick(Date.now() + 60000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 0); assert.equal(M.nowPlaying.get().error, '');
+  await M.toggle();
+  for (let k = 1; k <= 4; k++) { l.at = k * 0.5; l.status({ playing: true, isBuffering: true }); M.watchTick(Date.now() + k * 9000); }
+  await tick();
+  assert.equal(M.nowPlaying.get().idx, 0);
+  l.at = 5; l.status({ playing: true }); M.watchTick(Date.now() + 40000);
+  l.playing = false; l.status({ playing: false }); // pausad på låsskärmen
+  M.watchTick(Date.now() + 120000); await tick();
+  assert.equal(M.nowPlaying.get().idx, 0); assert.equal(M.nowPlaying.get().error, '');
+});
+
+test('utan nät: ett nätfel och pausat, ingen låt hoppas över', { skip }, async () => {
+  await fresh();
+  await M.playTracks([tr(1), tr(2), tr(3)], 0);
+  srv.offline = true;
+  M.watchTick(Date.now() + 31000); await tick();
+  const s = M.nowPlaying.get();
+  assert.equal(s.idx, 0); assert.equal(s.error, NET); assert.equal(s.playing, false);
+  assert.ok(!list().calls.includes('next')); assert.equal(F.audioState.playlists.length, 1);
 });

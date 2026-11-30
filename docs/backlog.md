@@ -256,8 +256,11 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   iPhone stänger av spola när nästa/föregående visas (`MediaController.swift` rad 404–412). Musiken spelas nu i en
   `AudioPlaylist` med låten före, låten och låten efter (`apps/expo/src/lockcore.ts`, `music.ts` `loadTrack`/`trackAt`/
   `fillAhead`); förladdningen med två spelare (`preloadNext`) är borta. Android skickar aldrig `didJustFinish` för en
-  lista (`AudioPlaylist.kt` rad 235) – slutet räknas ur läget (`listEnded`). `test/expo-lockscreen.test.js`: 13 tester,
-  9 föll före. **Inte provat på riktig telefon** (se *Bara Anton kan göra*).
+  lista (`AudioPlaylist.kt` rad 235) – slutet räknas ur läget (`listEnded`). iPhones lista rapporterar inga fel, så en
+  vakt (`watchStep`/`stallAction`, `music.ts` `watchTick`) hoppar över en låt som inte kommer igång på 10 s (30 s med
+  buffring), högst två i rad, och visar nätfel utan kontakt med servern (`/api/screentime`). Appen vet inte om
+  telefonen är på mobildata, så gränsen är densamma där. `test/expo-lockscreen.test.js`: 19 tester; 9 föll före
+  listan, 3 utan vakten. **Inte provat på riktig telefon** (se *Bara Anton kan göra*).
 - 2026-11-30: Musikappar (Subsonic): okända anrop, låtradio och delad kö (förut punkt 3 i *Näst på tur*), gren
   `team/subsonic-2026-11-30`. Okända metoder svarade HTTP 404 (HEAD dessutom med serverns JSON-fel); nu HTTP 200 med
   Subsonic-fel 0 i XML eller JSON (även `f` i formulärkroppen och HEAD), efter inloggningen. Nya metoder:

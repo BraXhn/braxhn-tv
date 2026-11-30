@@ -63,3 +63,41 @@ export function listEnded(st: ListStatus, count: number): boolean {
   if (st.didJustFinish) return true;
   return !st.playing && !st.isBuffering && st.isLoaded && st.duration > 0 && st.currentTime >= st.duration - 0.25;
 }
+
+// ---------- låten som inte går att spela ----------
+// iPhones AudioPlaylist rapporterar inga fel (AudioPlaylistStatus saknar error, ios/AudioPlaylist.swift): en låt som
+// inte går att spela blir bara tyst. Därför vaktar appen själv att låten kommer igång (music.ts watchTick, varje sekund).
+
+/** Vakten för låten som ska spela: at = när den startade eller bytte låt, pos/moved = senaste positionen och när den
+ *  rörde sig, started = låten har kommit igång (positionen har rört sig sedan start eller låtbyte) */
+export interface Watch { at: number; pos: number; moved: number; started: boolean }
+/** Hur länge positionen får stå still utan buffring innan låten räknas som trasig, och med buffring (långsamt nät) */
+export const STALL_MS = 10000;
+export const STALL_BUFFER_MS = 30000;
+export const watchStart = (now: number, pos: number): Watch => ({ at: now, pos, moved: now, started: false });
+
+/** Läget just nu: want = appen vill spela (inte pausad i appen), playing/buffering/pos ur telefonens rapporter,
+ *  error = telefonen sa att låten misslyckades (Android) */
+export interface WatchInput { now: number; want: boolean; playing: boolean; buffering: boolean; pos: number; error: boolean }
+/**
+ * Ett steg för vakten. stalled = låten räknas som trasig:
+ * - telefonen sa fel; eller
+ * - låten har inte kommit igång inom STALL_MS (STALL_BUFFER_MS medan den buffrar), vad telefonen än säger om spelar; eller
+ * - låten har kommit igång, telefonen säger att den spelar men positionen står still lika länge.
+ * Pausad i appen eller (efter start) pausad på låsskärmen räknas aldrig; buffring som går framåt flyttar klockan.
+ */
+export function watchStep(w: Watch, s: WatchInput): { w: Watch; stalled: boolean } {
+  if (!s.want) return { w: watchStart(s.now, s.pos), stalled: false };
+  if (s.error) return { w, stalled: true };
+  if (Math.abs(s.pos - w.pos) > 0.2) return { w: { ...w, pos: s.pos, moved: s.now, started: true }, stalled: false };
+  if (w.started && !s.playing) return { w: { ...w, moved: s.now }, stalled: false }; // pausad på låsskärmen eller i hörlurarna
+  const limit = s.buffering ? STALL_BUFFER_MS : STALL_MS;
+  return { w, stalled: s.now - w.moved >= limit };
+}
+
+/** Vad appen gör med en trasig låt: utan kontakt med servern ett nätfel (ingen låt hoppas över), annars nästa låt –
+ *  högst max gånger i rad (fails = låtar som hoppats över utan att någon kommit igång), sedan stopp med fel */
+export function stallAction(fails: number, reachable: boolean, max = 2): 'offline' | 'skip' | 'stop' {
+  if (!reachable) return 'offline';
+  return fails < max ? 'skip' : 'stop';
+}

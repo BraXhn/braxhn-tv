@@ -8,7 +8,7 @@ import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPl
 import { absolute, api, ApiError, audioCaps, session } from './api';
 import * as off from './offline';
 import { t } from './i18n';
-import { ahead, listEnded, lockOptions, resolveSlot, windowFor, type ListStatus, type Slot } from './lockcore';
+import { ahead, listEnded, lockOptions, nextIndex, resolveSlot, stallAction, watchStart, watchStep, windowFor, type ListStatus, type Slot, type Watch } from './lockcore';
 
 // ---------- typer (det appen använder ur serverns svar) ----------
 export interface Track {
@@ -88,6 +88,10 @@ interface Ctl {
 interface MusicList { list: AudioPlaylist; slots: Slot[]; at: number; fill: number; startPlay: boolean; subs: Sub[] }
 let cur: { player: Ctl; sub: Sub; key: string; offset: number; seek: number; started: boolean; done: boolean; ml: MusicList | null } | null = null;
 let ML: MusicList | null = null;
+/** Vakten för musiklistan (lockcore.ts watchStep): want = appen vill spela, buf/err = telefonens senaste rapport,
+ *  fails = låtar i rad som hoppats över för att de inte kom igång */
+const W = { timer: 0 as any, w: null as Watch | null, want: false, buf: false, err: false, fails: 0, checking: false };
+const watchFrom = (want: boolean, pos = S.pos) => { W.want = want; W.err = false; W.w = watchStart(Date.now(), pos); };
 let gen = 0; // ökar vid varje laddning: svar som kommer för sent från en tidigare laddning kastas
 
 function drop(p: { player: Ctl; sub?: Sub } | null) {
@@ -110,7 +114,7 @@ function listCtl(m: MusicList): Ctl {
     clearLockScreenControls: () => l.clearLockScreenControls(),
     remove: () => {
       m.subs.forEach((s) => { try { s.remove(); } catch {} }); m.subs = [];
-      if (ML === m) ML = null;
+      if (ML === m) { ML = null; clearInterval(W.timer); W.timer = 0; W.w = null; }
       try { l.destroy(); } catch {}
       try { (l as any).release?.(); } catch {}
     },
@@ -154,6 +158,7 @@ function onStatus(st: AudioStatus) {
     p.dur = t?.duration || (fileDur ? fileDur + c.offset : 0);
   }
   const err = (st as any).error;
+  if (c.ml) { W.buf = !!st.isBuffering; W.err = !!err && !st.playing; if (st.playing) W.want = true; }
   if (err && !st.playing) p.error = t('Det gick inte att spela – kontrollera nätet och försök igen.');
   set(p);
   if (st.playing && S.error && !err) set({ error: '' });
@@ -197,6 +202,7 @@ async function loadTrack(i: number, at = 0, play = true) {
     if (step) {
       set({ idx: i, pos: 0, dur: tr.duration || 0, error: '', stopped: '' });
       m.startPlay = play;
+      watchFrom(play || S.playing, 0);
       if (step > 0) m.list.next(); else m.list.previous();
       if (play) cur?.player.play();
       return;
@@ -227,6 +233,10 @@ async function loadTrack(i: number, at = 0, play = true) {
   ML = ml;
   ml.subs.push(list.addListener('trackChanged', (e: { currentIndex: number }) => { if (ML === ml) trackAt(e.currentIndex); }));
   attach(listCtl(ml), 'm' + tr.id, ss, ss ? 0 : at, play, ml);
+  watchFrom(play, at);
+  clearInterval(W.timer);
+  W.timer = setInterval(() => watchTick(), 1000);
+  (W.timer as any)?.unref?.(); // Node (testerna): håller inte processen vid liv
   if (play) played(tr.id);
   queueSoon();
 }
@@ -240,7 +250,10 @@ function trackAt(k: number) {
   m.slots[k] = { ...m.slots[k], qi };
   const tr = S.queue[qi];
   if (cur) { cur.key = 'm' + tr.id; cur.offset = 0; cur.seek = 0; cur.done = false; }
-  set({ idx: qi, pos: 0, dur: tr.duration || 0, error: '', stopped: '' });
+  // Felet står kvar tills nästa låt spelar (onStatus), så att det syns när en trasig låt hoppas över
+  set({ idx: qi, pos: 0, dur: tr.duration || 0, stopped: '' });
+  // Pausad på låsskärmen och bytt låt där: fortfarande pausad, vakten väntar tills den spelar
+  watchFrom(S.playing || m.startPlay || (W.want && !(W.w?.started ?? false)), 0);
   try { m.list.updateLockScreenMetadata(lockMeta()); } catch {}
   if (S.playing || m.startPlay) played(tr.id);
   m.startPlay = false;
@@ -264,6 +277,35 @@ async function fillAhead() {
   if (cur?.ml !== m || tok !== m.fill || m.slots.length !== m.at + 1) return;
   try { m.list.add({ uri: url }); m.slots.push(want); } catch {}
 }
+/** Varje sekund medan musiklistan finns: kommer låten inte igång (iPhone rapporterar inga fel för en lista) hoppar
+ *  appen till nästa låt, högst två gånger i rad; utan kontakt med servern visas ett nätfel i stället. Exporteras för testet. */
+export function watchTick(now = Date.now()) {
+  const m = cur?.ml;
+  if (!m || !W.w || W.checking) return;
+  const r = watchStep(W.w, { now, want: W.want, playing: S.playing, buffering: W.buf, pos: S.pos, error: W.err });
+  if (r.w.started && !W.w.started) W.fails = 0;
+  W.w = r.w;
+  if (r.stalled) stalled(m);
+}
+async function stalled(m: MusicList) {
+  W.checking = true;
+  const g = gen;
+  const reachable = await off.refreshScreen(4000);
+  W.checking = false;
+  if (cur?.ml !== m || g !== gen || !W.want) return; // annan låt eller pausad medan servern frågades
+  const stop = (msg: string) => {
+    W.want = false; W.fails = 0;
+    try { cur?.player.pause(); } catch {}
+    set({ playing: false, buffering: false, error: msg });
+  };
+  const a = stallAction(W.fails, reachable);
+  const n = nextIndex(S.queue.length, S.idx, S.repeat);
+  if (a === 'offline') return stop(t('Ingen kontakt med servern – kontrollera nätet och tryck Spela igen.'));
+  if (a === 'stop' || n < 0) return stop(t('Det gick inte att spela – kontrollera nätet och försök igen.'));
+  W.fails++;
+  loadTrack(n);
+  set({ error: t('Det gick inte att spela – kontrollera nätet och försök igen.') });
+}
 /** Lyssningen räknas (historik, ListenBrainz/Last.fm) – som webben, när en låt startar */
 const played = (id: number) => { api(`/api/music/tracks/${id}/played`, { method: 'POST' }).catch(() => {}); };
 
@@ -271,7 +313,7 @@ function ended() {
   if (S.mode === 'music') {
     if (S.idx + 1 < S.queue.length) loadTrack(S.idx + 1);
     else if (S.repeat) loadTrack(0);
-    else { set({ playing: false, pos: 0 }); try { cur?.player.pause(); cur?.player.seekTo(0); } catch {} saveQueue(); }
+    else { W.want = false; set({ playing: false, pos: 0 }); try { cur?.player.pause(); cur?.player.seekTo(0); } catch {} saveQueue(); }
   } else if (S.mode === 'book' && bookFiles.length) {
     const i = bookFiles.findIndex((f) => cur && cur.key === 'b' + f.id);
     if (i >= 0 && i + 1 < bookFiles.length) { playBookAt(bookFiles[i + 1].offset, true); return; }
@@ -552,9 +594,11 @@ export async function toggle() {
   }
   set({ stopped: '' });
   P.beat = Date.now();
+  if (cur?.ml) watchFrom(true);
   cur?.player.play();
 }
 export function pause() {
+  W.want = false;
   try { cur?.player.pause(); } catch {}
   set({ playing: false, buffering: false });
   if (S.mode === 'music') saveQueue(); else progress(true);
@@ -572,6 +616,7 @@ export function seek(to: number) {
     if (t && !direct(t.codec)) { loadTrack(S.idx, p, S.playing); return; }
   }
   set({ pos: p });
+  if (cur?.ml) watchFrom(W.want, p);
   cur?.player.seekTo(Math.max(0, p - (cur?.offset || 0))).catch(() => {});
   if (S.mode === 'music') queueSoon();
 }

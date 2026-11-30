@@ -237,6 +237,7 @@ const EN: Record<string, string> = {
   "Inga poddar ännu. Poddar läggs till i webbgränssnittet.": "No podcasts yet. Podcasts are added in the web interface.",
   "Inga spellistor ännu. Spellistor skapas i webbgränssnittet.": "No playlists yet. Playlists are created in the web interface.",
   "Inga träffar på \"{q}\".": "No results for \"{q}\".",
+  "Ingen kontakt med servern – kontrollera nätet och tryck Spela igen.": "No contact with the server – check the connection and tap Play again.",
   "Ingen kontakt med servern. Det här finns på telefonen och spelas utan nät.": "No contact with the server. This is on the phone and plays without a connection.",
   "Ingen server är vald.": "No server is selected.",
   "Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt eller en ljudbok när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.": "Nothing downloaded yet. Tap Download on a movie, an episode or an audiobook when you have a connection – then you can watch and listen here without one, for example when travelling.",
