@@ -48,6 +48,8 @@ struct ItemDetailView: View {
     @State private var subtitle: String = ""
     /// Min lista efter att användaren tryckt (nil = som servern sa i item.inWatchlist)
     @State private var inList: Bool?
+    /// Efter Markera som sedd/osedd/ej påbörjad eller Ångra laddas titeln om (ListenMenu.swift)
+    @ObservedObject private var listenGen = ListenActions.shared
 
     var body: some View {
         Group {
@@ -64,6 +66,7 @@ struct ItemDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .task { await load() }
+        .onChange(of: listenGen.generation) { _ in Task { await load() } }
         .fullScreenCover(item: $play, onDismiss: { Task { await load() } }) { req in
             PlayerScreen(request: req).environmentObject(model)
         }
@@ -190,9 +193,20 @@ struct ItemDetailView: View {
                     }.buttonStyle(.borderedProminent)
                     .warmOnFocus(it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it))
                 }
-                Button(it.watched == true ? "Markera osedd" : "Markera sedd") {
-                    Task { try? await model.post("/api/items/\(it.id)/watched", ["watched": !(it.watched ?? false)]); await load() }
-                }.buttonStyle(.bordered)
+            }
+            // Samma val som i Fortsätt titta (ListenMenu.swift), utom Ta bort: här gör den samma sak som ej påbörjad.
+            // Titeln laddas om efteråt, Ångra visas ovanför flikarna och fel visas i stället för att sväljas.
+            HStack(spacing: 14) {
+                let pos = it.position ?? 0
+                let seen = it.watched == true
+                ForEach(ListenMenuCore.choices(position: pos, done: seen, inShelf: false, kind: .item).filter { $0 != .remove }, id: \.self) { c in
+                    Button {
+                        Task { await ListenActions.shared.run(c, kind: .item, id: it.id, model: model, before: ListenPrev.item(position: pos, watched: seen)) }
+                    } label: {
+                        Label(ListenActions.title(c, .item, done: seen), systemImage: ListenActions.symbol(c))
+                    }
+                    .buttonStyle(.bordered)
+                }
             }
             HStack(spacing: 14) {
                 watchlistButton(it)

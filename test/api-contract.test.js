@@ -389,6 +389,7 @@ const CASES = {
   'GET /api/image/:id/:type': imageCases,
   'POST /api/items/:id/progress': () => [{ p: { id: S.film } }, { p: { id: S.ep3 } }],
   'POST /api/items/:id/watched': () => [{ p: { id: S.film } }],
+  'POST /api/items/:id/continue': () => [{ p: { id: S.film } }],
   'POST /api/items/:id/offline': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/offline': () => [{ p: { id: S.film } }, { p: { id: S.remux } }],
   'GET /api/stream/:id/offline-file': async (app) => {

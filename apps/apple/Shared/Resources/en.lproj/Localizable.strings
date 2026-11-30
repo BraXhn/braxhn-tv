@@ -75,8 +75,6 @@
 "Fortsätt från %@" = "Resume from %@";
 "Börja om" = "Start over";
 "Spela" = "Play";
-"Markera sedd" = "Mark as watched";
-"Markera osedd" = "Mark as unwatched";
 "Ljud" = "Audio";
 "Undertext" = "Subtitles";
 "Fortsätt S%dE%d" = "Resume S%dE%d";
@@ -335,6 +333,13 @@
 "Markerad som ej påbörjad" = "Marked as not started";
 "Markerat som ej påbörjat" = "Marked as not started";
 "Borttagen från Fortsätt lyssna" = "Removed from Continue listening";
+/* Fortsätt titta (ListenMenu.swift): menyn på filmer och avsnitt och knapparna på titelsidan */
+"Markera som sedd" = "Mark as watched";
+"Markera som osedd" = "Mark as unwatched";
+"Ta bort från Fortsätt titta" = "Remove from Continue watching";
+"Markerad som sedd" = "Marked as watched";
+"Markerad som osedd" = "Marked as unwatched";
+"Borttagen från Fortsätt titta" = "Removed from Continue watching";
 "Ångra" = "Undo";
 /* Speltid före start på titelsidan och i avsnittslistan (RuntimeCore.swift, DetailView.swift) */
 "%d h" = "%d h";

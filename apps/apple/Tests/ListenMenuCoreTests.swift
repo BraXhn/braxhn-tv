@@ -1,7 +1,7 @@
 import XCTest
 
-// Fortsätt lyssna (Shared/ListenMenuCore.swift): anropen för Markera som färdig, Markera som ej påbörjad och Ta bort,
-// stegen för Ångra och vilka val menyn visar. Körs i målet CoreTests (macOS) av .github/workflows/apple.yml; samma
+// Fortsätt lyssna och Fortsätt titta (Shared/ListenMenuCore.swift): anropen för Markera som färdig/sedd, Markera som
+// ej påbörjad/osedd och Ta bort, stegen för Ångra och vilka val menyn visar. Körs i målet CoreTests (macOS) av .github/workflows/apple.yml; samma
 // Ångra-steg provas mot en riktig server i test/apple-listen-menu.test.js.
 
 final class ListenMenuCoreTests: XCTestCase {
@@ -59,5 +59,51 @@ final class ListenMenuCoreTests: XCTestCase {
         XCTAssertEqual(ListenMenuCore.choices(position: 20, done: false, inShelf: false), [.finished, .notStarted], "under 30 s ligger den inte i hyllan")
         XCTAssertEqual(ListenMenuCore.choices(position: 0, done: true, inShelf: false), [.notStarted])
         XCTAssertEqual(ListenMenuCore.choices(position: 31, done: false, inShelf: false), [.finished, .notStarted, .remove])
+    }
+
+    // ---------- Fortsätt titta: filmer och avsnitt (/api/items/:id) ----------
+
+    func testItemPathsAndBodies() {
+        let f = ListenMenuCore.call(.finished, kind: .item, id: 5)
+        XCTAssertEqual(f.path, "/api/items/5/watched")
+        XCTAssertEqual(f.body as NSDictionary, ["watched": true] as NSDictionary)
+        XCTAssertEqual(ListenMenuCore.call(.notStarted, kind: .item, id: 5).body as NSDictionary, ["watched": false] as NSDictionary)
+        let r = ListenMenuCore.call(.remove, kind: .item, id: 5)
+        XCTAssertEqual(r.path, "/api/items/5/continue")
+        XCTAssertEqual(r.body as NSDictionary, ["hide": true] as NSDictionary)
+    }
+
+    func testItemUndoWatchedUsesTheTitleAsItWas() {
+        // Servern skickar inget prev för filmer: läget före kommer från kortet, som i webbens setWatched
+        let steps = ListenMenuCore.undo(.finished, kind: .item, id: 5, prev: ListenPrev.item(position: 900, watched: false))
+        XCTAssertEqual(steps, [ListenCall(path: "/api/items/5/watched", watched: false),
+                               ListenCall(path: "/api/items/5/continue", hide: false, position: 900)])
+        XCTAssertEqual(ListenMenuCore.undo(.notStarted, kind: .item, id: 5, prev: ListenPrev.item(position: 0, watched: true)),
+                       [ListenCall(path: "/api/items/5/watched", watched: true)], "osedd ångras med sedd igen")
+    }
+
+    func testItemUndoRemoveGivesBackThePosition() {
+        // Filmerna nollställer positionen vid Ta bort; svaret har den gamla och Ångra skickar tillbaka den
+        let steps = ListenMenuCore.undo(.remove, kind: .item, id: 5, prev: nil, removedAt: 900)
+        XCTAssertEqual(steps, [ListenCall(path: "/api/items/5/continue", hide: false, position: 900)])
+        XCTAssertEqual(steps[0].body as NSDictionary, ["hide": false, "position": 900.0] as NSDictionary)
+        // Nästa avsnitt (inte påbörjat): bara tillbaka i hyllan
+        XCTAssertEqual(ListenMenuCore.undo(.remove, kind: .item, id: 6, prev: nil, removedAt: 0)[0].body as NSDictionary, ["hide": false] as NSDictionary)
+    }
+
+    func testHideReplyFromTheServer() throws {
+        let r = try JSONDecoder().decode(ListenHideReply.self, from: Data(#"{"ok":true,"position":900.5}"#.utf8))
+        XCTAssertEqual(r.position, 900.5)
+        let book = try JSONDecoder().decode(ListenHideReply.self, from: Data(#"{"ok":true,"position":40,"kept":true}"#.utf8))
+        XCTAssertEqual(book.position, 40)
+    }
+
+    func testItemChoices() {
+        XCTAssertEqual(ListenMenuCore.choices(position: 600, done: false, inShelf: true, kind: .item), [.finished, .notStarted, .remove])
+        XCTAssertEqual(ListenMenuCore.choices(position: 0, done: false, inShelf: true, kind: .item), [.finished, .remove], "nästa avsnitt i hyllan")
+        XCTAssertEqual(ListenMenuCore.choices(position: 0, done: true, inShelf: false, kind: .item), [.notStarted], "sedd: bara osedd")
+        // Servern skickar position 0 under gränsen för påbörjad: varje position räknas (böckerna först efter 30 s)
+        XCTAssertEqual(ListenMenuCore.choices(position: 20, done: false, inShelf: false, kind: .item), [.finished, .notStarted, .remove])
+        XCTAssertEqual(ListenMenuCore.choices(position: 20, done: false, inShelf: false), [.finished, .notStarted])
     }
 }
