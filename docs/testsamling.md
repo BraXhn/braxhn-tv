@@ -130,7 +130,20 @@ Apples spelare läser dem – ffprobe räknar fel för ett ensamt fragment (den 
    - **AVFoundation** (`test/media/AVPlayerCheck.swift`): AVPlayer laddar mastern, väntar på `readyToPlay`,
      spelar 4 s, avkodar bilder via `AVPlayerItemVideoOutput`, spolar till mitten och spelar vidare. Fel i
      `AVPlayerItem.error`/`errorLog` ger fel. Det är samma HLS-spelare och avkodare som i iPhone och Apple TV.
-     Fallet "AC-3 orört i TS (tvOS-appen)" är underlag och stoppar inte jobbet.
+     Fallet "AC-3 orört i TS (tvOS-appen)" är underlag och stoppar inte jobbet. Varje fall har det läge servern
+     ska välja (`want`), HDR-typen i svaret (`hdr`) och för HDR10 → SDR att det tonmappas (`tonemap`); stämmer det
+     inte blir det ett serverfel (innan dess spelade "tonmappad H.264" en HEVC-remux utan att det märktes). AVPlayer
+     går genom mellanhanden (se nedan) även här, och ett fel visar vilka filer den hann hämta (`hämtade: master.m3u8
+     200, index.m3u8 200, init.mp4 200 …`) – stannar den efter mastern är det variantvalet, efter initsegmentet
+     avkodaren eller initsegmentet. Programmet skriver först en rad `[maskin]` (raden *maskinen* i sammanfattningen):
+     `AVPlayer.eligibleForHDRPlayback`, om HEVC avkodas i hårdvara och macOS-versionen.
+   - **Underlag för HDR-remux** (`diag`: HDR10, HLG, Dolby Vision 8.1; stoppar inte jobbet): samma ström spelas tre
+     gånger till, var och en med en egen uppspelning – medialistan direkt (inget variantval), mastern med `CODECS`
+     (och `SUPPLEMENTAL-CODECS="dvh1.08.04/db1p"` för Dolby Vision) räknat ur initsegmentet (`codecsOf` i
+     `test/media/hlscheck.mjs`; servern skriver inga `CODECS`) och mastern utan `VIDEO-RANGE`. Mellanhanden svarar med
+     de ändrade mastrarna själv (`lists` i `startlog.mjs`); de sparas som `master-codecs.m3u8` och
+     `master-utan-range.m3u8` bredvid fallets spellistor. Dessutom *HEVC 10 bit SDR fMP4-remux* (`hevc-10-sdr`, Main 10
+     utan HDR), som skiljer "10 bitar går inte att avkoda på maskinen" från "HDR-märkningen stoppar".
    - **Startposition (Fortsätt titta)** i samma program: AVPlayerCheck frågar själv `/playback` med `start=14` och
      Bearer-token, som apparna, och spelar som iPhone/iPad-appen (`SeekCore.withStart` → `xs` → `EXT-X-START`, `seek`
      bara om `SeekCore.needsSeek`, som `startMain`), Apple TV-appen (samma, utan `nhls`, med `avp=1`) och Safaris egen
@@ -153,5 +166,26 @@ Apples spelare läser dem – ffprobe räknar fel för ett ensamt fragment (den 
      om WebKit anger HEVC) och en H.264 High 10-film (omkodning); `currentTime` ska gå framåt före och efter
      spolning utan MediaError.
 
-Det macOS-jobbet **inte** kan visa: iPhone-hårdvarans avkodare och HDR-skärm (macOS-maskinen saknar HDR-skärm,
-så HDR-remux spelas men visas som SDR), riktig Dolby Vision, AirPlay/Chromecast och Safari på iOS.
+Det macOS-jobbet **inte** kan visa: iPhone-hårdvarans avkodare och HDR-skärm (macOS-maskinen är virtuell och saknar
+HDR-skärm), riktig Dolby Vision, AirPlay/Chromecast och Safari på iOS.
+
+### HDR på macOS-jobbet (2026-11-30)
+
+Körningarna 46371019533 och 46375675324 (`lage=alla`) gav fel i alla fyra HDR-fall, 0 s spelat. macOS-jobbet med
+HDR-fallen hade aldrig gått igenom förut (före 2026-11-29 avbröts det alltid i väntan på en maskin), så det är inte
+känt att det fungerat. Ur loggarna och artefakterna:
+
+- **HDR10-fallen spelade ingen HDR10.** Homebrews ffmpeg 9.0.2 skrev HDR10-källan (`hevc-hdr10`, Matroska) utan
+  PQ/BT.2020 (databasen: `transfer` och `primaries` null), så servern såg SDR: *HEVC HDR10 fMP4-remux* fick ingen
+  `VIDEO-RANGE` och *HDR10 → tonmappad H.264* blev en HEVC-remux, inte en omkodning. Båda gav CoreMediaErrorDomain
+  -12927. Testets fel: källan märks nu också med `setparams` på bilderna (`HDR10_TAGS` i `sources.mjs`), och läget
+  kontrolleras. Med ffmpeg 6.1 lokalt är märkningen oförändrad; att det räcker med ffmpeg 9.0 är inte provat.
+- **HLG och Dolby Vision 8.1** (`VIDEO-RANGE=HLG`/`PQ` i mastern) gav NSURLErrorDomain -1002 *unsupported URL*.
+  Adresserna är vanliga `http://127.0.0.1`-adresser av samma slag som i fallen som spelar, så det är inte schemat.
+  Ingen av HDR-strömmarna kom så långt att AVPlayer hämtade ett mediasegment (serverloggen har ingen rad *första
+  segmentet klart* för dem). Trolig orsak, inte visad: AVPlayer på den virtuella maskinen väljer bort varianter med
+  HDR (`VIDEO-RANGE`) och/eller kan inte avkoda HEVC Main 10. Underlagen ovan och raden `[maskin]` avgör det i nästa
+  körning.
+- Servern skriver inga `CODECS` i mastern, som Apples HLS-krav vill ha; underlaget med `CODECS` visar om det spelar
+  roll för AVPlayer.
+- Rättat i servern: vid HEVC-remux ur Matroska hade `hvc1`-posten parameteruppsättningarna omarkerade (se CHANGELOG).

@@ -11,17 +11,25 @@ export const segNo = (file) => { const m = /^seg-(\d+)\.(ts|m4s)$/.exec(file || 
 
 /**
  * Startar en mellanhand på en ledig port som skickar allt vidare till target (http://127.0.0.1:port).
- * Ger { base, log, playlists, stop }: log = [{ at, file, pid, status, ms }], playlists = Map(pid → index.m3u8).
+ * Ger { base, log, playlists, lists, stop }: log = [{ at, file, pid, status, ms }], playlists = Map(pid → index.m3u8).
+ * lists = Map(sökväg → spellista): egna spellistor som mellanhanden svarar med själv (macOS-jobbets prov med en
+ * ändrad master, t.ex. med CODECS). pid i adressen loggas som vanligt.
  * Svaren strömmas vidare (segment som servern väntar på kommer när de är klara), och avbryter spelaren en
  * begäran avbryts den mot servern också.
  */
 export async function segmentProxy(target) {
   const up = new URL(target);
-  const log = [], playlists = new Map();
+  const log = [], playlists = new Map(), lists = new Map();
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://mellanhand');
     const row = { at: Date.now(), file: u.pathname.split('/').pop(), path: u.pathname, pid: u.searchParams.get('pid') || '', status: 0 };
     log.push(row);
+    if (lists.has(u.pathname)) {
+      const body = Buffer.from(lists.get(u.pathname));
+      row.status = 200; row.ms = 0;
+      res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': body.length, 'Cache-Control': 'no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : body);
+    }
     const p = http.request({ host: up.hostname, port: up.port, method: req.method, path: req.url, headers: req.headers }, (r) => {
       row.status = r.statusCode;
       res.writeHead(r.statusCode, r.headers);
@@ -39,7 +47,7 @@ export async function segmentProxy(target) {
   });
   await new Promise((ok, fail) => { server.once('error', fail); server.listen(0, '127.0.0.1', ok); });
   const stop = () => new Promise(r => { server.closeAllConnections?.(); server.close(() => r()); });
-  return { base: `http://127.0.0.1:${server.address().port}`, log, playlists, stop };
+  return { base: `http://127.0.0.1:${server.address().port}`, log, playlists, lists, stop };
 }
 
 /** Svarskroppen som text – servern komprimerar spellistor när spelaren tillåter det */

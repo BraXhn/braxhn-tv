@@ -97,7 +97,11 @@ const x264 = (extra = []) => ['-c:v', 'libx264', '-preset', 'superfast', '-bf', 
 const x265 = (params, extra = []) => ['-c:v', 'libx265', '-preset', 'ultrafast', '-x265-params', `log-level=error:${params}`, ...extra];
 const HDR10 = 'colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:hdr10=1:hdr10-opt=1:repeat-headers=1:' +
   'master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400';
-const HDR10_TAGS = ['-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc'];
+// Färgegenskaperna sätts också på bilderna (setparams efter format): nyare ffmpeg tar dem från bilderna, och med bara
+// utflaggorna saknade HDR10-källan i Matroska PQ/BT.2020 på macOS (Homebrews ffmpeg 9.0) – servern såg SDR.
+// setparams märker bara om bilderna; bildinnehållet blir detsamma.
+const HDR10_TAGS = ['-vf', 'format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv',
+  '-color_primaries', 'bt2020', '-color_trc', 'smpte2084', '-colorspace', 'bt2020nc'];
 
 /**
  * id: kort namn (används i testnamn och artefakter), ext: filändelse

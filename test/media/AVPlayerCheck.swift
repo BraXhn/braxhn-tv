@@ -4,6 +4,7 @@
 //   swiftc -O test/media/AVPlayerCheck.swift -o avcheck && ./avcheck fall.json resultat.json
 //
 // fall.json: [{ "name": "...", "url": "http://127.0.0.1:…/master.m3u8?…&t=…", "required": true }]
+// Först skrivs en rad "[maskin] …" (HDR-uppspelning, HEVC i hårdvara, macOS-version) som apple-check.mjs visar.
 // För varje ström: vänta på readyToPlay, spela minst 4 s och hämta avkodade bilder (AVPlayerItemVideoOutput),
 // spola till mitten och spela vidare. Fel från AVPlayerItem (error och errorLog) räknas som misslyckande.
 //
@@ -22,6 +23,7 @@
 // Vilka segment spelaren hämtar loggas av apple-check.mjs (en mellanhand framför servern), inte här.
 import AVFoundation
 import Foundation
+import VideoToolbox
 
 struct Case: Decodable {
     let name: String
@@ -431,6 +433,8 @@ guard args.count >= 3, let data = FileManager.default.contents(atPath: args[1]) 
     exit(2)
 }
 let cases = try JSONDecoder().decode([Case].self, from: data)
+// Maskinen: kan den spela HDR (HDR-skärm/avkodare) och avkoda HEVC i hårdvara? GitHubs macOS-maskiner är virtuella.
+print("[maskin] AVPlayer.eligibleForHDRPlayback \(AVPlayer.eligibleForHDRPlayback), HEVC i hårdvara \(VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC)), \(ProcessInfo.processInfo.operatingSystemVersionString)")
 var results: [Outcome] = []
 for c in cases {
     let r = c.api != nil ? runStart(c) : run(c)

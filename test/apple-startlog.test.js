@@ -9,6 +9,10 @@ import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { segmentProxy, judgeStart, segNo, pidOf } from './media/startlog.mjs';
+import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import { codecsOf } from './media/hlscheck.mjs';
+import { injectDovi } from './media/sources.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -82,6 +86,50 @@ test('mellanhanden: allt skickas vidare, segmenten loggas och medialistan sparas
     const j = judgeStart({ log: px.log, playlists: px.playlists, pid: 'abcd1234', start: 14 });
     assert.equal(j.ok, true, j.detail);
   } finally { await px.stop(); upstream.closeAllConnections(); await new Promise(r => upstream.close(r)); }
+});
+
+test('mellanhanden: egna spellistor (macOS-jobbets master med CODECS) besvaras av mellanhanden och loggas', async () => {
+  let hits = 0;
+  const upstream = http.createServer((req, res) => { hits++; res.writeHead(404); res.end(); });
+  await new Promise(r => upstream.listen(0, '127.0.0.1', r));
+  const px = await segmentProxy(`http://127.0.0.1:${upstream.address().port}`);
+  try {
+    const text = '#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS="hvc1.2.4.L93.90,mp4a.40.2"\nhttp://x/index.m3u8?pid=abcd1234\n';
+    px.lists.set('/lista/abcd1234/master.m3u8', text);
+    const r = await fetch(px.base + '/lista/abcd1234/master.m3u8?pid=abcd1234');
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'application/vnd.apple.mpegurl');
+    assert.equal(await r.text(), text);
+    assert.equal(hits, 0, 'servern frågades inte');
+    assert.deepEqual(px.log.map(x => [x.file, x.pid, x.status]), [['master.m3u8', 'abcd1234', 200]]);
+    // Andra sökvägar går till servern som vanligt
+    assert.equal((await fetch(px.base + '/lista/annan/master.m3u8')).status, 404);
+    assert.equal(hits, 1);
+  } finally { await px.stop(); upstream.closeAllConnections(); await new Promise(r => upstream.close(r)); }
+});
+
+test('codecsOf: CODECS och SUPPLEMENTAL-CODECS ur initsegmentet (HEVC Main 10, Dolby Vision 8.1, AAC)', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-codecs-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const f = path.join(dir, 'dv.mp4');
+  try {
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=128x72:r=24:d=0.5', '-f', 'lavfi', '-i', 'sine=d=0.5',
+      '-c:v', 'libx265', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1', '-c:a', 'aac', '-shortest', f]);
+  } catch { return t.skip('libx265 saknas'); }
+  const plain = codecsOf(fs.readFileSync(f));
+  assert.match(plain.codecs[0], /^hvc1\.2\.4\.L\d+\.[0-9A-F]+(\.[0-9A-F]+)*$/, 'Main 10: profil 2, kompatibilitet 4 (omvända bitar)');
+  assert.deepEqual(plain.codecs.slice(1), ['mp4a.40.2']);
+  assert.equal(plain.supplemental, null);
+  injectDovi(f, { profile: 8, compat: 1 });
+  const dv = codecsOf(fs.readFileSync(f));
+  assert.equal(dv.codecs[0], plain.codecs[0], 'baslagret står kvar i CODECS');
+  assert.equal(dv.supplemental, 'dvh1.08.04/db1p');
+  // Profil 5 (inget baslager): dvh1 som huvudcodec
+  const g = path.join(dir, 'p5.mp4');
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=128x72:r=24:d=0.5',
+    '-c:v', 'libx265', '-x265-params', 'log-level=error', '-pix_fmt', 'yuv420p10le', '-tag:v', 'hvc1', g]);
+  injectDovi(g, { profile: 5, compat: 0, fourcc: 'dvh1' });
+  assert.deepEqual(codecsOf(fs.readFileSync(g)), { codecs: ['dvh1.05.04'], supplemental: null });
 });
 
 test('AVPlayerCheck.swift gör som appen: samma withStart och pidOf som SeekCore.swift', () => {

@@ -16,7 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { generate, linkLibrary, SOURCES } from './sources.mjs';
 import { startServer, PW } from './server.mjs';
-import { parseMaster } from './hlscheck.mjs';
+import { parseMaster, codecsOf } from './hlscheck.mjs';
 import { segmentProxy, judgeStart, pidOf } from './startlog.mjs';
 
 const arg = (k) => { const i = process.argv.indexOf(k); return i > 0 ? process.argv[i + 1] : null; };
@@ -38,19 +38,25 @@ const SAFARI = 'c=mp4&v=h264,hevc&a=aac,mp3,ac3,eac3&nhls=1';
 const IOS_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1&nhls=1';
 const TV_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1';
 // required: false = underlag (resultatet visas men stoppar inte jobbet)
+// want: läget servern ska välja, hdr: källans HDR-typ i svaret (null = SDR), tonemap: HDR → SDR. Stämmer det inte blir
+// det ett serverfel – annars spelade "tonmappad H.264" en HEVC-remux utan att någon märkte det (macOS, ffmpeg 9.0).
+// diag: HDR-remux – spelas också som underlag med medialistan direkt, med CODECS i mastern och utan VIDEO-RANGE, så
+// att ett fel visar om det är mastern (variantvalet), initsegmentet eller avkodaren AVPlayer stannar på.
 const ALL = [
-  { name: 'HEVC HDR10 fMP4-remux (PQ, E-AC-3)', src: 'hevc-hdr10', q: SAFARI + '&hdr=1' },
-  { name: 'HLG fMP4-remux', src: 'hevc-hlg', q: SAFARI + '&hdr=1&force=hls' },
-  { name: 'Dolby Vision 8.1 fMP4-remux (hvc1)', src: 'dv81', q: SAFARI + '&hdr=1&force=hls' },
-  { name: 'HEVC 8 bit fMP4-remux, E-AC-3 orört', src: 'hevc-8', q: SAFARI + '&hdr=1' },
-  { name: 'H.264 High 10 → omkodad H.264', src: 'h264-hi10', q: SAFARI + '&hdr=0' },
-  { name: 'HDR10 → tonmappad H.264 (SDR-skärm)', src: 'hevc-hdr10', q: SAFARI + '&hdr=0' },
-  { name: 'H.264 TS-remux, AC-3 → AAC (iOS-appen)', src: 'h264-mkv-opengop', q: IOS_APP },
-  { name: 'H.264 TS-remux med AC-3 orört (tvOS-appen)', src: 'h264-mkv-opengop', q: TV_APP, required: false },
-  { name: 'DTS 5.1 → AAC i TS', src: 'scope-dts', q: SAFARI + '&hdr=0' },
-  { name: 'Utanför hemmet: ABR-master', src: 'h264-mp4', q: SAFARI + '&hdr=0&bw=2500', remote: true },
-  { name: 'Omkodning 360p', src: 'h264-mp4', q: SAFARI + '&hdr=0&force=transcode&q=360' },
-  { name: 'PGS inbränd (iOS-appen)', src: 'h264-mkv-opengop', q: IOS_APP + '&sub=e4' }
+  { name: 'HEVC HDR10 fMP4-remux (PQ, E-AC-3)', src: 'hevc-hdr10', q: SAFARI + '&hdr=1', want: 'remux', hdr: 'hdr10', diag: true },
+  { name: 'HLG fMP4-remux', src: 'hevc-hlg', q: SAFARI + '&hdr=1&force=hls', want: 'remux', hdr: 'hlg', diag: true },
+  { name: 'Dolby Vision 8.1 fMP4-remux (hvc1)', src: 'dv81', q: SAFARI + '&hdr=1&force=hls', want: 'remux', hdr: 'dovi', diag: true },
+  { name: 'HEVC 8 bit fMP4-remux, E-AC-3 orört', src: 'hevc-8', q: SAFARI + '&hdr=1', want: 'remux', hdr: null },
+  // Main 10 utan HDR: skiljer "10 bitar går inte att avkoda här" från "HDR-märkningen stoppar"
+  { name: 'Underlag: HEVC 10 bit SDR fMP4-remux', src: 'hevc-10-sdr', q: SAFARI + '&hdr=1', want: 'remux', hdr: null, required: false },
+  { name: 'H.264 High 10 → omkodad H.264', src: 'h264-hi10', q: SAFARI + '&hdr=0', want: 'transcode' },
+  { name: 'HDR10 → tonmappad H.264 (SDR-skärm)', src: 'hevc-hdr10', q: SAFARI + '&hdr=0', want: 'transcode', tonemap: true },
+  { name: 'H.264 TS-remux, AC-3 → AAC (iOS-appen)', src: 'h264-mkv-opengop', q: IOS_APP, want: 'remux' },
+  { name: 'H.264 TS-remux med AC-3 orört (tvOS-appen)', src: 'h264-mkv-opengop', q: TV_APP, want: 'remux', required: false },
+  { name: 'DTS 5.1 → AAC i TS', src: 'scope-dts', q: SAFARI + '&hdr=0', want: 'remux' },
+  { name: 'Utanför hemmet: ABR-master', src: 'h264-mp4', q: SAFARI + '&hdr=0&bw=2500', remote: true, want: 'transcode' },
+  { name: 'Omkodning 360p', src: 'h264-mp4', q: SAFARI + '&hdr=0&force=transcode&q=360', want: 'transcode' },
+  { name: 'PGS inbränd (iOS-appen)', src: 'h264-mkv-opengop', q: IOS_APP + '&sub=e4', want: 'transcode' }
 ];
 // Fortsätt titta vid 14 s (30 s långa källor): flow som i AVPlayerCheck.swift – app (withStart + seek), safari (servern
 // lägger till xs vid nhls=1, ingen seek), plain (kontroll utan xs: ska börja på segment 0, annars mäter loggen fel).
@@ -94,6 +100,57 @@ const CASES = ONLY_START ? [] : ALL;
 // Webbspelaren i WebKit: källa och förväntat läge (HEVC-remux om WebKit anger HEVC, annars omkodning)
 const WEB = ONLY_START ? [] : [{ name: 'Webbspelaren: HEVC (remux om WebKit klarar HEVC)', src: 'hevc-8' }, { name: 'Webbspelaren: H.264 High 10 (omkodning)', src: 'h264-hi10', mode: 'transcode' }];
 
+/**
+ * Underlag för en HDR-remux (diag): samma ström tre gånger till, var och en med en egen uppspelning (pid) –
+ * medialistan direkt (inget variantval i mastern), mastern med CODECS/SUPPLEMENTAL-CODECS ur initsegmentet (Apples
+ * HLS-krav; servern skriver inga) och mastern utan VIDEO-RANGE. Mellanhanden svarar med de ändrade mastrarna.
+ */
+async function diagCases(c, id, dir) {
+  const out = [];
+  const open = async () => {
+    const r = await srv.req(`/api/items/${id}/playback?${c.q}`, { auth: false, headers: { authorization: 'Bearer ' + appTok } });
+    if (r.status !== 200) return null;
+    const url = srv.base + r.data.url;
+    const master = (await srv.req(url, { auth: false, raw: true })).data.toString();
+    const v = parseMaster(master).variants[0];
+    return v ? { r, url, master, pid: pidOf(url), variant: new URL(v.uri, url) } : null;
+  };
+  const viaProxy = (u) => proxy.base + u.pathname + u.search;
+  const own = (o, text, tag) => {
+    // Varianten med absolut adress genom mellanhanden – mastern ligger på en egen sökväg där
+    const lines = text.split('\n').map(l => l && !l.startsWith('#') ? viaProxy(o.variant) : l);
+    const p = `/lista/${o.pid}/master.m3u8`;
+    proxy.lists.set(p, lines.join('\n'));
+    fs.writeFileSync(path.join(dir, `master-${tag}.m3u8`), lines.join('\n'));
+    return `${proxy.base}${p}?pid=${o.pid}`;
+  };
+  let o = await open();
+  if (o) out.push({ name: `Underlag: ${c.name} – medialistan direkt`, url: viaProxy(o.variant), required: false });
+  o = await open();
+  if (o) {
+    try {
+      const media = (await srv.req(o.variant.href, { auth: false, raw: true })).data.toString();
+      const map = /#EXT-X-MAP:URI="([^"]+)"/.exec(media)?.[1];
+      const init = (await srv.req(new URL(map, o.variant).href, { auth: false, raw: true })).data;
+      const { codecs, supplemental } = codecsOf(init);
+      const attr = `,CODECS="${codecs.join(',')}"${supplemental ? `,SUPPLEMENTAL-CODECS="${supplemental}"` : ''}`;
+      const text = o.master.replace(/^(#EXT-X-STREAM-INF:.*)$/m, `$1${attr}`);
+      out.push({ name: `Underlag: ${c.name} – master med ${attr.slice(1).replace(/"/g, '')}`, url: own(o, text, 'codecs'), required: false });
+    } catch (e) { results.push({ tool: 'AVPlayer', name: `Underlag: ${c.name} – master med CODECS`, ok: false, required: false, detail: 'initsegmentet gick inte att läsa: ' + e.message }); }
+  }
+  o = await open();
+  if (o) out.push({ name: `Underlag: ${c.name} – master utan VIDEO-RANGE`, url: own(o, o.master.replace(/,VIDEO-RANGE=[A-Z0-9]+/, ''), 'utan-range'), required: false });
+  return out;
+}
+/** Vilka filer AVPlayer hämtade i strömmen (mellanhandens logg för pid): "master.m3u8 200, index.m3u8 200, …" */
+function fetched(url) {
+  const pid = pidOf(url);
+  const rows = pid ? proxy.log.filter(r => r.pid === pid) : [];
+  if (!rows.length) return 'hämtade ingenting genom mellanhanden';
+  const list = rows.slice(0, 6).map(r => `${r.file} ${r.status || '–'}`);
+  return 'hämtade: ' + list.join(', ') + (rows.length > 6 ? ` … (${rows.length} begäranden)` : '');
+}
+
 /** Startfallets rad: AVPlayers position (inom 2 s) och segmentloggen (första segmentet vid positionen, inte 0) */
 function startRow(c, x) {
   const f = (v) => v == null ? '–' : (+v).toFixed(1);
@@ -124,18 +181,26 @@ const sources = linkLibrary(await generate({ ids: [...new Set([...CASES, ...WEB,
 const srv = await startServer({ root, media: path.join(root, 'media') });
 // AVPlayer når servern genom mellanhanden i startfallen, så att varje segment den hämtar loggas
 const proxy = await segmentProxy(srv.base);
-let exitCode = 0;
+let exitCode = 0, appTok = null;
 try {
   const list = await srv.setup();
   const idOf = (src) => list.find(i => i.title === sources.find(s => s.id === src)?.title)?.id;
-  const token = await srv.appToken();
+  const token = appTok = await srv.appToken();
   // ---- strömmarna (med mediatoken i URL:en, som apparna) ----
+  // AVPlayer går genom mellanhanden även här, så att det syns vilka filer den hämtade innan den gav upp
   const cases = [];
+  const playback = (c, id) => srv.req(`/api/items/${id}/playback?${c.q}`, { auth: false, headers: { authorization: 'Bearer ' + token, ...(c.remote ? { 'x-forwarded-for': '81.2.3.4' } : {}) } });
   for (const c of CASES) {
     const id = idOf(c.src);
-    if (!id) { results.push({ tool: 'server', name: c.name, ok: false, detail: `källan ${c.src} saknas` }); continue; }
-    const r = await srv.req(`/api/items/${id}/playback?${c.q}`, { auth: false, headers: { authorization: 'Bearer ' + token, ...(c.remote ? { 'x-forwarded-for': '81.2.3.4' } : {}) } });
-    if (r.status !== 200 || r.data.mode === 'direct') { results.push({ tool: 'server', name: c.name, ok: false, detail: `playback ${r.status} ${r.data.mode || JSON.stringify(r.data)}` }); continue; }
+    const required = c.required !== false;
+    if (!id) { results.push({ tool: 'server', name: c.name, ok: false, required, detail: `källan ${c.src} saknas` }); continue; }
+    const r = await playback(c, id);
+    if (r.status !== 200 || r.data.mode === 'direct') { results.push({ tool: 'server', name: c.name, ok: false, required, detail: `playback ${r.status} ${r.data.mode || JSON.stringify(r.data)}` }); continue; }
+    const wrong = [];
+    if (c.want && r.data.mode !== c.want) wrong.push(`läget blev ${r.data.mode}, väntat ${c.want}`);
+    if (c.hdr !== undefined && (r.data.hdr ?? null) !== c.hdr) wrong.push(`HDR i svaret ${r.data.hdr ?? 'inget'}, väntat ${c.hdr ?? 'inget'}`);
+    if (c.tonemap && !r.data.tonemap) wrong.push(`ingen tonmappning (källans HDR enligt servern: ${r.data.hdr ?? 'inget'})`);
+    if (wrong.length) results.push({ tool: 'server', name: c.name, ok: false, required, detail: `${wrong.join(', ')} – ${r.data.reasons.join(', ')}` });
     const url = srv.base + r.data.url;
     const dir = path.join(OUT, 'hls', c.name.replace(/[^\wåäöÅÄÖ.-]+/g, '_'));
     fs.mkdirSync(dir, { recursive: true });
@@ -144,8 +209,9 @@ try {
     fs.writeFileSync(path.join(dir, 'playback.json'), JSON.stringify(r.data, null, 2));
     const v = parseMaster(master).variants[0];
     if (v) fs.writeFileSync(path.join(dir, 'variant.m3u8'), (await srv.req(new URL(v.uri, url).href, { auth: false, raw: true })).data);
-    cases.push({ name: c.name, url, required: c.required !== false, mode: r.data.mode, reasons: r.data.reasons });
+    cases.push({ name: c.name, url: proxy.base + r.data.url, required, mode: r.data.mode, reasons: r.data.reasons });
     console.log(`[fall] ${c.name}: ${r.data.mode} – ${r.data.reasons.join(', ')}`);
+    if (c.diag && r.data.mode === 'remux') cases.push(...await diagCases(c, id, dir));
   }
   // Startposition: AVPlayerCheck frågar /playback själv (med Bearer-token, som appen) när fallet spelas
   for (const c of START) {
@@ -177,10 +243,14 @@ try {
     const r = await sh(av, [path.join(OUT, 'fall.json'), res], { timeout: 40 * 60e3 });
     let rows = [];
     try { rows = JSON.parse(fs.readFileSync(res, 'utf8')); } catch { results.push({ tool: 'AVPlayer', name: 'körningen', ok: false, required: true, detail: `avslutades med ${r.code} utan resultat` }); }
+    // Maskinen (AVPlayerCheck skriver en rad först): HDR-uppspelning och HEVC-avkodning i hårdvara
+    const machine = /^\[maskin\] (.*)$/m.exec(r.out)?.[1];
+    if (machine) results.push({ tool: 'AVPlayer', name: 'maskinen', ok: true, required: false, detail: machine });
     for (const x of rows) {
       const sc = START.find(c => c.name === x.name);
       if (sc) { results.push(startRow(sc, x)); continue; }
-      results.push({ tool: 'AVPlayer', name: x.name, ok: x.ok, required: x.required, detail: `${x.status}, ${x.played.toFixed(1)} s + ${x.seekPlayed.toFixed(1)} s efter spolning, ${x.frames} bilder, ${x.size} ${x.codecs.join(' ')}${x.error ? ' – ' + x.error : ''}${x.errorLog.length ? ' – ' + x.errorLog.join('; ') : ''}` });
+      const c = cases.find(y => y.name === x.name);
+      results.push({ tool: 'AVPlayer', name: x.name, ok: x.ok, required: x.required, detail: `${x.status}, ${x.played.toFixed(1)} s + ${x.seekPlayed.toFixed(1)} s efter spolning, ${x.frames} bilder, ${x.size} ${x.codecs.join(' ')}${x.error ? ' – ' + x.error : ''}${x.errorLog.length ? ' – ' + x.errorLog.join('; ') : ''}${!x.ok && c?.url ? ' – ' + fetched(c.url) : ''}` });
     }
     fs.writeFileSync(path.join(OUT, 'segmentlogg.json'), JSON.stringify({ log: proxy.log, playlists: Object.fromEntries(proxy.playlists) }, null, 2));
   }

@@ -181,3 +181,57 @@ export function parseFmp4(init, seg) {
   }
   return tracks;
 }
+
+/**
+ * CODECS (och SUPPLEMENTAL-CODECS för Dolby Vision) ur ett fMP4-initsegment, som Apples HLS-krav skriver dem:
+ * HEVC enligt ISO/IEC 14496-15 bilaga E (hvc1.2.4.L120.B0), Dolby Vision som dvh1.08.04/db1p, ljud ec-3/ac-3/mp4a.40.x.
+ * Används av macOS-jobbet för att prova en master med CODECS (servern skriver inga). Ger { codecs: [...], supplemental }.
+ */
+export function codecsOf(init) {
+  const moov = [...boxes(init)].find(x => x.type === 'moov');
+  if (!moov) throw new Error('initsegmentet saknar moov');
+  const codecs = [];
+  let supplemental = null;
+  for (const trak of childrenOf(init, moov, 'trak')) {
+    const stbl = ['mdia', 'minf', 'stbl'].reduce((b, t) => b && child(init, b, t), trak);
+    const stsd = stbl && child(init, stbl, 'stsd');
+    if (!stsd) continue;
+    const entry = [...boxes(init, stsd.start + 8, stsd.end)][0];
+    if (!entry) continue;
+    if (['hvc1', 'hev1', 'dvh1', 'dvhe'].includes(entry.type)) {
+      // VisualSampleEntry: 78 byte före lådorna inuti
+      const inner = [...boxes(init, entry.start + 78, entry.end)];
+      const hvcC = inner.find(x => x.type === 'hvcC');
+      if (!hvcC) throw new Error('HEVC-posten saknar hvcC');
+      const c = hvcC.start, b1 = init[c + 1];
+      const space = ['', 'A', 'B', 'C'][b1 >> 6];
+      let compat = init.readUInt32BE(c + 2), rev = 0;
+      for (let i = 0; i < 32; i++) { rev = (rev << 1) | (compat & 1); compat >>>= 1; }
+      const cons = [...init.subarray(c + 6, c + 12)];
+      while (cons.length > 1 && cons.at(-1) === 0) cons.pop();
+      const fourcc = entry.type === 'dvh1' || entry.type === 'dvhe' ? 'hvc1' : entry.type;
+      codecs.push(`${fourcc}.${space}${b1 & 0x1f}.${(rev >>> 0).toString(16).toUpperCase()}.${b1 & 0x20 ? 'H' : 'L'}${init[c + 12]}.${cons.map(x => x.toString(16).toUpperCase()).join('.')}`);
+      const dv = inner.find(x => x.type === 'dvvC' || x.type === 'dvcC');
+      if (dv) {
+        const v = init.readUInt16BE(dv.start + 2), profile = v >> 9, level = (v >> 3) & 0x3f, compatId = init[dv.start + 4] >> 4;
+        const pp = String(profile).padStart(2, '0'), ll = String(level).padStart(2, '0');
+        // Profil 8.1 (HDR10-baslager) och 8.4 (HLG) har ett eget varumärke; profil 5 skrivs som huvudcodec dvh1
+        const brand = profile === 8 && compatId === 1 ? 'db1p' : profile === 8 && compatId === 4 ? 'db4h' : null;
+        if (profile === 5) codecs[codecs.length - 1] = `dvh1.${pp}.${ll}`;
+        else supplemental = `dvh1.${pp}.${ll}${brand ? '/' + brand : ''}`;
+      }
+    } else if (entry.type === 'ec-3' || entry.type === 'ac-3') codecs.push(entry.type);
+    else if (entry.type === 'mp4a') {
+      // AudioSampleEntry: 28 byte; esds → DecoderConfigDescriptor (objectTypeIndication) → DecoderSpecificInfo (5 bitar AOT)
+      const esds = [...boxes(init, entry.start + 28, entry.end)].find(x => x.type === 'esds');
+      let aot = 2;
+      if (esds) {
+        const d = init.subarray(esds.start + 4, esds.end);
+        const i = d.indexOf(0x05, d.indexOf(0x04));
+        if (i > 0) { let o = i + 1; while (d[o] & 0x80) o++; o++; if (o < d.length) aot = d[o] >> 3; }
+      }
+      codecs.push(`mp4a.40.${aot}`);
+    } else codecs.push(entry.type);
+  }
+  return { codecs, supplemental };
+}
