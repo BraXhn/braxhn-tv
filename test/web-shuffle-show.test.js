@@ -42,8 +42,8 @@ before(async () => {
   show = (await srv.req(`/api/libraries/${lib.data.id}/items`)).data.items[0];
   eps = (await srv.req(`/api/items/${show.id}`)).data.children.map(x => x.id);
   assert.equal(eps.length, 5);
-  // Nästa avsnitt startar direkt när ett avsnitt tar slut
-  assert.equal((await srv.req('/api/me/playback-prefs', { method: 'PUT', body: { autoNext: true, nextCountdown: 0 } })).status, 200);
+  // Nästa avsnitt startar direkt när ett avsnitt tar slut (utan "Tittar du fortfarande?", som annars frågar efter 3)
+  assert.equal((await srv.req('/api/me/playback-prefs', { method: 'PUT', body: { autoNext: true, nextCountdown: 0, stillWatching: 0 } })).status, 200);
   browser = await launchChrome();
 });
 after(async () => { await browser?.close(); await srv?.stop(); fs.rmSync(ROOT, { recursive: true, force: true }); });
