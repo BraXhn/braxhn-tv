@@ -19,7 +19,7 @@ let srv, cookie = '';
 process.env.CONFIG_DIR = path.join(ROOT, 'unitconfig');
 process.env.TRANSCODE_DIR = path.join(ROOT, 'unit-tc');
 const pp = await import('../server/playprefs.js');
-const { skipPlan, nextPlan } = await import('../web/js/player/autoskip.js');
+const { skipPlan, nextPlan, stillWatchingDue, STILL_MINUTES } = await import('../web/js/player/autoskip.js');
 const SL = await import('../web/js/player/sleep.js');
 
 // ---------------- spårval ----------------
@@ -41,6 +41,10 @@ test('normalize: giltiga värden, dubbletter bort, felaktiga fält får standard
   assert.equal(p.subMode, 'forced'); assert.equal(p.sdh, 'prefer'); assert.equal(p.nextCountdown, 60);
   assert.equal(p.qualityHome, '720'); assert.equal(p.qualityRemote, 'auto'); assert.equal(p.skipIntro, true);
   assert.equal(P().autoNext, true); assert.equal(P().nextCountdown, 8); assert.equal(P({ nextCountdown: 0 }).nextCountdown, 0);
+  // "Tittar du fortfarande?": förval 3, 0 = aldrig, högst 10, text tas emot som tal
+  assert.equal(P().stillWatching, 3); assert.equal(P({ stillWatching: 0 }).stillWatching, 0);
+  assert.equal(P({ stillWatching: '5' }).stillWatching, 5); assert.equal(P({ stillWatching: 99 }).stillWatching, 10);
+  assert.equal(P({ stillWatching: -2 }).stillWatching, 0); assert.equal(P({ stillWatching: 'x' }).stillWatching, 3);
 });
 
 test('ljud: första föredragna språket, originalspråk = standardspåret, annars standardspåret', () => {
@@ -176,6 +180,22 @@ test('nextPlan: nästa avsnitt automatiskt med inställd nedräkning', () => {
   assert.deepEqual(nextPlan({}, true), { auto: true, seconds: 8 }); // äldre server
 });
 
+test('stillWatchingDue: frågar efter N automatiska avsnitt i rad eller efter lång tid utan aktivitet', () => {
+  const now = Date.parse('2026-11-30T23:00:00Z'), min = 60e3;
+  const pb = (n, m) => ({ autoNext: { enabled: true, countdown: 8, stillWatching: n, ...(m !== undefined ? { stillWatchingMinutes: m } : {}) } });
+  assert.equal(stillWatchingDue(pb(3, 150), { count: 2, since: now - 10 * min }, now), false, 'två automatiska: inte än');
+  assert.equal(stillWatchingDue(pb(3, 150), { count: 3, since: now - 10 * min }, now), true, 'tre automatiska: fråga');
+  assert.equal(stillWatchingDue(pb(3, 150), { count: 1, since: now - 150 * min }, now), true, 'två och en halv timme utan aktivitet');
+  assert.equal(stillWatchingDue(pb(3, 150), { count: 1, since: now - 149 * min }, now), false);
+  assert.equal(stillWatchingDue(pb(0, 0), { count: 9, since: now - 999 * min }, now), false, 'avstängt');
+  assert.equal(stillWatchingDue(pb(3, 0), { count: 1, since: now - 999 * min }, now), false, 'tiden avstängd, bara antalet');
+  assert.equal(stillWatchingDue(pb('2'), { count: 2, since: now }, now), true, 'antalet som text');
+  assert.equal(stillWatchingDue(pb(5), { count: 0, since: now - STILL_MINUTES * min }, now), true, 'utan minuter i svaret: STILL_MINUTES');
+  assert.equal(stillWatchingDue({ autoNext: { enabled: true, countdown: 8 } }, { count: 99, since: 1 }, now), false, 'äldre server: aldrig');
+  assert.equal(stillWatchingDue(null, { count: 99 }, now), false);
+  assert.equal(pp.STILL_WATCHING_MINUTES, STILL_MINUTES, 'servern och webben har samma tid');
+});
+
 test('sovtimern i videospelaren: tid kvar, nedtoning och "när avsnittet tar slut" stoppar nästa avsnitt', () => {
   const { sleepLeft, sleepFade, SLEEP_FADE, SLEEP_MINUTES } = SL;
   assert.deepEqual(SLEEP_MINUTES, [15, 30, 45, 60], 'samma val som i ljudspelaren');
@@ -260,7 +280,7 @@ t('API: uppspelningsval sparas per konto och styr förvalen', async () => {
   let pb = (await req(`/api/items/${id}/playback?info=1`)).data;
   assert.equal(pb.defaultAudio, 1); assert.equal(pb.defaultSub, 'e5'); assert.equal(pb.audioSelected, '1');
   assert.deepEqual(pb.autoSkip, { intro: false, recap: false, credits: false });
-  assert.deepEqual(pb.autoNext, { enabled: true, countdown: 8 });
+  assert.deepEqual(pb.autoNext, { enabled: true, countdown: 8, stillWatching: 3, stillWatchingMinutes: 150 });
 
   // Svenska först: ljudet väljs av servern när klienten inte skickar audio= (apparna)
   p = (await req('/api/me/playback-prefs', { method: 'PUT', body: { audioLangs: ['swe', 'en'], subMode: 'foreign', subLangs: ['sv'], skipIntro: true, nextCountdown: 5 } })).data;
@@ -269,7 +289,13 @@ t('API: uppspelningsval sparas per konto och styr förvalen', async () => {
   assert.equal(pb.audioSelected, '2'); assert.equal(pb.defaultAudio, 2);
   assert.equal(pb.defaultSub, null, 'svenskt ljud: varken hela eller engelska tvingade undertexter');
   assert.deepEqual(pb.autoSkip, { intro: true, recap: false, credits: false });
-  assert.deepEqual(pb.autoNext, { enabled: true, countdown: 5 });
+  assert.deepEqual(pb.autoNext, { enabled: true, countdown: 5, stillWatching: 3, stillWatchingMinutes: 150 });
+  // "Tittar du fortfarande?" av: 0 avsnitt och 0 minuter i samma svar som autoNext
+  assert.equal((await req('/api/me/playback-prefs', { method: 'PUT', body: { stillWatching: 0 } })).data.stillWatching, 0);
+  assert.deepEqual((await req(`/api/items/${id}/playback?info=1`)).data.autoNext, { enabled: true, countdown: 5, stillWatching: 0, stillWatchingMinutes: 0 });
+  assert.equal((await req('/api/me/playback-prefs', { method: 'PUT', body: { stillWatching: 4 } })).data.stillWatching, 4);
+  assert.equal((await req(`/api/items/${id}/playback?info=1`)).data.autoNext.stillWatching, 4);
+  await req('/api/me/playback-prefs', { method: 'PUT', body: { stillWatching: 3 } });
   // Klientens eget val går före
   pb = (await req(`/api/items/${id}/playback?info=1&audio=1`)).data;
   assert.equal(pb.audioSelected, '1'); assert.equal(pb.defaultSub, 'e5', 'engelska är ett av mina språk: bara tvingade');

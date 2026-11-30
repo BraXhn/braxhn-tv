@@ -214,6 +214,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #player .next .nxt{display:flex;flex-direction:column;gap:2px;min-width:0}
 #player .next .nxn{font-weight:600;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 #player .next button:focus-visible{outline:3px solid var(--accent,#e5a00d);outline-offset:2px}
+/* "Tittar du fortfarande?" (video.js askStillWatching): större rubrik, döljs aldrig med kontrollerna */
+#player .next.still b{font-size:1.25rem}
+#player.idle .next.still{opacity:1;pointer-events:auto}
 @media (max-width:500px){#player .next{left:12px;right:12px;max-width:none}}
 #player .msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.75);padding:14px 20px;border-radius:10px}
 /* Familjefiltret: liten indikator när ljudet tystas eller en scen hoppas över (syns även när kontrollerna är dolda) */

@@ -35,6 +35,24 @@ export function nextPlan(pb, hasNext) {
   return { auto: !!n.enabled, seconds: Number.isFinite(s) ? s : 8 };
 }
 
+/** Minuter utan aktivitet innan "Tittar du fortfarande?" när servern inte skickar stillWatchingMinutes */
+export const STILL_MINUTES = 150;
+
+/**
+ * Ska spelaren fråga "Tittar du fortfarande?" i stället för att starta nästa avsnitt av sig självt?
+ * autoNext.stillWatching = antal automatiska avsnitt i rad (0 = aldrig), stillWatchingMinutes = minuter utan aktivitet.
+ * count = automatiska starter sedan någon senast rörde tangentbord, mus, pekskärm eller fjärrkontroll, since = när
+ * det var (ms), now = nu (ms). En äldre server utan fältet frågar aldrig.
+ */
+export function stillWatchingDue(pb, { count = 0, since = 0 } = {}, now = Date.now()) {
+  const n = parseInt(pb?.autoNext?.stillWatching);
+  if (!(n > 0)) return false;
+  if (count >= n) return true;
+  const m = parseInt(pb.autoNext.stillWatchingMinutes);
+  const min = Number.isFinite(m) ? m : STILL_MINUTES;
+  return min > 0 && since > 0 && now - since >= min * 60e3;
+}
+
 /**
  * Reklamavbrott i inspelningar (samma mönster som skipPlan): avbrottet som spelas just nu { i, to, auto } eller null.
  * ads = [{ start, end }] från /api/dvr; auto = hoppa automatiskt (valet på och avbrottet inte redan överhoppat – done,

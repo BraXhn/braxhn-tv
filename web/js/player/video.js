@@ -14,7 +14,7 @@ import { joinParty } from './party.js';
 import { openRemotePicker } from './remote.js';
 import { remoteButton } from '../ui/buttons.js';
 import { pgsStop, restyleSubs, setSubs, subBurns, textStop } from './subs.js';
-import { SKIP_DELAY, nextPlan, skipPlan } from './autoskip.js';
+import { SKIP_DELAY, nextPlan, skipPlan, stillWatchingDue } from './autoskip.js';
 import { migrateLocalPrefs } from './playprefs.js';
 import { applyFilter, initFilter, stopFilter } from './familyfilter.js';
 import { applyAudioFx, applySubStyle, audioFx, bindSubStyleFields, measureCtl, serverFxParams, setAudioFx, stopAudioFx, subStyleFields, thumbStyle, webAudioFx } from './comfort.js';
@@ -43,6 +43,18 @@ const RATES = [0.75, 1, 1.25, 1.5, 1.75, 2];
 // Titlar som webbläsaren inte kunde avkoda som remux under besöket (se remuxFallback) – de omkodas direkt nästa gång
 const noRemux = new Set();
 let playSeq = 0; // ökas för varje play() och när alla spelare stängs – äldre anrop avbryter sig själva
+// "Tittar du fortfarande?": automatiska starter av nästa avsnitt (nedräkningen i slutet, eftertexterna) sedan någon
+// senast rörde tangentbord, mus, pekskärm, mediatangenter eller fjärrkontrollen, och när det var. Gäller över avsnitten
+// under besöket; stillWatchingDue (autoskip.js) avgör efter kontots val (autoNext.stillWatching i /playback).
+export const AUTO = { count: 0, since: Date.now() };
+export function noteActivity() { AUTO.count = 0; AUTO.since = Date.now(); }
+for (const ev of ['keydown', 'pointerdown', 'wheel', 'touchstart']) document.addEventListener(ev, noteActivity, { capture: true, passive: true });
+// Musen: bara en riktig förflyttning (några bildpunkter), inte händelser som webbläsaren skickar när sidan ändras under pekaren
+let mouseAt = null;
+document.addEventListener('mousemove', (e) => {
+  const m = mouseAt; mouseAt = [e.screenX, e.screenY];
+  if (m && Math.abs(m[0] - e.screenX) + Math.abs(m[1] - e.screenY) >= 4) noteActivity();
+}, { capture: true, passive: true });
 export function loadHls() {
   if (window.Hls) return Promise.resolve(window.Hls);
   const add = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = () => ok(window.Hls); s.onerror = no; document.head.append(s); });
@@ -317,7 +329,7 @@ export async function play(id, start = 0, opts = {}) {
   };
   document.addEventListener('keydown', cur.keyWake, true);
   v.addEventListener('pause', wake); v.addEventListener('play', wake);
-  videoSession(v);
+  videoSession(v, noteActivity);
   document.addEventListener('keydown', keys);
   await load(start);
 }
@@ -331,12 +343,12 @@ function stopSkipCountdown(cur) {
   clearInterval(cur.skipTimer); cur.skipTimer = null;
   const box = $('#pskipcd', cur.el); if (box) box.hidden = true;
 }
-function doSkip(cur, plan) {
+function doSkip(cur, plan, auto = false) {
   stopSkipCountdown(cur);
   cur.skipDone.add(plan.kind);
   const v = $('#vid', cur.el), b = $('#pskip', cur.el);
   if (b) b.hidden = true;
-  if (plan.to === 'next') { if (P === cur && cur.it.nextId) { sendProgress(true); goNext(cur.it.nextId); } }
+  if (plan.to === 'next') { if (P === cur && cur.it.nextId) { sendProgress(true); goNext(cur.it.nextId, { auto }); } }
   else if (v) v.currentTime = plan.to;
 }
 function markers() {
@@ -354,7 +366,8 @@ function markers() {
     else b.removeAttribute('aria-label');
     b.onclick = () => doSkip(cur, plan);
     // i ett rum styr ingen automatik de andras bild; sovtimern "när avsnittet tar slut" startar inte nästa avsnitt
-    if (plan.auto && !cur.party && !(plan.to === 'next' && sleepStopsNext())) startSkipCountdown(cur, plan, v);
+    // "Tittar du fortfarande?": eftertexterna får spela klart, och frågan kommer i slutet (onEnded)
+    if (plan.auto && !cur.party && !(plan.to === 'next' && (sleepStopsNext() || stillWatchingDue(pb, AUTO)))) startSkipCountdown(cur, plan, v);
   }
   b.hidden = false;
 }
@@ -376,7 +389,7 @@ function startSkipCountdown(cur, plan, v) {
   cur.skipTimer = setInterval(() => {
     if (P !== cur) return stopSkipCountdown(cur);
     if (v.paused || cur.mini) return; // pausad eller litet fönster: nedräkningen väntar
-    if (--n <= 0) doSkip(cur, plan); else show();
+    if (--n <= 0) doSkip(cur, plan, true); else show();
   }, 1000);
 }
 
@@ -811,7 +824,9 @@ function onEnded() {
   if (sleepStopsNext()) { setSleep(0); toast(t('Sovtimern pausade uppspelningen')); return; }
   const plan = nextPlan(cur.pb, !!it.nextId);
   if (!plan) return closePlayer();
-  if (plan.auto && plan.seconds === 0) return goNext(it.nextId);
+  // Har nästa avsnitt startat av sig självt flera gånger i rad utan att någon rört kontrollerna: fråga i stället
+  if (plan.auto && stillWatchingDue(cur.pb, AUTO)) return askStillWatching(cur);
+  if (plan.auto && plan.seconds === 0) return goNext(it.nextId, { auto: true });
   const box = document.createElement('div'); box.className = 'next';
   box.setAttribute('role', 'group'); box.setAttribute('aria-label', t('Nästa avsnitt'));
   let n = plan.seconds;
@@ -825,10 +840,26 @@ function onEnded() {
     if (P !== cur) return clearInterval(tm);
     warmNext(cur); // lång nedräkning: förvärmningen hålls vid liv
     n--; $('.cd', box).textContent = n;
-    if (n <= 0) { clearInterval(tm); goNext(it.nextId); }
+    if (n <= 0) { clearInterval(tm); goNext(it.nextId, { auto: true }); }
   }, 1000) : null;
   $('[data-go]', box).onclick = () => { clearInterval(tm); goNext(it.nextId); };
   $('[data-stay]', box).onclick = () => { clearInterval(tm); box.remove(); };
+}
+
+/**
+ * "Tittar du fortfarande?" i stället för nästa avsnitt (onEnded): inget startar av sig självt. Fortsätt titta startar
+ * nästa avsnitt (klicket nollställer räkningen), Stäng tar bort kortet och lämnar spelaren i slutet.
+ */
+function askStillWatching(cur) {
+  const { it } = cur;
+  const box = document.createElement('div'); box.className = 'next still';
+  box.setAttribute('role', 'alertdialog'); box.setAttribute('aria-labelledby', 'pstillq');
+  box.innerHTML = `<b id="pstillq">${t('Tittar du fortfarande?')}</b><span class="small muted">${t('Nästa avsnitt startar inte förrän du svarar.')}</span>${nextCard(it.nextEpisode)}<div class="row"><button class="primary small" data-go>${t('Fortsätt titta')}</button><button class="ghost small" data-stay>${t('Stäng')}</button></div>`;
+  cur.el.append(box);
+  if (!document.activeElement?.matches('input,textarea,select,[contenteditable]')) $('[data-go]', box).focus({ preventScroll: true });
+  warmOnPoint($('[data-go]', box), cur);
+  $('[data-go]', box).onclick = () => { noteActivity(); goNext(it.nextId); };
+  $('[data-stay]', box).onclick = () => { noteActivity(); box.remove(); };
 }
 
 /** Nästa avsnitt på kortet: bild, S1 · A2 och namnet (nextEpisode i /api/items/:id; saknas det visas bara rubriken) */
@@ -843,7 +874,9 @@ function epNum(ne) {
   return ne.season != null && ne.episode != null ? (ne.season === 0 ? t('Specialavsnitt') + ' · ' + ne.episode : t('S{season} · A{episode}', { season: ne.season, episode: ne.episode })) : '';
 }
 
-async function goNext(nextId) {
+/** auto: nästa avsnitt startar av sig självt (räknas för "Tittar du fortfarande?") */
+async function goNext(nextId, { auto = false } = {}) {
+  if (auto) AUTO.count++;
   const party = P?.party;
   await play(nextId, 0);
   // I ett rum byter alla till nästa avsnitt

@@ -300,7 +300,10 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
     audioSelected: d.audio ?? null,
     defaultAudio: prefAudio ? prefAudio.index : null, defaultSub: defSub ? defSub.id : null,
     autoSkip: { intro: prefs.skipIntro, recap: prefs.skipRecap, credits: prefs.skipCredits },
-    autoNext: { enabled: prefs.autoNext, countdown: prefs.nextCountdown }, subAutoSync: prefs.autoSync,
+    // stillWatching: fråga "Tittar du fortfarande?" efter så många automatiska avsnitt i rad (0 = aldrig), eller efter
+    // stillWatchingMinutes utan att någon rört kontrollerna (0 när frågan är avstängd)
+    autoNext: { enabled: prefs.autoNext, countdown: prefs.nextCountdown, stillWatching: prefs.stillWatching,
+      stillWatchingMinutes: prefs.stillWatching ? pp.STILL_WATCHING_MINUTES : 0 }, subAutoSync: prefs.autoSync,
     ...(preroll.length ? { preroll } : {}),
     // Familjefiltret (tillägg, bara när det är på): mute = [[start, slut]] att tysta, skip = scener att hoppa över,
     // server = strömmen är redan tystad av servern
