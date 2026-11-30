@@ -127,6 +127,23 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett poddavsnitt går att ladda ner, spelas utan nät och skickar framsteget när nätet kommer tillbaka,
   med test som för böckerna.
 
+### 9. Uppspelningens skäl är på svenska i engelska webben
+
+- **Vad:** `decide` i `server/stream.js` bygger `reasons` som svensk text (*bilden kopieras utan omkodning*, *formatet
+  stöds inte direkt*, *nattläge*, *ljudet blir stereo för mobil uppkoppling* …), och `/api/items/:id/playback` skickar
+  dem som de är (`server/routes/playback.js`); `server/i18n.js` översätter bara fel, *Avsnitt N* och spårens etiketter.
+  Uppmätt 2026-11-30 med engelsk profil i Chrome: titelsidans rad *Playback* för ett avsnitt i MKV visar
+  *Transcoding (formatet stöds inte direkt)*. Samma lista visas i spelarens verktygstips (`pm.title` i
+  `web/js/player/video.js`), i *Statistik* (`web/js/player/stats.js`, raden *Läge*) och i *Spelas nu* för
+  administratören (`web/js/views/stats.js`).
+- **Varför:** allt som inte spelas direkt (remux och omkodning) får en svensk rad på titelsidan och i spelaren för den
+  som valt engelska – den enda svenska texten som syntes på de vanliga sidorna i genomgången.
+- **Filer:** `server/stream.js` (`decide`), `server/i18n.js` (översätt listan när svaret byggs, som `subsIn`),
+  `server/routes/playback.js`, `web/i18n/en.js`; apparna läser också `reasons` (`apps/apple/Shared/Models.swift`,
+  `apps/windows/BraXhnTV/Logik/NativeSkip.cs`) – kontrollera först var de visas.
+- **Klart när:** skälen kommer på profilens språk i `/api/items/:id/playback` och i *Spelas nu*, loggen och webhooks
+  behåller sin text, och ett test går igenom alla skäl i `decide` och kräver en engelsk text för varje.
+
 ## Idéer
 
 
@@ -136,9 +153,27 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 
+**Från kvalitetsgranskningen 2026-11-30 (kontrollerat i Chrome mot testserver)**
+- Kontrollerat, inget fel: ett svar `304` på `/api/image` behåller bildens `Cache-Control: private, max-age=86400`
+  (vägens egna huvuden går före `no-store` i `send`, `server/util.js`). I Chrome gav en tvingad kontroll `304` och
+  nästa hämtning kom åter ur diskcachen utan anrop till servern. `no-store` på `304` gäller bara svar som saknar egen
+  `Cache-Control` (t.ex. JSON med `ETag: 'auto'`).
+- Musik: med Web Audio-motorn (glapplöst på, standard) uppdateras inte tiden, linjen och `aria-valuenow` när man spolar
+  medan musiken är pausad utan att röra linjen: *Föregående* (>3 s → början), mediatangenterna bakåt/framåt och
+  mediesessionens `seekto`/`seekbackward`. Uppmätt: pausad vid 12 s, *Föregående* → positionen 0 men fältet visar 0:11
+  tills man trycker Spela. Elementet (glapplöst av) visar rätt (`timeupdate`). Motorns `time`-krok tickar inte i paus
+  (`seek` i `web/js/audioengine.js`, `seekTo` i `web/js/audio.js` anropar inte `showPos`).
+- Musik: första låten efter att sidan laddats spelas av Web Audio-motorn även när glapplöst och övertoning är av,
+  eftersom lyssningsinställningarna hämtas efter att låten startat (`playQueue` → `loadListenPrefs` utan att vänta,
+  standardvärdena i `E.prefs`). Uppmätt: `AE.on()` sann för låt 1, falsk för resten. Om jämn ljudnivå *Av* då hörs på
+  första låten är inte provat.
+- Gått igenom utan fel (Chrome, 2026-11-30): albumkö, nästa/föregående (även tre klick i rad), spolning med tangenter,
+  mus och under byte av låt, kön, upprepa, omladdning mitt i låt och mitt i bok (plats och hastighet kvar), ljudbok
+  över filgränser och snabba hopp mellan filer, kapitel i m4b, bokens slut, byte bok ↔ musik med omladdning. Inga
+  konsolfel utöver Cast-skriptet över http. Engelska: ett trettiotal sidor och musikfältets menyer utan svensk text
+  utom skälen (punkt 9) och administratörens logg.
+
 **Från arbetspasset 2026-11-29 kväll (sett men inte gjort)**
-- Bilder: ett svar `304` på en ETag sätter alltid `no-store` (`send` i `server/util.js`). För bilder med ETag
-  (`/api/image`) kan en kontroll om bilden ändrats då ta bort den långa cachen – kontrollera först i Chrome.
 - "Spela på…": servern kunde skicka en händelse när en enhet ansluter eller kopplar ner (`server/remote.js`), så att
   menyn slipper fråga var 1,5:e sekund och TV:n syns direkt. Efter ett fel som stänger anslutningen väntar webben 15 s
   innan den ansluter igen (`startRemote` i `web/js/player/remote.js`) – kortare första väntan gör listan tom kortare.
