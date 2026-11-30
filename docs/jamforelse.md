@@ -54,8 +54,8 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
    ljudböcker och poddavsnitt per server och profil; Expo-appen filmer, avsnitt och ljudböcker, inte poddar. Apple TV
    laddar inte ner (*Kontrollerat i koden*, inget av det provat på en riktig enhet). Audiobookshelf, Plexamp och
    Infuse har detta provat av många användare.
-4. **Musik i apparna.** Expo-appen och bilen spelar musik, men låsskärmen saknar nästa/föregående låt i Expo-appen och
-   låttexter saknas i alla appar (*Kontrollerat i koden*). Plexamp är klart bättre i telefonen; Symfonium och Amperfy
+4. **Musik i apparna.** Expo-appen och bilen spelar musik, men låttexter saknas i alla appar (*Kontrollerat i koden*).
+   Nästa/föregående låt på Expo-appens låsskärm finns i koden men är inte provat på en riktig telefon. Plexamp är klart bättre i telefonen; Symfonium och Amperfy
    via Subsonic-API:t är i dag det bästa sättet att lyssna i mobilen, även offline och i CarPlay (Amperfy).
 5. **CarPlay.** Android Auto finns, CarPlay kräver ett tillstånd från Apple och är inte byggt.
 6. **Bästa bild på Apple TV.** Infuse spelar nästan allt orört med Dolby Vision och TrueHD/Atmos. Apple TV-appen går

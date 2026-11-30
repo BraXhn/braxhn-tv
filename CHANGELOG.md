@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna.** Låsskärmen hade bara spola ±10 s för musik,
+  så man fick låsa upp telefonen för att byta låt. Nu ger låsskärmen, hörlurarnas knappar och bilens Bluetooth nästa och
+  föregående låt i kön, även med låtradio och upprepa, och titel och omslag byts med låten. Ljudböcker och poddar har
+  kvar spola 15 s bakåt och 30 s framåt. Nästa låt laddas i förväg i telefonens spelarlista, så bytet blir kort även
+  när man byter låt med låst skärm. Inte provat på en riktig telefon än. `test/expo-lockscreen.test.js`.
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är
