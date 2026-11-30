@@ -66,6 +66,39 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
   när den saknas.
 
+### 7. Expo-appen: ladda ner poddavsnitt
+
+- **Vad:** Expo-appen laddar ner filmer, avsnitt och ljudböcker men inte poddavsnitt (`Kind` i
+  `apps/expo/src/offlinecore.ts`); Android- och iPhone-appen gör det redan (`AudioDownloadCore.kt`, `OfflineAudio.swift`).
+- **Varför:** poddar lyssnar man på i bilen och på promenaden utan nät; Audiobookshelfs app laddar ner dem.
+- **Filer:** `apps/expo/src/offlinecore.ts`, `apps/expo/src/offline.ts`, `apps/expo/src/music.ts`,
+  `test/expo-offline.test.js`.
+- **Klart när:** ett poddavsnitt går att ladda ner, spelas utan nät och skickar framsteget när nätet kommer tillbaka,
+  med test som för böckerna.
+
+### 8. Webbspelaren läcker den stängda spelaren: minnet växer för varje film i samma flik
+
+- **Vad:** varje gång en film startas och stängs i samma flik ligger den gamla spelaren kvar i minnet: hela dess
+  sidinnehåll (`<video>`, knappar, menyer), uppspelningens läge (`cur`) och dess lyssnare. Orsaken syns i en
+  minnesbild ur Chrome (2026-11-30, tre starter → tre lösa `<video id="vid">` kvar): lyssnare som läggs på det
+  bestående `#player` vid varje start och aldrig tas bort – `el.addEventListener('pointerdown', …)` i `setup` i
+  `web/js/player/video.js` och `el.addEventListener('touchstart', …)` i `web/js/player/controls.js` – samt
+  `onResize` på `window` (`video.js`), som tar bort sig själv först vid nästa ändring av fönstrets storlek. Mätt i
+  Chrome 153 mot testservern, tio starter i rad (Spela → bild → 4 s → stäng, efter tvingad skräpsamling): DOM-noder
+  700 → 7 600 (+690 per start), lyssnare 100 → 1 000 (+88 per start), JS-minne 3,3 → 6,1 MB för omkodning
+  (+0,3 MB per start) och 3,3 → 3,8 MB för direktuppspelning; lika med och utan `closePlayer(false)`. Den synliga
+  sidan är oförändrad (234 noder), och samma tio starter i nya flikar växer inte (1 400 noder, 4,9 MB). Bara att
+  bläddra mellan sidor utan att spela växer inte (728 noder). Webbläsarprocessens hela minne (avkodare, buffertar
+  för de lösa videoelementen) är inte uppmätt.
+- **Varför:** TV-webbläsare och en dator vid TV:n har ofta samma flik öppen i dagar; med några avsnitt om dagen växer
+  minnet tills webbläsaren blir seg eller laddar om sidan. Lyssnarna på de gamla spelarna körs dessutom vid varje
+  tryck på pekskärm.
+- **Filer:** `web/js/player/video.js` (`setup`: lyssnarna på `el`, `onResize`; `closePlayer`), `web/js/player/controls.js`
+  (`touchstart` på `el`); gärna ett test i riktig Chrome (`test/web-chrome-playback.test.js` eller vakten) som räknar
+  `JSEventListeners`/`Nodes` (CDP `Performance.getMetrics` efter `HeapProfiler.collectGarbage`) efter fem starter.
+- **Klart när:** tio starter och stängningar i samma flik ger samma antal noder och lyssnare (±50) som efter den
+  första, och en minnesbild efter tre starter har inga lösa `<video>`; testet faller om läckan kommer tillbaka.
+
 ## Idéer
 
 
@@ -74,6 +107,24 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
 
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
+
+**Från kvalitetsgranskningen av uppspelningen 2026-11-30 (mätt i Chrome 153 mot testservern, belastning 0–3)**
+- Uppspelningsvakten (`npm run vakt`, 6 filer, 149 s) gav bild i alla fall och är mycket snabbare än siffrorna i
+  [testat.md](testat.md) (mätta under belastning 11–35): start från början 0,14–0,48 s (där 0,20–2,31 s), Fortsätt
+  titta 0,23–0,38 s (1,09–2,69 s), spolning utanför bufferten 0,01–0,26 s (0,05–5,57 s), byte av kvalitet
+  0,17–0,29 s (0,86–2,75 s), Original 0,09–0,24 s (0,35–2,01 s), ljudspår 0,21 s (1,00 s), undertext 0,05 s (0,02 s).
+  Det svarar på idén om rena tidsmätningar från 2026-11-24 (borttagen där); testat.md kan få de nya siffrorna.
+- Kontrollerat, inget fel: varje handling som kräver en ny ström startar exakt en ffmpeg (spolning utanför
+  bufferten, kvalitet, Original, ljudspår; omkodning, remux och 10-bitars H.264), direktuppspelning spolar utan
+  ffmpeg, och inga ffmpeg avslutades med fel i serverloggen. Byte till inbäddad undertext startar två (först från
+  platsen, sedan resten från början, som avsett i `server/subreader.js`). Stängd spelare: ffmpeg borta efter 26–31 ms; fliken stängd mitt
+  i en omkodning 103–140 ms (`page.close`, navigering bort), hela webbläsarkontexten stängd utan `pagehide` 6,2 s.
+  Tio starter i rad: inga kvarlämnade ffmpeg, serverns minne 159 → 162 MB, öppna filer 28–34 (växer inte).
+  Konsolen: bara Cast-skriptets kända fel över http (se 2026-11-24).
+- Öppen GOP-remux från början (`oppen`, `oppen-tc` i vakten): i 3 av 4 körningar en `waiting` under de första 2 s
+  efter bilden (52–53 bildrutor på 2 s i 24 bilder/s, alltså ett stopp som spelas ikapp), en gång 3 tappade
+  bildrutor. Tid till bild ändå 0,23–0,48 s. Kontrollera först om det är första segmentets slut (`ra=`-rensningen i
+  `server/tslead.js`) eller hls.js start.
 
 **Från kvalitetsgranskningen 2026-11-30 (kontrollerat i Chrome mot testserver)**
 - Kontrollerat, inget fel: ett svar `304` på `/api/image` behåller bildens `Cache-Control: private, max-age=86400`
@@ -172,7 +223,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   `/api/items/:id` har redan `nextId` (`server/routes/library.js`) – ett anrop mindre och mindre data på mobilnät.
 
 **Från arbetspasset 2026-11-24 (sett men inte gjort)**
-- Rena tidsmätningar av start, spolning och kvalitetsbyte på en obelastad maskin (skriptet från passet mätte under last).
 - Serverns etiketter för spår och avsnitt utan titel (*Avsnitt N*) är svenska även på engelska.
 - Cast-skriptet ger fyra konsolfel per sidladdning över vanlig http (CSP tillåter bara https).
 
