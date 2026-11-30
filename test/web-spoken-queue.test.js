@@ -124,6 +124,12 @@ t('API: boken eller avsnittet sparas i kön och kommer tillbaka med profilens po
 async function newPage(kt = cookie, viewport = { width: 1280, height: 800 }) {
   const ctx = await browser.newContext({ viewport, bypassCSP: true });
   await ctx.addCookies([{ name: 'kt', value: kt, url: B }]);
+  // Mediesessionens setPositionState spelas in (window.__pos)
+  await ctx.addInitScript(() => {
+    window.__pos = [];
+    const ms = navigator.mediaSession;
+    if (ms?.setPositionState) { const o = ms.setPositionState.bind(ms); ms.setPositionState = (st) => { window.__pos.push(st ? { ...st } : null); return o(st); }; }
+  });
   const page = await ctx.newPage();
   const errors = [], puts = [], progress = [], streams = [];
   page.on('console', m => { if (m.type() === 'error' && !/^Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -156,6 +162,12 @@ tw('omladdning: boken står kvar pausad på rätt plats, inget räknas förrän 
   await spokenPlaying(A.page);
   await A.page.evaluate(() => window.__au.spokenSeek(115)); // i den andra filen
   await A.page.waitForFunction(() => window.__au.spokenPos() > 115.5 && !document.querySelector('#maudio').paused, null, { timeout: 20000 });
+  // Hastigheten når låsskärmens tidslinje (setPositionState med bokens längd, platsen och hastigheten)
+  await A.page.selectOption('#mspeed', '1.5');
+  await sleep(300);
+  const ps = await A.page.evaluate(() => ({ st: window.__pos.at(-1), d: window.__au.M.spoken.duration, pos: window.__au.spokenPos() }));
+  assert.ok(ps.st && ps.st.playbackRate === 1.5 && Math.abs(ps.st.duration - ps.d) < 0.01 && Math.abs(ps.st.position - ps.pos) < 1, 'setPositionState: ' + JSON.stringify(ps));
+  await A.page.selectOption('#mspeed', '1');
   await A.page.click('#mplay'); // paus: positionen sparas
   await sleep(800);
   const before = await A.info();

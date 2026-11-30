@@ -3,6 +3,9 @@
 //    tiden direkt – tiden, linjen och skärmläsarens värde – inte förra tiden tills man trycker Spela.
 // 2. Första låten efter att sidan laddats följer inställningen: glapplöst och övertoning av = ljudelementet spelar,
 //    både första gången (inget sparat i webbläsaren) och när inställningen finns sparad sedan förra besöket.
+// 3. Spolning medan musiken är pausad förblir pausad: förbi det motorn avkodat (elementet tar över) och i en omkodad
+//    ström i ljudelementet (startas om på platsen).
+// 4. Mediesessionen får längd, plats och hastighet (setPositionState) vid låtbyte, paus och spolning.
 // Hoppas över om ffmpeg eller Playwright saknas.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -79,10 +82,21 @@ async function open(ctx) {
   await page.evaluate(async () => { window.__ae = await import('/m/js/audioengine.js'); window.__au = await import('/m/js/audio.js'); });
   return { page, errors };
 }
-async function newContext() {
+async function newContext({ noFlac = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, bypassCSP: true });
   await ctx.addCookies([{ name: 'kt', value: cookie, url: B }]);
+  // Mediesessionens setPositionState spelas in (window.__pos); noFlac: webbläsaren "kan inte" FLAC – servern kodar om
+  await ctx.addInitScript((noFlac) => {
+    window.__pos = [];
+    const ms = navigator.mediaSession;
+    if (ms?.setPositionState) { const o = ms.setPositionState.bind(ms); ms.setPositionState = (st) => { window.__pos.push(st ? { ...st } : null); return o(st); }; }
+    if (noFlac) { const c = HTMLMediaElement.prototype.canPlayType; HTMLMediaElement.prototype.canPlayType = function (t) { return /flac/i.test(t) ? '' : c.call(this, t); }; }
+  }, noFlac);
   return ctx;
+}
+const lastPos = (page) => page.evaluate(() => window.__pos.at(-1) ?? null);
+function okPos(st, what) {
+  assert.ok(st && Math.abs(st.duration - 30) < 0.5 && st.playbackRate === 1 && st.position >= 0 && st.position <= st.duration, what + ': ' + JSON.stringify(st));
 }
 const bar = (page) => page.evaluate(() => ({ curt: document.querySelector('#mcurt').textContent, now: document.querySelector('#mtrack').getAttribute('aria-valuenow'),
   fill: parseFloat(document.querySelector('#mfill').style.width), pos: window.__au.M.audio.currentTime, engine: window.__ae.debugState().on, paused: window.__au.M.audio.paused }));
@@ -98,6 +112,10 @@ tw('pausad i ljudmotorn: Föregående, mediatangenten och mediesessionens seekto
   await sleep(400);
   let b = await bar(page);
   assert.ok(b.engine && b.paused && b.pos > 5, 'motorn spelade och är pausad: ' + JSON.stringify(b));
+  // Mediesessionen: längd och plats vid låtbytet och vid pausen
+  let ps = await lastPos(page);
+  okPos(ps, 'setPositionState vid paus');
+  assert.ok(Math.abs(ps.position - b.pos) < 0.5, 'platsen vid pausen: ' + JSON.stringify(ps) + ' ' + b.pos);
 
   // Föregående (mer än 3 s in): till början av låten
   await page.click('#mprev');
@@ -105,6 +123,8 @@ tw('pausad i ljudmotorn: Föregående, mediatangenten och mediesessionens seekto
   b = await bar(page);
   assert.ok(b.pos < 0.1, 'positionen flyttad: ' + b.pos);
   assert.deepEqual([b.curt, b.now, b.fill], ['0:00', '0', 0], 'fältet visar början: ' + JSON.stringify(b));
+  ps = await lastPos(page); okPos(ps, 'setPositionState efter Föregående');
+  assert.ok(ps.position < 0.1, 'mediesessionen vid början: ' + JSON.stringify(ps));
 
   // Mediesessionens seekto (samma väg som handlaren: seekTo) och mediatangenten Spola framåt (30 s → slutet av låten)
   await page.evaluate(() => window.__au.seekTo(12));
@@ -112,6 +132,8 @@ tw('pausad i ljudmotorn: Föregående, mediatangenten och mediesessionens seekto
   b = await bar(page);
   assert.deepEqual([b.curt, b.now], ['0:12', '12'], 'seekto: ' + JSON.stringify(b));
   assert.ok(Math.abs(b.fill - 40) < 1, 'linjen vid 12 av 30 s: ' + b.fill);
+  ps = await lastPos(page); okPos(ps, 'setPositionState efter seekto');
+  assert.ok(Math.abs(ps.position - 12) < 0.1, 'mediesessionen vid 12 s: ' + JSON.stringify(ps));
   await page.keyboard.press('MediaTrackPrevious'); // samma som Föregående
   await sleep(400);
   b = await bar(page);
@@ -150,5 +172,68 @@ tw('glapplöst och övertoning av: första låten efter laddning spelas av ljude
   tc.diagnostic(`start andra besöket: ${r.ms} ms`);
   assert.ok(r.ms < 3000, 'starten fördröjs inte: ' + r.ms + ' ms');
   assert.deepEqual(r.errors, []);
+  await ctx.close();
+});
+
+tw('pausad i ljudmotorn: spolning förbi det avkodade – ljudelementet tar över men musiken förblir pausad', async () => {
+  await req('/api/me/listening', { method: 'PUT', body: { normMode: 'off', gapless: true, crossfade: 0 } });
+  await clearMusicQueue(req);
+  const ctx = await newContext(), { page, errors } = await open(ctx);
+  await page.click('tr[data-ti="0"]');
+  await page.waitForFunction(() => window.__ae.debugState().on && !window.__ae.E.paused && window.__au.M.audio.currentTime > 2, null, { timeout: 30000 });
+  await page.click('#mplay');
+  await page.waitForFunction(() => window.__au.M.audio.paused);
+  // Som snabbstarten: bara de första 8 sekunderna är avkodade (filerna är för små för att det ska hända av sig självt)
+  await page.evaluate(() => { const c = window.__ae.E.cur; c.partial = true; c.dec = { ...c.dec, partial: true, avail: 8 }; });
+  await page.evaluate(() => window.__au.seekTo(20));
+  await page.waitForFunction(() => !window.__ae.debugState().on && !!document.querySelector('#maudio').getAttribute('src'), null, { timeout: 10000 });
+  await page.waitForFunction(() => document.querySelector('#maudio').readyState >= 1, null, { timeout: 10000 });
+  await sleep(800);
+  let b = await bar(page);
+  // Förut startade elementet uppspelningen (el.play()) trots pausen
+  assert.deepEqual([b.engine, b.paused, b.curt, b.now], [false, true, '0:20', '20'], 'elementet har låten, pausad vid 20 s: ' + JSON.stringify(b));
+  assert.ok(Math.abs(b.pos - 20) < 0.2, 'elementets plats: ' + b.pos);
+  assert.equal(await page.getAttribute('#mplay', 'aria-label'), 'Spela', 'knappen visar Spela');
+  const ps = await lastPos(page); okPos(ps, 'setPositionState efter övertaget');
+  assert.ok(Math.abs(ps.position - 20) < 0.2, 'mediesessionen vid 20 s: ' + JSON.stringify(ps));
+  // Spela fortsätter därifrån
+  await page.click('#mplay');
+  await page.waitForFunction(() => !window.__au.M.audio.paused && window.__au.M.audio.currentTime > 20.3, null, { timeout: 10000 });
+  b = await bar(page);
+  assert.ok(b.pos > 20 && b.pos < 23, 'spelar från 20 s: ' + b.pos);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+tw('omkodad ström i ljudelementet: pausad musik förblir pausad vid spolning och visar den nya tiden', async () => {
+  await req('/api/me/listening', { method: 'PUT', body: { normMode: 'off', gapless: false, crossfade: 0 } });
+  await clearMusicQueue(req);
+  const ctx = await newContext({ noFlac: true }), { page, errors } = await open(ctx);
+  await page.click('tr[data-ti="0"]');
+  await page.waitForFunction(() => !window.__ae.debugState().on && window.__au.M.transcoded && !window.__au.M.el.paused && window.__au.M.el.currentTime > 2, null, { timeout: 30000 });
+  await page.click('#mplay');
+  await page.waitForFunction(() => window.__au.M.audio.paused);
+  // Mediesessionens seekto (seekTo) och tidslinjen (pilen åt höger: +5 s)
+  await page.evaluate(() => window.__au.seekTo(12));
+  await sleep(800);
+  let b = await bar(page);
+  // Förut anropades a.play() när strömmen startades om på platsen
+  assert.deepEqual([b.engine, b.paused, b.curt, b.now], [false, true, '0:12', '12'], 'pausad vid 12 s: ' + JSON.stringify(b));
+  let ps = await lastPos(page); okPos(ps, 'setPositionState efter spolning');
+  assert.ok(Math.abs(ps.position - 12) < 0.2, 'mediesessionen vid 12 s: ' + JSON.stringify(ps));
+  await page.focus('#mtrack');
+  await page.keyboard.press('ArrowRight');
+  await sleep(800);
+  b = await bar(page);
+  assert.deepEqual([b.paused, b.curt], [true, '0:17'], 'pilen: pausad vid 17 s: ' + JSON.stringify(b));
+  // Föregående (mer än 3 s in): till början, fortfarande pausad
+  await page.click('#mprev');
+  await sleep(800);
+  b = await bar(page);
+  assert.deepEqual([b.paused, b.curt, b.now], [true, '0:00', '0'], 'Föregående: ' + JSON.stringify(b));
+  // Spela fortsätter från platsen
+  await page.click('#mplay');
+  await page.waitForFunction(() => !window.__au.M.audio.paused && window.__au.M.el.currentTime > 0.3, null, { timeout: 10000 });
+  assert.deepEqual(errors, []);
   await ctx.close();
 });

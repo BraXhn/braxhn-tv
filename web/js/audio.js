@@ -51,20 +51,31 @@ export function stopAudio() {
   stopVideo(M.el);
   const bar = $('#mbar'); if (bar) bar.hidden = true;
   document.body.classList.remove('hasbar');
-  setSession({});
+  setSession({}); sessionPos(null);
   return saved;
 }
 const setMplay = (playing) => { const b = $('#mplay'); if (!b) return; b.innerHTML = playing ? ICON.pause : ICON.play; b.title = playing ? t('Pausa') : t('Spela'); b.setAttribute('aria-label', b.title); };
 function setPlaying(playing) {
   setMplay(playing);
   if (navigator.mediaSession) navigator.mediaSession.playbackState = playing ? 'playing' : 'paused';
+  sessionPos();
+}
+/** Låsskärmens och systemets tidslinje (mediesessionen): längd, plats och hastighet. Sätts vid låtbyte, spolning,
+ *  spela/paus och ändrad hastighet – webbläsaren räknar fram platsen själv däremellan. null tömmer den. */
+function sessionPos(clear) {
+  const ms = navigator.mediaSession; if (!ms?.setPositionState) return;
+  if (clear === null) { try { ms.setPositionState(); } catch {} return; }
+  if (!M.audio || (!M.spoken && !M.cur?.id)) return;
+  const d = +trackDur(), p = +trackPos(), rate = M.spoken ? +M.el.playbackRate || 1 : 1;
+  if (!(d > 0) || !isFinite(d) || !isFinite(p) || !(rate > 0)) return;
+  try { ms.setPositionState({ duration: d, position: Math.max(0, Math.min(p, d)), playbackRate: rate }); } catch {}
 }
 // Förloppet i spelaren (elementets timeupdate eller motorns tick var 250:e ms)
 function timeUI() {
   if (M.spoken) return spokenTick();
   lyricsTick();
   // Omkodad ström som startats om vid spolning börjar på 0 – lägg till startpositionen
-  const a = M.audio, t = a.currentTime + (M.offset || 0);
+  const a = M.audio, t = curPos();
   $('#mbar').dataset.t = t.toFixed(1);
   showPos(t, M.cur?.duration || a.duration);
   if (!a.paused && Date.now() - Q.saved > QUEUE_EVERY) saveQueue();
@@ -129,7 +140,8 @@ const HOOKS = {
   time: () => timeUI(),
   state: (playing) => { setPlaying(playing); queueTouch(); },
   stopElement: () => stopVideo(M.el),
-  underrun: (t, i, pos) => elementTakeover(t, pos),
+  // Spolning förbi det avkodade medan musiken är pausad: elementet tar över men förblir pausat
+  underrun: (t, i, pos) => elementTakeover(t, pos, AE.paused()),
   // Kvalitet utanför hemmet: bithastigheten för låten (0 = originalet) och hämtningarnas takt (kbit/s)
   br: (t) => musicBr(t),
   rate: (kbps) => { if (status.remote) { NET.kbps = kbps; NET.at = Date.now(); } },
@@ -211,6 +223,7 @@ function ensureBar() {
   a.onplay = () => { if (AE.E.ctx?.state === 'suspended') AE.E.ctx.resume().catch(() => {}); if (!AE.on()) { setPlaying(true); queueTouch(); } };
   a.onpause = () => { if (AE.on()) return; setPlaying(false); if (M.spoken) spokenSave(); else queueTouch(); };
   a.addEventListener('waiting', stalled);
+  for (const ev of ['seeked', 'ratechange', 'loadedmetadata']) a.addEventListener(ev, () => sessionPos());
   a.addEventListener('playing', () => { clearTimeout(NET.timer); measureLater(); });
   a.onerror = () => { if (AE.on() || !a.getAttribute('src')) return; if (M.spoken || !M.cur?.id) return toast(t('Kunde inte spela låten'), { error: true }); elementFailed(); };
   $('#mplay').onclick = () => M.audio.paused ? M.audio.play() : M.audio.pause();
@@ -259,6 +272,7 @@ export function videoSession(v) {
   setSession({ play: () => v.play().catch(() => {}), pause: () => v.pause(),
     seekto: (d) => { v.currentTime = d.seekTime; }, seekbackward: () => { v.currentTime -= 10; }, seekforward: () => { v.currentTime += 10; } });
   if (navigator.mediaSession) navigator.mediaSession.metadata = null;
+  sessionPos(null); // musikens tidslinje gäller inte filmen
 }
 export function musicSession() {
   const a = M.audio;
@@ -325,7 +339,7 @@ export const spokenPos = () => !M.spoken ? 0 : M.resume ? M.resume.pos : M.sfile
 export async function spokenSeek(t) {
   const s = M.spoken, a = M.el; if (!s) return;
   t = Math.max(0, Math.min(t, (s.duration || 1e9) - 0.5));
-  if (M.resume) { M.resume.pos = t; return spokenTick(); } // pausad efter omladdning: bara platsen flyttas
+  if (M.resume) { M.resume.pos = t; spokenTick(); return sessionPos(); } // pausad efter omladdning: bara platsen flyttas
   const f = [...s.files].reverse().find(x => x.offset <= t) || s.files[0];
   const local = t - f.offset;
   const seq = ++M.seekSeq;
@@ -366,12 +380,16 @@ window.addEventListener('pagehide', () => { if (M.spoken) spokenSave(); });
 export function seekTo(t) {
   if (M.spoken) return spokenSeek(t);
   queueTouch();
-  if (M.resume) { M.resume.pos = Math.max(0, Math.min(t, (M.cur?.duration || 1e9) - 1)); return timeUI(); }
-  if (AE.on()) return AE.seek(t);
+  if (M.resume) { M.resume.pos = Math.max(0, Math.min(t, (M.cur?.duration || 1e9) - 1)); timeUI(); return sessionPos(); }
+  if (AE.on()) { AE.seek(t); return sessionPos(); }
   const a = M.el;
-  // Omkodade strömmar saknar Range – starta om på rätt position
-  if (M.transcoded) { M.offset = t; a.src = M.url + (M.url.includes('?') ? '&' : '?') + 'ss=' + t; a.play().catch(() => {}); }
-  else { M.offset = 0; a.currentTime = t; }
+  // Omkodade strömmar saknar Range – starta om på rätt position. Pausad musik förblir pausad (fältet visar platsen)
+  if (M.transcoded) {
+    const paused = a.paused;
+    M.offset = t; a.src = M.url + (M.url.includes('?') ? '&' : '?') + 'ss=' + t;
+    if (!paused) a.play().catch(() => {}); else timeUI();
+  } else { M.offset = 0; a.currentTime = t; }
+  sessionPos();
 }
 /** Spelar en kö. opts.radio = låtradions start ({ trackId | albumId | artistId }): kön fylls då på av sig själv. */
 export function playQueue(tracks, i, opts = {}) {
@@ -427,25 +445,29 @@ async function loadTrack(i, pos = 0) {
   el.play().catch(() => {});
   fetch(M.url, { method: 'HEAD' }).then(r => { if (M.cur === t) M.transcoded = r.headers.get('x-transcoded') === '1'; }).catch(() => {});
 }
-/** Motorn har bara början av låten och resten hann inte komma (eller spolning förbi början): elementet fortsätter från pos. */
-async function elementTakeover(t, pos) {
+/** Motorn har bara början av låten och resten hann inte komma (eller spolning förbi början): elementet fortsätter från pos.
+ *  keepPaused: spolning medan musiken är pausad – elementet laddar på platsen men spelar inte förrän man trycker Spela. */
+async function elementTakeover(t, pos, keepPaused = false) {
   if (M.cur !== t) return;
   const seq = ++M.loadSeq, el = M.el;
   M.url = trackUrl(t);
   let tc = false;
   try { tc = (await fetch(M.url, { method: 'HEAD' })).headers.get('x-transcoded') === '1'; } catch {}
   if (seq !== M.loadSeq || M.cur !== t) return;
+  // Läses nu: trycktes Spela medan svaret dröjde spelar elementet ändå
+  const stay = keepPaused && AE.paused();
   AE.stop();
   AE.drop(t.id); // elementet hämtar själv – motorns hämtning av samma låt avbryts
   AE.E.elT = t; AE.E.paused = false; AE.applyGains();
   M.transcoded = tc;
-  M.starting = null;
+  // Pausad: tills filen laddats och spolats står elementet på 0 – tiden och tidslinjen visar platsen (curPos)
+  M.starting = stay && !tc ? pos : null;
   M.want = pos; // dit elementet ska – används om nätet försvinner innan det hunnit dit
   // Omkodade strömmar saknar Range – de startas på rätt position; filer spolas när de laddats
   if (tc) { M.offset = pos; el.src = M.url + '&ss=' + pos; }
-  else { M.offset = 0; el.src = M.url; el.addEventListener('loadedmetadata', () => { if (seq === M.loadSeq) el.currentTime = pos; }, { once: true }); }
+  else { M.offset = 0; el.src = M.url; el.addEventListener('loadedmetadata', () => { if (seq !== M.loadSeq) return; el.currentTime = pos; M.starting = null; }, { once: true }); }
   el.addEventListener('playing', () => { if (seq === M.loadSeq) M.want = 0; }, { once: true });
-  el.play().catch(() => {});
+  if (stay) { setPlaying(false); timeUI(); } else el.play().catch(() => {});
 }
 // ---------- nätavbrott: vänta och fortsätt ----------
 // Låten kunde inte laddas. Är det nätet (servern svarar inte) väntar spelaren och fortsätter av sig själv från samma
@@ -495,6 +517,7 @@ function showTrack(t, i, restored = false) {
   if (M.radio && M.queue.length - i <= 3) extendRadio();
   fetch(`/api/music/tracks/${t.id}/played`, { method: 'POST', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: '{}' }).then(queueReply(me?.id)).catch(() => {});
   queueTouch();
+  sessionPos();
 }
 // ---------- låtradio (oändlig kö från ljudanalysen, server/sonic.js) ----------
 const setRadioState = () => { const b = $('#mradio'); if (!b) return; b.classList.toggle('on', !!M.radio); b.setAttribute('aria-pressed', String(!!M.radio)); };
