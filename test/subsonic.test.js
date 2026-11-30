@@ -22,6 +22,7 @@ const auth = await import('../server/auth.js');
 const S = await import('../server/subsonic.js');
 const music = await import('../server/music.js');
 const screen = await import('../server/screentime.js');
+const sonic = await import('../server/sonic.js');
 const app = await import('../server/app.js');
 const srv = http.createServer(app.handle);
 await new Promise(r => srv.listen(0, '127.0.0.1', r));
@@ -624,7 +625,6 @@ t('egna betyg: setRating för låtar och album, userRating i svaren, webben och 
 });
 
 // ---------- låtradio, delad kö och bokmärken ----------
-const sonic = await import('../server/sonic.js');
 const ids = (list) => (list || []).map(s => s.id);
 
 t('getSimilarSongs2 och getSimilarSongs: låtradion från ljudanalysen, bara låtar profilen får se', async () => {

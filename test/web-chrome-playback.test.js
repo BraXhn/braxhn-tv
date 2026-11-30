@@ -169,7 +169,7 @@ test('öppen GOP som Chrome inte kan börja avkoda mitt i: servern vet det och o
   assert.ok(r.g.ms != null, `spolning till 12 s gav ingen bild: ${r.g.state}`);
   assert.deepEqual(r.modes, ['transcode'], 'omkodning från början – ingen remux som faller först');
   assert.equal(r.errors, 0, 'inget avkodningsfel');
-  assert.match(r.why.join(', '), /öppen GOP/);
+  assert.match(r.why.join(', '), /öppen GOP|open GOP/); // skälen följer språket (webbläsaren här är engelsk)
   await close();
 });
 
