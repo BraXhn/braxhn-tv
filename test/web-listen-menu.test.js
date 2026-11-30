@@ -1,0 +1,147 @@
+// Kortmenyn i Fortsätt lyssna i riktig Chrome (web/js/ui/cardmenu.js listenActions, ui/cards.js listenCard): ⋮ på en
+// ljudbok på startsidan ger Markera som färdig, Markera som ej påbörjad och Ta bort från Fortsätt lyssna; kortet lämnar
+// hyllan, servern sparar valet och Ångra lägger tillbaka det. Menyn öppnas också med tangentbordet (Shift+F10, som
+// fjärrkontrollens Menu-knapp) och finns på poddavsnitt och på ljudbokssidans hylla.
+// Hoppas över utan Google Chrome, Playwright eller ffmpeg. SHOTS=<mapp> sparar skärmbilder (1280×800 och 390×844).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { startServer } from './media/server.mjs';
+import { freePort } from './helpers/port.js';
+import { CHROME, chromium, launchChrome, loginPage } from './helpers/chrome.js';
+
+const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+const skip = !CHROME ? 'Google Chrome saknas' : !chromium ? 'Playwright saknas' : !hasFfmpeg ? 'ffmpeg saknas' : false;
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-listenweb-'));
+const SHOTS = process.env.SHOTS || '';
+let srv, browser;
+const S = {};
+
+before(async () => {
+  if (skip) return;
+  fs.mkdirSync(path.join(ROOT, 'media', 'Filmer'), { recursive: true });
+  srv = await startServer({ root: ROOT, media: path.join(ROOT, 'media'), port: await freePort(), env: { NODE_ENV: 'test', TMDB_API_KEY: '', WATCH_FILES: '0', HWACCEL: 'none' } });
+  await srv.setup();
+  const db = new DatabaseSync(path.join(ROOT, 'config', 'braxhn-tv.db'));
+  db.exec('PRAGMA busy_timeout=5000');
+  const uid = db.prepare("SELECT id FROM users WHERE name='admin'").get().id;
+  const now = Math.floor(Date.now() / 1000);
+  S.lib = Number(db.prepare(`INSERT INTO libraries(name,type,path) VALUES('Ljudböcker','audiobook',?)`).run(path.join(ROOT, 'media', 'saknas')).lastInsertRowid);
+  const ins = db.prepare('INSERT INTO books(library_id,key,title,sort_title,author,duration,added) VALUES(?,?,?,?,?,36000,?)');
+  [S.a, S.b, S.c] = [['Mio min Mio', 'Astrid Lindgren'], ['Nils Holgerssons underbara resa', 'Selma Lagerlöf'], ['Bröderna Lejonhjärta', 'Astrid Lindgren']]
+    .map(([n, a]) => Number(ins.run(S.lib, '/b/' + n, n, n.toLowerCase(), a, now).lastInsertRowid));
+  const prog = db.prepare('INSERT INTO book_progress(user_id,book_id,position,finished,updated) VALUES(?,?,?,0,?)');
+  prog.run(uid, S.a, 9000, now - 10); prog.run(uid, S.b, 2000, now - 20); prog.run(uid, S.c, 30000, now - 30);
+  db.exec(`INSERT INTO podcasts(id,url,title,added) VALUES(1,'https://example.invalid/feed','Testpodden',${now})`);
+  db.exec(`INSERT INTO podcast_episodes(id,podcast_id,guid,title,duration,url,added) VALUES(1,1,'g1','Avsnitt ett',3600,'https://example.invalid/1.mp3',${now})`);
+  db.prepare('INSERT INTO podcast_progress(user_id,episode_id,position,played,updated) VALUES(?,1,1200,0,?)').run(uid, now - 40);
+  db.close();
+  browser = await launchChrome();
+});
+after(async () => { await browser?.close(); await srv?.stop(); fs.rmSync(ROOT, { recursive: true, force: true }); });
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const listening = async () => (await srv.req('/api/home')).data.listening.map(x => `${x.type}:${x.id}`);
+const book = async (id) => (await srv.req(`/api/audiobooks/book/${id}`)).data;
+const shelfKeys = (p) => p.$$eval('[data-row="listening"] .card', els => els.map(e => e.dataset.listen));
+/** Öppnar menyn med ⋮ på kortet och väljer raden med texten */
+async function choose(p, key, label) {
+  const card = `[data-row="listening"] .card[data-listen="${key}"]`;
+  await p.hover(card);
+  await p.click(`${card} .cmenu`);
+  await p.waitForSelector('[role=menu]');
+  await p.click(`[role=menu] [role=menuitem]:has-text("${label}")`);
+  await p.waitForSelector(card, { state: 'detached' });
+}
+const undo = async (p) => { await p.click('.toast button:has-text("Ångra"), [role=status] button:has-text("Ångra")'); await sleep(400); };
+
+test('Fortsätt lyssna: kortmenyn markerar som färdig, ej påbörjad och tar bort – med Ångra', { skip }, async () => {
+  const { p, close } = await loginPage(browser, srv.base, null, { viewport: { width: 1280, height: 800 }, locale: 'sv-SE' });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  try {
+    await p.evaluate(() => { location.hash = '#/'; });
+    await p.waitForSelector('[data-row="listening"] .card[data-listen]', { timeout: 20000 });
+    assert.deepEqual(await shelfKeys(p), [`book:${S.a}`, `book:${S.b}`, `book:${S.c}`, 'podcast:1']);
+    // Menyn: de tre valen
+    await p.hover(`.card[data-listen="book:${S.a}"]`);
+    await p.click(`.card[data-listen="book:${S.a}"] .cmenu`);
+    await p.waitForSelector('[role=menu]');
+    const items = await p.$$eval('[role=menu] [role=menuitem]', els => els.map(e => e.textContent.trim()));
+    for (const l of ['Markera som färdig', 'Markera som ej påbörjad', 'Ta bort från Fortsätt lyssna', 'Visa boken'])
+      assert.ok(items.some(x => x.includes(l)), `${l} saknas i ${items}`);
+    await sleep(300); // menyn tonar in
+    if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: path.join(SHOTS, 'fortsatt-lyssna-meny-1280x800.png') }); }
+    await p.keyboard.press('Escape');
+
+    // 1. Ta bort: kortet försvinner, positionen finns kvar; Ångra lägger tillbaka det
+    await choose(p, `book:${S.a}`, 'Ta bort från Fortsätt lyssna');
+    assert.ok(!(await listening()).includes(`book:${S.a}`));
+    assert.equal((await book(S.a)).position, 9000);
+    await undo(p);
+    assert.ok((await shelfKeys(p)).includes(`book:${S.a}`), 'kortet tillbaka efter Ångra');
+    assert.ok((await listening()).includes(`book:${S.a}`));
+
+    // 2. Markera som färdig: utläst på servern, Ångra ger tillbaka positionen
+    await choose(p, `book:${S.a}`, 'Markera som färdig');
+    let b = await book(S.a);
+    assert.deepEqual([b.finished, b.position], [true, 0]);
+    assert.ok(!(await listening()).includes(`book:${S.a}`));
+    await undo(p);
+    b = await book(S.a);
+    assert.deepEqual([b.finished, b.position], [false, 9000]);
+    assert.ok((await listening()).includes(`book:${S.a}`));
+
+    // 3. Markera som ej påbörjad (utan Ångra)
+    await choose(p, `book:${S.b}`, 'Markera som ej påbörjad');
+    b = await book(S.b);
+    assert.deepEqual([b.finished, b.position], [false, 0]);
+    assert.ok(!(await listening()).includes(`book:${S.b}`));
+
+    // Tangentbord (fjärrkontrollens Menu-knapp): fokus på kortet, Shift+F10, pilar och Enter
+    await p.focus(`.card[data-listen="book:${S.c}"] .clink`);
+    await p.keyboard.press('Shift+F10');
+    await p.waitForSelector('[role=menu]');
+    await sleep(150);
+    assert.equal(await p.evaluate(() => document.activeElement.getAttribute('role')), 'menuitem');
+    for (let i = 0; i < 6 && !(await p.evaluate(() => document.activeElement.textContent.includes('Ta bort från Fortsätt lyssna'))); i++) await p.keyboard.press('ArrowDown');
+    await p.keyboard.press('Enter');
+    await p.waitForSelector(`.card[data-listen="book:${S.c}"]`, { state: 'detached' });
+    assert.ok(!(await listening()).includes(`book:${S.c}`));
+    assert.equal((await book(S.c)).position, 30000);
+    assert.ok(await p.evaluate(() => !!document.activeElement?.closest('.card, #main')), 'fokus stannar i sidan');
+
+    // Poddavsnitt: samma meny
+    await choose(p, 'podcast:1', 'Markera som färdig');
+    assert.equal((await srv.req('/api/podcasts/episodes/1')).data.played, true);
+    assert.deepEqual(await listening(), [`book:${S.a}`]);
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});
+
+test('Fortsätt lyssna på telefonen och på ljudbokssidan', { skip }, async () => {
+  const { p, close } = await loginPage(browser, srv.base, null, { viewport: { width: 390, height: 844 }, locale: 'sv-SE', hasTouch: true, isMobile: true });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  try {
+    await p.evaluate(() => { location.hash = '#/'; });
+    await p.waitForSelector(`[data-row="listening"] .card[data-listen="book:${S.a}"]`, { timeout: 20000 });
+    await p.click(`.card[data-listen="book:${S.a}"] .cmenu`);
+    await p.waitForSelector('[role=menu]');
+    await sleep(300);
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'fortsatt-lyssna-meny-390x844.png') });
+    await p.keyboard.press('Escape');
+    // Ljudbokssidans hylla har samma meny
+    await p.evaluate((lib) => { location.hash = `#/books/${lib}`; }, S.lib);
+    await p.waitForSelector(`[data-row="listening"] .card[data-listen="book:${S.a}"]`, { timeout: 20000 });
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'ljudbokssidan-390x844.png') });
+    await choose(p, `book:${S.a}`, 'Ta bort från Fortsätt lyssna');
+    assert.deepEqual((await srv.req(`/api/audiobooks/${S.lib}`)).data.continue, []);
+    assert.equal(await p.$('[data-row="listening"]').then(el => el?.evaluate(e => e.closest('.section').hidden)), true, 'den tomma hyllan döljs');
+    assert.deepEqual(errors, []);
+  } finally { await close(); }
+});

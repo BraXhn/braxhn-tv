@@ -1,10 +1,11 @@
 // Snabbåtgärder på affischkorten (⋮, högerklick, långtryck, Menu-tangenten): spela, sedd/osedd, Min lista,
 // ta bort från Fortsätt titta, följ, eget betyg, titta tillsammans och – för administratörer – metadataverktygen.
+// Korten i Fortsätt lyssna (ljudböcker och poddavsnitt): färdig, ej påbörjad och ta bort (listenActions).
 // Kortet uppdateras direkt (optimistiskt) och ändringar som går att ångra får "Ångra" i toasten.
 import { $$, act, api, fmtTime, me, resumeAt, sxe, toast, toastErr, t } from '../core.js';
 import { need, play, startPlay } from '../lazy.js';
 import { route } from '../router.js';
-import { card, cardItem, seasonCard, seasonItem, setCardItem } from './cards.js';
+import { card, cardItem, listenItem, seasonCard, seasonItem, setCardItem } from './cards.js';
 import { closeMenu, openMenu } from './menu.js';
 
 // Metadataverktygen (views/item.js) och samlingsdialogen laddas när de väljs
@@ -143,6 +144,43 @@ export function cardActions(it, st, el) {
   ];
 }
 
+// ---------- Fortsätt lyssna: ljudböcker och poddavsnitt (samma kroppar som filmernas /watched och /continue) ----------
+const listenBase = (x) => x.type === 'podcast' ? `/podcasts/episodes/${+x.id}` : `/audiobooks/book/${+x.id}`;
+/** Markera som färdig (true) eller ej påbörjad (false): kortet lämnar hyllan; Ångra lägger tillbaka läget och positionen */
+async function listenWatched(x, el, watched) {
+  const restore = removeCard(el);
+  let r;
+  try { r = await api(`${listenBase(x)}/watched`, { method: 'POST', body: { watched }, bg: true }); }
+  catch (e) { restore(); return toastErr(e); }
+  const prev = r.prev || {};
+  undoToast(watched ? t('Markerad som färdig') : t('Markerad som ej påbörjad'), async () => {
+    restore();
+    await api(`${listenBase(x)}/watched`, { method: 'POST', body: { watched: !!(prev.finished || prev.played) }, bg: true });
+    if (prev.position > 0) await api(`${listenBase(x)}/continue`, { method: 'POST', body: { hide: false, position: prev.position }, bg: true });
+  });
+}
+/** Ta bort från Fortsätt lyssna: döljs i hyllan, positionen finns kvar (kommer tillbaka när man lyssnar vidare) */
+async function listenHide(x, el) {
+  const restore = removeCard(el);
+  try { await api(`${listenBase(x)}/continue`, { method: 'POST', body: { hide: true }, bg: true }); }
+  catch (e) { restore(); return toastErr(e); }
+  undoToast(t('Borttagen från Fortsätt lyssna'), async () => {
+    restore();
+    await api(`${listenBase(x)}/continue`, { method: 'POST', body: { hide: false }, bg: true });
+  });
+}
+/** Menyns val för ett kort i Fortsätt lyssna (x = bok eller poddavsnitt från /api/home eller /api/audiobooks/:lib) */
+export function listenActions(x, el) {
+  const pod = x.type === 'podcast';
+  return [
+    { icon: '✓', label: t('Markera som färdig'), onSelect: () => listenWatched(x, el, true) },
+    { icon: '↺', label: t('Markera som ej påbörjad'), onSelect: () => listenWatched(x, el, false) },
+    { icon: '✕', label: t('Ta bort från Fortsätt lyssna'), onSelect: () => listenHide(x, el) },
+    'separator',
+    { icon: 'ℹ', label: pod ? t('Gå till podden') : t('Visa boken'), href: pod ? `#/podcast/${+x.podcast}` : `#/book/${+x.id}` },
+  ];
+}
+
 /** Menyns val för ett säsongskort (nya avsnitt i en säsong) */
 export function seasonActions(g, el) {
   const admin = !!me?.adminHere || !!me?.curateHere, sn = g.season === 0 ? t('specialavsnitten') : t('säsong {season}', { season: g.season });
@@ -175,6 +213,11 @@ export async function openCardMenu(el, point = null) {
     if (!g) return;
     const name = `${g.showTitle} – ${g.season === 0 ? t('Specialavsnitt') : t('Säsong ') + g.season}`;
     return openMenu(btn, seasonActions(g, el), { point, title: name, label: t('Åtgärder för {name}', { name }) });
+  }
+  if (el.dataset.listen) {
+    const x = listenItem(el.dataset.listen);
+    if (!x) return;
+    return openMenu(btn, listenActions(x, el), { point, title: x.title, label: t('Åtgärder för {name}', { name: x.title }) });
   }
   const it = cardItem(el.dataset.id);
   if (!it) return;

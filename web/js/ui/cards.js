@@ -1,5 +1,5 @@
 // Återanvändbara kort och hyllor: titlar, säsonger, samlingar och personer
-import { coverImg, esc, hue, me, sxe, imgSrc, cardW, routeGen, t, locale } from '../core.js';
+import { coverImg, esc, fmtDur, hue, me, sxe, imgSrc, cardW, routeGen, t, locale } from '../core.js';
 
 // ---------- kort ----------
 // Titlarna bakom korten som visas just nu – kortens meny (⋮) behöver hela titeln, inte bara id:t
@@ -174,6 +174,22 @@ export const chLogo = (c, cls = '') => `<span class="chlogo ${cls}">${c.logo ? `
 export const bookCover = (b, cls = '') => `<div class="cover book ${cls}" style="--h1:hsl(${hue(String(b.id))} 35% 30%);--h2:hsl(${(hue(String(b.id)) + 60) % 360} 40% 15%)">${b.cover ? coverImg(`/api/audiobooks/cover/${+b.id}`, cls) : `<span>${esc((b.title || '').slice(0, 40))}</span>`}</div>`;
 export const bookCard = (b) => `<a class="card mcard" href="#/book/${b.id}">${bookCover(b)}${b.duration && b.position ? `<div class="prog"><i style="width:${Math.min(100, b.position / b.duration * 100)}%"></i></div>` : ''}
   <div class="t">${esc(b.title)}</div><div class="s">${esc(b.author || '')}${b.finished ? ' · ✓' : ''}</div></a>`;
+// Kort i Fortsätt lyssna (startsidan och ljudbokssidan): ljudbok eller poddavsnitt, med ⋮ för kortmenyn (ui/cardmenu.js:
+// färdig, ej påbörjad, ta bort). Poddavsnitt fortsätter spelas direkt (data-lpod = plats i listan, views/home.js).
+const LISTEN = new Map();
+/** Boken eller avsnittet bakom ett kort i Fortsätt lyssna ('book:12' / 'podcast:3'), eller undefined */
+export const listenItem = (key) => LISTEN.get(key);
+export function listenCard(x, i) {
+  const pod = x.type === 'podcast', key = `${pod ? 'podcast' : 'book'}:${+x.id}`;
+  LISTEN.set(key, x);
+  const sub = pod ? x.podcastTitle || '' : x.author || '';
+  const left = pod && x.duration ? ` ${t('· {v} kvar', { v: fmtDur(Math.max(0, x.duration - x.position)) })}` : '';
+  const prog = x.duration && x.position ? `<div class="prog"><i style="width:${Math.min(100, x.position / x.duration * 100)}%"></i></div>` : '';
+  return `<div class="card mcard lcard" data-listen="${key}"><a class="clink" href="${pod ? `#/podcast/${+x.podcast}` : `#/book/${+x.id}`}"${pod ? ` data-lpod="${+i}"` : ''}
+    aria-label="${esc(t('Fortsätt lyssna: {title}, {v}', { title: x.title || '', v: sub }))}">${pod ? podCover({ id: x.podcast, image: x.image }) : bookCover(x)}${prog}
+    <div class="t">${esc(x.title || '')}</div><div class="s">${esc(sub + left)}</div></a>
+    <div class="ov sq"><button type="button" class="cmenu" aria-haspopup="menu" aria-expanded="false" aria-label="${t('Fler åtgärder för {name}', { name: esc(x.title || '') })}" title="${t('Fler åtgärder')}"><span aria-hidden="true">⋮</span></button></div></div>`;
+}
 // ---------- e-böcker och serietidningar (startsidan, sökningen och views/ebooks.js) ----------
 const FORMAT = { epub: 'EPUB', pdf: 'PDF', cbz: t('Serietidning') };
 export const ebookFormat = (b) => FORMAT[b.format] || '';

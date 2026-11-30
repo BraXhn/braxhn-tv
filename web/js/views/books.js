@@ -6,7 +6,7 @@ import { downloadBook, stateOf, supported as offlineOk } from '../offline.js';
 import { loadLibs, route } from '../router.js';
 import { emptyState, errorState, loadingState, noLib } from '../ui/states.js';
 import { iconButton } from '../ui/buttons.js';
-import { bookCard, bookCover, podCover, shelfHtml } from '../ui/cards.js';
+import { bookCard, bookCover, listenCard, podCover, shelfHtml } from '../ui/cards.js';
 import { confirmDialog, openDialog, promptDialog } from '../ui/dialog.js';
 import { chapterEditor, feedDialog, mergeBook, restoreBook, statsDialog, toolsStatus } from './booktools.js';
 
@@ -44,7 +44,7 @@ views.books = async (lid, filter) => {
     : `<h1>${esc(B.library.name)}</h1><span class="muted">${count(B.books.length)}</span>
     <div class="row" style="margin-left:auto"><button class="ghost" id="bstats" aria-haspopup="dialog">${t('Statistik')}</button><label class="sr-only" for="bgroup">${t('Gruppera')}</label><select id="bgroup">${GROUPS.map(([v, n]) => `<option value="${v}" ${v === group ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <label class="sr-only" for="bsort">${t('Sortera')}</label><select id="bsort">${[['title', t('Titel')], ['author', t('Författare')], ['series', t('Serie')], ['added', t('Senast tillagda')], ['recent', t('Senast lyssnade')]].map(([v, n]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`}</div>
-    ${!f && B.continue.length ? `<section class="section"><h2>${t('Fortsätt lyssna')}</h2><div class="shelf">${B.continue.map(bookCard).join('')}</div></section>` : ''}
+    ${!f && B.continue.length ? shelfHtml(t('Fortsätt lyssna'), B.continue.map(b => listenCard({ type: 'book', ...b })).join(''), { row: 'listening' }) : ''}
     ${body}`;
   if ($('#bstats')) $('#bstats').onclick = () => statsDialog();
   if ($('#bsfeed')) $('#bsfeed').onclick = () => feedDialog({ library: +lid, series: list[0].series || f.name });
@@ -82,8 +82,9 @@ views.book = async (id) => {
     const note = await promptDialog(t('Anteckning (valfri)'), { title: t('Bokmärke vid {pos}', { pos: fmtTime(pos) }), maxlength: 200, okLabel: t('Spara bokmärke') }); if (note === null) return;
     await api(`/audiobooks/book/${b.id}/bookmarks`, { method: 'POST', body: { position: pos, note } }); route();
   });
-  if ($('#bdone')) $('#bdone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/progress`, { method: 'POST', body: { position: b.duration, uid: me?.id } }); route(); });
-  if ($('#bundone')) $('#bundone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/progress`, { method: 'POST', body: { position: 0, uid: me?.id } }); toast(t('Markerad som oläst')); route(); });
+  // Samma markering som kortmenyn i Fortsätt lyssna (räknas inte som lyssnad tid eller skärmtid)
+  if ($('#bdone')) $('#bdone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: true, uid: me?.id } }); route(); });
+  if ($('#bundone')) $('#bundone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: false, uid: me?.id } }); toast(t('Markerad som oläst')); route(); });
   if ($('#bfeed')) $('#bfeed').onclick = () => feedDialog({ book: b.id, title: b.title });
   const playing = () => M.spoken?.kind === 'book' && M.spoken.id === b.id ? spokenPos() : null;
   if ($('#bchap')) $('#bchap').onclick = () => chapterEditor(b, { pos: playing, onSaved: () => route() });

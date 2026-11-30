@@ -1,9 +1,9 @@
 // Vyn startsidan (biblioteken, Min lista och samlingar: views/lib.js, sökningen: views/search.js).
 // Startsidans Utvalt-karusell: ui/featured.js, "Anpassa startsidan": views/homecustom.js.
-import { $, act, api, cardW, esc, fmtDay, fmtDur, imgSrc, later, libs, main, me, safeColor, views, t } from '../core.js';
+import { $, act, api, cardW, esc, fmtDay, imgSrc, later, libs, main, me, safeColor, views, t } from '../core.js';
 import { need, playSpoken } from '../lazy.js';
 import { route } from '../router.js';
-import { bookCard, card, colCard, ebookCard, podCover, seasonCard, shelf, shelfHtml, upcomingCard } from '../ui/cards.js';
+import { card, colCard, ebookCard, listenCard, seasonCard, shelf, shelfHtml, upcomingCard } from '../ui/cards.js';
 import { bindFeatured, featuredHtml } from '../ui/featured.js';
 import { emptyState } from '../ui/states.js';
 
@@ -12,11 +12,6 @@ import { emptyState } from '../ui/states.js';
 const DEFAULT_ORDER = ['foryou', 'continue', 'listening', 'reading', 'watchlist', 'upcoming', 'because', 'recommended', 'custom', 'recent',
   'short', 'toprated', 'onthisday', 'memories', 'genre', 'gems', 'collections'];
 const cards = (list) => list.map(i => card(i)).join('');
-/** Kort i "Fortsätt lyssna": ljudböcker öppnar boken, poddavsnitt fortsätter spelas direkt */
-const listenCard = (x, i) => x.type === 'podcast'
-  ? `<a class="card mcard" href="#/podcast/${+x.podcast}" data-lpod="${i}" aria-label="${esc(t('Fortsätt lyssna: {title}, {v}', { title: x.title, v: x.podcastTitle || '' }))}">${podCover({ id: x.podcast, image: x.image })}${x.duration && x.position ? `<div class="prog"><i style="width:${Math.min(100, x.position / x.duration * 100)}%"></i></div>` : ''}
-    <div class="t">${esc(x.title || '')}</div><div class="s">${esc(x.podcastTitle || '')}${x.duration ? ` ${t('· {v} kvar', { v: esc(fmtDur(Math.max(0, x.duration - x.position))) })}` : ''}</div></a>`
-  : bookCard(x);
 /** Minnen ur fotobiblioteken (photoMemories): ett liggande kort per år med en bild från dagens datum */
 const memoryCard = (g) => {
   const tm = g.yearsAgo === 1 ? t('För ett år sedan') : t('För {yearsAgo} år sedan', { yearsAgo: +g.yearsAgo }), s = `${+g.count} ${g.count === 1 ? t('foto') : t('foton')} · ${fmtDay(g.day)}`;

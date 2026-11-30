@@ -40,7 +40,7 @@ document.addEventListener('click', (e) => {
   e.preventDefault(); e.stopPropagation();
   cardMenus().then(m => m.cardClick(b)).catch(() => {});
 });
-contextMenu(document, '.card[data-id], .card[data-season]', (el, point) => { if (el.querySelector('.cmenu')) cardMenus().then(m => m.openCardMenu(el, point)).catch(() => {}); });
+contextMenu(document, '.card[data-id], .card[data-season], .card[data-listen]', (el, point) => { if (el.querySelector('.cmenu')) cardMenus().then(m => m.openCardMenu(el, point)).catch(() => {}); });
 initShelves();
 initCardSize();
 

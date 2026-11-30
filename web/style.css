@@ -826,6 +826,9 @@ button[aria-pressed=true].iconbtn{color:var(--accent)}
 @media (hover:none){.cplay,.cedit{display:none!important}.cmenu{opacity:1!important;width:34px;height:34px}}
 @media (pointer:coarse){.cmenu::after{content:"";position:absolute;inset:-5px}}
 .card .clink{user-select:none;-webkit-user-select:none}
+/* Fortsätt lyssna (listenCard): kvadratiskt omslag i stället för affisch */
+.card .ov.sq{aspect-ratio:1}
+.card>.clink:focus-visible .cover{outline:3px solid var(--focus);outline-offset:2px}
 
 /* ---- Meny och popover (ui/menu.js) ---- */
 .pop{position:fixed;z-index:80;background:var(--bg2);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:auto;outline:none;
