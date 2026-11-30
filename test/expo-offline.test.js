@@ -39,6 +39,64 @@ test('poster: nyckel, mapp per server och profil, film och bok', { skip }, () =>
   assert.equal(b.key, 'b9'); assert.equal(b.files.length, 2); assert.equal(b.files[1].offset, 3600); assert.equal(b.speed, 1.2);
 });
 
+const pod = { id: 44, podcast: 5, podcastTitle: 'Podden', title: 'Avsnitt 44', duration: 3000, position: 600, played: false };
+
+test('poddavsnitt: egen nyckel, en ljudfil, lyssnat börjar om, kontrollen mot servern', { skip }, () => {
+  assert.equal(c.keyOf('podcast', 7), 'p7');
+  assert.notEqual(c.keyOf('podcast', 7), c.keyOf('movie', 7), 'film och poddavsnitt med samma id blandas inte ihop');
+  assert.notEqual(c.keyOf('podcast', 7), c.keyOf('book', 7));
+  const e = c.podEpisodeEntry(pod, 1000);
+  assert.equal(e.key, 'p44'); assert.equal(e.kind, 'podcast'); assert.equal(e.state, 'queued'); assert.equal(e.prep, 100);
+  assert.equal(e.sub, 'Podden'); assert.equal(e.author, 'Podden'); assert.equal(e.podcast, 5);
+  assert.deepEqual(e.files, [{ name: 'p44.0.audio', size: 0, done: false, id: 44, offset: 0, duration: 3000 }]);
+  assert.equal(e.position, 600); assert.equal(e.duration, 3000); assert.equal(e.finished, undefined);
+  const heard = c.podEpisodeEntry({ ...pod, played: true }, 1000);
+  assert.equal(heard.position, 0); assert.equal(heard.finished, 1000);
+  assert.equal(c.startAt(heard), 0);
+  assert.equal(c.isVideo(e), false); assert.equal(c.isVideo(c.videoEntry(movie, '480')), true); assert.equal(c.isVideo({ kind: 'book' }), false);
+  assert.equal(c.accessPath(e), '/api/podcasts/episodes/44');
+  assert.equal(c.accessPath({ kind: 'book', id: 9 }), '/api/audiobooks/book/9');
+  assert.equal(c.accessPath({ kind: 'episode', id: 3 }), '/api/items/3');
+  // Förloppet: en fil vars storlek kommer med nedladdningen
+  assert.equal(c.progressOf({ ...e, state: 'downloading', got: 50, size: 200 }).part, 0.25);
+  const done = { ...e, state: 'done', files: [{ ...e.files[0], done: true, size: 10 }] };
+  assert.equal(c.localEntry([done], 'podcast', 44), done);
+  assert.equal(c.localEntry([done], 'movie', 44), null);
+  assert.equal(c.localEntry([{ ...done, state: 'downloading' }], 'podcast', 44), null);
+});
+
+test('poddavsnitt: positionen utan nät skickas med at, slutet som lyssnat', { skip }, () => {
+  const now = Date.UTC(2026, 10, 30, 8, 0, 0), e = c.podEpisodeEntry(pod);
+  const off = c.recordPosition(e, 1234.4, { now });
+  assert.deepEqual(off.pending, { pos: 1234, at: now / 1000, dur: 3000 }, 'ingen hastighet för poddar');
+  assert.deepEqual(c.progressRequest(off), { path: '/api/podcasts/episodes/44/progress', body: { position: 1234, at: now / 1000 } });
+  const end = c.recordPosition(e, 2990, { now, done: true });
+  assert.equal(end.position, 0); assert.equal(end.finished, now);
+  assert.deepEqual(c.progressRequest(end), { path: '/api/podcasts/episodes/44/progress', body: { position: 3000, at: now / 1000, played: 1 } });
+  assert.equal(c.ackSent(end, end.pending, 200).pending, null);
+  assert.equal(c.ackSent(end, end.pending, 0).pending, end.pending, 'inget nät: ligger kvar');
+  // Lyssnar igen efter slutet: platsen gäller, inte "börja om"
+  const again = c.recordPosition(end, 300, { now: now + 1000, sent: true });
+  assert.equal(again.finished, undefined); assert.equal(again.position, 300);
+  assert.equal(c.spokenStartAt(again, null), 300);
+  // Under 45 s kvar är lyssnat, som servern räknar (annars skulle en paus vid slutet börja nästan vid slutet nästa gång)
+  const near = c.recordPosition(e, 2970, { now });
+  assert.equal(near.position, 0); assert.equal(near.finished, now); assert.equal(near.pending.played, true);
+  assert.equal(c.recordPosition(e, 2950, { now }).finished, undefined, '50 s kvar: inte lyssnat');
+});
+
+test('nedladdat tal: var det börjar (vald plats, serverns position, telefonens)', { skip }, () => {
+  const e = { ...c.podEpisodeEntry(pod), state: 'done' };
+  assert.equal(c.spokenStartAt(e, null), 600, 'utan nät: telefonens position');
+  assert.equal(c.spokenStartAt(e, { position: 900 }), 900, 'servern svarar: dess position (kan vara från webben)');
+  assert.equal(c.spokenStartAt(e, { position: 900, done: true }), 0, 'lyssnat på servern: från början');
+  assert.equal(c.spokenStartAt(e, { position: 900 }, 42), 42, 'vald plats går först');
+  const waiting = c.recordPosition(e, 1500, { now: Date.now() });
+  assert.equal(c.spokenStartAt(waiting, { position: 900 }), 1500, 'en position väntar härifrån: den är nyare än serverns');
+  const heard = { ...c.recordPosition(e, 2990, { done: true, sent: true }) };
+  assert.equal(c.spokenStartAt(heard, null), 0, 'lyssnat till slut: från början');
+});
+
 test('kvalitet: val efter filmens höjd och uppskattad storlek', { skip }, () => {
   assert.deepEqual(c.qualityOptions(1080, 3600).map((o) => o.q), ['480', '720', '1080', 'orig']);
   assert.deepEqual(c.qualityOptions(720, 3600).map((o) => o.q), ['480', '720', 'orig'], 'inget 1080 för en 720p-film');
@@ -341,7 +399,7 @@ const HOME = 'http://192.168.1.10:8420', SAVED = 'https://tv.example.com';
 const lastTask = (name) => [...F.fsState.tasks].reverse().find((t) => t.file.name === name && t.state === 'active');
 const entry = (key) => off.getList().find((e) => e.key === key);
 /** Låtsasservern: serverns svar per titel (status för /offline) och övriga sökvägar */
-const server = { st: {}, items: {}, books: {} };
+const server = { st: {}, items: {}, books: {}, pods: {} };
 function routes(path, o) {
   let m;
   if ((m = /^\/api\/items\/(\d+)\/offline/.exec(path))) {
@@ -352,6 +410,8 @@ function routes(path, o) {
     return typeof s === 'function' ? s(o) : s || { status: 'none' };
   }
   if ((m = /^\/api\/audiobooks\/book\/(\d+)\/offline/.exec(path))) return server.books[+m[1]];
+  if ((m = /^\/api\/podcasts\/episodes\/(\d+)\/play$/.exec(path))) { const r = server.pods[+m[1]]; if (r instanceof Error) throw r; return typeof r === 'function' ? r() : r; }
+  if ((m = /^\/api\/podcasts\/episodes\/(\d+)$/.exec(path))) { const r = server.items[path]; if (r instanceof Error) throw r; return r || {}; }
   if ((m = /^\/api\/(items|audiobooks\/book)\/(\d+)$/.exec(path))) { const r = server.items[path]; if (r instanceof Error) throw r; return r || {}; }
   if (path === '/api/screentime') return { limited: false };
   if (path === '/api/screentime/offline') { if (server.offline instanceof Error) throw server.offline; return server.offline ? server.offline(o) : { added: 0, done: [], stop: false, screenTime: null }; }
@@ -492,6 +552,54 @@ test('offline.ts: ljudbok med flera filer', { skip }, async () => {
   assert.ok(off.localArt('book', 9));
 });
 
+test('offline.ts: poddavsnitt – play-adressen, filen, bilden, positionen utan nät och kontrollen', { skip }, async () => {
+  F.session.saved = SAVED; F.session.server = SAVED;
+  F.fsState.apiCalls.length = 0;
+  // Skärmtiden slut (eller barnprofil): servern säger nej direkt, inget läggs till
+  server.pods[45] = new F.ApiError('Tiden är slut för i dag.', 403);
+  await assert.rejects(off.downloadEpisode({ ...pod, id: 45 }), /Tiden är slut/);
+  assert.equal(entry('p45'), undefined);
+  let n = 0;
+  server.pods[44] = () => ({ url: `/api/podcasts/episodes/44/stream?t=pod${++n}` });
+  const nets = [];
+  const realNet = F.fsState.net;
+  F.fsState.net = async (url) => { nets.push(url); return 'jpg'; };
+  assert.equal(await off.downloadEpisode(pod), true);
+  assert.equal(await off.downloadEpisode(pod), false, 'finns redan');
+  assert.equal(entry('p44').kind, 'podcast');
+  // Ny play-adress när nedladdningen börjar (tokenen gäller ett dygn), som Android- och iPhone-appen
+  const task = await until(() => lastTask('p44.0.audio'), 'nedladdningen');
+  assert.equal(task.url, SAVED + '/api/podcasts/episodes/44/stream?t=pod2');
+  assert.equal(F.fsState.apiCalls.filter((x) => x.path === '/api/podcasts/episodes/44/play').length, 2);
+  task.progress(100, 400);
+  await until(() => entry('p44').size === 400, 'storleken från nedladdningen');
+  task.finish(400);
+  await until(() => entry('p44').state === 'done', 'klar');
+  assert.equal(entry('p44').size, 400);
+  assert.ok(nets.some((u) => u.includes('/api/podcasts/5/image?w=300')), 'poddens bild sparas');
+  F.fsState.net = realNet;
+  const local = off.localEpisode(44);
+  assert.ok(local.uri.endsWith('/p44.0.audio'), local.uri);
+  assert.ok(local.art && off.localArt('podcast', 44));
+  assert.equal(off.localVideo(44), null, 'inte en film');
+  // Positionen utan nät: sparas och skickas med at när nätet kommer tillbaka
+  server.progress = new F.ApiError('Kunde inte ansluta', 0);
+  off.savePosition('podcast', 44, 1500);
+  await off.syncPending();
+  assert.equal(entry('p44').pending.pos, 1500);
+  server.progress = null;
+  await off.syncPending();
+  assert.equal(entry('p44').pending, null);
+  const call = F.fsState.apiCalls.filter((x) => x.path === '/api/podcasts/episodes/44/progress').pop();
+  assert.equal(call.body.position, 1500); assert.ok(call.body.at > 1.7e9);
+  // Ta bort under nedladdningen: ingen omkodning att stoppa på servern (DELETE /api/items/…/offline gäller filmer)
+  server.pods[46] = { url: '/api/podcasts/episodes/46/stream?t=x' };
+  await off.downloadEpisode({ ...pod, id: 46 });
+  await until(() => lastTask('p46.0.audio'));
+  await off.remove('p46');
+  assert.equal(F.fsState.apiCalls.filter((x) => /\/api\/items\/46\//.test(x.path)).length, 0);
+});
+
 test('offline.ts: positioner utan nät skickas med at när servern svarar', { skip }, async () => {
   F.fsState.apiCalls.length = 0;
   server.progress = new F.ApiError('Kunde inte ansluta', 0);
@@ -568,9 +676,13 @@ test('offline.ts: start utan nät, kontrollen när servern svarar, utloggning', 
   await off.remove('v15');
   // Servern svarar: en titel som profilen inte får se längre tas bort
   server.items['/api/items/8'] = new F.ApiError('Inte tillgänglig i den här profilen', 403);
+  server.items['/api/podcasts/episodes/44'] = new F.ApiError('Inte tillgängligt i barnprofiler', 403);
+  assert.ok(entry('p44'), 'poddavsnittet är nedladdat');
   await off.online(true);
   assert.equal(entry('v8'), undefined);
-  assert.match(off.getNotice(), /Filmen togs bort/);
+  assert.equal(entry('p44'), undefined, 'poddavsnittet kontrolleras mot /api/podcasts/episodes/:id');
+  assert.ok(F.fsState.apiCalls.some((x) => x.path === '/api/podcasts/episodes/44'));
+  assert.match(off.getNotice(), /^Filmen, Avsnitt 44 togs bort/);
   assert.ok(entry('v7'), 'tillåtna ligger kvar');
   // Kontot får inte ladda ner längre: allt tas bort
   await off.online(false);

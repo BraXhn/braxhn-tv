@@ -190,3 +190,100 @@ test('musikkön efter omstart fungerar som förut', { skip }, async () => {
   const s = M.nowPlaying.get();
   assert.equal(s.mode, 'music'); assert.equal(s.idx, 1); assert.equal(s.pos, 30); assert.equal(F.audioState.players.length, 0);
 });
+
+// ---------- nedladdat poddavsnitt utan nät (som den nedladdade boken) ----------
+/** Avsnittet är nedladdat i profilens mapp (som efter downloadEpisode) */
+function downloadedEpisode(uid = 1) {
+  off.closeScope(); // sparar den öppna listan – före filerna nedan, så att den inte skriver över dem
+  const e = { ...core.podEpisodeEntry(EP), state: 'done', art: true };
+  e.files = e.files.map((f) => ({ ...f, done: true, size: 10 }));
+  const dir = new F.Directory('mem:/doc/offline/' + core.scopeOf('srv1', uid));
+  dir.create();
+  new F.File(dir, e.files[0].name).writeSync('ljud');
+  new F.File(dir, e.key + '.jpg').writeSync('jpg');
+  new F.File(dir, 'list.json').writeSync(JSON.stringify({ list: [e] }));
+  off.openScope('srv1', { id: uid, name: 'Anna' });
+  return e;
+}
+const noNet = async () => { throw new F.ApiError('Kunde inte ansluta', 0); };
+const podEntry = () => off.getList().find((x) => x.key === 'p44');
+
+test('nedladdat poddavsnitt: spelas från telefonen utan nät, positionen och skärmtiden sparas och lämnas in sen', { skip }, async () => {
+  await fresh();
+  globalThis.__os = 'android';
+  downloadedEpisode();
+  assert.ok(off.localEpisode(44), 'avsnittet finns i telefonen');
+  // Senaste skärmtiden från servern: en timme kvar, regeln gäller ljud
+  off.noteScreen({ limited: true, day: core.localDay(new Date()), daily: 60, extra: 0, used: 0, remaining: 3600, from: null, until: null, audio: true });
+  F.fsState.api = noNet;
+  await M.playEpisode(44);
+  const p = loaded(F.audioState.players.at(-1));
+  assert.match(p.source.uri, /^mem:\/doc\/offline\/.*p44\.0\.audio$/, 'filen i telefonen');
+  assert.equal(p.at, 600, 'telefonens position'); assert.equal(p.playing, true);
+  let s = M.nowPlaying.get();
+  assert.equal(s.mode, 'podcast'); assert.equal(s.episode.title, 'Avsnitt 44'); assert.equal(s.episode.podcastTitle, 'Podden');
+  assert.match(M.episodeImageUrl(s.episode), /^mem:.*p44\.jpg$/, 'bilden från telefonen');
+  assert.equal(playCalls().length, 0, 'ingen ström från servern');
+  // Spelar en stund (över en sekund, så att skärmtiden räknas) och pausar utan nät
+  await new Promise((r) => setTimeout(r, 1100));
+  p.at = 1500; p.listeners.forEach((fn) => fn({ isLoaded: true, playing: true, isBuffering: false, currentTime: 1500, duration: 3000 }));
+  M.pause(); await tick();
+  assert.equal(podEntry().pending.pos, 1500, 'positionen väntar i telefonen');
+  assert.equal(podEntry().position, 1500);
+  const left = off.screenGate(true).left;
+  assert.ok(left <= 3599 && left > 3500, 'tiden utan nät räknas av som ljud: ' + left);
+  // Nätet tillbaka: positionen skickas med at, och tiden lämnas in
+  F.fsState.api = async (path, o) => {
+    if (path === '/api/screentime/offline') return { added: 1, done: o.body.entries.map((x) => x.id), stop: false, screenTime: null };
+    return routes(path, o);
+  };
+  await off.syncPending();
+  assert.equal(podEntry().pending, null);
+  const sent = progressCalls().filter((x) => x.path === '/api/podcasts/episodes/44/progress').at(-1);
+  assert.equal(sent.body.position, 1500); assert.ok(sent.body.at > 1.7e9, 'at i Unix-sekunder');
+  assert.equal(calls(/^\/api\/screentime\/offline$/).length, 1);
+});
+
+test('nedladdat poddavsnitt: slutet utan nät skickas som lyssnat, och skärmtiden som är slut stoppar', { skip }, async () => {
+  await fresh();
+  globalThis.__os = 'android';
+  downloadedEpisode();
+  off.noteScreen({ limited: false });
+  F.fsState.api = noNet;
+  await M.playEpisode(44);
+  const p = loaded(F.audioState.players.at(-1));
+  p.listeners.forEach((fn) => fn({ isLoaded: true, playing: false, isBuffering: false, currentTime: 3000, duration: 3000, didJustFinish: true }));
+  await tick();
+  const e = podEntry();
+  assert.equal(e.position, 0); assert.ok(e.finished);
+  assert.deepEqual(core.progressRequest(e).body, { position: 3000, at: e.pending.at, played: 1 });
+  // Nästa gång börjar det om (lyssnat)
+  await M.playEpisode(44);
+  assert.equal(loaded(F.audioState.players.at(-1)).at, 0);
+  M.pause(); await tick();
+  // Skärmtiden slut enligt senaste status: avsnittet startar inte
+  await fresh();
+  downloadedEpisode();
+  off.noteScreen({ limited: true, day: core.localDay(new Date()), daily: 60, extra: 0, used: 3600, remaining: 0, from: null, until: null, audio: true });
+  F.fsState.api = noNet;
+  await assert.rejects(M.playEpisode(44), /Tiden är slut/);
+  assert.equal(F.audioState.players.length, 0);
+  off.noteScreen({ limited: false });
+});
+
+test('nedladdat poddavsnitt med nät: serverns position gäller och framsteget går som vanligt', { skip }, async () => {
+  await fresh();
+  globalThis.__os = 'android';
+  downloadedEpisode();
+  srv.ep.position = 900;
+  await M.playEpisode(44);
+  const p = loaded(F.audioState.players.at(-1));
+  assert.match(p.source.uri, /p44\.0\.audio$/);
+  assert.equal(p.at, 900, 'serverns position (t.ex. från webben)');
+  assert.equal(playCalls().length, 0);
+  assert.deepEqual(calls(/^\/api\/me\/queue$/, 'PUT').at(-1).body, { uid: 1, ids: [], spoken: { kind: 'podcast', id: 44 } });
+  M.pause(); await tick();
+  assert.equal(progressCalls().at(-1).path, '/api/podcasts/episodes/44/progress');
+  assert.equal(podEntry().pending, null, 'servern fick positionen: inget väntar');
+  assert.equal(podEntry().position, 900);
+});

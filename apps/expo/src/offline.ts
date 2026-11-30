@@ -1,13 +1,15 @@
-// Nedladdning för offline i telefonen: filmer, avsnitt och ljudböcker sparas i appens egen mapp och spelas utan nät.
+// Nedladdning för offline i telefonen: filmer, avsnitt, ljudböcker och poddavsnitt sparas i appens egen mapp och spelas utan nät.
 // Logiken utan filsystem (kön, väntande positioner, skärmtid utan nät) ligger i offlinecore.ts och testas med Node.
 //
 // Lagring: Paths.document/offline/<server>-<profil>/ med list.json (posterna, senaste skärmtidsstatus) och filerna
-// (<nyckel>.mp4, <nyckel>.subN.vtt, <nyckel>.N.audio för bokens filer, <nyckel>.jpg för omslaget). last.json säger vilken
+// (<nyckel>.mp4, <nyckel>.subN.vtt, <nyckel>.N.audio för bokens och poddavsnittets filer, <nyckel>.jpg för omslaget). last.json säger vilken
 // profil som senast var inloggad per server – den visas när appen startar utan nät.
 //
 // Servern bestämmer behörigheten: rätten att ladda ner, åldersgräns, bibliotek och familjefiltret kontrolleras när
 // planen hämtas (/api/items/:id/offline, /api/audiobooks/book/:id/offline), och filen hämtas med en mediatoken som bara
-// gäller titeln i ett dygn. När servern svarar igen kontrolleras de nedladdade titlarna (403/404 = tas bort).
+// gäller titeln i ett dygn. Poddavsnitt hämtas med play-adressen (/api/podcasts/episodes/:id/play, som Android- och
+// iPhone-appen); den kontrollerar inte rätten att ladda ner, så appen gör det (mayDownload). Barnprofiler får inga
+// poddar av servern. När servern svarar igen kontrolleras de nedladdade titlarna (403/404 = tas bort).
 //
 // Filen hämtas med expo-file-systems DownloadTask: paus och fortsätt, förlopp, och på iPhone en bakgrundssession som
 // laddar vidare när appen ligger i bakgrunden. Hemadressen (api.ts goHomeIfHere) används när den är bekräftad.
@@ -158,6 +160,21 @@ export async function downloadBook(id: number, cover = true): Promise<boolean> {
   pump();
   return true;
 }
+/** Ladda ner ett poddavsnitt (en ljudfil). Play-adressen hämtas direkt, så att ett nej (skärmtiden, barnprofil) syns på en gång. */
+export async function downloadEpisode(ep: { id: number; podcast?: number | null; podcastTitle?: string | null; title: string; duration?: number | null; position?: number; played?: boolean }): Promise<boolean> {
+  mustUse();
+  const key = core.keyOf('podcast', ep.id);
+  if (find(key)) return false;
+  const my = scope;
+  const r = await api<{ url: string }>(`/api/podcasts/episodes/${ep.id}/play`);
+  if (!r?.url) throw new ApiError(t('Servern gav ingen länk till filen – försök igen.'));
+  if (my !== scope || find(key)) return false;
+  list = [...list, core.podEpisodeEntry(ep)];
+  emit(); persist(true);
+  if (ep.podcast) saveArt(my, key, `${session.server}/api/podcasts/${ep.podcast}/image?w=300${session.imgToken ? '&t=' + session.imgToken : ''}`);
+  pump();
+  return true;
+}
 /** Omslaget sparas som fil, så att listan har bilder utan nät (går det inte blir det utan bild) */
 function saveArt(my: string, key: string, url: string) {
   (async () => {
@@ -188,7 +205,7 @@ export async function remove(key: string) {
   if (!e) return;
   if (cur?.key === key) { cur.cancelled = true; try { cur.task?.cancel(); } catch {} }
   // Serverns omkodning stoppas om den bara gjordes för den här nedladdningen
-  if (e.state === 'preparing' && e.kind !== 'book') api(`/api/items/${e.id}/offline?q=${encodeURIComponent(e.q)}`, { method: 'DELETE' }).catch(() => {});
+  if (e.state === 'preparing' && core.isVideo(e)) api(`/api/items/${e.id}/offline?q=${encodeURIComponent(e.q)}`, { method: 'DELETE' }).catch(() => {});
   const s = scope;
   list = list.filter((x) => x.key !== key);
   emit(); persist(true);
@@ -283,6 +300,15 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
     if (e.files.some((f) => !byId.get(f.id!))) throw new ApiError(t('Boken har ändrats på servern – ta bort den och ladda ner igen.'), 409);
     updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
     for (let i = 0; i < e.files.length; i++) await fetchFile(my, e.key, i, byId.get(e.files[i].id!)!, 0);
+    finish(my, e.key, []);
+    return 'done';
+  }
+  if (e.kind === 'podcast') {
+    // En ny play-adress varje gång (tokenen gäller ett dygn): fortsätter med Range från filens längd på Android
+    const r = await api<{ url: string }>(`/api/podcasts/episodes/${e.id}/play`);
+    if (!r?.url) throw new ApiError(t('Servern gav ingen länk till filen – försök igen.'), 500);
+    updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
+    await fetchFile(my, e.key, 0, r.url, 0);
     finish(my, e.key, []);
     return 'done';
   }
@@ -405,6 +431,16 @@ export function localBook(id: number): { entry: DlEntry; files: { id: number; of
     return { entry: e, files: files.map(({ ok, ...f }) => f), cover: artUri(e) };
   } catch { return null; }
 }
+/** Det nedladdade poddavsnittet: filen som lokal adress och bilden */
+export function localEpisode(id: number): { entry: DlEntry; uri: string; art: string | null } | null {
+  if (!supported || !scope) return null;
+  const e = core.localEntry(list, 'podcast', id);
+  if (!e) return null;
+  try {
+    const f = new File(dirOf(scope), e.files[0].name);
+    return f.exists ? { entry: e, uri: f.uri, art: artUri(e) } : null;
+  } catch { return null; }
+}
 export const nextLocalEpisode = (e: DlEntry) => core.nextLocalEpisode(list, e);
 
 // ---------- positioner ----------
@@ -459,7 +495,7 @@ export async function refreshScreen(timeout = 4000): Promise<boolean> {
   try { noteScreen(await api<ScreenStatus>('/api/screentime', { timeout })); return true; } catch { return false; }
 }
 export const screenGate = (audio = false) => core.screenGate(screen, new Date(), audio);
-/** Tid som spelats utan kontakt med servern (audio = ljudbok): räknas här och lämnas in när nätet är tillbaka */
+/** Tid som spelats utan kontakt med servern (audio = ljudbok eller poddavsnitt): räknas här och lämnas in när nätet är tillbaka */
 export function countOffline(seconds: number, audio = false) {
   const n = core.addOfflineTime(screen, new Date(), seconds, audio);
   if (n !== screen) { screen = n; persist(); }
@@ -489,7 +525,7 @@ export async function online(canDownload?: boolean) {
   for (const e of list.filter((x) => x.state === 'done')) {
     if (scope !== my) return;
     let status = 200;
-    try { await api(e.kind === 'book' ? `/api/audiobooks/book/${e.id}` : `/api/items/${e.id}`, { timeout: 10000 }); } catch (err: any) { status = err?.status || 0; }
+    try { await api(core.accessPath(e), { timeout: 10000 }); } catch (err: any) { status = err?.status || 0; }
     if (status === 0) { checked.delete(my); return; } // nätet försvann: igen nästa gång
     if (core.accessVerdict(status) === 'remove') { await remove(e.key); gone.push(e.title); }
   }

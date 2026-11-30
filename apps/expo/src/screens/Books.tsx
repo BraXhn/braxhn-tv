@@ -10,7 +10,7 @@ import { api, ensureImageToken, fmtDur, fmtTime, type Library } from '../api';
 import { bookCoverUrl, playBook, playEpisode, podImageUrl, useNowPlayingPart, type Chapter } from '../music';
 import { Button, Empty, ErrorState, Loading } from '../components/ui';
 import { Cover, Header, MiniPlayer, s as as } from '../components/audio';
-import { DownloadBook } from '../components/download';
+import { DownloadBook, PodcastDownload } from '../components/download';
 import { st } from './Music';
 import type { Props, Stack } from '../nav';
 import { locale, t } from '../i18n';
@@ -132,6 +132,7 @@ function EpisodeRow({ e, showPod }: { e: Episode; showPod?: boolean }) {
         <Text style={[as.rowT, on && { color: C.accent }, e.played && !on && { color: C.dim }]} numberOfLines={2}>{e.title}</Text>
         <Text style={[as.rowS, err ? { color: C.err } : null]} numberOfLines={1}>{err || sub}</Text>
       </View>
+      <PodcastDownload ep={e} />
     </Pressable>
   );
 }

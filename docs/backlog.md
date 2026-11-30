@@ -106,16 +106,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
   när den saknas.
 
-### 7. Expo-appen: ladda ner poddavsnitt
-
-- **Vad:** Expo-appen laddar ner filmer, avsnitt och ljudböcker men inte poddavsnitt (`Kind` i
-  `apps/expo/src/offlinecore.ts`); Android- och iPhone-appen gör det redan (`AudioDownloadCore.kt`, `OfflineAudio.swift`).
-- **Varför:** poddar lyssnar man på i bilen och på promenaden utan nät; Audiobookshelfs app laddar ner dem.
-- **Filer:** `apps/expo/src/offlinecore.ts`, `apps/expo/src/offline.ts`, `apps/expo/src/music.ts`,
-  `test/expo-offline.test.js`.
-- **Klart när:** ett poddavsnitt går att ladda ner, spelas utan nät och skickar framsteget när nätet kommer tillbaka,
-  med test som för böckerna.
-
 ## Idéer
 
 
@@ -259,6 +249,11 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-30: Expo-appen laddar ner poddavsnitt (förut punkt 7 i *Näst på tur*), gren `team/expo-podd-2026-11-30`.
+  `Kind` har `'podcast'` (nyckel `p<id>`, en fil `p<id>.0.audio`) med play-adressen som Android- och iPhone-appen, knapp
+  på avsnittets rad, egen rad i Nedladdat, uppspelning från telefonen i `playEpisode` och position/skärmtid utan nät som
+  för böckerna (`spokenStartAt`, `accessPath`, under 45 s kvar = lyssnat). Kärnan och `offline.ts`/`music.ts` provade i
+  `test/expo-offline.test.js` och `test/expo-spoken.test.js`; inte provat på en riktig telefon.
 - 2026-11-30: Musikappar (Subsonic): okända anrop, låtradio och delad kö (förut punkt 3 i *Näst på tur*), gren
   `team/subsonic-2026-11-30`. Okända metoder svarade HTTP 404 (HEAD dessutom med serverns JSON-fel); nu HTTP 200 med
   Subsonic-fel 0 i XML eller JSON (även `f` i formulärkroppen och HEAD), efter inloggningen. Nya metoder:

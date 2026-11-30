@@ -1,15 +1,17 @@
-// Nedladdning för offline – logiken utan telefonens filsystem: posterna i Nedladdat, kön, positioner som väntar på att
+// Nedladdning för offline (filmer, avsnitt, ljudböcker och poddavsnitt) – logiken utan telefonens filsystem: posterna i Nedladdat, kön, positioner som väntar på att
 // skickas, val av lokal fil, undertexter och skärmtid utan nät. Bara i18n.ts importeras (inget från telefonen): testas
 // med Node (test/expo-offline.test.js). Filerna, nedladdningen och serveranropen sköter offline.ts.
 import { fmtNum, t } from './i18n';
 
-export type Kind = 'movie' | 'episode' | 'book';
+/** podcast = ett poddavsnitt (en ljudfil); episode = ett avsnitt av en serie */
+export type Kind = 'movie' | 'episode' | 'book' | 'podcast';
 export type DlState = 'queued' | 'preparing' | 'downloading' | 'paused' | 'error' | 'done';
-/** En fil i posten: filmen, eller en av bokens ljudfiler (offset = var filen börjar i boken) */
+/** En fil i posten: filmen, poddavsnittet, eller en av bokens ljudfiler (offset = var filen börjar i boken) */
 export interface DlFile { name: string; size: number; done: boolean; id?: number; offset?: number; duration?: number }
 export interface DlSub { name: string; lang: string | null; label: string; forced: boolean }
-/** Position som sparats utan kontakt med servern: skickas med at (Unix-sekunder) när nätet är tillbaka */
-export interface Pending { pos: number; at: number; dur?: number; speed?: number }
+/** Position som sparats utan kontakt med servern: skickas med at (Unix-sekunder) när nätet är tillbaka.
+ *  played = poddavsnittet lyssnades till slut (skickas som played: true). */
+export interface Pending { pos: number; at: number; dur?: number; speed?: number; played?: boolean }
 export interface Chapter { start: number; end?: number; title: string }
 export interface DlEntry {
   key: string; kind: Kind; id: number; title: string; sub: string;
@@ -17,6 +19,8 @@ export interface DlEntry {
   q: string; state: DlState; prep: number; got: number; size: number; error?: string | null;
   files: DlFile[]; subs: DlSub[]; duration: number; position: number;
   author?: string | null; narrator?: string | null; chapters?: Chapter[]; speed?: number;
+  /** Poddens id (poddavsnitt): för bilden och för att visa avsnitten per podd */
+  podcast?: number | null;
   /** Omslaget/affischen finns som fil (key + '.jpg') */
   art?: boolean;
   added: number; done?: number; finished?: number; played?: number;
@@ -29,7 +33,10 @@ export interface DlEntry {
 
 export const ACTIVE: DlState[] = ['queued', 'preparing', 'downloading'];
 export const isActive = (e: DlEntry) => ACTIVE.includes(e.state);
-export const keyOf = (kind: Kind | string, id: number) => (kind === 'book' ? 'b' : 'v') + (Math.floor(+id) || 0);
+/** Nyckeln: b = bok, p = poddavsnitt, v = film eller avsnitt (filmernas, böckernas och poddarnas id kan vara samma tal) */
+export const keyOf = (kind: Kind | string, id: number) => (kind === 'book' ? 'b' : kind === 'podcast' ? 'p' : 'v') + (Math.floor(+id) || 0);
+/** Film eller avsnitt (en fil som servern gör om för telefonen, med kvalitet och undertexter) – inte ljud */
+export const isVideo = (e: { kind: Kind | string }) => e.kind === 'movie' || e.kind === 'episode';
 /** Mappen för en server och profil: nedladdningar gäller alltid en profil på en server */
 const cleanId = (serverId: string) => String(serverId).replace(/[^a-z0-9]/gi, '').slice(0, 40) || 'x';
 export const scopeOf = (serverId: string, uid: number) => `${cleanId(serverId)}-${Math.floor(+uid) || 0}`;
@@ -78,6 +85,18 @@ export function bookEntry(b: BookLike, now = Date.now()): DlEntry {
   };
 }
 
+interface PodEpisodeLike { id: number; podcast?: number | null; podcastTitle?: string | null; title: string; duration?: number | null; position?: number; played?: boolean }
+/** Ett poddavsnitt: en ljudfil, som hämtas från adressen i GET /api/podcasts/episodes/:id/play (mediatoken för avsnittet) */
+export function podEpisodeEntry(ep: PodEpisodeLike, now = Date.now()): DlEntry {
+  const key = keyOf('podcast', ep.id), d = ep.duration || 0;
+  return {
+    key, kind: 'podcast', id: ep.id, title: ep.title, sub: ep.podcastTitle || '', author: ep.podcastTitle || null, podcast: ep.podcast ?? null,
+    q: 'a', state: 'queued', prep: 100, got: 0, size: 0, error: null, subs: [],
+    files: [{ name: `${key}.0.audio`, size: 0, done: false, id: ep.id, offset: 0, duration: d }],
+    duration: d, position: ep.played ? 0 : ep.position || 0, ...(ep.played ? { finished: now } : {}), added: now,
+  };
+}
+
 // ---------- kön ----------
 /** Det som ska laddas ner, i den ordning det lades till */
 export const todo = (list: DlEntry[]) => list.filter(isActive).sort((a, b) => a.added - b.added);
@@ -123,13 +142,17 @@ export function downloadBases(saved: string, current: string): string[] {
 export const joinUrl = (base: string, rel: string) => (/^https?:\/\//i.test(rel) ? rel : base.replace(/\/+$/, '') + rel);
 
 // ---------- positioner som väntar på nätet ----------
+/** Poddavsnittet räknas som lyssnat när så här lite är kvar (sekunder), som servern (saveProgress i server/podcasts.js) */
+export const POD_DONE_LEFT = 45;
 /** Sparar positionen i posten. sent = servern har redan fått den (inget väntar). done = slutet nått. */
 export function recordPosition(e: DlEntry, pos: number, o: { now?: number; done?: boolean; sent?: boolean; speed?: number } = {}): DlEntry {
   const now = o.now ?? Date.now(), p = Math.max(0, Math.round(pos || 0));
+  if (e.kind === 'podcast' && !o.done && e.duration > 0 && e.duration - p < POD_DONE_LEFT) o = { ...o, done: true };
   const out: DlEntry = { ...e, position: o.done ? 0 : p, played: now, ...(o.speed ? { speed: o.speed } : {}) };
   if (o.done) out.finished = now;
+  else if (p > 0) delete out.finished; // lyssnar/tittar igen: börjar där, inte om från början
   if (o.sent) out.pending = null;
-  else out.pending = { pos: o.done ? e.duration || p : p, at: Math.floor(now / 1000), ...(e.duration ? { dur: e.duration } : {}), ...(e.kind === 'book' ? { speed: o.speed || e.speed || 1 } : {}) };
+  else out.pending = { pos: o.done ? e.duration || p : p, at: Math.floor(now / 1000), ...(e.duration ? { dur: e.duration } : {}), ...(e.kind === 'book' ? { speed: o.speed || e.speed || 1 } : {}), ...(e.kind === 'podcast' && o.done ? { played: true } : {}) };
   return out;
 }
 /** Anropet som skickar en väntande position (servern behåller ett senare framsteg från en annan enhet) */
@@ -137,6 +160,8 @@ export function progressRequest(e: DlEntry): { path: string; body: Record<string
   const p = e.pending;
   if (!p) return null;
   if (e.kind === 'book') return { path: `/api/audiobooks/book/${e.id}/progress`, body: { position: p.pos, speed: p.speed || 1, at: p.at } };
+  // Poddavsnittet: servern räknar det som lyssnat när under 45 s är kvar, eller när played skickas (slutet nått)
+  if (e.kind === 'podcast') return { path: `/api/podcasts/episodes/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.played ? { played: 1 } : {}) } };
   return { path: `/api/items/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.dur ? { duration: p.dur } : {}) } };
 }
 /** Efter att positionen skickats: klart (eller titeln finns inte/får inte ses längre) tar bort den – om ingen ny har sparats under tiden */
@@ -152,6 +177,16 @@ export const pendingCount = (list: DlEntry[]) => list.filter((e) => e.pending).l
 export function localEntry(list: DlEntry[], kind: Kind | string, id: number): DlEntry | null {
   const e = list.find((x) => x.key === keyOf(kind, id));
   return e && e.state === 'done' && e.files.length && e.files.every((f) => f.done) ? e : null;
+}
+/**
+ * Var en nedladdad bok eller ett nedladdat poddavsnitt börjar: from (vald plats) går först; annars serverns position när
+ * servern svarade och inget väntar på att skickas härifrån (den kan vara nyare, t.ex. från webben); annars telefonens.
+ * Utläst/lyssnat börjar om.
+ */
+export function spokenStartAt(e: DlEntry, server: { position?: number; done?: boolean } | null, from?: number | null): number {
+  if (from != null) return Math.max(0, from);
+  if (server && !e.pending) return server.done ? 0 : Math.max(0, server.position || 0);
+  return e.finished && !e.pending ? 0 : e.position || 0;
 }
 /** Bokens fil för en position: index och platsen i filen */
 export function bookFileAt(files: { offset?: number }[], pos: number): { index: number; at: number } {
@@ -334,6 +369,9 @@ const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}
 export const startView = (o: { reachable: boolean; downloads: number }) => (!o.reachable && o.downloads > 0 ? 'Downloads' : 'Main');
 /** Kontrollen av en nedladdad titel mot servern: 403/404 = profilen får inte se den längre (eller den är borttagen) */
 export const accessVerdict = (status: number) => (status === 403 || status === 404 ? 'remove' : 'keep');
+/** Sökvägen som kontrollerar att profilen fortfarande får ha titeln (svarar 403/404 annars) */
+export const accessPath = (e: { kind: Kind | string; id: number }) =>
+  e.kind === 'book' ? `/api/audiobooks/book/${e.id}` : e.kind === 'podcast' ? `/api/podcasts/episodes/${e.id}` : `/api/items/${e.id}`;
 
 // ---------- storlek ----------
 export function fmtSize(b: number): string {

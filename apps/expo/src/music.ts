@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer, type AudioStatus } from 'expo-audio';
 import { absolute, api, ApiError, audioCaps, session } from './api';
 import * as off from './offline';
+import { spokenStartAt, type DlEntry } from './offlinecore';
 import { t } from './i18n';
 
 // ---------- typer (det appen använder ur serverns svar) ----------
@@ -51,6 +52,8 @@ const direct = (codec?: string | null) => !!codec && codec !== 'alac' && audioCa
 export const coverUrl = (aid: number, w = 300) => `${session.server}/api/music/cover/${aid}?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
 export const bookCoverUrl = (bid: number, w = 300) => off.localArt('book', bid) || `${session.server}/api/audiobooks/cover/${bid}?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
 export const podImageUrl = (pid: number, w = 300) => `${session.server}/api/podcasts/${pid}/image?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
+/** Avsnittets bild: den sparade filen när avsnittet är nedladdat (syns utan nät), annars poddens bild från servern */
+export const episodeImageUrl = (ep: { id: number; podcast: number }, w = 300) => off.localArt('podcast', ep.id) || podImageUrl(ep.podcast, w);
 
 // Kortlivade länkar per spår (GET /play ger en mediatoken som gäller ett dygn) – återanvänds i 12 timmar
 const urls = new Map<number, { url: string; at: number; server: string; uid: number }>();
@@ -94,7 +97,7 @@ function lockMeta() {
     return t ? { title: t.title, artist: t.artist || '', albumTitle: t.album || '', artworkUrl: t.cover && t.albumId ? coverUrl(t.albumId, 600) : undefined } : {};
   }
   if (S.mode === 'book' && S.book) return { title: S.book.title, artist: S.book.author || '', albumTitle: chapterAt(S.pos)?.title || '', artworkUrl: S.book.cover ? bookCoverUrl(S.book.id, 600) : undefined };
-  if (S.mode === 'podcast' && S.episode) return { title: S.episode.title, artist: S.episode.podcastTitle || '', artworkUrl: podImageUrl(S.episode.podcast, 600) };
+  if (S.mode === 'podcast' && S.episode) return { title: S.episode.title, artist: S.episode.podcastTitle || '', artworkUrl: episodeImageUrl(S.episode, 600) };
   return {};
 }
 
@@ -363,7 +366,7 @@ export async function playBook(bid: number, from?: number) {
   await audioMode();
   const local = off.localBook(bid);
   if (local) return playLocalBook(local, from);
-  localBook = 0;
+  localSpoken = null;
   const ca = encodeURIComponent(audioCaps());
   const b = await api<BookInfo & { position?: number; speed?: number; finished?: boolean; files: BookFile[] }>(`/api/audiobooks/book/${bid}/play?a=${ca}`);
   dropAll();
@@ -376,25 +379,29 @@ export async function playBook(bid: number, from?: number) {
   P.sent = Date.now();
   playBookAt(pos, true);
 }
-// Nedladdad bok: filerna spelas från telefonen. Positionen går till servern som vanligt när den svarar (skärmtiden räknas
-// och kan säga stopp), annars sparas den i telefonen och skickas med "at" när nätet är tillbaka (offline.ts).
-let localBook = 0;
-async function playLocalBook(local: NonNullable<ReturnType<typeof off.localBook>>, from?: number) {
-  const e = local.entry;
+// Nedladdad bok eller nedladdat poddavsnitt: filerna spelas från telefonen. Positionen går till servern som vanligt när
+// den svarar (skärmtiden räknas och kan säga stopp), annars sparas den i telefonen och skickas med "at" när nätet är
+// tillbaka (offline.ts). Tiden utan nät räknas som ljud i skärmtiden.
+let localSpoken: { kind: 'book' | 'podcast'; id: number } | null = null;
+/** Skärmtiden och var talet börjar: serverns position om den svarar och inget väntar härifrån (spokenStartAt) */
+async function localStart(e: DlEntry, path: string, done: (r: any) => boolean, from?: number): Promise<number> {
   // Skärmtid: hämta statusen om servern svarar, annars gäller den senaste och tiden som räknats i telefonen
   const reachable = await off.refreshScreen(3000);
   const gate = off.screenGate(true);
   if (!gate.allowed) throw new ApiError(gate.message);
-  // Servern har den senaste positionen (även från webben) – om den svarar och inget väntar på att skickas härifrån
-  let pos = e.finished && !e.pending ? 0 : e.position || 0;
-  if (reachable && !e.pending) {
-    try { const b = await api<{ position?: number; finished?: boolean }>(`/api/audiobooks/book/${e.id}`, { timeout: 4000 }); pos = b.finished ? 0 : b.position || 0; } catch {}
+  let server: { position?: number; done?: boolean } | null = null;
+  if (reachable && !e.pending && from == null) {
+    try { const r = await api<{ position?: number }>(path, { timeout: 4000 }); server = { position: r.position, done: done(r) }; } catch {}
   }
-  if (from != null) pos = from;
+  return spokenStartAt(e, server, from);
+}
+async function playLocalBook(local: NonNullable<ReturnType<typeof off.localBook>>, from?: number) {
+  const e = local.entry;
+  const pos = await localStart(e, `/api/audiobooks/book/${e.id}`, (b) => !!b.finished, from);
   spokenQueue('book', e.id); // utan nät går det inte fram (då står kön kvar som den var på servern)
   dropAll();
   bookFiles = local.files.map((f) => ({ id: f.id, offset: f.offset, duration: f.duration, codec: null, url: f.uri, local: true }));
-  localBook = e.id;
+  localSpoken = { kind: 'book', id: e.id };
   set({ ...EMPTY, mode: 'book', book: { id: e.id, title: e.title, author: e.author, narrator: e.narrator, cover: !!local.cover, duration: e.duration, chapters: e.chapters || [] },
     pos, dur: e.duration || 0, rate: e.speed || 1 });
   P.sent = Date.now(); P.beat = Date.now();
@@ -420,18 +427,37 @@ export const chapterAt = (pos: number): Chapter | null => {
   return c;
 };
 
-/** Spelar ett poddavsnitt där profilen slutade */
+/** Spelar ett poddavsnitt där profilen slutade. Ett nedladdat avsnitt spelas från telefonen. */
 export async function playEpisode(eid: number, from?: number) {
   await leaveSpoken(); await leaveMusic();
   restored = false;
   await audioMode();
+  const local = off.localEpisode(eid);
+  if (local) return playLocalEpisode(local, from);
   const [e, p] = await Promise.all([api<EpisodeInfo & { position?: number; played?: boolean }>(`/api/podcasts/episodes/${eid}`), api<{ url: string }>(`/api/podcasts/episodes/${eid}/play`)]);
-  dropAll(); bookFiles = []; localBook = 0;
+  dropAll(); bookFiles = []; localSpoken = null;
   spokenQueue('podcast', e.id);
   const pos = from ?? (e.played ? 0 : e.position || 0);
   set({ ...EMPTY, mode: 'podcast', episode: { id: e.id, podcast: e.podcast, podcastTitle: e.podcastTitle, title: e.title, duration: e.duration }, pos, dur: e.duration || 0 });
   P.sent = Date.now();
   attach(createAudioPlayer({ uri: absolute(p.url) }, { updateInterval: 500 }), 'p' + e.id, 0, pos, true);
+}
+
+async function playLocalEpisode(local: NonNullable<ReturnType<typeof off.localEpisode>>, from?: number) {
+  const e = local.entry;
+  const pos = await localStart(e, `/api/podcasts/episodes/${e.id}`, (r) => !!r.played, from);
+  spokenQueue('podcast', e.id);
+  dropAll(); bookFiles = [];
+  localSpoken = { kind: 'podcast', id: e.id };
+  set({ ...EMPTY, mode: 'podcast', episode: { id: e.id, podcast: e.podcast || 0, podcastTitle: e.author, title: e.title, duration: e.duration }, pos, dur: e.duration || 0 });
+  P.sent = Date.now(); P.beat = Date.now();
+  attach(createAudioPlayer({ uri: local.uri }, { updateInterval: 500 }), 'p' + e.id, 0, pos, true);
+}
+/** Det nedladdade som spelas nu (boken eller avsnittet), annars null */
+function localNow(): { kind: 'book' | 'podcast'; id: number } | null {
+  const l = localSpoken;
+  if (!l || l.kind !== S.mode) return null;
+  return (l.kind === 'book' ? S.book?.id : S.episode?.id) === l.id ? l : null;
 }
 
 /** Positionen till servern. Svaret kan säga stop (skärmtiden slut eller en vuxen stoppade) – då pausar spelaren. */
@@ -441,22 +467,23 @@ async function progress(final = false, played?: boolean) {
   const pos = S.pos;
   P.sent = Date.now();
   let r: { stop?: boolean; screenTime?: { allowed?: boolean; message?: string } } | null = null;
-  const lb = S.mode === 'book' && S.book && S.book.id === localBook ? localBook : 0;
+  const lk = localNow();
   const beat = P.beat; P.beat = Date.now();
+  const saved = { speed: lk?.kind === 'book' ? S.rate : undefined, done: lk?.kind === 'podcast' && played === true };
   try {
-    if (S.mode === 'book' && S.book) r = await api(`/api/audiobooks/book/${S.book.id}/progress`, { method: 'POST', body: { position: pos, speed: S.rate }, timeout: final || lb ? 8000 : 20000 });
-    else if (S.mode === 'podcast' && S.episode) r = await api(`/api/podcasts/episodes/${S.episode.id}/progress`, { method: 'POST', body: played != null ? { position: pos, played } : { position: pos }, timeout: final ? 8000 : 20000 });
+    if (S.mode === 'book' && S.book) r = await api(`/api/audiobooks/book/${S.book.id}/progress`, { method: 'POST', body: { position: pos, speed: S.rate }, timeout: final || lk ? 8000 : 20000 });
+    else if (S.mode === 'podcast' && S.episode) r = await api(`/api/podcasts/episodes/${S.episode.id}/progress`, { method: 'POST', body: played != null ? { position: pos, played } : { position: pos }, timeout: final || lk ? 8000 : 20000 });
   } catch (err: any) {
-    if (!lb || err?.status !== 0) return;
-    // Nedladdad bok utan nät: positionen i telefonen (skickas senare), tiden räknas för skärmtiden, och den senaste
+    if (!lk || err?.status !== 0) return;
+    // Nedladdat utan nät: positionen i telefonen (skickas senare), tiden räknas för skärmtiden, och den senaste
     // statusen från servern avgör om det får spelas vidare
-    off.savePosition('book', lb, pos, { speed: S.rate });
+    off.savePosition(lk.kind, lk.id, pos, saved);
     if (beat) off.countOffline((Date.now() - beat) / 1000, true);
     const g = off.screenGate(true);
     if (!g.allowed && S.playing) { try { cur?.player.pause(); } catch {} set({ playing: false, stopped: g.message }); }
     return;
   }
-  if (lb) { off.savePosition('book', lb, pos, { speed: S.rate, sent: true }); if (r?.screenTime) off.noteScreen(r.screenTime as any); }
+  if (lk) { off.savePosition(lk.kind, lk.id, pos, { ...saved, sent: true }); if (r?.screenTime) off.noteScreen(r.screenTime as any); }
   if (r?.stop && S.playing) {
     try { cur?.player.pause(); } catch {}
     const st = r.screenTime;
@@ -485,7 +512,7 @@ export async function toggle() {
   } else if (!cur) {
     if (S.mode === 'book') { playBookAt(S.pos, true); return; }
   }
-  if (S.mode === 'book' && localBook) {
+  if (localNow()) {
     const g = off.screenGate(true);
     if (!g.allowed) { set({ stopped: g.message }); return; }
   }
@@ -533,7 +560,7 @@ export async function close() {
 /** Stoppar och tömmer utan att röra serverns kö (profilbyte, utloggning, 409) */
 function stopAll() {
   clearTimeout(Q.timer); clearTimeout(P.timer);
-  dropAll(); bookFiles = []; restored = false; localBook = 0;
+  dropAll(); bookFiles = []; restored = false; localSpoken = null;
   set(EMPTY);
 }
 /** Sparar kön eller platsen i boken/avsnittet nu (före ett profilbyte, medan den gamla inloggningen gäller) */

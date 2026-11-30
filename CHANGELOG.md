@@ -1,6 +1,15 @@
 # Ändringar
 
 ## Ej utgiven
+- **Expo-appen laddar ner poddavsnitt.** Som Android- och iPhone-appen: en liten knapp på avsnittets rad (i poddens lista
+  och bland *Nya avsnitt*) laddar ner avsnittet, visar förloppet, pausar och fortsätter, och tar bort det. Nedladdat har
+  en egen rad *Poddavsnitt* med poddens bild, och avsnittet spelas från telefonen även med nät. Utan nät sparas platsen i
+  telefonen och skickas med tidpunkten när servern svarar igen (en senare plats från en annan enhet vinner), och tiden
+  räknas som ljud i skärmtiden och lämnas in efteråt – som för ljudböckerna. Med nät börjar avsnittet där servern säger
+  (kanske från webben). Under 45 sekunder kvar räknas som lyssnat, som på servern, så att avsnittet börjar om nästa gång.
+  Servern säger nej direkt när skärmtiden är slut, och ett avsnitt som profilen inte får ha längre tas bort när servern
+  svarar. Samma sak gäller nu också nedladdade böcker: en ny plats efter *utläst* börjar där i stället för från början.
+  `test/expo-offline.test.js`, `test/expo-spoken.test.js`.
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är
