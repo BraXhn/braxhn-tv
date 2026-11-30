@@ -43,7 +43,56 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   starter, nollställer vid tryck/fjärrkontroll och visar *Tittar du fortfarande?* med samma inställning som webben
   (test av kärnan i varje app), och apparna har sovtimer för video som webben.
 
-### 2. Ladda ner musik i apparna
+### 2. Fel: *Markera som färdig/ej påbörjad* på boken som spelas ångras av spelaren inom 15 s
+
+- **Vad:** markeras en ljudbok (eller ett poddavsnitt) i Fortsätt lyssna medan den spelas i webbens musikfält, fortsätter
+  den att spela och nästa sparning (`spokenSave` var 15:e sekund, `web/js/audio.js`) skriver tillbaka positionen.
+  Uppmätt i Chrome (1.5.3, testserver, riktig mp3): *Markera som färdig* gav `finished true, position 0` och kortet
+  försvann; 20 s senare `finished false, position 150` och kortet var tillbaka. *Markera som ej påbörjad*: position 0
+  → 165 efter 17 s, kortet tillbaka. Valet tappas alltså tyst, och Ångra-raden ljuger. Apple-appen stoppar boken i
+  samma läge (CHANGELOG 1.5.3), webben gör det inte (`listenWatched`/`listenHide` i `web/js/ui/cardmenu.js` rör inte
+  `M.spoken`).
+- **Varför:** det vanligaste tillfället att markera en bok som färdig är när man just lyssnat ut den eller vill börja om –
+  ofta medan den fortfarande ligger i spelaren. Felet syns först senare som en bok som "inte går att ta bort".
+- **Filer:** `web/js/ui/cardmenu.js` (`listenWatched`, `listenHide`), `web/js/audio.js` (`M.spoken`, `spokenSave`,
+  `stopAudio`), samma knappar på boksidan (`#bdone`/`#bundone`, `web/js/views/books.js`) – kontrollera först om de
+  har samma fel.
+- **Klart när:** markeras boken/avsnittet som spelas stoppas (eller nollställs) spelaren först, och ett Chrome-test i
+  `test/web-listen-menu.test.js` spelar en riktig fil, markerar den som färdig och ej påbörjad och ser att servern
+  har samma läge 20 s senare; Ångra fungerar som förut.
+
+### 3. Fel: *Ångra* går inte att nå med fjärrkontrollen, och fokus försvinner efter Ångra
+
+- **Vad:** i TV-läge (`?tv=1`) går fokus efter *Ta bort från Fortsätt lyssna* till nästa kort (bra), men meddelandet med
+  *Ångra* går inte att nå: sex pil ned och tre pil höger gick genom korten, *Anpassa startsidan* och musikfältet till
+  tidslinjen utan att nå `.toast-act` (uppmätt i Chrome 1280×800). Med tangentbordet (fokus på knappen och Enter) ångras
+  det, men efter Ångra hamnar fokus på `body` (`hide()` i `toast`, `web/js/core.js`, gör meddelandet `inert` medan
+  knappen har fokus) och nästa pil går till första kortet på sidan (*Langfilmen*), inte kortet som kom tillbaka.
+  Samma meddelande används för *Ta bort från Fortsätt titta*, *Markera som sedd* m.fl. i kortmenyn. Android- och
+  Apple TV-appen ger *Ångra* fokus (CHANGELOG 1.5.3).
+- **Varför:** på TV:n är Ångra bara en text som försvinner efter 7 s; ett felaktigt tryck i menyn går inte att ta
+  tillbaka utan att öppna boken och lyssna eller gå via mobilen.
+- **Filer:** `web/js/core.js` (`toast`), `web/js/ui/cardmenu.js` (`undoToast`, `removeCard` – återställningen sätter
+  inte tillbaka fokus), `web/js/ui/spatial.js`.
+- **Klart när:** i TV-läge får *Ångra* fokus (eller nås med en pil) och efter Ångra står fokus på kortet som kom
+  tillbaka; Chrome-test med `?tv=1` i `test/web-listen-menu.test.js` (pilar och Enter, inga `focus()`-genvägar).
+
+### 4. Fel: skärmtid utan nät använder gårdagens regler en ny veckodag
+
+- **Vad:** skärmtiden kan ha egna regler per veckodag (`rules.days`, `server/screentime.js`), men statusen som sparas för
+  Nedladdat har bara dagens `daily`/`from`/`until`, och `gate` i `web/js/offlinescreen.js` använder dem för nästa dag
+  också. Kontrollerat med `gate` i Node (TZ=Europe/Stockholm): status från fredag (30 min, 19:00–20:00), lördag
+  10:00 → `allowed: false, reason: 'window'` fast lördagens regel kan vara hela dagen; lördag 19:30 → 30 min i stället
+  för lördagens gräns. Åt andra hållet släpps en strängare helgregel igenom. CHANGELOG 1.5.2 säger "samma regler som
+  apparna": `screenGate` i `apps/expo/src/offlinecore.ts` (och iOS/Android) – kontrollera först om de har samma lucka.
+- **Varför:** Nedladdat används mest på resan, ofta en fredag till söndag utan nät; barnet blir stoppat eller får titta
+  för länge just då.
+- **Filer:** `server/screentime.js` (status: skicka med veckodagarnas regler), `web/js/offlinescreen.js` (`gate`),
+  `test/screentime-nedladdning.test.js`, apparnas `screenGate`.
+- **Klart när:** en ny dag utan nät följer den dagens regel (fall: fredag → lördag med egen regel, söndag → måndag,
+  midnatt och 25 oktober 2026) i webben, och apparna har fått samma ändring eller en egen punkt.
+
+### 5. Ladda ner musik i apparna
 
 - **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
   och podd (`AudioDownloadCore.kt`, `OfflineAudio.kt`), Expo-appen `'movie' | 'episode' | 'book'` (`Kind` i
@@ -57,7 +106,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
   med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
 
-### 3. Låttexter i apparna
+### 6. Låttexter i apparna
 
 - **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
   har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
@@ -76,6 +125,34 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
 
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
+
+**Från kvalitetsgranskningen av 1.5.2 och 1.5.3 i webben 2026-11-30 (Chrome 153, testserver, sv/en, 1280×800 och 390×844, `?tv=1`)**
+- Poddavsnittets kort i Fortsätt lyssna klipper just tiden kvar: *Testpodden · 40 m…* i både 1280 och 390 (`.s` 151 px
+  i en ruta på 125/108 px), och skärmläsarens namn (`aria-label`) saknar tiden kvar helt. Bokkorten visar ingen tid kvar.
+  `listenCard` i `web/js/ui/cards.js`.
+- Sluttiden efter midnatt säger inte att det är i morgon: 23:30 med 1 h 2 min kvar ger *slutar 00:32*. Klockslagen
+  stämmer över sommartid/vintertid (25 okt 01:30 → 02:32, 02:30 CEST → 02:32 CET, 29 mars 01:30 → 03:32) och följer
+  klockan (+2 min efter två minuter). En film på 20 s visar *Slutar 23:30 om du börjar nu* när klockan är 23:30.
+  `whenText` i `web/js/views/item.js`.
+- Musiken i paus: *Föregående*, tidslinjens pilar, Home och End behåller pausen (tiden står still 2,5 s), men *Nästa*
+  startar uppspelningen (knappen blir *Pausa*, 0:00 → 0:03). Beslut: ska Nästa också behålla pausen? `web/js/audio.js`.
+- *Spela på…* från en titelsida: en enhet som "spelar" blir en undermeny med *Spela här i stället* och *Visa
+  fjärrkontrollen*, också när det bara är en pausad, återställd ljudbok (*Pausad: Testboken*). "här" läses som telefonen
+  man håller i. Förslag: *Spela {titel} där*. `web/js/player/remote.js` rad 211.
+- Boksidan i TV-läge: fokus hamnar på författarlänken, inte *▶ Lyssna* (`#bp` saknar `data-tvfocus`,
+  `web/js/views/books.js`). Inte nytt i 1.5.x.
+- CHANGELOG 1.5.3 har tre rader kvar från en sammanslagning (rad 72–74, *"lyssnar vidare). Alla tre går att ångra. Bara
+  den egna profilen …"*) som upprepar punkten om Fortsätt lyssna mitt i nästa punkt.
+- Kontrollerat utan fel: kortmenyn i Fortsätt lyssna (texter på svenska och engelska, Esc ger fokus tillbaka till ⋮,
+  Ta bort flyttar fokus till nästa kort, Ångra ger tillbaka kort och serverläge); speltid och *kvar* på titelsida,
+  kort och Fortsätt titta (*1 h 2 min kvar*); seriesidan räknar *2 säsonger · 5 avsnitt* utan specialavsnittet;
+  *🔀 Blanda* nås med pilar i TV-läge, tar inte med specialavsnittet, *Tittar du fortfarande?* kommer efter två
+  automatiska avsnitt även i Blanda, visar nästa avsnitt i den blandade ordningen, *Fortsätt titta* har fokus och
+  fortsätter samma blandning till sista avsnittet, och Fortsätt titta rubbas inte; nedräkningskortet med 5 s
+  (*S1 · E2 Episode 2*) i 390; *Spela på…* visar en flik som öppnas medan menyn är öppen efter 1,0–1,1 s och fokus
+  stannar kvar vid omfrågningen. Inga konsolfel utöver Cast-skriptet över http och `trickplay` 404 (finns inte i
+  testsamlingen). Inte provat: Nedladdat utan nät i webbläsaren (bara `gate` i Node), knappen *Nästa avsnitt ⏭* vid
+  eftertexterna (testfilerna saknar eftertexter).
 
 **Från kvalitetsgranskningen av uppspelningen 2026-11-30 (mätt i Chrome 153 mot testservern, belastning 0–3)**
 - Uppspelningsvakten (`npm run vakt`, 6 filer, 149 s) gav bild i alla fall och är mycket snabbare än siffrorna i
