@@ -94,19 +94,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
   med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
 
-### 6. Blanda en serie
-
-- **Vad:** seriesidan har *Spela/Fortsätt*, men ingen *Blanda* (`showView` i `web/js/views/item.js`). *Blanda* finns bara
-  i biblioteket och ger en enda slumpad titel (`/api/libraries/:id/shuffle`, `libfilter.shuffle`); efter det avsnittet
-  spelas nästa i ordning (`nextId` i `server/routes/library.js`).
-- **Varför:** barnen ser om korta avsnitt (Bamse, Babblarna) i valfri ordning varje dag. Plex har *Blanda* på serien och
-  fortsätter i slumpad ordning.
-- **Filer:** `web/js/views/item.js`, `web/js/player/video.js` (nästa avsnitt), `server/routes/library.js`; apparna
-  efteråt.
-- **Klart när:** *Blanda* på seriesidan (och säsongen) startar ett slumpat avsnitt, nästa avsnitt fortsätter i samma
-  slumpade ordning utan upprepning, *Fortsätt titta* rubbas inte för resten av serien, och ett webbtest visar ordningen.
-
-### 7. Låttexter i apparna
+### 6. Låttexter i apparna
 
 - **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
   har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
@@ -117,7 +105,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
   när den saknas.
 
-### 8. Expo-appen: ladda ner poddavsnitt
+### 7. Expo-appen: ladda ner poddavsnitt
 
 - **Vad:** Expo-appen laddar ner filmer, avsnitt och ljudböcker men inte poddavsnitt (`Kind` i
   `apps/expo/src/offlinecore.ts`); Android- och iPhone-appen gör det redan (`AudioDownloadCore.kt`, `OfflineAudio.swift`).
@@ -250,6 +238,12 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-30: Blanda en serie (förut punkt 6 i *Näst på tur*), gren `team/blanda-serie-2026-11-30`. *🔀 Blanda* på
+  seriesidan och *🔀 Blanda säsongen*; ordningen räknas ur en blandnyckel (`server/serieshuffle.js`,
+  `GET /api/items/:id/shuffle`, `?shuffle=` på `/api/items/:id`), så nästa avsnitt följer den utan upprepning, även på
+  Chromecast. Bibliotekets och samlingarnas Blanda använder samma sak för serier. Framsteg med `shuffle: true`
+  (`progress.shuffled`) rubbar inte Fortsätt titta. Apparna läser inte nyckeln än. `test/serieshuffle.test.js`,
+  `test/web-shuffle-show.test.js`.
 - 2026-11-29: Luckor efter öppen GOP och Apples spelare, gren `team/uppspelning-rest-2026-11-29`. (1) Safari kodade om
   vid spolning till filmens första GOP i en `tc`-remux; nu `tcRestart` (`web/js/player/hlsconfig.js`) med samma regel
   som `SeekCore.gopRestart` (jämförs med Expo-appens i testet). (2) Testsamlingens `apple-app`/`apple-tv` saknade

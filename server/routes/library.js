@@ -25,6 +25,7 @@ import * as calendar from '../calendar.js';
 import * as homes from '../homeshelves.js';
 import * as playprefs from '../playprefs.js';
 import * as libfilter from '../libfilter.js';
+import * as serieshuffle from '../serieshuffle.js';
 import { sendSized } from '../imgsize.js';
 import { reqLang, subsIn } from '../i18n.js';
 import { isWatched, startedSql } from '../resume.js';
@@ -115,14 +116,15 @@ const CONTINUE_MAX = 20;
 route('GET', '/api/home', user, (c) => {
   const uid = c.user.id;
   // Även sedda titlar som man börjat se om räknas
-  const cont = listItems(uid, `i.kind IN('movie','episode') AND ${startedSql()}`, [], 'p.updated DESC', CONTINUE_MAX);
+  // Framsteg från Blanda (progress.shuffled) räknas inte – ordningen i serien ska inte rubbas av ett slumpat avsnitt
+  const cont = listItems(uid, `i.kind IN('movie','episode') AND ${startedSql()} AND COALESCE(p.shuffled,0)=0`, [], 'p.updated DESC', CONTINUE_MAX);
   // Senaste aktivitet per titel: halvsedda efter sitt framsteg, "nästa avsnitt" efter seriens senaste tittande
   const at = new Map(cont.length ? all(`SELECT item_id, updated FROM progress WHERE user_id=? AND item_id IN (${cont.map(() => '?').join(',')})`,
     uid, ...cont.map(x => x.id)).map(r => [r.item_id, r.updated]) : []);
   // "Nästa avsnitt" för serier man håller på med. Bara sedda/påbörjade avsnitt räknas – att markera som osedd
   // skriver också framsteg (position 0) men betyder inte att man håller på med serien.
   const shows = all(`SELECT e.parent_id AS sid, MAX(p.updated) AS t FROM progress p JOIN items e ON e.id=p.item_id
-    WHERE p.user_id=? AND e.kind='episode' AND (p.watched=1 OR ${startedSql('p.position', 'e.duration')}) GROUP BY e.parent_id
+    WHERE p.user_id=? AND e.kind='episode' AND p.shuffled=0 AND (p.watched=1 OR ${startedSql('p.position', 'e.duration')}) GROUP BY e.parent_id
     HAVING MAX(p.updated) > COALESCE((SELECT h.at FROM continue_hidden h WHERE h.user_id=p.user_id AND h.item_id=e.parent_id), -1)
     ORDER BY t DESC LIMIT 20`, uid);
   const have = new Set(cont.map(x => x.show).filter(Boolean));
@@ -131,7 +133,7 @@ route('GET', '/api/home', user, (c) => {
     // Senast sedda avsnittet hämtas separat (som underfråga kördes den en gång per avsnitt – långsamt för långa serier)
     // CROSS JOIN: seriens avsnitt först, inte alla användarens progress-rader (se PROG i http/context.js)
     const last = get(`SELECT MAX(e.season*10000+e.episode) AS m FROM items e CROSS JOIN progress q
-      WHERE e.parent_id=? AND q.user_id=? AND q.item_id=e.id AND q.watched=1`, s.sid, uid)?.m ?? -1;
+      WHERE e.parent_id=? AND q.user_id=? AND q.item_id=e.id AND q.watched=1 AND q.shuffled=0`, s.sid, uid)?.m ?? -1;
     // Specialavsnitt (säsong 0) föreslås bara när serien inte har några vanliga säsonger
     const next = listItems(uid, `i.parent_id=? AND COALESCE(p.watched,0)=0 AND (i.season*10000+i.episode) > ?
       AND (i.season > 0 OR NOT EXISTS (SELECT 1 FROM items x WHERE x.parent_id=i.parent_id AND x.season > 0))`,
@@ -266,6 +268,15 @@ route('GET', '/api/libraries/:id/shuffle', user, (c) => {
   const r = libfilter.shuffle(c.user.id, lib, libfilter.parse(c.q, lib.type));
   r ? send(c.res, 200, r) : fail(c.res, 404, 'Inget att spela med det här filtret');
 });
+// "Blanda" på seriesidan: ett slumpat första avsnitt och blandnyckeln som nästa avsnitt följer (server/serieshuffle.js).
+// season = bara den säsongen. Spelaren hämtar sedan /api/items/:avsnitt?shuffle=<nyckel>.
+route('GET', '/api/items/:id/shuffle', user, (c) => {
+  const show = get('SELECT * FROM items WHERE id=? AND kind=\'show\'', c.p.id);
+  if (!show || !allowedFor(c.user.id, show)) return fail(c.res, 404, 'Serien finns inte');
+  const s = c.q.get('season'), season = s != null && /^\d{1,4}$/.test(s) ? +s : null;
+  const r = serieshuffle.start(c.user.id, oneItem(c.user.id, show.id) || show, season);
+  r ? send(c.res, 200, r) : fail(c.res, 404, 'Det finns inga avsnitt att blanda');
+});
 route('GET', '/api/items/:id', user, (c) => {
   const uid = c.user.id, row = get('SELECT * FROM items WHERE id=?', c.p.id);
   if (!row) return fail(c.res, 404, 'Finns inte');
@@ -297,7 +308,9 @@ route('GET', '/api/items/:id', user, (c) => {
     const sp = seasonPosters(it);
     if (sp.length) out.seasonPosters = sp;
     // position är 0 för det man sett mindre än 2 min (shape i http/context.js) – det räknas inte som påbörjat
-    out.next = out.children.find(e => !e.watched && e.position > 0) || out.children.find(e => !e.watched) || out.children[0] || null;
+    // Ett avsnitt som påbörjats i Blanda är inte "Fortsätt" för serien (progress.shuffled)
+    const mixed = new Set(all(`SELECT p.item_id FROM progress p JOIN items e ON e.id=p.item_id WHERE p.user_id=? AND e.parent_id=? AND p.shuffled=1`, uid, it.id).map(r => r.item_id));
+    out.next = out.children.find(e => !e.watched && e.position > 0 && !mixed.has(e.id)) || out.children.find(e => !e.watched) || out.children[0] || null;
     if (out.next) prestart.wake(get('SELECT * FROM items WHERE id=?', out.next.id), uid);
   } else {
     Object.assign(out, {
@@ -314,6 +327,9 @@ route('GET', '/api/items/:id', user, (c) => {
       const sib = all(`SELECT id FROM items WHERE parent_id=? AND version_of IS NULL ORDER BY season, episode`, it.parent_id).map(r => r.id);
       const i = sib.indexOf(it.version_of ?? it.id);
       out.prevId = sib[i - 1] || null; out.nextId = sib[i + 1] || null;
+      // Blanda (?shuffle=<nyckel>): nästa och förra avsnitt i den blandade ordningen i stället
+      const mix = c.q.get('shuffle') && serieshuffle.around(uid, it.parent_id, it.version_of ?? it.id, c.q.get('shuffle'));
+      if (mix) { out.prevId = mix.prevId; out.nextId = mix.nextId; out.shuffle = c.q.get('shuffle'); }
       // Kortet i slutet (webbspelaren): namn, nummer och bild för nästa avsnitt – stillbilden, annars seriens bild
       const n = out.nextId && get(`SELECT e.id, e.title, e.season, e.episode, e.thumb, s.id AS sid, s.backdrop AS sb, s.poster AS sp
         FROM items e JOIN items s ON s.id=e.parent_id WHERE e.id=?`, out.nextId);
@@ -324,7 +340,7 @@ route('GET', '/api/items/:id', user, (c) => {
   send(c.res, 200, out);
 });
 route('POST', '/api/items/:id/progress', user, async (c) => {
-  const { position, duration, at: atRaw, uid } = await readJson(c.req);
+  const { position, duration, at: atRaw, uid, shuffle } = await readJson(c.req);
   if (otherProfile(c, uid)) return;
   let it = get('SELECT id, kind, parent_id, version_of, age, duration, title, tmdb_id, season, episode, credits_start FROM items WHERE id=? AND kind!=\'show\'', c.p.id);
   if (!it) return fail(c.res, 404, 'Finns inte');
@@ -346,9 +362,11 @@ route('POST', '/api/items/:id/progress', user, async (c) => {
   // Omtittning av en sedd titel: sedd-markeringen behålls men positionen sparas (syns i "Fortsätt titta")
   // när man kommit en bit in – att bara öppna titeln en kort stund lägger inte till den.
   if (wasWatched && !watched && pos < 60) pos = 0;
-  run(`INSERT INTO progress(user_id,item_id,position,duration,watched,updated) VALUES(?,?,?,?,?,?)
+  // shuffle (tillägg): spelat i Blanda – sparas som shuffled och räknas inte i Fortsätt titta. Spelas avsnittet sedan
+  // vanligt nollställs det.
+  run(`INSERT INTO progress(user_id,item_id,position,duration,watched,updated,shuffled) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(user_id,item_id) DO UPDATE SET position=excluded.position, duration=excluded.duration,
-    watched=MAX(watched,excluded.watched), updated=excluded.updated`, c.user.id, it.id, watched ? 0 : pos, dur, watched, at || now());
+    watched=MAX(watched,excluded.watched), updated=excluded.updated, shuffled=excluded.shuffled`, c.user.id, it.id, watched ? 0 : pos, dur, watched, at || now(), shuffle ? 1 : 0);
   if (watched && !wasWatched) trakt.scrobble(c.user.id, get('SELECT * FROM items WHERE id=?', it.id), 'stop', 100).catch(() => {});
   if (watched && !wasWatched && it.kind === 'episode') follows.autoFollow(c.user.id, it.id);
   // Smakprofilen påverkas bara när titeln blir sedd eller passerar 5 minuter
@@ -368,7 +386,7 @@ route('POST', '/api/items/:id/watched', user, async (c) => {
   const targets = season != null && it.kind === 'show'
     ? all('SELECT id FROM items WHERE parent_id=? AND season=?', it.id, +season).map(r => r.id) : ids;
   tx(() => { for (const id of targets) run(`INSERT INTO progress(user_id,item_id,position,watched,updated) VALUES(?,?,0,?,?)
-    ON CONFLICT(user_id,item_id) DO UPDATE SET position=0, watched=excluded.watched, updated=excluded.updated`, c.user.id, id, watched ? 1 : 0, now()); });
+    ON CONFLICT(user_id,item_id) DO UPDATE SET position=0, watched=excluded.watched, updated=excluded.updated, shuffled=0`, c.user.id, id, watched ? 1 : 0, now()); });
   invalidateProfile(c.user.id);
   if (watched) trakt.markWatched(c.user.id, targets.map(id => get('SELECT * FROM items WHERE id=?', id)).filter(Boolean)).catch(() => {});
   send(c.res, 200, { ok: true });

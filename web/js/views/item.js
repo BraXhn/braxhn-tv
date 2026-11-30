@@ -123,6 +123,7 @@ function showView(it, season) {
   if (!seasons.includes(cur)) cur = seasons[0];
   const nx = it.next;
   const actions = `<div class="row">${nx ? `<button class="primary" id="playnext" data-warm="${+nx.id}:${+nx.position || 0}" data-tvfocus>▶ ${nx.position > 0 ? t('Fortsätt') : t('Spela')} ${sxe(nx)}</button>` : ''}
+    ${it.children.length > 1 ? `<button class="ghost" id="shuffle" title="${t('Spela seriens avsnitt i slumpad ordning')}">${t('🔀 Blanda')}</button>` : ''}
     <button class="ghost" id="seen">${it.watched ? t('Markera serien som osedd') : t('Markera serien som sedd')}</button>
     <button class="ghost" id="wl">${it.inWatchlist ? t('✓ I Min lista') : t('+ Min lista')}</button><button class="ghost" id="addcol" aria-haspopup="dialog">${t('+ Samling')}</button>${trailerBtns(it)}
     <button class="ghost" id="follow" title="${t('Få besked när nya avsnitt kommer')}">${it.following ? t('🔔 Följer') : t('🔕 Följ')}</button>
@@ -135,7 +136,7 @@ function showView(it, season) {
     const allSeen = eps.every(e => e.watched);
     // Lokal säsongsaffisch (season01-poster.jpg bredvid serien)
     const sp = (it.seasonPosters || []).includes(cur) ? `<img class="season-poster" ${imgSrc(`/api/image/${+it.id}/season${+cur}`, 90)} alt="" width="90" height="135" data-fb="1">` : '';
-    $('#eps').innerHTML = `<div class="row" style="margin-bottom:10px">${sp}<button class="ghost small" id="seasonSeen">${allSeen ? t('Markera säsongen som osedd') : t('Markera säsongen som sedd')}</button>${me.canDownload === false || !offlineOk() ? '' : t('<button class="ghost small" id="seasonOff" title="Spara avsnitten i webbläsaren och titta utan nät">⤓ Spara säsongen offline</button>')}</div>
+    $('#eps').innerHTML = `<div class="row" style="margin-bottom:10px">${sp}${eps.length > 1 && seasons.length > 1 ? `<button class="ghost small" id="seasonShuffle" title="${t('Spela säsongens avsnitt i slumpad ordning')}">${t('🔀 Blanda säsongen')}</button>` : ''}<button class="ghost small" id="seasonSeen">${allSeen ? t('Markera säsongen som osedd') : t('Markera säsongen som sedd')}</button>${me.canDownload === false || !offlineOk() ? '' : t('<button class="ghost small" id="seasonOff" title="Spara avsnitten i webbläsaren och titta utan nät">⤓ Spara säsongen offline</button>')}</div>
       <h2 class="sr-only">${cur === 0 ? t('Specialavsnitt') : t('Säsong ') + cur}</h2><div class="eps">${eps.map(e => `<div class="ep">${card(e, true).replace(`href="#/item/${e.id}"`, `href="#/item/${e.id}"`)}
       <div class="info"><h3>${e.episode}. ${esc(e.title)}</h3><div class="muted">${fmtDur(e.duration)}${e.watched ? t(' · Sedd') : e.position ? ` ${t('· {position} kvar: {v}', { position: fmtTime(e.position), v: fmtTime(e.duration - e.position) })}` : ''}</div>
       ${e.overview ? `<p>${esc(e.overview)}</p>` : ''}
@@ -143,6 +144,7 @@ function showView(it, season) {
       <button class="ghost small" data-seen="${e.id}" data-w="${e.watched ? 1 : 0}">${e.watched ? t('Markera som osedd') : t('Markera som sedd')}</button></div></div></div>`).join('')}</div>`;
     $$('[data-play]', $('#eps')).forEach(b => b.onclick = () => startPlay(b, +b.dataset.play, +b.dataset.pos));
     if ($('#seasonOff')) $('#seasonOff').onclick = () => downloadEpisodes({ id: it.id, title: it.title }, eps);
+    if ($('#seasonShuffle')) $('#seasonShuffle').onclick = shuffleShow(it, cur);
     $$('[data-seen]').forEach(b => b.onclick = act(async () => { await api(`/items/${b.dataset.seen}/watched`, { method: 'POST', body: { watched: b.dataset.w !== '1' } }); route(); }));
     $('#seasonSeen').onclick = act(async () => { await api(`/items/${it.id}/watched?season=${cur}`, { method: 'POST', body: { watched: !allSeen } }); route(); });
   };
@@ -158,12 +160,21 @@ function showView(it, season) {
   main.insertAdjacentHTML('beforeend', shelf(t('Liknande serier'), it.similar));
   bindTabs($('#tabs'), (key, tab) => { cur = +key; store.set('season.' + it.id, cur); $('#eps').setAttribute('aria-label', tab.textContent); renderEps(); });
   if (nx) $('#playnext').onclick = (e) => startPlay(e.currentTarget, nx.id, nx.position);
+  if ($('#shuffle')) $('#shuffle').onclick = shuffleShow(it);
   if (nx) need('player/recap.js').then(m => m.recapButton(it)).catch(() => {}); // "Det här har hänt" när något är sett
   $('#seen').onclick = act(async () => { await api(`/items/${it.id}/watched`, { method: 'POST', body: { watched: !it.watched } }); route(); });
   curateHelp();
   if ($('#refresh')) { $('#refresh').onclick = () => refreshMeta(it); $('#edit').onclick = () => editItem(it); if ($('#match')) $('#match').onclick = () => matchItem(it); }
   playTheme(it);
 }
+
+/** Blanda serien (eller säsongen): servern slumpar första avsnittet och ger blandnyckeln, så att nästa avsnitt i spelaren
+ *  följer samma blandade ordning utan upprepning (/api/items/:id/shuffle, server/serieshuffle.js) */
+const shuffleShow = (it, season) => act(async (e) => {
+  const b = e.currentTarget, r = await api(`/items/${+it.id}/shuffle${season != null ? '?season=' + +season : ''}`);
+  toast(t('Blandat: {title} · {play}', { title: it.title, play: sxe(r.play) }));
+  return startPlay(b, r.play.id, 0, { shuffle: r.shuffle });
+});
 
 // Egna samlingar: "+ Samling" och raden "Ingår i …" under knapparna (bara samlingar profilen ser)
 function bindCollections(it) {
