@@ -114,7 +114,11 @@ export async function play(id, start = 0, opts = {}) {
   const cur = P = { it, el, q: quality, audio: defAudio ? String(defAudio.index) : '', sub: defSub ? defSub.id : '', sub2: defSub2 ? defSub2.id : '', offset: 0, hls: null, lastSent: 0, nextTimer: null, pb: null, early,
     party: partyId, es: keepParty, applying: false, shuffle: it.shuffle || null, tok: null, lmd: null, skipDone: new Set(), skipTimer: null, forceTc: noRemux.has(it.id),
     // Bio-läge: trailers före filmen – bara filmer som startas från början (inte avsnitt, Fortsätt titta eller Titta tillsammans)
-    cinema: it.kind === 'movie' && !(start > 0) && !partyId && !opts.noCinema, pre: null };
+    cinema: it.kind === 'movie' && !(start > 0) && !partyId && !opts.noCinema, pre: null,
+    // Lyssnare och timers på det som finns kvar efter spelaren (#player, document, window) tas bort av closePlayer
+    // med ac.abort() – förut låg varje stängd spelare kvar i minnet (videon, hls.js och P) via dem
+    ac: new AbortController() };
+  const signal = cur.ac.signal;
   const title = it.kind === 'episode' ? `${esc(it.showTitle)} · ${sxe(it)} · ${esc(it.title)}` : esc(it.title);
   const chaps = it.chapters || [];
   const line2 = it.kind === 'episode' ? `${sxe(it)} — ${esc(it.title)}` : (it.year || '');
@@ -195,8 +199,7 @@ export async function play(id, start = 0, opts = {}) {
   };
   q('#pnight').onchange = fxChange; q('#pdialog').onchange = fxChange;
   bindSubStyleFields(q('#setp'), () => { applySubStyle(el); restyleSubs(); });
-  const onResize = () => { if (P === cur) measureCtl(el); else window.removeEventListener('resize', onResize); };
-  window.addEventListener('resize', onResize);
+  window.addEventListener('resize', () => { if (P === cur) measureCtl(el); }, { signal });
   q('#pclose').onclick = () => setMini(true); // fortsätt spela i litet fönster; ⏹ stoppar
   q('#pq').onchange = (e) => {
     cur.q = quality = e.target.value;
@@ -319,9 +322,10 @@ export async function play(id, start = 0, opts = {}) {
     else idle = setTimeout(tryIdle, 1000);
   };
   const wake = () => { el.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(tryIdle, 3000); };
-  el.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch'; });
-  el.onmousemove = (e) => { if (!e.sourceCapabilities?.firesTouchEvents) touch = false; wake(); };
-  el.ontouchstart = wake; wake();
+  el.addEventListener('pointerdown', (e) => { touch = e.pointerType === 'touch'; }, { signal });
+  el.addEventListener('mousemove', (e) => { if (!e.sourceCapabilities?.firesTouchEvents) touch = false; wake(); }, { signal });
+  el.addEventListener('touchstart', wake, { passive: true, signal }); wake();
+  signal.addEventListener('abort', () => clearTimeout(idle));
   // Tangenter visar kontrollerna. keyHidden = de var dolda när tangenten trycktes (controls.js: pilarna spolar då i
   // stället för att flytta fokus); ↑/↓ med dolda kontroller ändrar bara volymen och lämnar dem dolda.
   cur.keyWake = (e) => {
@@ -329,7 +333,7 @@ export async function play(id, start = 0, opts = {}) {
     cur.keyHidden = el.classList.contains('idle');
     if (!(cur.keyHidden && (e.key === 'ArrowUp' || e.key === 'ArrowDown'))) wake();
   };
-  document.addEventListener('keydown', cur.keyWake, true);
+  document.addEventListener('keydown', cur.keyWake, { capture: true, signal });
   v.addEventListener('pause', wake); v.addEventListener('play', wake);
   videoSession(v, noteActivity);
   document.addEventListener('keydown', keys);
@@ -660,7 +664,8 @@ async function load(start, { play = true } = {}) {
   // Pausar man själv innan filmen hunnit starta ska den inte startas igen
   el.querySelector('#cplay')?.addEventListener('click', done, { once: true });
   const onKey = (e) => { if (e.key === ' ' || e.key === 'k') { done(); document.removeEventListener('keydown', onKey, true); } };
-  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('keydown', onKey, { capture: true, signal: cur.ac.signal });
+  cur.ac.signal.addEventListener('abort', done, { once: true }); // spelaren stängs innan filmen startat: vakten slutar
   tryPlay();
   // Står filmen still fast den spelar (glapp i början av strömmen m.m.) puttas den igång – som när man pausar och startar
   cur.stall?.(); cur.stall = watchStall(v, { live });
@@ -893,7 +898,9 @@ export function closePlayer(refresh = true, { cast = false, wait = false } = {})
   const saved = sendProgress(true, wait);
   clearInterval(P.nextTimer); clearInterval(P.skipTimer);
   if (P.hls) { P.hls.destroy(); P.hls = null; }
-  const el = P.el, v = $('#vid', el), id = P.it.id, P0 = P;
+  P.ac.abort(); // lyssnare på #player, document och window, vakter och timers som hör till uppspelningen
+  P.unguard?.(); P.unseek?.(); P.stall?.(); P.unguard = P.unseek = P.stall = null;
+  const el = P.el, v = $('#vid', el), id = P.it.id;
   // pid i strömlänken (även direktuppspelning) = just den här uppspelningen; servern stoppar då inte andra enheters sessioner
   const pid = pidOf(P.pb);
   if (v && P.lmd) v.removeEventListener('loadedmetadata', P.lmd);
@@ -908,7 +915,6 @@ export function closePlayer(refresh = true, { cast = false, wait = false } = {})
   const q = pid ? `?pid=${encodeURIComponent(pid)}${cast ? '&replaced=1' : ''}` : '';
   if (pid || !cast) fetch(`/api/stream/${id}/stop${q}`, { method: 'POST', keepalive: true }).catch(() => {});
   document.removeEventListener('keydown', keys);
-  if (P0.keyWake) document.removeEventListener('keydown', P0.keyWake, true);
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   document.body.classList.remove('hasmini'); el.classList.remove('mini');
   overlayClose(el);

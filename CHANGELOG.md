@@ -1,6 +1,15 @@
 # Ändringar
 
 ## Ej utgiven
+- **Webbspelaren läcker inte längre minne.** Varje film som startades och stängdes i samma flik blev kvar i minnet:
+  videoelementet, hls.js och spelarens objekt hölls kvar av lyssnare som lades på det bestående `#player`
+  (`pointerdown`, `touchstart`, `mousemove`), på `document` (tangenterna) och på `window` (`resize`) vid varje start och
+  aldrig togs bort. Efter tio starter låg tio lösa videoelement kvar, DOM-noderna hade växt från 700 till 7 600 och
+  lyssnarna från 100 till 1 000 – på en TV eller en äldre telefon med en kväll av avsnitt märks det. Nu får varje
+  uppspelning en `AbortController` som `closePlayer` avbryter, och vakterna för spolning och stillastående bild stängs
+  där. Mätt i riktig Chrome (sex starter efter tvingad skräpsamling): 0 lösa videoelement, noder och lyssnare står
+  stilla (förut +690 noder och +88 lyssnare per start). `test/web-player-leak.test.js` (direktuppspelning och
+  omkodning med hls.js).
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är
