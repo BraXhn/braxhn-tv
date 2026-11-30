@@ -33,7 +33,7 @@ import * as photos from '../photos.js';
 import * as ebooks from '../ebooks.js';
 import * as prestart from '../prestart.js';
 import { route, user, admin, img, adminAnywhere, isTrusted, curate } from '../http/router.js';
-import { forgetPhotoLibs, insideMedia, MEDIA_ROOT, ctx, listItems, itemsByIds, ageFilter, PROG, FROM, MAIN_ONLY, allowedFor, oneItem, similarTo, chaptersOf, groupNewEpisodes, invalidateProfile, screenBlock, libOk, restricted, otherProfile } from '../http/context.js';
+import { forgetPhotoLibs, insideMedia, MEDIA_ROOT, ctx, listItems, itemsByIds, ageFilter, PROG, FROM, MAIN_ONLY, allowedFor, oneItem, similarTo, chaptersOf, groupNewEpisodes, invalidateProfile, screenBlock, libOk, restricted, otherProfile, forgetEpisodeRuntime } from '../http/context.js';
 
 // Bibliotek. Fälten i svaret (l.*: id, name, type, path, anime, nfo, home_video, count) läses av apparna – bara tillägg.
 // paths = alla bibliotekets mappar (path är den första).
@@ -408,6 +408,7 @@ route('POST', '/api/items/:id/refresh', curate, async (c) => {
   const { tmdbId } = await readJson(c.req);
   try {
     if (it.kind !== 'episode' && (getSetting('tmdb_key') || process.env.TMDB_API_KEY)) await refreshItem(it, tmdbId ? +tmdbId : null);
+    if (it.kind === 'show') forgetEpisodeRuntime(it.id); // avsnittens längd från TMDB kan ha ändrats
     // En lokal, vald eller uppladdad miniatyr ersätts inte av en bild ur filmen
     if (it.kind !== 'show' && it.path && !hasLocal(it.id, 'thumb')) { run('UPDATE items SET thumb=0 WHERE id=?', it.id); await extractThumb(it); }
     send(c.res, 200, { ok: true });

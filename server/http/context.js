@@ -28,11 +28,13 @@ export const PROG = `p.position AS p_pos, p.watched AS p_watched, p.updated AS p
 // Kolumner som shape() använder – inte tunga fält som streams/chapters (och overview i listvyer)
 const COLS = `i.id, i.kind, i.title, i.year, i.library_id, i.poster, i.backdrop, i.thumb, i.duration, i.rating, i.added, i.hdr,
   i.genres, i.cert, i.age, i.collection_id, i.season, i.episode, i.parent_id, i.height,
-  i.intro_start, i.intro_end, i.credits_start, i.recap_start, i.recap_end, i.trickplay, i.poster_color, i.backdrop_color, i.thumb_color, i.taken, i.studio`;
+  i.intro_start, i.intro_end, i.credits_start, i.recap_start, i.recap_end, i.trickplay, i.poster_color, i.backdrop_color, i.thumb_color, i.taken, i.studio, i.tmdb_runtime`;
 export const FROM = `FROM items i JOIN (SELECT ? AS uid) p_uid LEFT JOIN progress p ON p.item_id=i.id AND p.user_id=p_uid.uid`;
 /** Profilens eget betyg för titeln i (halva stjärnor 2–10, NULL = inget) – kräver p_uid från FROM */
 export const MY_RATING = '(SELECT ur.value FROM item_ratings ur WHERE ur.user_id=p_uid.uid AND ur.item_id=i.id)';
 export const chaptersOf = (it) => { try { return JSON.parse(it.chapters || '[]'); } catch { return []; } };
+/** Speltid i hela sekunder: filens längd (ffprobe) i första hand, annars TMDB:s (minuter); undefined när den är okänd */
+export const runtimeOf = (duration, tmdbMin) => duration > 0 ? Math.round(duration) : tmdbMin > 0 ? tmdbMin * 60 : undefined;
 function shape(r) {
   const o = {
     id: r.id, kind: r.kind, title: r.title, year: r.year, library: r.library_id,
@@ -49,10 +51,13 @@ function shape(r) {
   };
   if (r.kind === 'episode') Object.assign(o, { season: r.season, episode: r.episode, show: r.parent_id, showTitle: r.show_title, showPoster: !!r.show_poster, showThumb: !!r.show_thumb,
     showPh: r.show_poster_color || undefined });
-  if (r.kind === 'show') Object.assign(o, { episodes: r.ep_total, watchedEpisodes: r.ep_watched, watched: r.ep_total > 0 && r.ep_total === r.ep_watched, seasons: r.ep_seasons ?? 0 });
+  // Speltid före start (nya fält, bara när de är kända): runtime för filmer och avsnitt, episodeRuntime för serier
+  // (TMDB:s här – withEpisodeRuntime nedan ersätter den med medianen av avsnittens längd)
+  if (r.kind === 'show') Object.assign(o, { episodes: r.ep_total, watchedEpisodes: r.ep_watched, watched: r.ep_total > 0 && r.ep_total === r.ep_watched, seasons: r.ep_seasons ?? 0,
+    episodeRuntime: runtimeOf(null, r.tmdb_runtime) });
   // position: bara när titeln räknas som påbörjad (server/resume.js) – annars 0, så att webben och apparna börjar om
   // från början, inte visar framsteg och inte erbjuder "Fortsätt från" för det man bara tittat in i
-  else Object.assign(o, { position: resumeAt(r.p_pos || 0, r.duration), watched: !!r.p_watched, height: r.height,
+  else Object.assign(o, { runtime: runtimeOf(r.duration, r.tmdb_runtime), position: resumeAt(r.p_pos || 0, r.duration), watched: !!r.p_watched, height: r.height,
     intro: r.intro_end ? { start: r.intro_start || 0, end: r.intro_end } : null, credits: r.credits_start || null,
     recap: r.recap_end ? { start: r.recap_start || 0, end: r.recap_end } : null, trickplay: r.trickplay === 1 });
   return o;
@@ -123,8 +128,38 @@ export function ageFilter(uid, { photos = false } = {}) {
 // Filmversioner (version_of) listas aldrig – bara huvudraden syns i listor, sök och rekommendationer
 export const MAIN_ONLY = ' AND i.version_of IS NULL';
 const PAGE_MAX = 1000; // listItems: upp till så många rader räknas sidan först på id (se nedan)
+/**
+ * Seriernas episodeRuntime = medianen av de vanliga avsnittens speltid (säsong 0 räknas inte: specialavsnitt är ofta
+ * mycket längre eller kortare). Behåller TMDB:s längd när inget avsnitt har en. Den lägre medianen vid jämnt antal
+ * räcker för "ca 45 min". Räknas i en fråga för listans serier som inte redan finns i minnet: hela biblioteket utan
+ * sidindelning (3 000 serier × 30 avsnitt) tar ~90 ms första gången, sedan inget. Skanningen tömmer minnet
+ * (clearRecommendations), och det glöms efter EP_TTL (ändrad metadata för en enstaka serie).
+ */
+const epRuntime = { t: 0, m: new Map() }; // serie-id -> sekunder eller null
+const EP_TTL = 10 * 60e3;
+/** Glöm en series avsnittslängd (Uppdatera metadata) – räknas om vid nästa uppslag */
+export const forgetEpisodeRuntime = (id) => epRuntime.m.delete(+id);
+function withEpisodeRuntime(rows) {
+  const shows = rows.filter(r => r.kind === 'show' && r.episodes > 0);
+  if (!shows.length) return rows;
+  if (Date.now() - epRuntime.t > EP_TTL) { epRuntime.m.clear(); epRuntime.t = Date.now(); }
+  const todo = shows.filter(r => !epRuntime.m.has(r.id)).map(r => r.id);
+  if (todo.length) {
+    const got = new Map();
+    for (const x of all(`SELECT e.parent_id AS p, CASE WHEN e.duration > 0 THEN e.duration ELSE e.tmdb_runtime * 60 END AS r FROM items e
+      WHERE e.parent_id IN (SELECT value FROM json_each(?)) AND e.version_of IS NULL AND e.season > 0`, JSON.stringify(todo))) {
+      if (!(x.r > 0)) continue;
+      const a = got.get(x.p); a ? a.push(x.r) : got.set(x.p, [x.r]);
+    }
+    for (const id of todo) { const a = got.get(id)?.sort((x, y) => x - y); epRuntime.m.set(id, a ? Math.round(a[(a.length - 1) >> 1]) : null); }
+    if (epRuntime.m.size > 20000) epRuntime.m.clear();
+  }
+  for (const r of shows) { const v = epRuntime.m.get(r.id); if (v) r.episodeRuntime = v; }
+  return rows;
+}
 /** slim: utan beskrivning (för stora listor där den inte visas); versions: även filmversioner (bara för uppslag på id) */
-export const listItems = (uid, where, params = [], order = 'i.sort_title', limit = 500, offset = 0, { slim = false, versions = false } = {}) => {
+export const listItems = (uid, where, params = [], order = 'i.sort_title', limit = 500, offset = 0, opts = {}) => withEpisodeRuntime(listRows(uid, where, params, order, limit, offset, opts));
+const listRows = (uid, where, params, order, limit, offset, { slim = false, versions = false } = {}) => {
   const age = ageFilter(uid, { photos: versions });
   if (limit <= PAGE_MAX && !versions) {
     // En sida: ordningen och urvalet räknas först på id (utan kolumnerna), sedan hämtas bara sidans rader. SQLite
@@ -225,7 +260,7 @@ export function itemsByIds(uid, ids) {
 // Skanningen tömmer cachen (clearRecommendations via skannerns afterScan-krok).
 const candCache = new Map(); // åldersfiltrets parametrar -> { rows, t }
 const CAND_TTL = 5 * 60e3;
-export function clearRecommendations() { candCache.clear(); }
+export function clearRecommendations() { candCache.clear(); epRuntime.m.clear(); } // även seriernas avsnittslängd (withEpisodeRuntime)
 function candidates(age) {
   const k = age.params.join(','), c = candCache.get(k);
   if (c && Date.now() - c.t < CAND_TTL) return c.rows;

@@ -1,6 +1,13 @@
 # Ändringar
 
 ## Ej utgiven
+- **Servern skickar hur lång en titel är, så att webben och apparna kan visa det före start.** Nya valfria fält:
+  `runtime` (sekunder) på filmer och avsnitt – filens längd i första hand, annars TMDB:s speltid – och
+  `episodeRuntime` på serier, medianen av de vanliga avsnittens längd (specialavsnitt räknas inte), annars TMDB:s
+  avsnittslängd. Okänd längd skickas inte. TMDB:s längder sparas nu (`items.tmdb_runtime`) när metadata hämtas.
+  Seriernas median räknas i en fråga per lista och sparas en stund i minnet: hela biblioteket med 3 000 serier ×
+  30 avsnitt tar 55 ms (46 ms före ändringen), första gången efter en skanning 170 ms. `test/runtime.test.js`,
+  docs/api.md.
 
 ## 1.5.2 – 2026-11-30
 - **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret
