@@ -392,4 +392,57 @@ class OfflineCoreTest {
         assertNull(ScreenClock.toMin("24:00")); assertNull(ScreenClock.toMin("12:60")); assertNull(ScreenClock.toMin(null)); assertNull(ScreenClock.toMin("x"))
         assertEquals("00:00", ScreenClock.hhmm(1440)); assertEquals("19:30", ScreenClock.hhmm(1170))
     }
+
+    // ---------- skärmtid: veckodagens regel en ny dag utan nät ----------
+    // Felet: en ny veckodag fick gårdagens regel (fredagens 30 min 19–20 stoppade lördag 10:00). Servern skickar
+    // veckans regler (week, index 0 = söndag). Samma fall som webben (test/screentime-nedladdning.test.js) och Expo
+    // (test/expo-offline.test.js). Standard 60 min; fredag 30 min 19–20; lördag 120 min till 21; söndag 20 min 07–19.
+    private val week = listOf(ScreenDay(20, "07:00", "19:00"), ScreenDay(60), ScreenDay(60), ScreenDay(60), ScreenDay(60),
+        ScreenDay(30, "19:00", "20:00"), ScreenDay(120, null, "21:00"))
+    private fun dayStatus(day: String, wd: Int, extra: Int = 0) = ScreenStatus(limited = true, day = day, daily = week[wd].daily,
+        extra = extra, remaining = ((week[wd].daily ?: 0) + extra) * 60.0, from = week[wd].from, until = week[wd].until, week = week)
+
+    @Test fun nyVeckodagFoljerDagensRegel() {
+        val fri = ScreenClock.fresh(dayStatus("2026-11-27", 5))
+        assertEquals("lördag 10: lördagens regel", ScreenGate(true, 7200), ScreenClock.gate(fri, at(2026, 11, 28, 10)))
+        assertEquals(5400L, ScreenClock.gate(fri, at(2026, 11, 28, 19, 30)).left)
+        assertEquals(ScreenGate(false, 0, "window", from = null, until = "21:00", weekday = 6), ScreenClock.gate(fri, at(2026, 11, 28, 21, 30)))
+        // Midnatt: fredagens tid slut 23:59:59, lördagen börjar 00:00:00
+        val spent = ScreenClock.fresh(dayStatus("2026-11-27", 5).copy(remaining = 0.0, used = 1800.0))
+        assertEquals(ScreenGate(false, 0, "limit", usedMinutes = 30, totalMinutes = 30, weekday = 5), ScreenClock.gate(spent, at(2026, 11, 27, 23, 59, 59)))
+        assertEquals(ScreenGate(true, 7200), ScreenClock.gate(spent, at(2026, 11, 28, 0, 0, 0)))
+        // Söndag strängare än lördag; söndag → måndag standardvärdena; flera dagar (nästa fredag)
+        val sat = ScreenClock.fresh(dayStatus("2026-11-28", 6))
+        assertEquals(ScreenGate(false, 0, "window", from = "07:00", until = "19:00", weekday = 0), ScreenClock.gate(sat, at(2026, 11, 29, 19, 30)))
+        assertEquals(1200L, ScreenClock.gate(sat, at(2026, 11, 29, 12)).left)
+        val sun = ScreenClock.fresh(dayStatus("2026-11-29", 0))
+        assertEquals(3600L, ScreenClock.gate(sun, at(2026, 11, 30, 12)).left)
+        assertTrue(ScreenClock.gate(sun, at(2026, 11, 30, 20)).allowed)
+        assertEquals(1800L, ScreenClock.gate(sun, at(2026, 12, 4, 19, 30)).left)
+        // Ny dag när tiden är slut: beskedet räknar med den dagens minuter (20 av 20)
+        val sunSpent = play(fri, at(2026, 11, 29, 12), 120)
+        assertEquals(ScreenGate(false, 0, "limit", usedMinutes = 20, totalMinutes = 20, weekday = 0), ScreenClock.gate(sunSpent, at(2026, 11, 29, 12, 20)))
+        // Extra tid gäller bara statusens dag; tid spelad här räknas av från dagens gräns
+        val ex = ScreenClock.fresh(dayStatus("2026-11-27", 5, 30).copy(until = "20:30"))
+        assertEquals(1200L, ScreenClock.gate(ex, at(2026, 11, 27, 20, 10)).left)
+        assertEquals(7160L, ScreenClock.gate(ScreenClock.addOffline(fri, at(2026, 11, 28, 10), 40.0), at(2026, 11, 28, 10)).left)
+        // Äldre server utan week (eller trasig): som förut
+        assertFalse(ScreenClock.gate(ScreenClock.fresh(dayStatus("2026-11-27", 5).copy(week = null)), at(2026, 11, 28, 10)).allowed)
+        assertFalse(ScreenClock.gate(ScreenClock.fresh(dayStatus("2026-11-27", 5).copy(week = week.take(2))), at(2026, 11, 28, 10)).allowed)
+    }
+
+    @Test fun veckodagensRegelVidSommartid() {
+        // Sommartiden börjar 29 mars och slutar 25 oktober 2026 (båda söndagar); statusen är från lördagen före
+        for ((mo, satDay) in listOf(3 to 28, 10 to 24)) {
+            val sat = ScreenClock.fresh(dayStatus("2026-%02d-%02d".format(mo, satDay), 6))
+            assertEquals(ScreenGate(false, 0, "window", from = "07:00", until = "19:00", weekday = 0), ScreenClock.gate(sat, at(2026, mo, satDay + 1, 1, 30)))
+            assertEquals(1200L, ScreenClock.gate(sat, at(2026, mo, satDay + 1, 12)).left)
+            assertFalse("inte lördagens 21:00", ScreenClock.gate(sat, at(2026, mo, satDay + 1, 20)).allowed)
+            // En post från lördag kväll över midnatt: bara söndagens del räknas
+            val p = ScreenClock.addOffline(sat, at(2026, mo, satDay + 1, 0, 0, 20), 40.0)
+            assertEquals(1180L, ScreenClock.gate(p, at(2026, mo, satDay + 1, 12)).left)
+            // Tiden kvar till sluttiden i riktig tid: 18:00 → 19:00 är en timme även dagen klockan ställs om
+            assertEquals(1200L, ScreenClock.gate(sat, at(2026, mo, satDay + 1, 18)).left)
+        }
+    }
 }

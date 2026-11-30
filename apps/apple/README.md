@@ -73,7 +73,7 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
 - skärmtid utan nät (iPhone/iPad): appen sparar profilens senaste skärmtid från servern (`GET /api/screentime` när
   profilen blir känd, `screenTime` i svaret på framstegen) och räknar själv tiden när en nedladdad film spelas och
   framsteget inte kommer fram. Är dagens tid slut eller klockslaget passerat startar filmen inte, eller stoppas med
-  samma besked som servern ger. En ny dag gäller den dagliga gränsen och klockslagen utan extra tid. Samma regler som
+  samma besked som servern ger. En ny dag gäller den veckodagens gräns och klockslag (`week` i statusen) utan extra tid. Samma regler som
   Android- och Expo-appen (`ScreenClock` i `Shared/OfflineCore.swift`, sparas i `OfflineScreen` i `Offline.swift`).
   Tiden sparas också som en post per uppspelning (`{ id, at, seconds, audio }`, per server och profil; posten växer
   medan filmen spelar och en ny börjar efter en paus på mer än två minuter eller efter en timme) och lämnas in med

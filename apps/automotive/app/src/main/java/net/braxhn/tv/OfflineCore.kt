@@ -108,11 +108,19 @@ object ResumePoint {
 // utan kontakt – en post per uppspelning (ScreenEntry). Posterna lämnas in med POST /api/screentime/offline när nätet
 // kommer tillbaka (OfflineSync.kt); servern räknar varje sekund en gång, så samma post kan skickas igen och får växa.
 
-/** Serverns status (GET /api/screentime, screenTime i framstegssvaret). remaining och used i sekunder, daily i minuter. */
+/**
+ * Serverns status (GET /api/screentime, screenTime i framstegssvaret). remaining och used i sekunder, daily i minuter.
+ * week = veckans regler (index 0 = söndag, utan extra tid; saknas hos äldre servrar): en ny dag utan nät räknas med
+ * den dagens regel.
+ */
 data class ScreenStatus(
     val limited: Boolean = false, val day: String? = null, val daily: Int? = null, val used: Double = 0.0, val extra: Int = 0,
-    val remaining: Double? = null, val from: String? = null, val until: String? = null, val audio: Boolean = false
+    val remaining: Double? = null, val from: String? = null, val until: String? = null, val audio: Boolean = false,
+    val week: List<ScreenDay>? = null
 )
+
+/** En veckodags regel: daily i minuter, from/until "HH:MM" (null = ingen gräns) */
+data class ScreenDay(val daily: Int? = null, val from: String? = null, val until: String? = null)
 
 /**
  * Tid som spelats utan kontakt och som servern inte har fått: id stabilt (samma id när posten växer), at = när
@@ -226,9 +234,22 @@ object ScreenClock {
     }
 
     /**
-     * Samma dag som statusen gäller dess tid kvar och klockslag (med dagens extra tid); en ny dag samma dagliga gräns
-     * och klockslag utan extra tid – veckodagarnas egna regler känner appen inte till utan nät. Klockslagen följer
-     * väggklockan (som servern); tiden kvar till sluttiden räknas i riktig tid, så att sommartiden blir rätt.
+     * Regeln som gäller dagen date. Statusens egen dag (same): statusens (sluttiden med dagens extra tid). En annan dag:
+     * veckodagens regel ur week (index 0 = söndag, som servern). Äldre servrar utan week: statusens regel utan extra
+     * tid. Samma regel som webbens dayRule och Expo-appens screenDay.
+     */
+    fun dayRule(s: ScreenStatus, date: LocalDate, same: Boolean): ScreenDay {
+        if (same) return ScreenDay(s.daily, s.from, s.until)
+        val w = s.week?.takeIf { it.size == 7 }?.get(date.dayOfWeek.value % 7)
+        if (w != null) return w
+        val u = toMin(s.until)
+        return ScreenDay(s.daily, s.from, u?.let { hhmm(max(0, it - s.extra)) }) // statusens sluttid har dagens extra tid
+    }
+
+    /**
+     * Samma dag som statusen gäller dess tid kvar och klockslag (med dagens extra tid); en ny dag den veckodagens regel
+     * (dayRule) utan extra tid. Klockslagen följer väggklockan (som servern); tiden kvar till sluttiden räknas i riktig
+     * tid, så att sommartiden blir rätt.
      */
     fun gate(c: ScreenCache?, now: ZonedDateTime, audio: Boolean = false): ScreenGate {
         val s = c?.status ?: return OK
@@ -236,11 +257,11 @@ object ScreenClock {
         val today = now.toLocalDate()
         val day = today.toString()
         val same = s.day == day
+        val rule = dayRule(s, today, same)
         val off = c.offSeconds(today, now.zone)
-        val remaining = if (same) s.remaining?.let { it - off } else s.daily?.let { it * 60.0 - off }
-        val from = toMin(s.from)
-        var until = toMin(s.until)
-        if (until != null && !same) until = max(0, until - s.extra) // statusens sluttid har dagens extra tid
+        val remaining = if (same) s.remaining?.let { it - off } else rule.daily?.let { it * 60.0 - off }
+        val from = toMin(rule.from)
+        val until = toMin(rule.until)
         val nowMin = now.hour * 60 + now.minute + now.second / 60.0
         var inWindow = true
         var windowLeft: Long? = null
@@ -258,10 +279,10 @@ object ScreenClock {
         val weekday = now.dayOfWeek.value % 7
         if (remaining != null && remaining <= 0) {
             val used = (if (same) s.used else 0.0) + off
-            val total = (s.daily ?: 0) + (if (same) s.extra else 0)
+            val total = (rule.daily ?: 0) + (if (same) s.extra else 0)
             return ScreenGate(false, 0, "limit", usedMinutes = Math.round(used / 60).toInt(), totalMinutes = total, weekday = weekday)
         }
-        if (!inWindow) return ScreenGate(false, 0, "window", from = s.from, until = until?.let { hhmm(it) } ?: s.until, weekday = weekday)
+        if (!inWindow) return ScreenGate(false, 0, "window", from = rule.from, until = until?.let { hhmm(it) } ?: rule.until, weekday = weekday)
         val r = remaining?.roundToLong()
         val left = if (r == null) windowLeft else if (windowLeft == null) r else min(r, windowLeft)
         return ScreenGate(true, left)

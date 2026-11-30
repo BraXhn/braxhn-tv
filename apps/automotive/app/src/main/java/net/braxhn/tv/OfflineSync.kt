@@ -248,4 +248,4 @@ object OfflineSync {
 }
 
 private fun ScreenTimeState.toCore() = ScreenStatus(limited = limited, day = day, daily = daily, used = used, extra = extra,
-    remaining = remaining, from = from, until = until, audio = audio)
+    remaining = remaining, from = from, until = until, audio = audio, week = week?.map { ScreenDay(it.daily, it.from, it.until) })

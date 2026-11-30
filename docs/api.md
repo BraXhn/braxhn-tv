@@ -757,6 +757,23 @@ nätet kommer tillbaka; förut ersatte serverns status appens räkning och tiden
   (framsteg som inte kom fram).
 - Används av Android-appen (`OfflineSync.kt` `flushScreen`, posterna i `OfflineCore.kt` `ScreenClock`; `audio: true` från nedladdade ljudböcker och poddavsnitt i `MusicService.kt`), Expo-appen
   (`src/offline.ts` `syncScreen`) och iOS-appen (`PendingScreenTime` i `Offline.swift`, `ScreenLog` i `OfflineCore.swift`).
+
+## Skärmtidens status: veckans regler (`week`)
+
+Tillägg (bakåtkompatibelt) i skärmtidens status – `GET /api/screentime`, `screenTime` i framstegssvaren och i
+`POST /api/screentime/offline`, och `screen`/`status` i föräldraöversikten: `week` = veckans regler, sju
+`{ daily, from, until }` med index 0 = söndag (som `rules.days` och `Date.getDay`). `daily` i minuter, `from`/`until`
+`"HH:MM"`, `null` = ingen gräns den dagen. Värdena är standardregeln med veckodagens egna värden ovanpå, **utan** dagens
+extra tid (den gäller bara `day` och finns i `until`/`remaining`).
+
+- Varför: utan nät räknar webbens *Nedladdat* och apparna själva. Förut hade statusen bara dagens regel, så en ny dag
+  utan nät fick gårdagens (en fredag med 30 min 19:00–20:00 stoppade lördag 10:00 fast lördagen hade en egen regel).
+- Klienten tar statusens fält samma dag som `day` och `week[veckodag]` en annan dag, räknat i enhetens lokala tid (samma
+  tidszon som servern; dagen byts vid lokal midnatt, även natten sommartiden börjar eller slutar). Saknas `week` (äldre
+  server) eller har den inte sju dagar: som förut, statusens regel utan extra tid.
+- Används av webben (`dayRule`/`gate` i `web/js/offlinescreen.js`), Expo-appen (`screenDay`/`screenGate` i
+  `src/offlinecore.ts`), Android-appen (`ScreenClock.dayRule` i `OfflineCore.kt`, `ScreenTimeState.week` i `Net.kt`)
+  och iOS-appen (`ScreenClock.dayRule` och `ScreenDay` i `Shared/OfflineCore.swift`).
 ## Undertexter i offline-filen (`/api/items/:id/offline`, `/api/stream/:id/offline-file`)
 
 Inga nya fält – anropen och svaren är desamma. MP4-filen som apparna laddar ner (`q` = 480/720/1080/orig) har nu

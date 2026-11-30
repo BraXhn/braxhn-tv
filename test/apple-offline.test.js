@@ -192,11 +192,16 @@ test('skärmtiden utan nät: samma regler som Android- och Expo-appen (ScreenClo
   assert.match(core, /ScreenCache\(status: status \?\? ScreenStatus\(limited: false\)\)/);
   const g = fn(core, 'gate');
   assert.match(g, /if !s\.limited \|\| \(audio && !s\.audio\) \{ return ok \}/);
-  // Samma dag: statusens tid kvar; ny dag: den dagliga gränsen utan extra tid
-  assert.match(g, /same \? s\.remaining\.map \{ \$0 - off \} : s\.daily\.map \{ Double\(\$0\) \* 60 - off \}/);
-  assert.match(ktcore, /if \(same\) s\.remaining\?\.let \{ it - off \} else s\.daily\?\.let \{ it \* 60\.0 - off \}/);
-  assert.match(g, /if let u = until, !same \{ until = max\(0, u - s\.extra\) \}/);
-  assert.match(ktcore, /if \(until != null && !same\) until = max\(0, until - s\.extra\)/);
+  // Samma dag: statusens tid kvar; ny dag: den veckodagens regel (week) utan extra tid – provas fall för fall i
+  // Tests/OfflineCoreTests.swift och OfflineCoreTest.kt
+  assert.match(g, /same \? s\.remaining\.map \{ \$0 - off \} : rule\.daily\.map \{ Double\(\$0\) \* 60 - off \}/);
+  assert.match(ktcore, /if \(same\) s\.remaining\?\.let \{ it - off \} else rule\.daily\?\.let \{ it \* 60\.0 - off \}/);
+  const dr = fn(core, 'dayRule');
+  assert.match(dr, /if let w = s\.week, w\.count == 7, \(0\.\.<7\)\.contains\(weekday\) \{ return w\[weekday\] \}/);
+  assert.match(dr, /hhmm\(max\(0, \$0 - s\.extra\)\)/, 'äldre server utan week: statusens sluttid utan extra tid');
+  assert.match(ktcore, /s\.week\?\.takeIf \{ it\.size == 7 \}\?\.get\(date\.dayOfWeek\.value % 7\)/);
+  assert.match(ktcore, /u\?\.let \{ hhmm\(max\(0, it - s\.extra\)\) \}/);
+  assert.match(ts, /Array\.isArray\(s\.week\) && s\.week\.length === 7 \? s\.week\[d\.getDay\(\)\]/);
   // Klockslagen, även över midnatt (20:00–02:00), och tiden till sluttiden i riktig tid
   assert.match(g, /inWindow = nowMin >= Double\(f\) && nowMin < Double\(e\)/);
   assert.match(g, /inWindow = nowMin >= Double\(f\) \|\| nowMin < Double\(e\)/);
@@ -204,7 +209,7 @@ test('skärmtiden utan nät: samma regler som Android- och Expo-appen (ScreenClo
   assert.match(fn(core, 'secondsTo'), /end\.timeIntervalSince\(now\)/);
   // Beskedet: minuter tittade av dagens minuter, eller klockslagen; söndag = 0 som servern
   assert.match(g, /let used = \(same \? s\.used : 0\) \+ off/);
-  assert.match(g, /let total = \(s\.daily \?\? 0\) \+ \(same \? s\.extra : 0\)/);
+  assert.match(g, /let total = \(rule\.daily \?\? 0\) \+ \(same \? s\.extra : 0\)/);
   assert.match(g, /\(cal\.component\(\.weekday, from: now\) \+ 6\) % 7/);
   assert.match(g, /if let r, let w = windowLeft \{ left = min\(r, w\) \} else \{ left = r \?\? windowLeft \}/);
   // Dagen och klockan i en gregoriansk kalender i enhetens tidszon (serverns localDay är yyyy-MM-dd)

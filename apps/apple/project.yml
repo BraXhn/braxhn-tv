@@ -78,6 +78,7 @@ targets:
       - path: Shared/MusicQueueCore.swift
       - path: Shared/ListenMenuCore.swift
       - path: Shared/RuntimeCore.swift
+      - path: Shared/OfflineCore.swift
       - path: Tests
     settings:
       base:

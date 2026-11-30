@@ -77,21 +77,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** i TV-läge får *Ångra* fokus (eller nås med en pil) och efter Ångra står fokus på kortet som kom
   tillbaka; Chrome-test med `?tv=1` i `test/web-listen-menu.test.js` (pilar och Enter, inga `focus()`-genvägar).
 
-### 4. Fel: skärmtid utan nät använder gårdagens regler en ny veckodag
-
-- **Vad:** skärmtiden kan ha egna regler per veckodag (`rules.days`, `server/screentime.js`), men statusen som sparas för
-  Nedladdat har bara dagens `daily`/`from`/`until`, och `gate` i `web/js/offlinescreen.js` använder dem för nästa dag
-  också. Kontrollerat med `gate` i Node (TZ=Europe/Stockholm): status från fredag (30 min, 19:00–20:00), lördag
-  10:00 → `allowed: false, reason: 'window'` fast lördagens regel kan vara hela dagen; lördag 19:30 → 30 min i stället
-  för lördagens gräns. Åt andra hållet släpps en strängare helgregel igenom. CHANGELOG 1.5.2 säger "samma regler som
-  apparna": `screenGate` i `apps/expo/src/offlinecore.ts` (och iOS/Android) – kontrollera först om de har samma lucka.
-- **Varför:** Nedladdat används mest på resan, ofta en fredag till söndag utan nät; barnet blir stoppat eller får titta
-  för länge just då.
-- **Filer:** `server/screentime.js` (status: skicka med veckodagarnas regler), `web/js/offlinescreen.js` (`gate`),
-  `test/screentime-nedladdning.test.js`, apparnas `screenGate`.
-- **Klart när:** en ny dag utan nät följer den dagens regel (fall: fredag → lördag med egen regel, söndag → måndag,
-  midnatt och 25 oktober 2026) i webben, och apparna har fått samma ändring eller en egen punkt.
-
 ### 5. Ladda ner musik i apparna
 
 - **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
@@ -320,6 +305,10 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-30: Skärmtid utan nät följer veckodagens regel en ny dag (förut punkt 4 i *Näst på tur*), gren
+  `team/skarmtid-veckodag-2026-11-30`. Servern skickar `week` i statusen; webbens `gate`, Expos `screenGate`, Androids
+  och iPhones `ScreenClock.gate` tar dagens regel. Före: fredagsstatus (30 min, 19–20) gav lördag 10:00
+  `reason: 'window'`; nu 120 min. Test i webben, Expo, Android (JVM, kört lokalt) och iOS (XCTest, körs i `apple.yml`).
 - 2026-11-30: Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (förut punkt 3 i *Näst på tur*), gren
   `team/expo-las-2026-11-30`. Kontrollerat i `expo-audio` 58.0.12: en `AudioPlayer` säger alltid att nästa/föregående
   saknas (`supportsNextTrack` false i `ios/MediaController.swift` rad 25–31 och `android/.../LockScreenPlayable.kt` rad

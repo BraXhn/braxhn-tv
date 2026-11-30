@@ -297,7 +297,11 @@ export interface ScreenStatus {
   from?: string | null; until?: string | null; audio?: boolean; allowed?: boolean; reason?: string | null; message?: string | null;
   /** Sekunder kvar av det som tar slut först, dagens tid eller sluttiden (null = ingen gräns idag): spelarens tid kvar (screenleft.ts) */
   left?: number | null;
+  /** Veckans regler (index 0 = söndag, utan extra tid): en ny dag utan nät räknas med den dagens regel (screenGate) */
+  week?: ScreenDay[] | null;
 }
+/** En veckodags regel: daily i minuter, from/until "HH:MM" (null = ingen gräns) */
+export interface ScreenDay { daily?: number | null; from?: string | null; until?: string | null }
 /** En uppspelning utan nät: at = start (Unix-sekunder), seconds = väggklocka utan pauser, sent = sekunder servern redan har */
 export interface OffPlay { id: string; at: number; seconds: number; audio: boolean; sent?: number }
 /** status null = ingen status från servern ännu (tiden räknas ändå, så att den kan lämnas in) */
@@ -378,20 +382,29 @@ export function ackOffline(c: ScreenCache | null, sent: { id: string; seconds: n
   return { status, at: r.screenTime === undefined ? c.at : now, plays };
 }
 /**
+ * Regeln som gäller dagen d. Statusens egen dag (same): statusens (sluttiden med dagens extra tid). En annan dag:
+ * veckodagens regel ur week (index 0 = söndag, som getDay och servern). Äldre servrar utan week: statusens regel utan
+ * extra tid. Samma regel som webbens dayRule (web/js/offlinescreen.js).
+ */
+export function screenDay(s: ScreenStatus, d: Date, same: boolean): { daily: number | null; from: string | null; until: string | null } {
+  if (same) return { daily: s.daily ?? null, from: s.from ?? null, until: s.until ?? null };
+  const w = Array.isArray(s.week) && s.week.length === 7 ? s.week[d.getDay()] : null;
+  if (w && typeof w === 'object') return { daily: Number.isFinite(w.daily) ? (w.daily as number) : null, from: w.from ?? null, until: w.until ?? null };
+  const u = toMin(s.until);
+  return { daily: s.daily ?? null, from: s.from ?? null, until: u == null ? null : hhmm(Math.max(0, u - (s.extra || 0))) };
+}
+/**
  * Får profilen spela nu, utan kontakt med servern? left = sekunder kvar (null = ingen gräns). Samma dag som statusen
- * gäller dess tid kvar och klockslag (med extra tid); en ny dag samma dagliga gräns och klockslag utan extra tid –
- * veckodagarnas egna regler känner appen inte till utan nät.
+ * gäller dess tid kvar och klockslag (med extra tid); en ny dag den veckodagens regel (screenDay) utan extra tid.
  */
 export function screenGate(c: ScreenCache | null, d: Date, audio = false): { allowed: boolean; left: number | null; message: string } {
   const ok = { allowed: true, left: null, message: '' };
   const s = c?.status;
   if (!s || !s.limited || (audio && !s.audio)) return ok;
-  const day = localDay(d), same = s.day === day;
+  const day = localDay(d), same = s.day === day, r = screenDay(s, d, same);
   const off = offlineSeconds(c, d);
-  const remaining = same ? (s.remaining == null ? null : s.remaining - off) : s.daily == null ? null : s.daily * 60 - off;
-  const from = toMin(s.from);
-  let until = toMin(s.until);
-  if (until != null && !same) until = Math.max(0, until - (s.extra || 0)); // statusens sluttid har dagens extra tid
+  const remaining = same ? (s.remaining == null ? null : s.remaining - off) : r.daily == null ? null : r.daily * 60 - off;
+  const from = toMin(r.from), until = toMin(r.until);
   const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
   let inWindow = true, windowLeft: number | null = null;
   if (from != null || until != null) {
@@ -401,8 +414,8 @@ export function screenGate(c: ScreenCache | null, d: Date, audio = false): { all
   }
   if (remaining != null && remaining <= 0) return { allowed: false, left: 0, message: t('Tiden är slut för i dag. Fråga en vuxen om du behöver mer tid.') };
   if (!inWindow) {
-    const to = until != null ? hhmm(until) : s.until;
-    const win = s.from && s.until ? t('mellan {from} och {to}', { from: s.from, to }) : s.from ? t('från {from}', { from: s.from }) : t('fram till {to}', { to });
+    const to = until != null ? hhmm(until) : r.until;
+    const win = r.from && r.until ? t('mellan {from} och {to}', { from: r.from, to }) : r.from ? t('från {from}', { from: r.from }) : t('fram till {to}', { to });
     return { allowed: false, left: 0, message: t('Det går inte att titta just nu. I dag går det att titta {win}.', { win }) };
   }
   const left = remaining == null ? windowLeft : windowLeft == null ? Math.round(remaining) : Math.min(Math.round(remaining), windowLeft);

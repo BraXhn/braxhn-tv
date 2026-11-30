@@ -138,8 +138,9 @@ Det här **kan inte** upprätthållas utan nät:
 
 - Tiden som spelats utan nät syns i föräldraöversikten och på andra enheter först när appen har fått nät och lämnat in
   den. En ljudbok eller podd som strömmas (inte nedladdad) spelar inte utan nät, så den räknas inte heller där.
-- En ny dag utan nät gäller samma dagliga gräns och klockslag som senast, utan extra tid – veckodagarnas egna regler och
-  ändringar som en vuxen gjort efteråt känner appen inte till förrän den har nät igen.
+- En ny dag utan nät gäller den veckodagens gräns och klockslag ur den senaste statusen (`week`), utan extra tid –
+  ändringar som en vuxen gjort efteråt känner appen inte till förrän den har nät igen. Mot en äldre server utan `week`
+  gäller samma dagliga gräns och klockslag som senast.
 - En vuxen kan inte stoppa uppspelningen på distans, och en åldersgräns som sänkts gäller nedladdade titlar först när
   servern svarar.
 - Enhetens klocka går att ställa om. Dagen och klockslagen följer enhetens tidszon (servern använder sin egen).

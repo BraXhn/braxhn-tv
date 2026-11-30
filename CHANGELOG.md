@@ -1,6 +1,15 @@
 # Ändringar
 
 ## Ej utgiven
+- **Skärmtid utan nät: en ny veckodag följer den dagens regel.** Har skärmtiden egna regler per veckodag fick
+  Nedladdat i webben och apparna gårdagens regel en ny dag utan nät: en fredag med 30 minuter 19:00–20:00 stoppade
+  lördag 10:00 fast lördagen hade en egen regel, och en strängare söndag släpptes igenom med lördagens. Nu skickar
+  servern veckans regler i skärmtidens status (`week`, sju dagar utan extra tid, `docs/api.md`) och webben
+  (`web/js/offlinescreen.js`), Expo-appen, Android-appen och iPhone-appen räknar en ny dag med den veckodagens gräns
+  och klockslag, även flera dagar i rad. Mot en äldre server som förut. Prövat med fredag → lördag, söndag → måndag,
+  midnatt och nätterna då sommartiden börjar (29 mars) och slutar (25 oktober 2026):
+  `test/screentime-nedladdning.test.js`, `test/expo-offline.test.js`, `OfflineCoreTest.kt` och
+  `apps/apple/Tests/OfflineCoreTests.swift` (iPhone-appens kärna provas nu i CoreTests).
 
 ## 1.5.3 – 2026-11-30
 - **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många

@@ -60,7 +60,7 @@ test('serverns status: left, en äldre server ger remaining, och appens egen rä
   // ScreenStatus tar emot allowed och left (heltal eller decimaltal), och räkningen utan nät använder dem inte
   const st = offline.slice(offline.indexOf('struct ScreenStatus'), offline.indexOf('struct ScreenCache'));
   assert.match(st, /var allowed: Bool\?\s*var left: Double\?/);
-  assert.match(st, /case limited, day, daily, used, extra, remaining, from, until, audio, allowed, left \}/);
+  assert.match(st, /case limited, day, daily, used, extra, remaining, from, until, audio, allowed, left, week \}/);
   assert.match(st, /allowed = try\? c\.decodeIfPresent\(Bool\.self, forKey: \.allowed\)\s*left = num\(\.left\)/);
   const gate = offline.slice(offline.indexOf('static func gate('), offline.indexOf('static func toMin('));
   assert.ok(!/\.left\b|\.allowed\b/.test(gate.replace(/ScreenGate\([^)]*\)/g, '')), 'ScreenClock.gate räknar som förut');
