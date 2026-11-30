@@ -173,6 +173,53 @@ test('webben tolkar spåretiketter på båda språken (web/js/ui/tracklabel.js)'
   assert.equal(srv('sv', 'Spår 4 (bild)'), 'Spår 4 (bild)');
 });
 
+t('uppspelningens skäl: /playback och Spelas nu på profilens (administratörens) språk', async () => {
+  const pb = async (tok, q) => (await req(`/api/items/${S.movie}/playback?${q}`, { tok })).data;
+  // MP4 till en spelare som bara tar MPEG-TS (filen är för kort för remux): det som syntes på titelsidan
+  assert.deepEqual((await pb(S.anna, 'c=ts&v=h264&a=aac')).reasons, ['the format is not supported directly']);
+  assert.deepEqual((await pb(S.sven, 'c=ts&v=h264&a=aac')).reasons, ['formatet stöds inte direkt']);
+  // Omkodning för en spelare som inte klarar H.264, med nattläge
+  const en = await pb(S.anna, 'c=ts&v=vp9&a=aac&night=1');
+  assert.equal(en.mode, 'transcode');
+  assert.deepEqual(en.reasons, ['the video format h264 is not supported by the device', 'night mode']);
+  assert.deepEqual((await pb(S.sven, 'c=ts&v=vp9&a=aac&night=1')).reasons, ['videoformatet h264 stöds inte av enheten', 'nattläge']);
+  // Spelas nu: samma skäl på den som tittar på listans språk – sparat på svenska (webhooks och loggen)
+  const now = async (headers) => (await req('/api/activity', { headers })).data.filter(a => a.itemId === S.movie).map(a => a.reasons);
+  assert.ok((await now(EN)).some(r => r.includes('night mode')), JSON.stringify(await now(EN)));
+  assert.ok((await now(SV)).some(r => r.includes('nattläge')), JSON.stringify(await now(SV)));
+});
+
+test('uppspelningens skäl: varje skäl i decide har en engelsk text (server/reasons.js, web/i18n/en.js)', async () => {
+  const { REASONS, reason } = await import('../server/reasons.js');
+  const { reasonsIn, catalog } = await import('../server/i18n.js');
+  const vars = { q: '720', hdr: 'HDR10', codec: 'HEVC', encoder: 'libx265' };
+  const bad = [];
+  for (const [id, sv] of Object.entries(REASONS)) {
+    const en = catalog()[sv];
+    if (typeof en !== 'string') { bad.push(`${id}: "${sv}" saknas i web/i18n/en.js`); continue; }
+    const names = (s) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join();
+    if (names(en) !== names(sv)) bad.push(`${id}: platshållarna skiljer (${sv} / ${en})`);
+    // Den färdiga svenska texten (med värden) ska bli den engelska med samma värden
+    const want = en.replace(/\{(\w+)\}/g, (_, n) => vars[n]);
+    const got = reasonsIn('en', [reason(id, vars)])[0];
+    if (got !== want) bad.push(`${id}: "${reason(id, vars)}" → "${got}", väntat "${want}"`);
+    if (/[åäöÅÄÖ]/.test(got)) bad.push(`${id}: svenska tecken i "${got}"`);
+  }
+  assert.deepEqual(bad, []);
+  // Remuxens skäl är två delar i en rad ("bilden kopieras …, ljudet konverteras …")
+  assert.deepEqual(reasonsIn('en', [reason('remux') + ', ' + reason('aac')]), ['the picture is copied without transcoding, the audio is converted to AAC']);
+  assert.deepEqual(reasonsIn('sv', [reason('remux')]), ['bilden kopieras utan omkodning']);
+  // decide lägger bara till skäl från listan (ingen fri svensk text som saknar översättning)
+  const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'server', 'stream.js'), 'utf8');
+  const pushes = [...src.matchAll(/reasons\.push\(([^;]*)\);/g)].map(m => m[1]);
+  assert.ok(pushes.length >= 15, `${pushes.length} reasons.push i stream.js`);
+  // Tillåtna strängar: skälens id och jämförda värden ('eac3', 'tc'), skarven ', ' och ''; inga mallsträngar
+  for (const p of pushes) {
+    assert.doesNotMatch(p, /`/, `mallsträng i reasons.push(${p})`);
+    for (const [lit] of p.matchAll(/'(?:[^'\\\n]|\\.)*'/g)) assert.match(lit, /^'(\w*|, |\?)'$/, `fri text ${lit} i reasons.push(${p})`);
+  }
+});
+
 t('notiser: administratörens språk för larmen, mottagarens språk för personliga notiser', async () => {
   // I samma process mot en egen databas
   process.env.CONFIG_DIR = path.join(ROOT, 'unit');

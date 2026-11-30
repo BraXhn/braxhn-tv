@@ -11,6 +11,7 @@
 //   platshållare ("Högst {n} samlingar per profil") som matchas mot den färdiga svenska texten (matchTemplate)
 // - "Avsnitt N" som titel på avsnitt utan namn (sparas på svenska i databasen; skrivs om när svaret byggs)
 // - texter som routerna själva bygger med tr(lang, …): hyllnamn, skärmtid, spåretiketter, notiser m.m.
+// - uppspelningens skäl (reasonsIn) i /api/items/:id/playback och Spelas nu (/api/activity)
 // Det som sparas i databasen ändras aldrig – översättningen sker när svaret byggs.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -106,6 +107,14 @@ export function subLabel(lang, label) {
 }
 /** Undertextspåren ({ label, … }) med etiketterna på språket */
 export const subsIn = (lang, list) => lang === 'en' && Array.isArray(list) ? list.map(s => s && typeof s.label === 'string' ? { ...s, label: subLabel(lang, s.label) } : s) : list;
+
+// ---------- uppspelningens skäl ----------
+// decide (stream.js) skriver skälen på svenska med server/reasons.js; loggen, Spelas nu och webhooks sparar dem så.
+// Remuxens skäl har två delar i samma rad ("bilden kopieras utan omkodning, ljudet konverteras till AAC") – delarna
+// översätts var för sig (inget skäl har annars ", " i sig).
+const reasonIn = (lang, r) => typeof r === 'string' ? r.split(', ').map(p => trMessage(lang, p)).join(', ') : r;
+/** Skälen ([svensk text]) på språket – svenska är oförändrade */
+export const reasonsIn = (lang, list) => lang === 'en' && Array.isArray(list) ? list.map(r => reasonIn(lang, r)) : list;
 
 // ---------- texter som översätts när mottagaren är känd (notiser) ----------
 const MSG = Symbol('text');

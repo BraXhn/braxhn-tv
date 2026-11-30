@@ -9,6 +9,7 @@ import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessi
 import { autoSubs, scan } from '../scanner.js';
 import * as st from '../stream.js';
 import * as act from '../activity.js';
+import { reqLang, reasonsIn } from '../i18n.js';
 import * as acme from '../acme.js';
 import * as updates from '../updates.js';
 import { VERSION } from '../updates.js';
@@ -298,7 +299,8 @@ route('POST', '/api/updates/check', admin, async (c) => { await updates.check({ 
 route('PUT', '/api/updates', admin, async (c) => { const b = await readJson(c.req); if (b.enabled != null) setSetting('update_check', b.enabled ? '1' : '0'); send(c.res, 200, updates.info()); });
 
 // Spelas nu, statistik och säkerhetskopior
-route('GET', '/api/activity', admin, (c) => send(c.res, 200, act.listActive()));
+// Skälen sparas på svenska (webhooks och loggen) – på listan visas de på den som tittar på listans språk
+route('GET', '/api/activity', admin, (c) => { const lang = reqLang(c.req); send(c.res, 200, act.listActive().map(a => ({ ...a, reasons: reasonsIn(lang, a.reasons) }))); });
 route('POST', '/api/activity/:key/stop', admin, (c) => {
   const s = act.stopPlay(c.p.key);
   if (!s) return fail(c.res, 404, 'Uppspelningen finns inte längre');

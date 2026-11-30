@@ -15,6 +15,7 @@ import { autoMaxTranscodes } from './envcheck.js';
 import { onSessionsEnded, noteRoot, rootsGone } from './auth.js';
 import { dropLeading } from './tslead.js';
 import * as opengop from './opengop.js';
+import { reason } from './reasons.js';
 
 const pexec = promisify(execFile);
 const SEG = 6; // målängd per HLS-segment i sekunder
@@ -803,9 +804,9 @@ export function decide(it, o) {
   let tonemap = !!(it.hdr && !hdrShown(it.hdr, o));
   const ext = CONTAINER[path.extname(it.path).toLowerCase()];
   const reasons = [];
-  if (burn) reasons.push('bildundertext bränns in');
-  if (scale) reasons.push(`sänkt kvalitet till ${o.q}p`);
-  if (tonemap) reasons.push(`${it.hdr.toUpperCase()} tonmappas till SDR`);
+  if (burn) reasons.push(reason('burn'));
+  if (scale) reasons.push(reason('scale', { q: o.q }));
+  if (tonemap) reasons.push(reason('tonemap', { hdr: it.hdr.toUpperCase() }));
   // Dolby Vision profil 5 saknar HDR10-baslager – kräver en enhet med Dolby Vision
   const dv5 = v?.dovi && v?.dvProfile === 5;
   const vOk = v && o.vcodecs.has(v.codec) && !(v.codec === 'h264' && is10bit(v)) && !(dv5 && !o.dv);
@@ -842,33 +843,34 @@ export function decide(it, o) {
   } else mode = 'transcode';
   // Omkodning blir alltid 8 bitar (H.264, HEVC Main eller AV1), som inte ska bära HDR: HDR-källor tonmappas då även
   // för en HDR-skärm. (Annars märks bilden som PQ/BT.2020 i 8 bitar – iPhone vägrar avkoda den och andra visar bleka färger.)
-  if (mode === 'transcode' && it.hdr && !tonemap) { tonemap = true; reasons.push(`${it.hdr.toUpperCase()} tonmappas till SDR`); }
-  if (mode === 'transcode' && tonemap && dv5 && !dv5Ok()) reasons.push('Dolby Vision profil 5 utan grafikkort med Vulkan – färgerna kan avvika');
+  if (mode === 'transcode' && it.hdr && !tonemap) { tonemap = true; reasons.push(reason('tonemap', { hdr: it.hdr.toUpperCase() })); }
+  if (mode === 'transcode' && tonemap && dv5 && !dv5Ok()) reasons.push(reason('dv5'));
   // HEVC/AV1 när klienten klarar det och en kodare finns (fMP4); annars H.264 i MPEG-TS
   const vc = mode === 'transcode' ? pickVcodec(o.tc) : 'h264';
-  if (vc !== 'h264') { fmt = 'fmp4'; tag = vc === 'hevc' ? 'hvc1' : ''; reasons.push(`bilden kodas som ${VC_LABEL[vc]} (${encoderFor(vc).name})`); }
+  if (vc !== 'h264') { fmt = 'fmp4'; tag = vc === 'hevc' ? 'hvc1' : ''; reasons.push(reason('encode', { codec: VC_LABEL[vc], encoder: encoderFor(vc).name })); }
   // Safaris egen HLS-spelare (iPhone) klarar inte Dolby Digital i MPEG-TS-segment – filmen startar aldrig.
   // I fMP4 (HEVC-remux) fungerar det; i TS blir ljudet AAC.
   // Detsamma gäller surround som konverteras till E-AC-3 (DTS, TrueHD, FLAC 5.1) – i TS blir det AAC.
   if (o.nativeHls && mode !== 'direct' && fmt === 'ts' && (am === 'eac3' || (am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)))) am = 'aac';
-  if (mode === 'remux') reasons.push((fmt === 'fmp4' ? `${it.hdr ? it.hdr.toUpperCase() + '-' : ''}HEVC kopieras utan omkodning` : 'bilden kopieras utan omkodning') +
-    (am === 'aac' ? ', ljudet konverteras till AAC' : am === 'eac3' ? ', surroundljud konverteras till Dolby Digital Plus 5.1' : ''));
-  if (mode !== 'direct' && am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)) reasons.push(`${aSel.codec === 'eac3' ? 'Dolby Digital Plus/Atmos' : 'Dolby Digital'} skickas orört`);
-  if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(`öppen GOP – ${gopKind === 'tc' ? 'webbläsaren' : 'spelaren'} kan inte börja spela mitt i filen utan omkodning`);
+  // Bild och ljud i samma skäl ("bilden kopieras …, ljudet konverteras …"), som förut – reasonsIn översätter delarna
+  if (mode === 'remux') reasons.push((fmt !== 'fmp4' ? reason('remux') : it.hdr ? reason('remuxHdr', { hdr: it.hdr.toUpperCase() }) : reason('remuxHevc')) +
+    (am === 'aac' ? ', ' + reason('aac') : am === 'eac3' ? ', ' + reason('eac3') : ''));
+  if (mode !== 'direct' && am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)) reasons.push(reason(aSel.codec === 'eac3' ? 'ddp' : 'dd'));
+  if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(reason(gopKind === 'tc' ? 'gopWeb' : 'gopApp'));
   if (mode === 'transcode' && !reasons.length) {
-    if (!vOk) reasons.push(v?.codec === 'h264' && is10bit(v) ? 'H.264 i 10 bitar stöds inte av enheten' : `videoformatet ${v?.codec || '?'} stöds inte av enheten`);
-    else if (['h264', 'hevc'].includes(v?.codec) && !keyframesReady(it)) reasons.push('nyckelbilder ej indexerade än');
-    else reasons.push('formatet stöds inte direkt');
+    if (!vOk) reasons.push(v?.codec === 'h264' && is10bit(v) ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
+    else if (['h264', 'hevc'].includes(v?.codec) && !keyframesReady(it)) reasons.push(reason('keyframes'));
+    else reasons.push(reason('format'));
   }
   if ((mode === 'remux' || mode === 'transcode') && !o.assumeKf) computeKeyframes(it).catch(() => {});
   // Indexerad före öppen GOP-provet (äldre installation): prova nu, så att nästa uppspelning väljer rätt
   if ((o.mse || o.nativeHls || o.avPlayer) && mode === 'remux' && fmt === 'ts' && !o.assumeKf && gopOf(it) == null && keyframesReady(it)) probeGop(it).catch(() => {});
-  if (comfort) reasons.push(o.night && o.dialog ? 'nattläge och tydligare dialog' : o.night ? 'nattläge' : 'tydligare dialog');
-  if (fam) reasons.push('familjefiltret tystar svordomar');
+  if (comfort) reasons.push(reason(o.night && o.dialog ? 'nightDialog' : o.night ? 'night' : 'dialog'));
+  if (fam) reasons.push(reason('family'));
   // Utanför hemmet vid omkodning: ljudet blir AAC stereo 128 kbit/s (surround och Dolby tar 0,4–0,6 Mbit/s
   // som behövs bättre till bilden på en mobil uppkoppling)
   let ab = null;
-  if (o.remote && mode === 'transcode') { if (am !== 'aac') reasons.push('ljudet blir stereo för mobil uppkoppling'); am = 'aac'; ab = 128; }
+  if (o.remote && mode === 'transcode') { if (am !== 'aac') reasons.push(reason('remote')); am = 'aac'; ab = 128; }
   return { mode, reasons, audio: aSel ? String(aSel.index) : '', audioMode: am, ab, burn, tonemap, q: o.q, fmt, tag, hdr: mode === 'remux' ? it.hdr : null,
     night: comfort && !!o.night, dialog: comfort && !!o.dialog, vc, vcodec: mode === 'transcode' ? vc : v?.codec || null, ff: fam,
     gop: mode === 'remux' && fmt === 'ts' ? (gopKind === 'tc' || gopKind === 'ra' ? gopKind : avTc ? 'tc' : null) : null, gopIdr: kf2 };

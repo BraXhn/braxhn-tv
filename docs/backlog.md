@@ -127,23 +127,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett poddavsnitt går att ladda ner, spelas utan nät och skickar framsteget när nätet kommer tillbaka,
   med test som för böckerna.
 
-### 9. Uppspelningens skäl är på svenska i engelska webben
-
-- **Vad:** `decide` i `server/stream.js` bygger `reasons` som svensk text (*bilden kopieras utan omkodning*, *formatet
-  stöds inte direkt*, *nattläge*, *ljudet blir stereo för mobil uppkoppling* …), och `/api/items/:id/playback` skickar
-  dem som de är (`server/routes/playback.js`); `server/i18n.js` översätter bara fel, *Avsnitt N* och spårens etiketter.
-  Uppmätt 2026-11-30 med engelsk profil i Chrome: titelsidans rad *Playback* för ett avsnitt i MKV visar
-  *Transcoding (formatet stöds inte direkt)*. Samma lista visas i spelarens verktygstips (`pm.title` i
-  `web/js/player/video.js`), i *Statistik* (`web/js/player/stats.js`, raden *Läge*) och i *Spelas nu* för
-  administratören (`web/js/views/stats.js`).
-- **Varför:** allt som inte spelas direkt (remux och omkodning) får en svensk rad på titelsidan och i spelaren för den
-  som valt engelska – den enda svenska texten som syntes på de vanliga sidorna i genomgången.
-- **Filer:** `server/stream.js` (`decide`), `server/i18n.js` (översätt listan när svaret byggs, som `subsIn`),
-  `server/routes/playback.js`, `web/i18n/en.js`; apparna läser också `reasons` (`apps/apple/Shared/Models.swift`,
-  `apps/windows/BraXhnTV/Logik/NativeSkip.cs`) – kontrollera först var de visas.
-- **Klart när:** skälen kommer på profilens språk i `/api/items/:id/playback` och i *Spelas nu*, loggen och webhooks
-  behåller sin text, och ett test går igenom alla skäl i `decide` och kräver en engelsk text för varje.
-
 ## Idéer
 
 
@@ -171,7 +154,7 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   mus och under byte av låt, kön, upprepa, omladdning mitt i låt och mitt i bok (plats och hastighet kvar), ljudbok
   över filgränser och snabba hopp mellan filer, kapitel i m4b, bokens slut, byte bok ↔ musik med omladdning. Inga
   konsolfel utöver Cast-skriptet över http. Engelska: ett trettiotal sidor och musikfältets menyer utan svensk text
-  utom skälen (punkt 9) och administratörens logg.
+  utom skälen (rättade, se *Klart*) och administratörens logg.
 
 **Från arbetspasset 2026-11-29 kväll (sett men inte gjort)**
 - "Spela på…": servern kunde skicka en händelse när en enhet ansluter eller kopplar ner (`server/remote.js`), så att
@@ -285,6 +268,9 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-11-30: Uppspelningens skäl på profilens språk (förut punkt 9 i *Näst på tur*), gren
+  `team/skal-engelska-2026-11-30`. Skälen samlade i `server/reasons.js`, översätts i `server/i18n.js` `reasonsIn` för
+  `/api/items/:id/playback` och `/api/activity`; loggen och webhooks behåller svenskan. `test/server-i18n.test.js`.
 - 2026-11-29: Luckor efter öppen GOP och Apples spelare, gren `team/uppspelning-rest-2026-11-29`. (1) Safari kodade om
   vid spolning till filmens första GOP i en `tc`-remux; nu `tcRestart` (`web/js/player/hlsconfig.js`) med samma regel
   som `SeekCore.gopRestart` (jämförs med Expo-appens i testet). (2) Testsamlingens `apple-app`/`apple-tv` saknade
