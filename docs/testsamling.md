@@ -89,7 +89,11 @@ uppspelning med `start=` mitt i filmen, segmentet där, nästa och föregående 
 - **Omkodad bild:** codec enligt beslutet (`vcodec`: H.264, eller HEVC/AV1 i fMP4 bara när klienten bett om det),
   yuv420p 8 bit, H.264 med profil högst High och rimlig nivå för upplösning och bildfrekvens, HEVC i profilen Main,
   aldrig PQ/HLG/BT.2020-märkt, tonmappad HDR märkt BT.709, inga B-bilder, flätad källa avflätad, bildformat
-  (SAR/DAR) bevarat, bithastighet under BANDWIDTH vid kvalitetsgräns.
+  (SAR/DAR) bevarat, bithastighet högst 1,1 × BANDWIDTH vid kvalitetsgräns. Bithastigheten mäts som RFC 8216
+  definierar BANDWIDTH (4.1, 4.3.4.2): över sammanhängande hämtade segment som tillsammans är 0,5–1,5 ×
+  TARGETDURATION (ett ensamt längre segment för sig). Det korta första segmentet med processorn (1 s, `h1`) räknas
+  därför ihop med nästa; ligger det ensamt över gränsen blir det en varning. Efter spolningen hämtas ett tredje
+  segment när de två första är kortare än halva TARGETDURATION.
 - **Remux:** samma codec och HDR-märkning som källan, HEVC i fMP4 med `hvc1`/`dvh1`.
 - **Ljud:** codec i klientens lista, aldrig AC-3/E-AC-3 i TS för Apples HLS-spelare, AAC stereo utanför
   hemmet, valt ljudspår används, rimlig samplingsfrekvens och kanalantal.

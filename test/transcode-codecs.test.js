@@ -288,3 +288,21 @@ test('1 s första segment bara med processorn: grafikkortens kodare behåller 2 
   const cpu = withHw('none', body);
   assert.deepEqual([cpu.tc, cpu.remux, cpu.hevc], ['1', null, '1']);
 });
+
+// Med kvalitetsgräns ska även det första segmentet (bara 1 s med processorn, h1) hålla taket. x264/x265 börjar annars
+// med bufferten 90 % full och lade den på första sekunden: brusig bild 360p vid 400 kbit/s gav före rättelsen
+// x264 1,77 och x265 1,26 × taket för första segmentet (testsamlingen: 1,09–1,11 × BANDWIDTH), efter 0,66 resp. 1,10.
+t('kvalitetsgräns med processorn: första 1 s-segmentet håller sig nära taket (bufferten börjar halvfull)', async () => {
+  const st = await import('../server/stream.js');
+  const br = 400;
+  for (const vc of ['h264', 'hevc']) {
+    const enc = st.encArgs('none', vc, br, false, 25);
+    assert.equal(enc[enc.indexOf('-rc_init_occupancy') + 1], `${br / 2}k`, vc);
+    const out = fs.mkdtempSync(path.join(dir, `vbv-${vc}-`));
+    ff('-f', 'lavfi', '-i', 'testsrc2=s=640x360:r=25:d=4,noise=alls=30:allf=t', '-map', '0:v', '-pix_fmt', 'yuv420p', ...enc,
+      '-force_key_frames', '0,1,2', '-bf', '0', '-f', 'segment', '-segment_format', 'mp4',
+      '-segment_format_options', 'movflags=+frag_keyframe+empty_moov+delay_moov+default_base_moof', '-segment_times', '1,2', path.join(out, 's_%d.m4s'));
+    const first = fs.statSync(path.join(out, 's_0.m4s')).size * 8 / 1000;
+    assert.ok(first <= br * 1.18, `${vc}: första sekunden ${Math.round(first)} kbit, taket ${br} kbit/s`);
+  }
+});

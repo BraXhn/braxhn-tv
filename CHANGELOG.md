@@ -62,6 +62,15 @@
   de redan när musiken öppnas och sparas i webbläsaren per profil, så de gäller direkt nästa gång. Har svaret inte
   kommit när låten ska börja väntar spelaren högst 0,3 s på det, samtidigt som låten hämtas. Uppmätt i Chrome: låten
   startar efter 0,12–0,17 s (förut 0,25 s i motorn).
+- **Omkodning med kvalitetsgräns: första segmentet håller sig under strömmens BANDWIDTH igen.** Sedan första
+  segmentet med processorn blev 1 s (snabbare start) låg det över BANDWIDTH i mastern: x264 och x265 börjar med
+  bufferten 90 % full och lade den på första sekunden. Testsamlingen var röd på main (HEVC utanför hemmet: 1 239 kbit/s
+  mot BANDWIDTH 1 118, även AV1). Nu börjar processorns kodare (x264, x265, SVT-AV1) med bufferten halvfull
+  (`-rc_init_occupancy`, en halv sekund av taket); snabbstarten är kvar. Uppmätt (x265, 480p, Dolby Vision-källa):
+  första segmentet 1,06–1,11 → 0,88 × BANDWIDTH, högsta segmentet 1,09 → 0,94; brusig bild 360p vid 400 kbit/s:
+  x264 1,77 → 0,66 och x265 1,26 → 1,10 × taket för första sekunden. Testsamlingen mäter nu bithastigheten som
+  RFC 8216 definierar BANDWIDTH (över segment som tillsammans är minst halva TARGETDURATION), så att ett ensamt
+  1 s-segment bara ger en varning. `test/transcode-codecs.test.js`, `test/conformance.test.js`.
 - **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
   redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i
