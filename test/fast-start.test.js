@@ -257,6 +257,15 @@ test('HEVC i fMP4: initsegmentet får Apples tagg även när ffmpeg skrev hev1',
   const b = st.hevcTag(Buffer.from(moov), 'hvc1'), c = b.indexOf('hvcC') + 4;
   let q = c + 23;
   for (let i = 0; i < b[c + 22]; i++) { assert.ok(b[q] & 0x80, `array ${i} komplett`); const n = b.readUInt16BE(q + 1); q += 3; for (let j = 0; j < n; j++) q += 2 + b.readUInt16BE(q); }
+  // ffmpeg skriver hvc1 själv (-tag:v hvc1) men behåller källans hvcC: från Matroska är parameteruppsättningarna
+  // inte markerade som kompletta, vilket hvc1 kräver (ISO/IEC 14496-15). Taggen är redan rätt – markeringen ska ändå göras.
+  const own = Buffer.from(moov), e = own.indexOf('hev1');
+  own.write('hvc1', e, 'latin1');
+  const oc = own.indexOf('hvcC') + 4;
+  assert.equal(own[oc + 23] & 0x80, 0, 'provet börjar utan markering');
+  const fixed = st.hevcTag(own, 'hvc1');
+  q = oc + 23;
+  for (let i = 0; i < fixed[oc + 22]; i++) { assert.ok(fixed[q] & 0x80, `hvc1 från ffmpeg: array ${i} komplett`); const n = fixed.readUInt16BE(q + 1); q += 3; for (let j = 0; j < n; j++) q += 2 + fixed.readUInt16BE(q); }
   // ljud och annat lämnas orört
   const aac = path.join(dir, 'aac.mp4');
   ff('-f', 'lavfi', '-i', 'sine=d=0.2', '-c:a', 'aac', aac);

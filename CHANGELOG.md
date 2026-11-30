@@ -1,6 +1,12 @@
 # Ändringar
 
 ## Ej utgiven
+- **HEVC-remux till Apples spelare: initsegmentet följer hvc1-regeln även för Matroska-filer.** Vid remux av HEVC i
+  fMP4 behåller ffmpeg källans hvcC, och från Matroska (de flesta HEVC- och HDR-filer) är parameteruppsättningarna där
+  inte markerade som kompletta, fast posten heter `hvc1` – det kräver ISO/IEC 14496-15 för `hvc1` och `dvh1`.
+  Servern markerade dem bara när den själv bytte taggen (ffmpeg 5.1 skriver `hev1`); nu alltid. Uppmätt lokalt:
+  HDR10- och 8-bitars HEVC ur Matroska gav `hvc1` utan markering i alla fyra listorna (VPS, SPS, PPS, SEI). Om det här
+  ensamt får HDR att spela i Apples spelare är inte visat (macOS-jobbet). `test/fast-start.test.js`.
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är

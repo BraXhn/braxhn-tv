@@ -1680,13 +1680,15 @@ function transcodeInit(s) {
 // ffmpeg 5.1:s mov-muxer känner inte till dvh1 och skriver då hev1, som Apple inte spelar. Sätt provpostens
 // typ till önskad tagg och markera parameteruppsättningarna i hvcC som kompletta (krävs för hvc1/dvh1 –
 // ffmpeg lägger alltid VPS/SPS/PPS där vid kopiering). Rör bara HEVC-poster; övrigt lämnas orört.
+// Markeringen görs även när ffmpeg redan skrivit rätt tagg: vid kopiering behåller ffmpeg källans hvcC, och från
+// Matroska (de flesta HEVC-filer) är parameteruppsättningarna där inte markerade som kompletta.
 export function hevcTag(buf, tag) {
   const HEVC = ['hev1', 'hvc1', 'dvh1', 'dvhe'];
   for (let o = buf.indexOf('stsd'); o >= 4; o = buf.indexOf('stsd', o + 4)) {
     const e = o + 12; // 4 typ + 4 version/flaggor + 4 antal → första postens storlek
     if (e + 8 > buf.length) break;
     const type = buf.toString('latin1', e + 4, e + 8);
-    if (!HEVC.includes(type) || type === tag) continue;
+    if (!HEVC.includes(type)) continue;
     const end = Math.min(buf.length, e + buf.readUInt32BE(e));
     buf.write(tag, e + 4, 'latin1');
     // hvcC ligger efter VisualSampleEntry (78 byte) – leta efter den inom posten
