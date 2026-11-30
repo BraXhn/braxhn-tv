@@ -248,10 +248,15 @@ struct UpcomingShelf: View {
     }
 }
 
-/// Fortsätt lyssna: ljudböcker och poddavsnitt spelas direkt i ljudspelaren
+/// Fortsätt lyssna: ljudböcker och poddavsnitt spelas direkt i ljudspelaren. Håll inne kortet (Apple TV: håll inne
+/// Välj) för Markera som färdig, Markera som ej påbörjad och Ta bort från Fortsätt lyssna (ListenMenu.swift).
 struct ListeningShelf: View {
     @EnvironmentObject var model: AppModel
     let entries: [ListeningEntry]
+    /// Kort som tagits bort med menyn innan startsidan laddats om (ny data från servern rensar listan)
+    @State private var removed: Set<String> = []
+
+    private var shown: [ListeningEntry] { entries.filter { !removed.contains($0.key) } }
 
     private var size: CGFloat {
         #if os(tvOS)
@@ -261,12 +266,13 @@ struct ListeningShelf: View {
         #endif
     }
 
+    // Hyllan står kvar (utan kort) tills startsidan laddats om efter valet – då döljer HomeShelves en tom hylla
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Fortsätt lyssna").font(.title3.bold()).padding(.horizontal)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(entries, id: \.key) { e in
+                    ForEach(shown, id: \.key) { e in
                         Button { Task { await play(e) } } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 artView(model, path: artPath(e), size: size, symbol: e.type == "book" ? "book" : "mic")
@@ -277,6 +283,11 @@ struct ListeningShelf: View {
                             .frame(width: size)
                         }
                         .cardButton()
+                        .contextMenu {
+                            ListenMenuItems(model: model, kind: e.type == "book" ? .book : .episode, id: e.id, position: e.position ?? 0, done: false, inShelf: true) { gone in
+                                if gone { removed.insert(e.key) } else { removed.remove(e.key) }
+                            }
+                        }
                     }
                 }
                 .padding(.horizontal)
@@ -285,6 +296,8 @@ struct ListeningShelf: View {
                 #endif
             }
         }
+        // Startsidan laddades om (efter valet eller Ångra): serverns lista gäller
+        .onChange(of: entries.map(\.key)) { _ in removed.removeAll() }
     }
 
     private func artPath(_ e: ListeningEntry) -> String? {

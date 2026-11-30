@@ -423,7 +423,8 @@ const CASES = {
   'GET /api/audiobooks/book/:bid': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/book/:bid/play': () => [{ p: { bid: S.book } }],
   'POST /api/audiobooks/book/:bid/progress': () => [{ p: { bid: S.book } }],
-  // Menyn i Fortsätt lyssna (Android): efter framstegen ovan, så att boken och avsnittet har en position att ändra
+  // Menyn i Fortsätt lyssna: efter framstegen ovan, så att boken och avsnittet har en position att ändra. Varje app
+  // skickar sina kroppar ur kontraktet (iOS: ej påbörjad och sedan Ångra med positionen, Android: färdig och ta bort)
   'POST /api/audiobooks/book/:bid/watched': () => [{ p: { bid: S.book } }],
   'POST /api/audiobooks/book/:bid/continue': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/book/:bid/offline': () => [{ p: { bid: S.book } }],

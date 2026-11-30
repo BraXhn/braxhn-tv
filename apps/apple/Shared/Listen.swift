@@ -533,6 +533,8 @@ func artView(_ model: AppModel, path: String?, size: CGFloat, symbol: String) ->
 
 struct ListenView: View {
     @EnvironmentObject var model: AppModel
+    /// Efter ett val i menyn (Markera som färdig …) eller Ångra laddas listorna om (ListenMenu.swift)
+    @ObservedObject private var listenGen = ListenActions.shared
     #if os(iOS)
     @ObservedObject private var dl = AudioDownloads.shared
     #endif
@@ -574,6 +576,7 @@ struct ListenView: View {
         .navigationDestination(for: Podcast.self) { PodcastView(podcastId: $0.id) }
         .task { await load() }
         .refreshable { await load() }
+        .onChange(of: listenGen.generation) { _ in Task { await load() } }
     }
 
     #if os(iOS)
@@ -599,7 +602,7 @@ struct ListenView: View {
             if !b.continue.isEmpty {
                 Text("Fortsätt lyssna").font(.title3.bold()).padding(.horizontal)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) { ForEach(b.continue) { bookLink($0) } }.padding(.horizontal)
+                    LazyHStack(spacing: 16) { ForEach(b.continue) { bookLink($0, inShelf: true) } }.padding(.horizontal)
                 }
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: 16)], spacing: 20) {
@@ -632,7 +635,8 @@ struct ListenView: View {
         }
     }
 
-    private func bookLink(_ b: Book) -> some View {
+    /// Bokens kort; håll inne för Markera som färdig, Markera som ej påbörjad och (i Fortsätt lyssna) Ta bort
+    private func bookLink(_ b: Book, inShelf: Bool = false) -> some View {
         NavigationLink(value: b) {
             VStack(alignment: .leading, spacing: 4) {
                 artView(model, path: b.cover ? "/api/audiobooks/cover/\(b.id)" : nil, size: size, symbol: "book")
@@ -642,6 +646,7 @@ struct ListenView: View {
             }.frame(width: size)
         }
         .cardButton()
+        .contextMenu { ListenMenuItems(model: model, kind: .book, id: b.id, position: b.position, done: b.finished, inShelf: inShelf) }
     }
 
     private var isKid: Bool { model.user?.kid == true }
@@ -696,9 +701,15 @@ struct EpisodeRow: View {
         .buttonStyle(.card)
         #else
         .buttonStyle(.plain)
-        // Ladda ner (håll inne på raden), som knappen på ljudbokens sida
-        .contextMenu { downloadMenu }
         #endif
+        // Håll inne på raden (Apple TV: håll inne Välj): Markera som färdig/ej påbörjad, Ta bort från Fortsätt lyssna
+        // och på iPhone/iPad Ladda ner, som knappen på ljudbokens sida
+        .contextMenu {
+            ListenMenuItems(model: model, kind: .episode, id: episode.id, position: episode.position, done: episode.played)
+            #if os(iOS)
+            downloadMenu
+            #endif
+        }
     }
 
     #if os(iOS)
@@ -718,6 +729,7 @@ struct EpisodeRow: View {
 struct BookView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var sp = SpokenPlayer.shared
+    @ObservedObject private var listenGen = ListenActions.shared
     let bookId: Int
     @State private var book: Book?
 
@@ -741,6 +753,16 @@ struct BookView: View {
                     }
                 }
                 if let d = b.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary) }
+                // Samma val som i Fortsätt lyssna (ListenMenu.swift); boken laddas om efteråt och Ångra visas ovanför flikarna
+                Section {
+                    ForEach(ListenMenuCore.choices(position: b.position, done: b.finished, inShelf: false), id: \.self) { c in
+                        Button(role: c == .remove ? ButtonRole.destructive : nil) {
+                            Task { await ListenActions.shared.run(c, kind: .book, id: b.id, model: model) }
+                        } label: {
+                            Label(ListenActions.title(c), systemImage: ListenActions.symbol(c))
+                        }
+                    }
+                }
                 Section("Kapitel") {
                     ForEach(b.chapters ?? []) { c in
                         Button {
@@ -754,12 +776,18 @@ struct BookView: View {
             }
         }
         .navigationTitle(book?.title ?? "")
-        .task { book = try? await model.get("/api/audiobooks/book/\(bookId)") }
+        .task { await load() }
+        .onChange(of: listenGen.generation) { _ in Task { await load() } }
+    }
+
+    private func load() async {
+        if let b: Book = try? await model.get("/api/audiobooks/book/\(bookId)") { book = b }
     }
 }
 
 struct PodcastView: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var listenGen = ListenActions.shared
     let podcastId: Int
     @State private var pod: Podcast?
     var body: some View {
@@ -777,7 +805,13 @@ struct PodcastView: View {
             }
         }
         .navigationTitle(pod?.title ?? "")
-        .task { pod = try? await model.get("/api/podcasts/\(podcastId)") }
+        .task { await load() }
+        // Avsnittets meny (Markera som färdig …) eller Ångra: raderna visar det nya läget
+        .onChange(of: listenGen.generation) { _ in Task { await load() } }
+    }
+
+    private func load() async {
+        if let p: Podcast = try? await model.get("/api/podcasts/\(podcastId)") { pod = p }
     }
 }
 

@@ -91,6 +91,16 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   cachen när appen inte körs) och Apple TV står hemma på nätet, så nyttan är liten. Reglerna:
   `Shared/AudioOfflineCore.swift`, filerna: `Shared/OfflineAudio.swift`, testade statiskt i
   `test/apple-audio-offline.test.js`
+- Fortsätt lyssna: håll inne en ljudbok eller ett poddavsnitt (Apple TV: håll inne Välj) för *Markera som färdig*,
+  *Markera som ej påbörjad* och *Ta bort från Fortsätt lyssna* – på startsidans hylla, i Lyssna (Fortsätt lyssna, alla
+  böcker och poddavsnitten) och som knappar på bokens sida. Kortet försvinner direkt och startsidan, Lyssna, boken och
+  podden laddas om. Efteråt syns en rad ovanför flikarna med vad som hände och *Ångra* i 8 s (på Apple TV får *Ångra*
+  fokus); Ångra gör samma steg som webbens kortmeny och gäller bara inloggningen som gjorde valet. Ta bort behåller
+  positionen och boken kommer tillbaka när man lyssnar vidare. Spelas boken eller avsnittet när det markeras som färdigt
+  eller ej påbörjat stoppas det utan att positionen sparas. Filmerna har ännu inte den här menyn i appen (bara
+  *Markera sedd* på titelsidan). Anropen: `POST /api/audiobooks/book/:id/watched` och `…/continue` och samma för
+  `/api/podcasts/episodes/:id` (docs/api.md). Reglerna: `Shared/ListenMenuCore.swift` (XCTest i
+  `Tests/ListenMenuCoreTests.swift`), vyerna: `Shared/ListenMenu.swift`, testade i `test/apple-listen-menu.test.js`
 - feedback och felrapporter (Inställningar → *Skicka feedback* och *Mina ärenden*), som knappen *Feedback* i webben:
   typ, *Gäller* (förvalt efter skärmen du var på), meddelande och teknisk information med *Visa vad som skickas med*.
   *Mina ärenden* visar status och teamets svar, och där svarar du när teamet ber om mer information. Går en film inte
