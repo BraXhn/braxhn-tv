@@ -10,8 +10,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.util.Rational
 import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -24,11 +26,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -44,6 +50,8 @@ import androidx.media3.session.SessionToken
 import androidx.tvprovider.media.tv.TvContractCompat
 import androidx.tvprovider.media.tv.WatchNextProgram
 import coil.compose.AsyncImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
@@ -96,7 +104,7 @@ private val DEFAULT_NAMES = mapOf("foryou" to R.string.shelf_foryou, "continue" 
     "toprated" to R.string.shelf_toprated, "onthisday" to R.string.shelf_onthisday, "gems" to R.string.shelf_gems)
 
 /** Lägger startsidans hyllor i LazyColumn i den ordning användaren valt (dolda hyllor hoppas över). */
-fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) -> Unit, onListen: (ListenEntry) -> Unit) {
+fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) -> Unit, listenMenu: ListenMenu, onListen: (ListenEntry) -> Unit) {
     val layout = x?.homeLayout
     val order = layout?.order?.takeIf { it.isNotEmpty() } ?: DEFAULT_ORDER
     val hidden = layout?.hidden?.toSet() ?: emptySet()
@@ -111,7 +119,8 @@ fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) ->
         }
         if (x == null) continue
         when (id) {
-            "listening" -> if (x.listening.isNotEmpty()) item(key = "s:listening") { ListenShelf(name(id), x.listening, onListen) }
+            // Med raden "… Ångra" kvar syns hyllan även när sista posten just togs bort
+            "listening" -> if (x.listening.isNotEmpty() || listenMenu.note != null) item(key = "s:listening") { ListenShelf(name(id), x.listening, listenMenu, onListen) }
             "watchlist" -> if (x.watchlist.isNotEmpty()) item(key = "s:watchlist") { Shelf(name(id), x.watchlist, false, push) }
             "upcoming" -> if (x.upcoming.isNotEmpty()) item(key = "s:upcoming") { UpcomingShelf(name(id), x.upcoming, push) }
             "because" -> x.because.filter { it.items.isNotEmpty() }.forEachIndexed { i, b ->
@@ -134,12 +143,73 @@ fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) ->
 private fun ShelfTitle(title: String) =
     Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
 
+/**
+ * Menyn i Fortsätt lyssna (Markera som färdig, Markera som ej påbörjad, Ta bort från Fortsätt lyssna) och raden med
+ * Ångra efteråt. Hålls av HomeScreen, så att raden finns kvar när startsidan laddas om, och anropen körs i startsidans
+ * scope (menyn och raden försvinner medan de pågår). Reglerna: ListenMenuCore.kt.
+ * I bilen gäller samma som för resten av appen: bilen spärrar den när den rullar (se Körning i README).
+ */
+class ListenMenu(private val scope: CoroutineScope, private val reload: () -> Unit) {
+    /** Poster som ändrats och tagits bort ur hyllan innan startsidan laddats om */
+    var removed by mutableStateOf(emptySet<String>())
+        private set
+    /** Posten vars meny är öppen */
+    var open by mutableStateOf<ListenEntry?>(null)
+    /** Raden efter ett val: texten och anropen som ångrar (tomma = ingen Ångra) */
+    var note by mutableStateOf<Note?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    private var seq = 0L
+
+    data class Note(val seq: Long, val text: String, val undo: List<ListenMenuCore.Call>, val key: String)
+
+    fun choose(ctx: Context, e: ListenEntry, choice: ListenMenuCore.Choice) {
+        val call = ListenMenuCore.call(choice, e.type, e.id) ?: return
+        val key = ListenMenuCore.key(e.type, e.id)
+        open = null; busy = true; removed = removed + key
+        scope.launch { try {
+            val r = Api.listenCall(call)
+            val text = ctx.getString(when (choice) {
+                ListenMenuCore.Choice.FINISHED -> R.string.listen_marked_finished
+                ListenMenuCore.Choice.NOT_STARTED -> R.string.listen_marked_not_started
+                ListenMenuCore.Choice.REMOVE -> R.string.listen_removed
+            }, e.title ?: "")
+            note = Note(++seq, text, ListenMenuCore.undo(choice, e.type, e.id, r, e.position), key)
+            reload()
+        } catch (ex: Exception) {
+            removed = removed - key
+            Toast.makeText(ctx, ctx.getString(R.string.listen_menu_failed, ex.message ?: ex.toString()), Toast.LENGTH_LONG).show()
+        } finally { busy = false } }
+    }
+
+    fun undo(ctx: Context) {
+        val n = note ?: return
+        busy = true
+        scope.launch { try {
+            for (c in n.undo) Api.listenCall(c)
+            note = null; removed = removed - n.key
+            reload()
+        } catch (ex: Exception) {
+            Toast.makeText(ctx, ctx.getString(R.string.listen_undo_failed, ex.message ?: ex.toString()), Toast.LENGTH_LONG).show()
+        } finally { busy = false } }
+    }
+
+    fun hide(n: Note) { if (note?.seq == n.seq) note = null }
+
+    /** Startsidan har laddats om: serverns hylla gäller igen (en post som kommer tillbaka när man lyssnar vidare syns) */
+    fun loaded() { if (!busy) removed = emptySet() }
+}
+
 /** Fortsätt lyssna: ljudböcker och poddar spelas i appens ljudspelare (samma som i bilens mediaspelare) */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ListenShelf(title: String, list: List<ListenEntry>, onListen: (ListenEntry) -> Unit) {
+private fun ListenShelf(title: String, all: List<ListenEntry>, menu: ListenMenu, onListen: (ListenEntry) -> Unit) {
     val tok by Api.imageToken.collectAsState()
+    val list = ListenMenuCore.shelf(all, menu.removed) { ListenMenuCore.key(it.type, it.id) }
     Column(Modifier.padding(vertical = 10.dp)) {
         ShelfTitle(title)
+        menu.note?.let { ListenNoteRow(it, menu) }
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list, key = { "${it.type}:${it.id}" }) { e ->
                 val t = tok
@@ -150,8 +220,11 @@ private fun ListenShelf(title: String, list: List<ListenEntry>, onListen: (Liste
                     else -> null
                 }
                 val label = e.title ?: ""
+                val hasMenu = ListenMenuCore.choices(e.type).isNotEmpty()
                 Column {
-                    Column(Modifier.width(160.dp).clip(RoundedCornerShape(10.dp)).focusRing().clickable { onListen(e) }) {
+                    // Långtryck (OK hålls in på fjärrkontrollen, fingret på skärmen) öppnar menyn, som knappen ⋮ under kortet
+                    Column(Modifier.width(160.dp).clip(RoundedCornerShape(10.dp)).focusRing()
+                        .combinedClickable(onClick = { onListen(e) }, onLongClick = if (hasMenu) ({ menu.open = e }) else null)) {
                         Box(Modifier.size(160.dp).clip(RoundedCornerShape(10.dp)).background(
                             Brush.linearGradient(listOf(Color.hsv(hue(label), 0.5f, 0.4f), Color.hsv(hue(label), 0.6f, 0.18f))))) {
                             Text(label, Modifier.align(Alignment.Center).padding(8.dp), fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -167,24 +240,75 @@ private fun ListenShelf(title: String, list: List<ListenEntry>, onListen: (Liste
                         Text((if (e.type == "book") e.author else e.podcastTitle) ?: tr(if (e.type == "book") R.string.audiobook else R.string.podcast),
                             color = Color.Gray, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    // Utanför kortets klickyta: Ladda ner spelar inte
-                    AudioDownloadButton(if (e.type == "book") ProgressQueue.BOOK else ProgressQueue.POD, e.id)
+                    // Utanför kortets klickyta: Ladda ner och menyn spelar inte
+                    Row(Modifier.width(160.dp), verticalAlignment = Alignment.Top) {
+                        AudioDownloadButton(if (e.type == "book") ProgressQueue.BOOK else ProgressQueue.POD, e.id, Modifier.weight(1f))
+                        if (hasMenu) IconButton(onClick = { menu.open = e }, enabled = !menu.busy, modifier = Modifier.size(40.dp).focusRing(RoundedCornerShape(20.dp))) {
+                            Icon(Icons.Filled.MoreVert, tr(R.string.listen_menu_more, label))
+                        }
+                    }
                 }
             }
         }
     }
+    menu.open?.let { ListenMenuDialog(it, menu) }
+}
+
+/** "Markerad som färdig: Titel" med Ångra. På TV får Ångra fokus (kortet som hade fokus är borta). Försvinner efter 10 s utan fokus. */
+@Composable
+private fun ListenNoteRow(n: ListenMenu.Note, menu: ListenMenu) {
+    val ctx = LocalContext.current
+    val fr = remember { FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    LaunchedEffect(n.seq) { if (n.undo.isNotEmpty() && isTv(ctx)) runCatching { fr.requestFocus() } }
+    LaunchedEffect(n.seq, focused) { if (!focused) { delay(10_000); menu.hide(n) } }
+    Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp).background(Surface2, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(n.text, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (n.undo.isNotEmpty()) TextButton(onClick = { menu.undo(ctx) }, enabled = !menu.busy,
+            modifier = Modifier.focusRequester(fr).onFocusChanged { focused = it.isFocused }.focusRing(RoundedCornerShape(20.dp))) {
+            Text(tr(R.string.undo), fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Menyn för en post: de tre valen och Avbryt. På TV får första valet fokus. */
+@Composable
+private fun ListenMenuDialog(e: ListenEntry, menu: ListenMenu) {
+    val ctx = LocalContext.current
+    val fr = remember { FocusRequester() }
+    LaunchedEffect(e) { runCatching { fr.requestFocus() } }
+    AlertDialog(onDismissRequest = { menu.open = null },
+        title = { Text(e.title ?: tr(if (e.type == "book") R.string.audiobook else R.string.podcast), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                ListenMenuCore.choices(e.type).forEachIndexed { i, c ->
+                    val label = tr(when (c) {
+                        ListenMenuCore.Choice.FINISHED -> R.string.listen_mark_finished
+                        ListenMenuCore.Choice.NOT_STARTED -> R.string.listen_mark_not_started
+                        ListenMenuCore.Choice.REMOVE -> R.string.listen_remove
+                    })
+                    TextButton(onClick = { menu.choose(ctx, e, c) }, enabled = !menu.busy,
+                        modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(fr) else Modifier).focusRing(RoundedCornerShape(20.dp))) {
+                        Text(label, Modifier.fillMaxWidth(), fontSize = 17.sp)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = { menu.open = null }) { Text(tr(R.string.cancel)) } })
 }
 
 /** Ladda ner en bok eller ett poddavsnitt (spelas sedan utan nät, även i bilen): knappen, förloppet, Nedladdad eller felet */
 @Composable
-fun AudioDownloadButton(kind: String, id: Int) {
+fun AudioDownloadButton(kind: String, id: Int, modifier: Modifier = Modifier.width(160.dp)) {
     val records by AudioDownloads.records.collectAsState()
     val active by AudioDownloads.active.collectAsState()
     val errors by AudioDownloads.errors.collectAsState()
     val canDownload by Session.canDownload.collectAsState()
     val key = AudioKey.of(kind, id)
     val p = active[key]
-    Column(Modifier.width(160.dp)) {
+    Column(modifier) {
         when {
             records.any { it.key == key } -> Text(tr(R.string.audio_downloaded), color = Color.Gray, fontSize = 13.sp)
             p != null -> Text(tr(R.string.audio_downloading, Math.round(p * 100)), color = Color.Gray, fontSize = 13.sp)

@@ -971,6 +971,7 @@ app kan återanvända sin meny för Fortsätt titta med en annan bas-sökväg. G
   ett `at` som inte är äldre än borttagningen (man lyssnar vidare), tar tillbaka den i hyllan. En gammal offline-position
   gör det inte.
 - Databasen: kolumnen `hidden` (Unix-sekunder, `NULL` = syns) i `book_progress` och `podcast_progress`, läggs till vid start.
+- **Android-appen** använder alla fyra från menyn i *Fortsätt lyssna* (utan `uid`) och läser `prev` respektive `position` för Ångra (`ListenMenuCore.kt`, i `test/contracts/apps.json`).
 
 ## Import av tittarhistorik: `/api/import/*` (admin, betrott nät)
 

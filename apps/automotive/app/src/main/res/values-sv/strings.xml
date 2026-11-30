@@ -121,6 +121,16 @@
     <string name="tomorrow">Imorgon</string>
     <string name="listen_playing">Spelas: %1$s</string>
     <string name="listen_failed">Kunde inte spela: %1$s</string>
+    <string name="listen_mark_finished">Markera som färdig</string>
+    <string name="listen_mark_not_started">Markera som ej påbörjad</string>
+    <string name="listen_remove">Ta bort från Fortsätt lyssna</string>
+    <string name="listen_marked_finished">Markerad som färdig: %1$s</string>
+    <string name="listen_marked_not_started">Markerad som ej påbörjad: %1$s</string>
+    <string name="listen_removed">Borttagen från Fortsätt lyssna: %1$s</string>
+    <string name="listen_menu_failed">Det gick inte att ändra: %1$s. Kontrollera anslutningen och försök igen.</string>
+    <string name="listen_undo_failed">Det gick inte att ångra: %1$s. Försök igen.</string>
+    <string name="listen_menu_more">Mer för %1$s</string>
+    <string name="undo">Ångra</string>
     <string name="profiles_title">Vem tittar?</string>
     <string name="profile_current">Används nu</string>
     <string name="profile_kid">Barn</string>

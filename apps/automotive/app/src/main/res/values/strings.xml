@@ -123,6 +123,16 @@
     <string name="tomorrow">Tomorrow</string>
     <string name="listen_playing">Playing: %1$s</string>
     <string name="listen_failed">Could not play: %1$s</string>
+    <string name="listen_mark_finished">Mark as finished</string>
+    <string name="listen_mark_not_started">Mark as not started</string>
+    <string name="listen_remove">Remove from Continue listening</string>
+    <string name="listen_marked_finished">Marked as finished: %1$s</string>
+    <string name="listen_marked_not_started">Marked as not started: %1$s</string>
+    <string name="listen_removed">Removed from Continue listening: %1$s</string>
+    <string name="listen_menu_failed">Could not change it: %1$s. Check the connection and try again.</string>
+    <string name="listen_undo_failed">Could not undo: %1$s. Try again.</string>
+    <string name="listen_menu_more">More for %1$s</string>
+    <string name="undo">Undo</string>
     <string name="profiles_title">Who\'s watching?</string>
     <string name="profile_current">In use now</string>
     <string name="profile_kid">Child</string>

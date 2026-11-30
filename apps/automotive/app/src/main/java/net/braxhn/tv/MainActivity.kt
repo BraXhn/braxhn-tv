@@ -296,6 +296,8 @@ fun HomeScreen(push: (Screen) -> Unit) {
     var libs by remember { mutableStateOf<List<Library>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
+    // Menyn i Fortsätt lyssna: efter ett val (eller Ångra) laddas startsidan om, utan att visa Laddar
+    val listenMenu = remember { ListenMenu(scope) { attempt++ } }
     LaunchedEffect(attempt) {
         error = null
         Api.refreshImageToken()
@@ -308,7 +310,7 @@ fun HomeScreen(push: (Screen) -> Unit) {
             val text = Api.requestPublic("/api/home", "GET", emptyMap(), null)
             val h = Api.json.decodeFromString<HomeResponse>(text)
             extras = runCatching { Api.json.decodeFromString<HomeExtras>(text) }.getOrNull()
-            home = h
+            home = h; listenMenu.loaded()
             // Google TV: samma titlar i systemets rad Fortsätt titta
             withContext(Dispatchers.IO) { WatchNext.sync(context, h.continueWatching) }
         } catch (e: Exception) { error = e.message ?: e.toString() }
@@ -328,7 +330,7 @@ fun HomeScreen(push: (Screen) -> Unit) {
                 }
             }
             // Hyllorna i användarens ordning (Anpassa startsidan i webben); dolda hyllor visas inte
-            homeShelves(h, extras, push) { e -> scope.launch { AudioRemote.play(context, e) } }
+            homeShelves(h, extras, push, listenMenu) { e -> scope.launch { AudioRemote.play(context, e) } }
         }
     }
 }

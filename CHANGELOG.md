@@ -8,6 +8,12 @@
   lyssnar vidare). Alla tre går att ångra. Bara den egna profilen påverkas. Servern gör jobbet, så apparnas hylla
   Fortsätt lyssna följer också valen. Nya anrop `POST /api/audiobooks/book/:bid/watched` och `…/continue` (och samma för
   `/api/podcasts/episodes/:eid`) med samma kroppar som filmernas, se docs/api.md. `test/listen-actions.test.js`.
+- **Android-appen (Google TV, bilen, telefonen): menyn i Fortsätt lyssna.** Varje ljudbok och poddavsnitt i hyllan
+  har en knapp ⋮ under kortet (och långtryck på kortet) med *Markera som färdig*, *Markera som ej påbörjad* och *Ta bort
+  från Fortsätt lyssna*. Kortet försvinner direkt, startsidan laddas om och en rad överst i hyllan säger vad som hände,
+  med *Ångra* (på Google TV får *Ångra* fokus). Android-appen hade ingen sådan meny för filmer i Fortsätt titta, bara
+  *Markera sedd* på titelsidan, så menyn är ny och minimal. I bilen spärrar bilen appen när den rullar, som förut.
+  Reglerna i `ListenMenuCore.kt` (JVM-test i `ListenMenuCoreTest.kt`), anropen i kontraktet (`test/contracts/apps.json`).
 
 ## 1.5.2 – 2026-11-30
 - **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret
