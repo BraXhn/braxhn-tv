@@ -77,7 +77,7 @@ och sedan `npx expo install --fix`.
 
 - Flera servrar och inloggning, även med tvåstegsverifiering. Inloggningarna sparas i telefonens säkra lagring.
 - Profilbyte (*Vem tittar?*) med PIN, och barnprofiler som bara ser det de får se.
-- Startsidan med *Fortsätt titta*, *Min lista* och nyligen tillagt per bibliotek.
+- Startsidan med *Fortsätt titta*, *Fortsätt lyssna* (ljudböcker och poddavsnitt, samma meny som på ljudbokssidan), *Min lista* och nyligen tillagt per bibliotek.
 - Bibliotek (filmer och serier) sorterade efter titel, senast tillagt eller år, och sökning.
 - Titelsidan: Spela, Fortsätt, Börja om, Markera som sedd, Min lista, säsonger och avsnitt.
 - Spelaren: telefonens egen spelare med helskärm och bild-i-bild. Den fortsätter där du slutade, skickar framsteg

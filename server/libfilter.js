@@ -11,7 +11,7 @@
 // och undertextfilerna bredvid filen till kolumnerna items.f_* (f_v = NULL: räknas om; utlösaren i db.js nollställer
 // när streams/path ändras, efter varje skanning räknas allt om i bakgrunden).
 import { get, all, run, tx, now } from './db.js';
-import { ageFilter, PROG, FROM, MAIN_ONLY, MY_RATING, listItems } from './http/context.js';
+import { ageFilter, PROG, FROM, MAIN_ONLY, MY_RATING, listItems, SEASONS_SQL, EP_RUNTIME_SQL } from './http/context.js';
 import { streamsOf, subtitlesOf } from './stream.js';
 import { langKey } from './playprefs.js';
 import { startedSql } from './resume.js';
@@ -195,9 +195,10 @@ export const hasFilter = (f) => Object.keys(f).some(k => !['sort', 'order', 'see
 const usesFacets = (f) => !!(f.audio || f.alang || f.slang);
 
 // Uttryck per bibliotekstyp (fast SQL)
-const DUR = { movie: 'i.duration', show: '(SELECT AVG(e.duration) FROM items e WHERE e.parent_id=i.id)' };
+// Serier: längden per avsnitt som visas (episodeRuntime – medianen av de vanliga avsnitten, http/context.js)
+const DUR = { movie: 'i.duration', show: EP_RUNTIME_SQL };
 const ADDED = { movie: 'i.added', show: 'MAX(i.added, COALESCE((SELECT MAX(e.added) FROM items e WHERE e.parent_id=i.id), 0))' };
-const SEASONS = '(SELECT COUNT(DISTINCT e.season) FROM items e WHERE e.parent_id=i.id AND e.season > 0)';
+const SEASONS = SEASONS_SQL; // specialavsnitten räknas bara när serien saknar vanliga säsonger (som i listorna)
 const LAST_WATCHED = { movie: 'p.updated', show: '(SELECT MAX(q.updated) FROM items e CROSS JOIN progress q WHERE e.parent_id=i.id AND q.user_id=p_uid.uid AND q.item_id=e.id)' };
 const ENDED = "('Ended','Canceled')", ENDED_SET = new Set(['Ended', 'Canceled']); // TMDB:s status för avslutade serier
 

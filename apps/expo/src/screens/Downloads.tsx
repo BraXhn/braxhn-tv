@@ -8,7 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import * as off from '../offline';
 import { fmtSize, isVideo, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
-import { fmtDur, fmtTime } from '../api';
+import { fmtDur } from '../api';
+import { downloadState } from '../lengthcore';
 import { playBook, playEpisode } from '../music';
 import { Button, Empty } from '../components/ui';
 import { askRemove, confirm, EntryActions, Progress } from '../components/download';
@@ -111,8 +112,8 @@ function Art({ e }: { e: DlEntry }) {
 }
 
 function DoneRow({ e, onPlay }: { e: DlEntry; onPlay: () => void }) {
-  const at = startAt(e);
-  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, fmtDur(e.duration), at > 0 ? t('fortsätt från {v}', { v: fmtTime(at) }) : e.finished ? (e.kind === 'book' ? t('utläst') : e.kind === 'podcast' ? t('lyssnat') : t('sedd')) : '', fmtSize(e.size)].filter(Boolean);
+  // Tid kvar som på titelsidan (lengthcore.ts), eller sedd/utläst/lyssnat
+  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, fmtDur(e.duration), downloadState(e), fmtSize(e.size)].filter(Boolean);
   return (
     <Pressable onPress={onPlay} onLongPress={() => askRemove(e)} style={({ pressed }) => [st.row, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={t('Spela {title}', { title: e.title })} accessibilityHint={t('Håll inne för att ta bort')}>
       <Art e={e} />

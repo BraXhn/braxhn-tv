@@ -598,7 +598,7 @@ Utan nya parametrar svarar `/api/libraries/:id/items` exakt som förut (`sort` =
 `filter` = `unwatched`/`watched`, `limit`/`offset`, `collections=1`). Allt nedan är valfritt (server/libfilter.js):
 
 - Filter (AND mellan nycklar, listor är "någon av"): `genre=A,B` (+ `genreAll=1` = alla), `yearMin`/`yearMax`,
-  `ratingMin` (0–10), `durMin`/`durMax` (minuter; serier: avsnittens snittlängd), `res=sd,720,1080,4k`,
+  `ratingMin` (0–10), `durMin`/`durMax` (minuter; serier: `episodeRuntime`, samma längd per avsnitt som visas), `res=sd,720,1080,4k`,
   `hdr=hdr,hdr10,dovi,hlg,sdr`, `audio=stereo,surround,atmos`, `alang=sv,en` och `slang=…` (två eller tre bokstäver),
   `filter=inprogress`, `addedDays`, `ageMax`, `coll=yes|no` (filmer), `status=ongoing|ended` och
   `seasonsMin`/`seasonsMax` (serier). Fil-egenskaperna gäller filmens fil eller en version, för serier något avsnitt.
@@ -650,8 +650,10 @@ visa då ingenting. Läs dem som `Int?`.
   `duration` som förut för framsteg och spolning; `runtime` är till för att visa hur lång titeln är.
 - `episodeRuntime` (serier): ungefärlig avsnittslängd i hela sekunder = medianen av de vanliga avsnittens `runtime`
   (säsong 0, specialavsnitt, räknas inte), annars TMDB:s avsnittslängd för serien (`episode_run_time`).
-- Antal säsonger och avsnitt finns redan: `seasons` (olika säsongsnummer, specialavsnitt inräknade) och `episodes`.
-  Webben räknar säsonger och avsnitt ur `children` utan specialavsnitt när serien har vanliga säsonger.
+- Antal säsonger och avsnitt finns redan: `seasons` (olika säsongsnummer; säsong 0, specialavsnitt, räknas bara när
+  serien saknar vanliga säsonger – som seriesidan, och som `seasonsMin`/`seasonsMax`) och `episodes` (alla avsnitt,
+  specialavsnitt inräknade, eftersom `watchedEpisodes` och `watched` räknas på samma avsnitt). Webben räknar avsnitten
+  ur `children` utan specialavsnitt när serien har vanliga säsonger.
 - Tid kvar och sluttid räknar klienten själv: kvar = `runtime − position` (bara när `position > 0` och titeln inte är
   sedd), slutar = klockan nu + kvar (eller + `runtime` när man inte börjat).
 - TMDB:s längder fylls i när metadata hämtas nästa gång (skanning av nya titlar eller *Uppdatera metadata*). Titlar

@@ -13,6 +13,7 @@ import { profileColor } from './Profiles';
 import { Button, Card, Empty, ErrorState, Loading, Shelf } from '../components/ui';
 import type { Props, Tab } from '../nav';
 import { Listen } from './Music';
+import { ListenShelf } from './Books';
 import { MiniPlayer } from '../components/audio';
 import * as off from '../offline';
 import { fmtSize, usedBytes } from '../offlinecore';
@@ -80,7 +81,7 @@ function Home({ kid, libs, open, openLib }: { kid: boolean; libs: Library[]; ope
   useFocusEffect(useCallback(() => { load(); }, [load]));
   if (error && !data) return <ErrorState error={error} onRetry={load} />;
   if (!data) return <Loading />;
-  const empty = !data.continue.length && !data.rows.some((r) => r.items.length) && !data.watchlist.length;
+  const empty = !data.continue.length && !data.listening?.length && !data.rows.some((r) => r.items.length) && !data.watchlist.length;
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 28 }} refreshControl={<RefreshControl refreshing={refreshing} tintColor={C.accent} onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }} />}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={st.chips}>
@@ -93,6 +94,8 @@ function Home({ kid, libs, open, openLib }: { kid: boolean; libs: Library[]; ope
       </ScrollView>
       {empty ? <View style={{ padding: 24 }}><Text style={st.dim}>{libs.some(LISTEN) && !libs.some(VIDEO) ? t('Musik och ljudböcker finns under fliken Musik.') : kid ? t('Här finns inget som den här profilen får se än.') : t('Biblioteket är tomt än. Lägg till bibliotek i webbgränssnittet under Administration.')}</Text></View> : null}
       <Shelf title={t('Fortsätt titta')} items={data.continue} onOpen={open} />
+      {/* Fortsätt lyssna: ljudböcker och poddavsnitt, med samma meny som på ljudbokssidan (screens/Books.tsx) */}
+      <ListenShelf entries={data.listening} reload={load} />
       <Shelf title={t('Min lista')} items={data.watchlist} onOpen={open} />
       {data.rows.map((r, i) => (
         <Shelf key={i} title={r.library ? t('Nyligen tillagda i {name}', { name: r.library.name }) : r.title} items={r.items} onOpen={open}

@@ -6,6 +6,7 @@ import { isLocalUrl, pickLocal, type LocalInfo } from './localpick';
 import * as bwc from './bwcore';
 import { acceptLanguage, t } from './i18n';
 import type { NextEpisode } from './skipcore';
+import type { ListenEntry } from './listencore';
 
 export class ApiError extends Error {
   status: number; data: any;
@@ -270,7 +271,8 @@ export interface ItemDetail extends MediaItem {
   nextEpisode?: NextEpisode | null;
 }
 export interface Library { id: number; name: string; type: string; count?: number }
-export interface HomeResponse { continue: MediaItem[]; rows: { title: string; library?: Library; items: MediaItem[] }[]; watchlist: MediaItem[]; recommended?: MediaItem[] }
+/** listening: Fortsätt lyssna (påbörjade ljudböcker och poddavsnitt, listencore.ts) – saknas från äldre servrar */
+export interface HomeResponse { continue: MediaItem[]; rows: { title: string; library?: Library; items: MediaItem[] }[]; watchlist: MediaItem[]; recommended?: MediaItem[]; listening?: ListenEntry[] }
 export interface Playback {
   mode: 'direct' | 'remux' | 'transcode'; url: string; duration: number | null; reasons?: string[]; quality?: string;
   intro?: { start: number; end: number } | null; credits?: number | null; remote?: boolean; audioSelected?: string | null;

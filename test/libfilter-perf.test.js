@@ -62,7 +62,8 @@ test('frågeplanen: biblioteket via index, versioner och avsnitt via index, inge
 test('10 000 titlar: en sida med filter och sortering, räkningen och panelens värden går snabbt', () => {
   const movies = { id: M, type: 'movie' }, shows = { id: S, type: 'show' };
   for (const [lib, q] of [[movies, 'genre=Drama,Komedi&yearMin=1980&ratingMin=5&sort=year&order=asc'], [movies, 'res=4k&hdr=dovi&audio=surround&alang=sv,en'],
-    [movies, 'sort=random&seed=7'], [movies, 'durMin=90&durMax=130&sort=duration'], [shows, 'res=4k&alang=sv&seasonsMin=2&sort=lastwatched']]) {
+    [movies, 'sort=random&seed=7'], [movies, 'durMin=90&durMax=130&sort=duration'], [shows, 'res=4k&alang=sv&seasonsMin=2&sort=lastwatched'],
+    [shows, 'durMin=30&durMax=50&seasonsMax=3&sort=duration']]) {
     const f = lf.parse(q, lib.type), qq = lf.query(lib, f);
     const t = ms(() => listItems(uid, qq.where.join(' AND '), qq.params, qq.order, 300, 0, { slim: true }));
     const c = ms(() => lf.count(uid, qq.where, qq.params));

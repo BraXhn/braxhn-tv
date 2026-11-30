@@ -68,3 +68,24 @@ test('showFacts och episodeLine: säsonger, avsnitt och ungefärlig längd – s
   assert.deepEqual(c.showFacts(show), ['3 seasons', '24 episodes', 'about 45 min per episode']);
   assert.equal(c.episodeLine({ runtime: 2640, position: 600 }), '44 min · 34 min left');
 });
+
+test('Nedladdat: tid kvar som på titelsidan, inte "fortsätt från 10:00"', { skip }, async (t) => {
+  t.after(() => I.setLangChoice(''));
+  I.setLangChoice('sv');
+  // Ett nedladdat avsnitt på 44 min, sparat vid 10:00: samma text som avsnittets rad på titelsidan
+  const ep = { kind: 'episode', duration: 2640, position: 600 };
+  assert.equal(c.downloadState(ep), '34 min kvar');
+  assert.equal(c.downloadState(ep), c.episodeLine({ runtime: 2640, position: 600 }).split(' · ')[1]);
+  assert.equal(c.downloadState({ kind: 'movie', duration: 2640, position: 60 }), '', 'under 2 min: inte påbörjad (som startAt)');
+  assert.equal(c.downloadState({ kind: 'episode', duration: 2640, position: 600, finished: 1 }), 'sedd', 'sedd går före position');
+  assert.equal(c.downloadState({ kind: 'book', duration: 36000, position: 0, finished: 1 }), 'utläst');
+  assert.equal(c.downloadState({ kind: 'podcast', duration: 3600, position: 1200 }), '40 min kvar');
+  assert.equal(c.downloadState({ kind: 'podcast', duration: 3600, position: 0, finished: 1 }), 'lyssnat');
+  assert.equal(c.downloadState({ kind: 'book', duration: 36000, position: 9000 }), '7 h 30 min kvar');
+  I.setLangChoice('en');
+  assert.equal(c.downloadState(ep), '34 min left');
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../apps/expo/src/screens/Downloads.tsx', import.meta.url), 'utf8');
+  assert.match(src, /downloadState\(e\)/, 'Downloads.tsx använder lengthcore.ts');
+  assert.ok(!src.includes('fortsätt från'), 'ingen "fortsätt från" kvar i Nedladdat');
+});

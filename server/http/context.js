@@ -17,6 +17,23 @@ export { permsOf, libsOf, libOk, libFilter, canDownload, remoteMax };
 export const MEDIA_ROOT = path.resolve(process.env.MEDIA_ROOT || '/media');
 
 // ---------- formning av objekt ----------
+/**
+ * Seriens antal säsonger (SQL, alias i = serien): specialavsnitten (säsong 0) räknas bara när serien inte har några
+ * vanliga säsonger – samma regel som seriesidan i webben och apparna (och episodeRuntime nedan). Används av listorna
+ * (seasons) och bibliotekets säsongsfilter (libfilter.js).
+ */
+export const SEASONS_SQL = `(SELECT COALESCE(NULLIF(COUNT(DISTINCT CASE WHEN e.season > 0 THEN e.season END), 0), COUNT(DISTINCT e.season))
+  FROM items e WHERE e.parent_id=i.id AND e.version_of IS NULL)`;
+/**
+ * Seriens längd per avsnitt i sekunder (SQL, alias i = serien), som episodeRuntime: medianen (den lägre vid jämnt
+ * antal) av de vanliga avsnittens längd – filens, annars TMDB:s – och seriens TMDB-längd när inget avsnitt har en.
+ * Bibliotekets filter och sortering på längd (libfilter.js) använder den, så att de stämmer med det som visas.
+ * Medianen tas ur en sorterad json-lista (aggregat med ORDER BY, SQLite 3.44+): 1 000 serier × 10 avsnitt sorterade
+ * på längd ~20 ms (snittet AVG ~9 ms, fönsterfunktioner ~34 ms).
+ */
+export const EP_RUNTIME_SQL = `COALESCE((SELECT json_extract(json_group_array(r ORDER BY r), '$[' || ((COUNT(*) - 1) / 2) || ']') FROM
+  (SELECT CASE WHEN e.duration > 0 THEN e.duration ELSE e.tmdb_runtime * 60 END AS r FROM items e
+   WHERE e.parent_id=i.id AND e.version_of IS NULL AND e.season > 0) WHERE r > 0), CASE WHEN i.tmdb_runtime > 0 THEN i.tmdb_runtime * 60 END)`;
 // Avsnittsräkning behövs bara för serier (CASE gör att underfrågorna inte körs för filmer/avsnitt).
 // ep_watched: CROSS JOIN låser ordningen – seriens avsnitt först (items_parent_se), sedan ett uppslag per avsnitt i
 // progress. Utan eller med inaktuell statistik (sqlite_stat1, t.ex. tagen när biblioteket var tomt) valde SQLite annars att gå igenom alla
@@ -24,7 +41,7 @@ export const MEDIA_ROOT = path.resolve(process.env.MEDIA_ROOT || '/media');
 export const PROG = `p.position AS p_pos, p.watched AS p_watched, p.updated AS p_updated,
   CASE WHEN i.kind='show' THEN (SELECT COUNT(*) FROM items e WHERE e.parent_id=i.id AND e.version_of IS NULL) END AS ep_total,
   CASE WHEN i.kind='show' THEN (SELECT COUNT(*) FROM items e CROSS JOIN progress q WHERE e.parent_id=i.id AND e.version_of IS NULL AND q.user_id=p_uid.uid AND q.item_id=e.id AND q.watched=1) END AS ep_watched,
-  CASE WHEN i.kind='show' THEN (SELECT COUNT(DISTINCT e.season) FROM items e WHERE e.parent_id=i.id) END AS ep_seasons`;
+  CASE WHEN i.kind='show' THEN ${SEASONS_SQL} END AS ep_seasons`;
 // Kolumner som shape() använder – inte tunga fält som streams/chapters (och overview i listvyer)
 const COLS = `i.id, i.kind, i.title, i.year, i.library_id, i.poster, i.backdrop, i.thumb, i.duration, i.rating, i.added, i.hdr,
   i.genres, i.cert, i.age, i.collection_id, i.season, i.episode, i.parent_id, i.height,

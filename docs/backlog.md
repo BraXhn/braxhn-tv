@@ -112,10 +112,10 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   `/api/items/:id/watched` och `/continue`, så att filmerna får samma tre val och Ångra som i webben.
 - Speltid: webben visar sluttid även före start (*Slutar 23:40 om du börjar nu*), apparna bara när titeln är påbörjad
   (`RuntimeCore.swift`/`RuntimeCore.kt` `info`). Fråga Anton om apparna ska göra som webben.
-- `seasons` i titellistorna räknar specialavsnitt (säsong 0) som en säsong (`server/http/context.js`), så korten kan
-  säga *3 säsonger* för en serie med 2; titelsidorna räknar rätt ur avsnitten.
-- Expo-appens startsida saknar Fortsätt lyssna (`apps/expo/src/screens/Main.tsx`), och Nedladdat visar *fortsätt från
-  10:00* i stället för tid kvar.
+- `episodes` i titellistorna räknar specialavsnitten med (som `watchedEpisodes` och `watched`), men seriesidorna räknar
+  bara vanliga avsnitt. Syns där en klient visar `episodes` som text: Expo-appens seriekort (*25 avsnitt*,
+  `components/ui.tsx`) och seriesidan utan avsnittslista. Att ändra `episodes` ändrar också när en serie räknas som sedd
+  (osedda specialavsnitt) – fråga Anton om specialavsnitten ska räknas där.
 
 **Från arbetspasset 2026-11-30 (sett men inte gjort)**
 - Titta tillsammans: Blanda och *Tittar du fortfarande?* gäller bara den som byter avsnitt – `goNext` skickar bara

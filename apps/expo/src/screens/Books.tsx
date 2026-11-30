@@ -10,7 +10,7 @@ import { api, ensureImageToken, fmtDur, fmtTime, type Library } from '../api';
 import { bookCoverUrl, playBook, playEpisode, podImageUrl, useNowPlayingPart, type Chapter } from '../music';
 import { Button, Empty, ErrorState, Loading } from '../components/ui';
 import { Cover, Header, MiniPlayer, Sheet, s as as } from '../components/audio';
-import { LISTEN_ACTIONS, runListenAction, type ListenAction } from '../listencore';
+import { LISTEN_ACTIONS, listenCards, runListenAction, type ListenAction, type ListenCard, type ListenEntry, type ListenTarget } from '../listencore';
 import { DownloadBook, PodcastDownload } from '../components/download';
 import { st } from './Music';
 import type { Props, Stack } from '../nav';
@@ -58,17 +58,17 @@ const LISTEN_UI: Record<ListenAction, { label: () => string; done: () => string;
   hide: { label: () => t('Ta bort från Fortsätt lyssna'), done: () => t('Borttagen från Fortsätt lyssna'), icon: 'close-outline' },
 };
 
-/** Ett ljudboksbibliotek: Fortsätt lyssna överst, sedan alla böcker */
-export function BooksSection({ lib }: { lib: Library }) {
-  const { data, error, reload } = useLoad<{ continue: Book[]; books: Book[] }>(`/api/audiobooks/${lib.id}`);
-  const [w, setW] = useState(0);
-  // Menyn i Fortsätt lyssna (listencore.ts) och raden med Ångra efter ett val
-  const [menu, setMenu] = useState<Book | null>(null);
+/**
+ * Menyn i Fortsätt lyssna (listencore.ts) och raden med Ångra efter ett val – samma på ljudbokssidan och i startsidans
+ * hylla. reload hämtar hyllan igen efter valet och efter Ångra. menu = rutan med valen, notice = Ångra och fel.
+ */
+function useListenMenu(reload: () => unknown) {
+  const [menu, setMenu] = useState<{ target: ListenTarget; title: string } | null>(null);
   const [done, setDone] = useState<{ text: string; undo: () => Promise<void> } | null>(null);
   const [menuErr, setMenuErr] = useState('');
   const post = (path: string, body: Record<string, unknown>) => api(path, { method: 'POST', body });
-  const choose = async (b: Book, a: ListenAction) => {
-    try { const undo = await runListenAction(post, { type: 'book', id: b.id }, a); setDone({ text: `${b.title}: ${LISTEN_UI[a].done()}`, undo }); setMenuErr(''); }
+  const choose = async (m: { target: ListenTarget; title: string }, a: ListenAction) => {
+    try { const undo = await runListenAction(post, m.target, a); setDone({ text: `${m.title}: ${LISTEN_UI[a].done()}`, undo }); setMenuErr(''); }
     catch (e: any) { setMenuErr(e?.message || t('Det gick inte')); }
     reload();
   };
@@ -77,6 +77,23 @@ export function BooksSection({ lib }: { lib: Library }) {
     try { await d?.undo(); } catch (e: any) { setMenuErr(e?.message || t('Det gick inte')); }
     reload();
   };
+  const notice = done || menuErr ? (<>
+    {done ? <View style={bs.undo} accessibilityLiveRegion="polite">
+      <Text style={[st.dim, { flex: 1 }]} numberOfLines={2}>{done.text}</Text>
+      <Button label={t('Ångra')} onPress={undo} />
+    </View> : null}
+    {menuErr ? <Text style={[st.dim, { color: C.err, paddingHorizontal: 14 }]}>{menuErr}</Text> : null}
+  </>) : null;
+  const sheet = <Sheet visible={!!menu} onClose={() => setMenu(null)} title={menu?.title || ''} items={LISTEN_ACTIONS.map((a) => (
+    { icon: LISTEN_UI[a].icon, label: LISTEN_UI[a].label(), onPress: () => { if (menu) choose(menu, a); } }))} />;
+  return { open: setMenu, notice, sheet };
+}
+
+/** Ett ljudboksbibliotek: Fortsätt lyssna överst, sedan alla böcker */
+export function BooksSection({ lib }: { lib: Library }) {
+  const { data, error, reload } = useLoad<{ continue: Book[]; books: Book[] }>(`/api/audiobooks/${lib.id}`);
+  const [w, setW] = useState(0);
+  const m = useListenMenu(reload);
   if (error && !data) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return <Loading />;
   if (!data.books.length) return <Empty text={t('Inga ljudböcker ännu.')} />;
@@ -86,24 +103,64 @@ export function BooksSection({ lib }: { lib: Library }) {
     <View style={{ flex: 1 }} onLayout={(e) => setW(e.nativeEvent.layout.width)}>
       {cw > 0 ? <FlatList key={cols} data={data.books} numColumns={cols} keyExtractor={(x) => String(x.id)}
         contentContainerStyle={{ padding: 14, gap: 18 }} columnWrapperStyle={{ gap: 14 }}
-        ListHeaderComponent={data.continue.length || done || menuErr ? (
+        ListHeaderComponent={data.continue.length || m.notice ? (
           <View style={{ marginHorizontal: -14 }}>
-            {done ? <View style={bs.undo} accessibilityLiveRegion="polite">
-              <Text style={[st.dim, { flex: 1 }]} numberOfLines={2}>{done.text}</Text>
-              <Button label={t('Ångra')} onPress={undo} />
-            </View> : null}
-            {menuErr ? <Text style={[st.dim, { color: C.err, paddingHorizontal: 14 }]}>{menuErr}</Text> : null}
+            {m.notice}
             {data.continue.length ? <Text style={st.h2}>{t('Fortsätt lyssna')}</Text> : null}
             {data.continue.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 14 }}>
-              {data.continue.map((b) => <BookCard key={b.id} b={b} width={130} onMenu={() => setMenu(b)} />)}
+              {data.continue.map((b) => <BookCard key={b.id} b={b} width={130} onMenu={() => m.open({ target: { type: 'book', id: b.id }, title: b.title })} />)}
             </ScrollView> : null}
             <Text style={[st.h2, { marginTop: 22, marginBottom: 0 }]}>{t('Alla böcker')}</Text>
           </View>
         ) : undefined}
         renderItem={({ item }) => <BookCard b={item} width={cw} />} /> : null}
-      <Sheet visible={!!menu} onClose={() => setMenu(null)} title={menu?.title || ''} items={LISTEN_ACTIONS.map((a) => (
-        { icon: LISTEN_UI[a].icon, label: LISTEN_UI[a].label(), onPress: () => { if (menu) choose(menu, a); } }))} />
+      {m.sheet}
     </View>
+  );
+}
+
+/**
+ * Startsidans Fortsätt lyssna (/api/home listening, som webben och iPhone-appen): påbörjade ljudböcker och poddavsnitt,
+ * senast först. Boken öppnar boksidan, poddavsnittet spelas direkt. Samma meny som på ljudbokssidan (useListenMenu).
+ */
+export function ListenShelf({ entries, reload }: { entries?: ListenEntry[] | null; reload: () => unknown }) {
+  const nav = useNavigation<Nav>();
+  const m = useListenMenu(reload);
+  const [err, setErr] = useState('');
+  const cards = listenCards(entries);
+  if (!cards.length && !m.notice) return null;
+  const press = (c: ListenCard) => {
+    if (c.target.type === 'book') nav.navigate('Book', { id: c.target.id });
+    else playEpisode(c.target.id).then(() => setErr('')).catch((x) => setErr(x?.message || t('Avsnittet gick inte att spela')));
+  };
+  return (
+    <View style={{ marginTop: 6 }}>
+      {m.notice}
+      {err ? <Text style={[st.dim, { color: C.err, paddingHorizontal: 14 }]}>{err}</Text> : null}
+      {cards.length ? <Text style={st.h2}>{t('Fortsätt lyssna')}</Text> : null}
+      {cards.length ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 14, gap: 14 }}>
+        {cards.map((c) => <ListenCardView key={c.key} c={c} width={125} onPress={() => press(c)} onMenu={() => m.open({ target: c.target, title: c.title })} />)}
+      </ScrollView> : null}
+      {m.sheet}
+    </View>
+  );
+}
+function ListenCardView({ c, width, onPress, onMenu }: { c: ListenCard; width: number; onPress: () => void; onMenu: () => void }) {
+  const book = c.target.type === 'book';
+  const uri = !c.cover ? null : book ? bookCoverUrl(c.target.id, 300) : c.podcast != null ? podImageUrl(c.podcast, 300) : null;
+  return (
+    <Pressable onPress={onPress} onLongPress={onMenu} style={({ pressed }) => [{ width }, pressed && { opacity: 0.75 }]} accessibilityRole="button"
+      accessibilityLabel={[c.title, c.sub].filter(Boolean).join(', ')} accessibilityHint={t('Håll inne för fler val')}>
+      <View>
+        <Cover uri={uri} size={width} icon={book ? 'book-outline' : 'mic'} />
+        {c.frac > 0 ? <View style={bs.barBg}><View style={[bs.barFill, { width: `${c.frac * 100}%` }]} /></View> : null}
+        <Pressable onPress={onMenu} hitSlop={8} style={bs.more} accessibilityRole="button" accessibilityLabel={t('Fler åtgärder för {name}', { name: c.title })}>
+          <Ionicons name="ellipsis-vertical" size={18} color="#fff" />
+        </Pressable>
+      </View>
+      <Text style={as.cardT} numberOfLines={2}>{c.title}</Text>
+      <Text style={as.cardS} numberOfLines={1}>{c.sub}</Text>
+    </Pressable>
   );
 }
 

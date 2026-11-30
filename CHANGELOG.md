@@ -9,6 +9,19 @@
   låsskärmens knappar) och när man själv startar en titel. *Fortsätt titta* har fokus på TV. Svenska och engelska.
   Samma regel som webben (`stillWatchingDue` i `apps/expo/src/skipcore.ts`), `test/expo-still-watching.test.js`
   jämför med webbens modul fall för fall. Inte provat på en riktig telefon eller TV.
+- **Korten säger rätt antal säsonger.** Titellistorna (korten, sök, startsidan och apparna) räknade specialavsnitten
+  (säsong 0) som en säsong, så en serie med 2 säsonger och ett specialavsnitt stod som *3 säsonger* på kortet men *2
+  säsonger* på seriesidan. Nu räknar `seasons` som seriesidan: specialavsnitt bara när serien inte har några vanliga
+  säsonger. Filtret *Minst/Högst säsonger* följer samma regel (en serie med bara specialavsnitt har nu 1 säsong i
+  stället för 0). Filtret och sorteringen på längd för serier använde snittet av alla avsnitt, specialavsnitt
+  inräknade; nu samma längd per avsnitt som visas (`episodeRuntime`, medianen av de vanliga avsnitten, annars TMDB:s).
+  Sortering på längd i ett seriebibliotek med 1 000 serier × 10 avsnitt: 20 ms (9 ms före). `episodes` räknar
+  fortfarande alla avsnitt, eftersom *sedd* och antalet osedda räknas på dem. `test/runtime.test.js`.
+- **Expo-appen: Fortsätt lyssna på startsidan och tid kvar i Nedladdat.** Startsidan visar påbörjade ljudböcker och
+  poddavsnitt under Fortsätt titta, som webben och iPhone-appen, med samma meny som ljudbokssidan (håll inne eller
+  tryck ⋮: *Markera som färdig*, *Markera som ej påbörjad*, *Ta bort från Fortsätt lyssna*, med *Ångra*). Boken
+  öppnar boksidan, poddavsnittet spelas direkt. Nedladdat visar *34 min kvar* som titelsidan i stället för *fortsätt
+  från 10:00*. `test/expo-listen.test.js`, `test/expo-length.test.js`.
 - **Fortsätt lyssna: markera som färdig, ej påbörjad eller ta bort.** Ljudböcker och poddavsnitt i Fortsätt lyssna gick
   inte att ta bort ur hyllan. Nu har korten samma meny (⋮, högerklick, långtryck eller Menu-tangenten) som filmerna:
   *Markera som färdig* (boken räknas som utläst och dyker inte upp igen), *Markera som ej påbörjad* (positionen
