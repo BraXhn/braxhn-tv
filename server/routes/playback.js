@@ -14,7 +14,7 @@ import * as offline from '../offline.js';
 import * as trakt from '../trakt.js';
 import * as ver from '../versions.js';
 import { route, user, media, admin } from '../http/router.js';
-import { allowedFor, mediaItem, screenBlock, chaptersOf, ageFilter, genreProfile, insideMedia, canDownload, permsOf, remoteMax } from '../http/context.js';
+import { allowedFor, mediaItem, fileGone, screenBlock, chaptersOf, ageFilter, genreProfile, insideMedia, canDownload, permsOf, remoteMax } from '../http/context.js';
 import { minQuality } from '../perms.js';
 import * as cinema from '../cinema.js';
 import * as pp from '../playprefs.js';
@@ -117,6 +117,9 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   const row = mediaItem(c); if (!row) return;
   const warm = c.q.get('warm') === '1';
   const main = ver.mainOf(row);
+  // Filen saknas (raden utan sökväg eller borttagen från disken): ett begripligt fel i stället för ett internt fel.
+  // Har titeln fler versioner kontrolleras den som väljs nedan.
+  if (ver.versionsOf(main).length < 2) { const gone = await fileGone(row); if (gone) return fail(c.res, 404, gone); }
   if (act.isStopped(c.user.id, main.id)) return fail(c.res, 403, 'Uppspelningen stoppades av administratören');
   if (c.q.get('info') !== '1' && screenBlock(c)) return;
   // Högsta antal samtidiga strömmar för hushållet (perms.js) – samma titel igen (spolning, annan enhet) räknas inte
@@ -169,6 +172,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   const versions = ver.versionsOf(main);
   const asked = versions.find(v => v.id === (+c.q.get('version') || (row.version_of ? row.id : 0)));
   const it = asked || ver.chooseVersion(versions, o, st.decide, st.QUALITIES[o.q]?.h || null);
+  if (versions.length > 1) { const gone = await fileGone(it); if (gone) return fail(c.res, 404, gone); }
   // Spårval utan angiven version kan komma från huvudfilens spårlista (appar) – översätt till den valda filen
   if (!asked) o = ver.mapTracks(o, main, it, st.streamsOf, st.subtitlesOf);
   // Inget ljudspår valt av klienten (t.ex. apparna): användarens föredragna språk – aldrig kommentar/syntolkning

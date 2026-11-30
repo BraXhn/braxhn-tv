@@ -321,7 +321,7 @@ route('GET', '/api/items/:id', user, (c) => {
     if (out.next) prestart.wake(get('SELECT * FROM items WHERE id=?', out.next.id), uid);
   } else {
     Object.assign(out, {
-      file: path.basename(file.path), size: file.size, container: file.container, vcodec: file.vcodec, acodec: file.acodec,
+      file: file.path ? path.basename(file.path) : null, size: file.size, container: file.container, vcodec: file.vcodec, acodec: file.acodec,
       width: file.width, height: file.height, hdr: file.hdr || null, chapters: chaptersOf(file),
       audio: st.streamsOf(file).filter(s => s.type === 'audio'), subtitles: subsIn(reqLang(c.req), st.subtitlesOf(file).map(({ file, ...s }) => s))
     });

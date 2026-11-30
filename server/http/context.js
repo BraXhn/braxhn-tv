@@ -12,6 +12,7 @@ import { reqLang } from '../i18n.js';
 import * as st from '../stream.js';
 import { permsOf, libsOf, libOk, libFilter, canDownload, remoteMax } from '../perms.js';
 import { resumeAt, startedSql } from '../resume.js';
+import { rootsOf, rootOf } from '../libpaths.js';
 export { permsOf, libsOf, libOk, libFilter, canDownload, remoteMax };
 
 export const MEDIA_ROOT = path.resolve(process.env.MEDIA_ROOT || '/media');
@@ -316,6 +317,29 @@ export function similarTo(uid, it, limit) {
 }
 
 // ---------- Uppspelning ----------
+// Filen till en film eller ett avsnitt saknas: raden har ingen sökväg, eller filen är borttagen från disken men raden
+// finns kvar till nästa skanning (skanningen tar inte bort något när disken eller mappen ser ut att saknas, scanner.js)
+export const FILE_GONE = st.FILE_GONE;
+export const FOLDER_GONE = 'Mappen med filen går inte att nå just nu – kontrollera att disken är ansluten och försök igen';
+// Finns sökvägen? Bara "finns inte" räknas – andra fel (rättigheter) och en disk som inte svarat inom en sekund
+// (den vaknar, snabbstarten i prestart.js ska inte vänta på den) räknas som att filen finns, och uppspelningen
+// försöker som förut; försvann filen ger segmenten då 404 (ffmpegFailed i stream.js). Asynkront: servern stannar inte.
+function present(p, ms = 1000) {
+  return new Promise(resolve => {
+    const t = setTimeout(() => resolve(true), ms); t.unref();
+    fs.promises.stat(p).then(() => true, e => e.code !== 'ENOENT' && e.code !== 'ENOTDIR').then(ok => { clearTimeout(t); resolve(ok); });
+  });
+}
+/** Varför filen till titeln inte kan spelas (FILE_GONE/FOLDER_GONE), eller null när den finns */
+export async function fileGone(it) {
+  if (!it?.path) return FILE_GONE;
+  if (await present(it.path)) return null;
+  const lib = get('SELECT * FROM libraries WHERE id=?', it.library_id);
+  const root = lib && rootOf(rootsOf(lib), it.path);
+  return root && !(await present(root)) ? FOLDER_GONE : FILE_GONE;
+}
+// Strömmar som läser originalfilen: en rad utan sökväg ger 404 i stället för ett internt fel
+const NEEDS_FILE = /\/(direct|download|hls\/[^/]+|subs\/[^/]+|pgs\/.+)$/;
 /** Titeln som ska spelas (c.p.id): åldersgräns, admins stopp och skärmtid kontrolleras. Svarar själv med fel och ger null. */
 export const mediaItem = (c) => {
   const it = get(`SELECT * FROM items WHERE id=? AND kind!='show'`, c.p.id);
@@ -323,6 +347,7 @@ export const mediaItem = (c) => {
   if (!allowedFor(c.user.id, it)) { fail(c.res, 403, 'Inte tillgänglig i den här profilen'); return null; }
   if (c.req.url.includes('/api/stream/')) {
     const p = c.req.url.split('?')[0];
+    if (!it.path && NEEDS_FILE.test(p)) { fail(c.res, 404, FILE_GONE); return null; }
     // Nedladdning (originalfilen och offline-filen) kräver rättigheten (perms.js)
     if (/\/(offline-file|download)$/.test(p) && !canDownload(c.user.id)) { fail(c.res, 403, 'Ditt konto får inte ladda ner'); return null; }
     // Kvalitetstak utanför hemmet per användare: strömmar över taket nekas även om klienten ber om dem direkt

@@ -1,6 +1,14 @@
 # Ändringar
 
 ## Ej utgiven
+- **En titel vars fil saknas ger ett begripligt fel i stället för *Internt fel*.** Titelsidan för en film eller ett
+  avsnitt utan sökväg gav 500 (`path.basename` på `null`), och uppspelningen, originalfilen och HLS-strömmarna likaså.
+  Nu visas titelsidan (`file` är `null`), och uppspelning ger 404 med *Filen finns inte längre – kör en ny skanning av
+  biblioteket*. Samma fel när filen är borttagen från disken men raden finns kvar (mellan två skanningar, eller när
+  skanningens raderingsskydd behåller raden); saknas hela biblioteksmappen står det i stället att disken ska anslutas,
+  eftersom en ny skanning då inte tar bort något. Förut startade spelaren ffmpeg på en fil som inte fanns och fick 500
+  på första segmentet. Kontrollen görs asynkront i `/playback` (`fileGone` i `server/http/context.js`), så att en disk
+  som vaknar inte stoppar servern. `test/missing-file.test.js`.
 
 ## 1.5.3 – 2026-11-30
 - **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många

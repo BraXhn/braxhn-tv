@@ -3275,6 +3275,8 @@ self.BX_I18N = {
   "Inte tillgänglig i den här profilen": "Not available in this profile",
   "Filen finns inte längre": "The file no longer exists",
   "Filen hittades inte": "The file was not found",
+  "Filen finns inte längre – kör en ny skanning av biblioteket": "The file no longer exists – run a new scan of the library",
+  "Mappen med filen går inte att nå just nu – kontrollera att disken är ansluten och försök igen": "The folder with the file cannot be reached right now – check that the disk is connected and try again",
   "Kan bara ändras från hemnätverket": "Can only be changed from the home network",
   "Titeln finns inte": "The title does not exist",
   "Samlingen finns inte": "The collection does not exist",

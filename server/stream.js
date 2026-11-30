@@ -407,9 +407,10 @@ export function subtitlesOf(it) {
       label: [s.title, s.lang].filter(Boolean).join(' · ') + (bitmap ? ' (bild)' : '') || `Spår ${s.index}`
     });
   }
-  const dir = path.dirname(it.path), base = path.basename(it.path, path.extname(it.path));
   const fix = fixOf(it) || {};
-  try {
+  // Rad utan sökväg (filen saknas): inga externa undertexter bredvid filen, men nedladdade finns kvar
+  if (it.path) try {
+    const dir = path.dirname(it.path), base = path.basename(it.path, path.extname(it.path));
     listDir(dir).filter(f => f.startsWith(base) && /\.(srt|vtt|ass|ssa)$/i.test(f)).sort().forEach((f, i) => {
       const tag = f.slice(base.length).replace(/\.(srt|vtt|ass|ssa)$/i, '').replace(/^[._-]+/, '');
       out.push({ id: 'x' + i, file: path.join(dir, f), lang: fix['external:' + f] || tag.split(/[._-]/)[0] || null, label: (tag || 'Extern') + ' (fil)', forced: /forced/i.test(tag), bitmap: false, source: 'external' });
@@ -557,6 +558,12 @@ function guessCharenc(file) {
   } catch { return 'CP1252'; }
 }
 
+// Filen till en film eller ett avsnitt finns inte (längre): raden saknar sökväg, eller filen är borttagen från disken
+// men raden finns kvar till nästa skanning (http/context.js fileGone, routes/playback.js)
+export const FILE_GONE = 'Filen finns inte längre – kör en ny skanning av biblioteket';
+// ffmpeg dog direkt flera gånger: oftast en trasig fil, men filen kan också ha tagits bort mitt i uppspelningen
+const ffmpegFailed = (res, it) => it.path && fs.existsSync(it.path) ? fail(res, 500, 'ffmpeg misslyckades – se serverloggen') : fail(res, 404, FILE_GONE);
+
 // ---------------- direktuppspelning ----------------
 // Snabbstart (server/prestart.js, kopplas in av app.js): direct serverar början/slutet ur startcachen medan
 // disken vaknar, input ger ffmpeg en sammansatt indata (cachen + originalfilen) vid start från början
@@ -565,12 +572,12 @@ export const fastStart = { direct: null, input: null, seekable: null };
 export function serveDirect(req, res, it, through = null) {
   const type = MIME[path.extname(it.path).toLowerCase()] || 'application/octet-stream';
   if (fastStart.direct?.(req, res, it, type, through)) return;
-  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, 'Filen hittades inte'); }
+  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, FILE_GONE); }
   streamFile(req, res, it.path, st.size, { 'Content-Type': type, 'Cache-Control': 'no-store' }, { through });
 }
 
 export function serveDownload(req, res, it) {
-  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, 'Filen hittades inte'); }
+  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, FILE_GONE); }
   streamFile(req, res, it.path, st.size, { 'Content-Type': 'application/octet-stream',
     'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(it.path))}` }, { ranges: false });
 }
@@ -1677,7 +1684,7 @@ export async function serveInit(req, res, it, query, userId) {
     if (!s.proc) {
       if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
       // ffmpeg som dör direkt (trasig fil) ska inte startas om var 100:e ms
-      if (++starts > 3) return fail(res, 500, 'ffmpeg misslyckades – se serverloggen');
+      if (++starts > 3) return ffmpegFailed(res, it);
       if (!ensureCapacity(s, userId)) return fail(res, 503, 'För många samtidiga strömmar');
       startFfmpeg(s, it, 0);
     }
@@ -1858,7 +1865,7 @@ async function awaitSegment(req, res, it, s, n, userId) {
       if (s.paused) resume(s);
       if (!s.proc && !complete(s, n)) {
         if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
-        if (++starts > 3) return fail(res, 500, 'ffmpeg misslyckades – se serverloggen');
+        if (++starts > 3) return ffmpegFailed(res, it);
         if (!ensureCapacity(s, userId)) return fail(res, 503, 'Servern har för många samtidiga omkodningar just nu');
         startFfmpeg(s, it, n);
       }
