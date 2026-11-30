@@ -34,6 +34,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - **byt profil** i hushållet (PIN eller huvudkontots lösenord när servern kräver det)
 - **Min lista** på titelsidan och som hylla på startsidan
 - startsidans hyllor i den ordning du valt i webben (*Anpassa startsidan*), även *Fortsätt lyssna* (spelas i ljudspelaren), *Kommer snart*, *Eftersom du såg …*, egna samlingar m.fl.
+- **menyn i *Fortsätt lyssna***: knappen ⋮ under kortet (eller långtryck på kortet) ger *Markera som färdig*, *Markera som ej påbörjad* och *Ta bort från Fortsätt lyssna*, med *Ångra* (se nedan)
 - **bild-i-bild** på telefon och surfplatta (knappen i spelaren eller hemknappen) och **uppspelningshastighet** 0,75–2×
 - **bio-läge**: trailers och förfilm före filmen med *Hoppa över* när det är påslaget under *Mitt konto → Bio-läge* i webben
 - **nattläge och tydligare dialog** (Inställningar eller ljudmenyn i spelaren; servern filtrerar ljudet)
@@ -55,6 +56,19 @@ Appen frågar enheten vilka format den avkodar själv, och servern väljer sedan
 **Barnprofiler:** poddar visas inte (servern stänger dem för barn), och när en vuxen trycker *Stoppa* i Föräldraöversikten stannar filmen inom ungefär tio sekunder med beskedet *En vuxen stoppade uppspelningen*. Samma sak när skärmtiden tar slut, med serverns förklaring – även utan nät för en nedladdad titel (se *Nedladdat och utan nät*).
 
 **Skärmtiden i spelaren:** för en profil med skärmtid och en gräns idag visar spelarens överkant *12 min kvar idag* (*⏱ 12 min kvar* på en smal telefon, *1 h 5 min* från en timme), som webben. De sista fem minuterna blir texten gul och en rad under den säger *Skärmtiden tar slut om 4 min*; raden läses upp av TalkBack när minuten ändras. Tiden kommer från serverns svar på framstegen (`screenTime.left`, det som tar slut först av dagens tid och sluttiden; en äldre server utan `left` ger `remaining`) var tionde sekund medan filmen spelar, och direkt när spelaren öppnas från den senast kända statusen. Utan nät räknar appen själv (`ScreenGate`). En paus räknas inte: inga rapporter skickas och tiden kvar står still. **I bilen** visas bara tiden kvar (gul de sista minuterna), ingen varningsrad och ingen uppläsning – bilen spärrar appen och pausar filmen när den rullar (*Körning*), och föraren ska inte få något nytt att läsa. Reglerna: `ScreenLeftCore.kt` (JVM-test i `ScreenLeftCoreTest.kt`, samma fall som webben).
+
+**Menyn i Fortsätt lyssna:** varje ljudbok och poddavsnitt i hyllan *Fortsätt lyssna* på startsidan har knappen ⋮
+under kortet, bredvid *Ladda ner* (på Google TV: pil ned från kortet och sedan åt höger; långtryck på OK eller på
+skärmen öppnar också menyn). Valen är *Markera som färdig* (boken räknas som utläst, avsnittet som lyssnat),
+*Markera som ej påbörjad* (positionen nollställs) och *Ta bort från Fortsätt lyssna* (positionen finns kvar och posten
+kommer tillbaka när man lyssnar vidare). Kortet försvinner direkt och startsidan laddas om. En rad överst i hyllan
+säger vad som hände, med *Ångra*; på Google TV får *Ångra* fokus, och raden försvinner tio sekunder efter att fokus
+lämnat den (eller efter tio sekunder på en pekskärm). Ångra skickar tillbaka läget servern gav före ändringen (`prev`),
+som webbens kortmeny. Går anropet inte igenom kommer kortet tillbaka och felet visas. Android-appen har ingen
+motsvarande meny för filmer i *Fortsätt titta* (där finns *Markera sedd* på titelsidan), så den här är ny. I bilen
+gäller samma som för resten av appen: bilen spärrar appen när den rullar (se *Körning*). Anropen:
+`POST /api/audiobooks/book/:bid/watched` och `…/continue`, samma för `/api/podcasts/episodes/:eid` (docs/api.md, i
+`test/contracts/apps.json`). Reglerna: `ListenMenuCore.kt` (JVM-test i `ListenMenuCoreTest.kt`), vyn i `Extras.kt`.
 
 ## Nedladdat och utan nät
 
@@ -203,6 +217,6 @@ Intern testning kräver ingen granskning av bilanpassningen. Läs Googles regler
 
 ## Status
 
-Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, nedladdade ljudböcker och poddavsnitt, bildtoken, feedbackens regler, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
+Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, nedladdade ljudböcker och poddavsnitt, bildtoken, feedbackens regler, menyn i Fortsätt lyssna, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
 
 **Inte provat på riktig enhet (appversion 0.7.0):** spolningen i en omkodning (omstarten vid målet, fjärrkontrollens steg, bilen), att 60 s räcker mot NVENC på en riktig server, Stoppa från Föräldraöversikten och skärmtidens stopp, fokus och Bakåt med en riktig Google TV-fjärrkontroll, https via BraXhn Relay från bilen och ett självsignerat certifikat som installerats på telefonen.

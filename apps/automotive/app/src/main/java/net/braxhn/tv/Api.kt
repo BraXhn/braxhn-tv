@@ -427,6 +427,14 @@ object Api {
         get() = prefs.getBoolean("dialog", false)
         set(v) { prefs.edit().putBoolean("dialog", v).apply() }
     fun comfortQuery(): Map<String, String?> = mapOf("night" to (if (nightMode) "1" else null), "dialog" to (if (dialogBoost) "1" else null))
+
+    /** Menyn i Fortsätt lyssna (ListenMenuCore.kt): POST …/watched eller …/continue för en bok eller ett poddavsnitt */
+    suspend fun listenCall(c: ListenMenuCore.Call): ListenReply {
+        val text = post(c.path, buildJsonObject {
+            for ((k, v) in c.body) when (v) { is Boolean -> put(k, v); is Number -> put(k, v); else -> put(k, v.toString()) }
+        })
+        return runCatching { json.decodeFromString<ListenReply>(text) }.getOrDefault(ListenReply(ok = true))
+    }
 }
 
 fun formatTime(s: Double): String {
