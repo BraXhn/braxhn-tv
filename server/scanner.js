@@ -920,11 +920,11 @@ export async function refreshItem(item, tmdbId = null) {
     const { cert, age } = pickCert(certs);
     const coll = await saveCollection(d.belongs_to_collection).catch(() => null);
     run(`UPDATE items SET title=?,sort_title=?,year=?,overview=?,rating=?,tmdb_id=?,poster=MAX(poster,?),backdrop=MAX(backdrop,?),meta_done=1,
-      genres=?, cert=COALESCE(?,cert), age=COALESCE(?,age), collection_id=?, original_title=?, released=COALESCE(?,released), tagline=?, logo=MAX(logo,?) WHERE id=?`,
+      genres=?, cert=COALESCE(?,cert), age=COALESCE(?,age), collection_id=?, original_title=?, released=COALESCE(?,released), tagline=?, logo=MAX(logo,?), tmdb_runtime=? WHERE id=?`,
       d.title || item.title, sortTitle(d.title || item.title), parseInt(d.release_date) || item.year,
       d.overview || null, d.vote_average || null, id, poster, backdrop,
       JSON.stringify((d.genres || []).map(g => g.name)), cert, age, coll, originalOf(d.original_title, d.title || item.title), dateOf(d.release_date),
-      String(d.tagline || '').trim().slice(0, 300) || null, logo, item.id);
+      String(d.tagline || '').trim().slice(0, 300) || null, logo, minutesOf(d.runtime), item.id);
     saveExtras(item, d);
     localMeta.reapplyNfo(item.id); // NFO:ns fält går före TMDB:s
     return true;
@@ -940,10 +940,10 @@ export async function refreshItem(item, tmdbId = null) {
     const backdrop = await image(d.backdrop_path, 'w1280', item.id, 'backdrop');
     const logo = await image(pickLogo(d.images?.logos), 'w500', item.id, 'logo');
     run(`UPDATE items SET title=?,sort_title=?,year=?,overview=?,rating=?,tmdb_id=?,poster=MAX(poster,?),backdrop=MAX(backdrop,?),meta_done=1,original_title=?,released=COALESCE(?,released),
-      tagline=?, logo=MAX(logo,?) WHERE id=?`,
+      tagline=?, logo=MAX(logo,?), tmdb_runtime=? WHERE id=?`,
       d.name || item.title, sortTitle(d.name || item.title), parseInt(d.first_air_date) || item.year,
       d.overview || null, d.vote_average || null, id, poster, backdrop, originalOf(d.original_name, d.name || item.title), dateOf(d.first_air_date),
-      String(d.tagline || '').trim().slice(0, 300) || null, logo, item.id);
+      String(d.tagline || '').trim().slice(0, 300) || null, logo, showMinutes(d), item.id);
     saveExtras(item, d);
     localMeta.reapplyNfo(item.id);
     remapAbsolute(item, d.seasons || []);
@@ -953,6 +953,13 @@ export async function refreshItem(item, tmdbId = null) {
   return false;
 }
 
+// TMDB:s speltid i minuter (heltal) eller null när den saknas eller är orimlig (0, över ett dygn)
+const minutesOf = (m) => { const n = Math.round(+m); return n > 0 && n < 1440 ? n : null; };
+/** Seriens vanliga avsnittslängd: medianen av episode_run_time (ofta tom i dag), annars senaste avsnittets runtime */
+function showMinutes(d) {
+  const l = (Array.isArray(d.episode_run_time) ? d.episode_run_time : []).map(minutesOf).filter(Boolean).sort((a, b) => a - b);
+  return l.length ? l[(l.length - 1) >> 1] : minutesOf(d.last_episode_to_air?.runtime);
+}
 // TMDB "Avsnitt 12" / "Episode 12" = ingen riktig titel (översättning saknas)
 /**
  * En gång per bibliotek efter förbättrad tolkning (parse.js v4): avsnitt vars fil nu ger ett nummer ("03a - Titel",
@@ -1003,8 +1010,8 @@ async function matchEpisodes(item, id, tmdbSeasons) {
   const apply = async (e, ep) => {
     const still = e.thumb ? 0 : await image(ep.still_path, 'w300', e.id, 'thumb');
     const name = placeholder(ep.name) ? null : (e.segment && segmentName(e, ep.name)) || ep.name;
-    run(`UPDATE items SET title=COALESCE(?,title),sort_title=COALESCE(?,sort_title),overview=?,rating=?,thumb=MAX(thumb,?),meta_done=1 WHERE id=?`,
-      name, name ? sortTitle(name) : null, ep.overview || null, ep.vote_average || null, still, e.id);
+    run(`UPDATE items SET title=COALESCE(?,title),sort_title=COALESCE(?,sort_title),overview=?,rating=?,thumb=MAX(thumb,?),meta_done=1,tmdb_runtime=? WHERE id=?`,
+      name, name ? sortTitle(name) : null, ep.overview || null, ep.vote_average || null, still, minutesOf(ep.runtime), e.id);
     localMeta.reapplyNfo(e.id);
   };
   const done = new Set();

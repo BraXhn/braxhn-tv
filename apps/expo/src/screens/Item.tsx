@@ -6,11 +6,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { C, R } from '../theme';
-import { api, ensureImageToken, fmtDur, fmtTime, refreshBandwidth, resumeAt, sxe, warmPlay, type ItemDetail, type MediaItem } from '../api';
+import { api, ensureImageToken, fmtTime, refreshBandwidth, resumeAt, sxe, warmPlay, type ItemDetail, type MediaItem } from '../api';
+import { episodeLine, fmtDur, lenOf, showFacts, whenLine } from '../lengthcore';
 import { Art, Button, ErrorState, Loading, Shelf } from '../components/ui';
 import { DownloadSeason, DownloadVideo, EpisodeDownload } from '../components/download';
 import type { Props } from '../nav';
-import { t, tn } from '../i18n';
+import { t } from '../i18n';
 
 export default function ItemScreen({ navigation, route }: Props<'Item'>) {
   const insets = useSafeAreaInsets();
@@ -45,7 +46,11 @@ export default function ItemScreen({ navigation, route }: Props<'Item'>) {
   const pos = resumeAt(it.position, it.duration);
   const nx = it.next || null;
   const nxPos = nx ? resumeAt(nx.position, nx.duration) : 0;
-  const facts = [it.year, show ? (it.seasons ? tn(it.seasons, '1 säsong', '{n} säsonger') : '') : fmtDur(it.duration), show && it.episodes ? tn(it.episodes, '1 avsnitt', '{n} avsnitt') : '', !show && it.height ? `${it.height}p` : '', it.cert].filter(Boolean);
+  // Hur lång titeln är (lengthcore.ts): serier "2 säsonger · 6 avsnitt · ca 45 min per avsnitt", annars speltiden och
+  // en rad med tid kvar och sluttid
+  const facts = [it.year, show ? '' : fmtDur(lenOf(it)), !show && it.height ? `${it.height}p` : '', it.cert].filter(Boolean);
+  const sfacts = show ? showFacts(it).join(' · ') : '';
+  const when = show ? '' : whenLine(it);
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       {back}
@@ -54,7 +59,9 @@ export default function ItemScreen({ navigation, route }: Props<'Item'>) {
           <Art it={it} width={130} />
           <View style={{ flex: 1, gap: 6 }}>
             <Text style={st.h1}>{it.title}</Text>
-            <Text style={st.facts}>{facts.join('   ')}</Text>
+            {facts.length ? <Text style={st.facts}>{facts.join('   ')}</Text> : null}
+            {sfacts ? <Text style={st.facts}>{sfacts}</Text> : null}
+            {when ? <Text style={st.facts}>{when}</Text> : null}
             {it.genres?.length ? <Text style={st.facts} numberOfLines={2}>{it.genres.join(' · ')}</Text> : null}
           </View>
         </View>
@@ -91,7 +98,7 @@ export default function ItemScreen({ navigation, route }: Props<'Item'>) {
                   <Art it={e} land width={132} />
                   <View style={{ flex: 1, gap: 3 }}>
                     <Text style={st.epT} numberOfLines={2}>{e.episode}. {e.title}</Text>
-                    <Text style={st.facts}>{[fmtDur(e.duration), p > 0 ? t('fortsätt från {v}', { v: fmtTime(p) }) : ''].filter(Boolean).join(' · ')}</Text>
+                    {episodeLine(e) ? <Text style={st.facts}>{episodeLine(e)}</Text> : null}
                   </View>
                   <EpisodeDownload it={e} />
                   <Ionicons name="play-circle" size={30} color={C.accent} />

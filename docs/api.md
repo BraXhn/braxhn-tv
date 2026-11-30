@@ -638,6 +638,24 @@ servern utan räknas fram ur en blandnyckel som klienten skickar med.
 administratören låst under *Redigera* har samma typ som förut (`genres` är en lista, `year`/`age` heltal, `rating` tal).
 Redigeringen sker via admin-endpoints (`GET/PUT /api/items/:id/metadata`, `GET/POST/PUT/DELETE /api/items/:id/images/:type`)
 som apparna inte behöver.
+
+## Speltid före start: `runtime` och `episodeRuntime`
+
+Två nya valfria fält på titlar, överallt där titlar skickas (`/api/items/:id` med `children`, `next`, `similar` och
+`collectionInfo`, `/api/libraries/:id/items`, `/api/home`, sök, Min lista …). Saknas längden skickas fältet inte –
+visa då ingenting. Läs dem som `Int?`.
+
+- `runtime` (filmer och avsnitt): speltiden i hela sekunder. Filens längd (ffprobe, samma som `duration`) i första
+  hand, annars TMDB:s speltid (`runtime` för filmen eller avsnittet, sparad i minuter i `items.tmdb_runtime`). Använd
+  `duration` som förut för framsteg och spolning; `runtime` är till för att visa hur lång titeln är.
+- `episodeRuntime` (serier): ungefärlig avsnittslängd i hela sekunder = medianen av de vanliga avsnittens `runtime`
+  (säsong 0, specialavsnitt, räknas inte), annars TMDB:s avsnittslängd för serien (`episode_run_time`).
+- Antal säsonger och avsnitt finns redan: `seasons` (olika säsongsnummer, specialavsnitt inräknade) och `episodes`.
+  Webben räknar säsonger och avsnitt ur `children` utan specialavsnitt när serien har vanliga säsonger.
+- Tid kvar och sluttid räknar klienten själv: kvar = `runtime − position` (bara när `position > 0` och titeln inte är
+  sedd), slutar = klockan nu + kvar (eller + `runtime` när man inte börjat).
+- TMDB:s längder fylls i när metadata hämtas nästa gång (skanning av nya titlar eller *Uppdatera metadata*). Titlar
+  vars fil gick att läsa har alltid `runtime` direkt.
 ## Egna betyg, extramaterial och temamusik
 
 Tillägg (apparna behöver inte läsa dem):

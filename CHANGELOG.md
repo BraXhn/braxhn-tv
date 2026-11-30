@@ -11,6 +11,22 @@
   markering och räknas inte längre som skärmtid. Nya anrop `POST /api/audiobooks/book/:bid/watched` och `…/continue`
   (och samma för `/api/podcasts/episodes/:eid`) med samma kroppar som filmernas, se docs/api.md.
   `test/listen-actions.test.js`, `test/web-listen-menu.test.js` (Chrome), `test/expo-listen.test.js`.
+- **Man ser hur lång en film eller serie är innan man startar den.** Titelsidan för en film eller ett avsnitt visar
+  speltiden ("1 h 52 min") och en rad med "38 min kvar · slutar 21:47" när man har börjat, annars "Slutar 23:40 om du
+  börjar nu". Sluttiden följer klockan medan sidan är öppen. Seriesidan visar "2 säsonger · 6 avsnitt · ca 44 min per
+  avsnitt" (förut bara antalet avsnitt), och avsnittslistan "44 min · 34 min kvar" i stället för den svårlästa
+  "10:00 kvar: 34:27". Avsnittssidan visade ingen längd alls, nu gör den det. Filmkorten i hyllor och bibliotek har
+  speltiden på en egen rad under året, och för en påbörjad film tiden kvar. På samma rad som året kortades texten av i
+  telefonens smala kort. Avsnittskort har tiden kvar bara i skärmläsarens namn (raden med numret ryms inte). Okänd
+  längd visas inte. Expo-appens titelsida och avsnittslista visar samma sak med samma texter (`src/lengthcore.ts`).
+  Skärmbilder i Chrome 1280×800 och 390×844. `test/ui-components.test.js`, `test/expo-length.test.js`.
+- **Servern skickar hur lång en titel är, så att webben och apparna kan visa det före start.** Nya valfria fält:
+  `runtime` (sekunder) på filmer och avsnitt – filens längd i första hand, annars TMDB:s speltid – och
+  `episodeRuntime` på serier, medianen av de vanliga avsnittens längd (specialavsnitt räknas inte), annars TMDB:s
+  avsnittslängd. Okänd längd skickas inte. TMDB:s längder sparas nu (`items.tmdb_runtime`) när metadata hämtas.
+  Seriernas median räknas i en fråga per lista och sparas en stund i minnet: hela biblioteket med 3 000 serier ×
+  30 avsnitt tar 55 ms (46 ms före ändringen), första gången efter en skanning 170 ms. `test/runtime.test.js`,
+  docs/api.md.
 
 ## 1.5.2 – 2026-11-30
 - **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret

@@ -266,7 +266,11 @@ export const fmtTime = (s) => {
   const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), ss = s % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${m}:${String(ss).padStart(2, '0')}`;
 };
-export const fmtDur = (s) => { if (!s) return ''; const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+export const fmtDur = (s) => { if (!s) return ''; const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
+/** Speltid (s) att visa: runtime från servern (filens längd, annars TMDB:s), annars duration (äldre server); 0 = okänd */
+export const lenOf = (it) => it?.runtime || it?.duration || 0;
+/** Tid kvar (s) av en påbörjad film eller ett påbörjat avsnitt, annars 0 */
+export const leftOf = (it) => { const l = lenOf(it), p = it && !it.watched ? resumeAt(it.position, l) : 0; return p > 0 && l > p ? l - p : 0; };
 export const fmtSize = (b) => b > 1e9 ? fmtNum(b / 1e9, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' GB' : fmtNum(b / 1e6, { maximumFractionDigits: 0 }) + ' MB';
 /** Betyg med en decimal på valt språk (7,4 på svenska, 7.4 på engelska) */
 export const fmtRating = (r) => fmtNum(+r || 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 });

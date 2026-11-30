@@ -657,6 +657,9 @@ addCol('items', 'match_cands', 'TEXT');
 addCol('items', 'src_alias', 'TEXT');
 addCol('items', 'abs_alt', 'INTEGER');
 addCol('items', 'segment', 'TEXT');
+// Speltid från TMDB i minuter (filmens runtime, seriens vanliga avsnittslängd, avsnittets runtime) – visas före start när
+// filens längd (duration, ffprobe) saknas. Fylls i nästa gång metadata hämtas (shape i http/context.js: runtime/episodeRuntime).
+addCol('items', 'tmdb_runtime', 'INTEGER');
 {
   const F = ['title', 'sort_title', 'original_title', 'year', 'released', 'premiered', 'overview', 'genres', 'studio', 'cert', 'age', 'rating', 'tagline', 'season', 'episode'];
   const set = F.map(f => `${f}=CASE WHEN json_type(NEW.locked,'$.${f}') IS NULL THEN ${f} ELSE json_extract(NEW.locked,'$.${f}') END`).join(', ');

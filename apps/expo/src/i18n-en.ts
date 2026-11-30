@@ -6,6 +6,10 @@
 const EN: Record<string, string> = {
   // ---------- samma som webben (web/i18n/en.js) ----------
   "1 säsong": "1 season",
+  "slutar {time}": "ends {time}",
+  "Slutar {time} om du börjar nu": "Ends {time} if you start now",
+  "ca {v} per avsnitt": "about {v} per episode",
+  "Sedd": "Watched",
   "Administratören": "The administrator",
   "Administratören ändrade texten innan den skickades": "The administrator edited the text before it was sent",
   "Aldrig spelat": "Never played",
