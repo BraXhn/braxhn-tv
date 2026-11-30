@@ -36,6 +36,15 @@
   avsnitt, och familjefiltret som vanligt. Ordningen räknas fram på servern (`GET /api/items/:id/shuffle`, sedan
   `?shuffle=` på `/api/items/:id`), så Chromecast följer den redan och apparna kan använda samma sak.
   `test/serieshuffle.test.js`, `test/web-shuffle-show.test.js`.
+- **Uppspelningens skäl på engelska för engelska profiler.** Varför en film kodas om eller remuxas (*formatet stöds
+  inte direkt*, *nattläge*, *ljudet konverteras till AAC* …) var alltid på svenska – på titelsidan, i spelarens
+  verktygstips, i *Statistik* och i *Spelas nu*. Nu översätter servern skälen till profilens språk när svaret byggs
+  (`/api/items/:id/playback` och `/api/activity`, med samma språkval som felmeddelandena), också de med värden
+  (*quality lowered to 720p*, *the video format h264 is not supported by the device*). Loggen, webhooks och det som
+  sparas behåller svenskan. Apparna visar listan som den kommer, så även de får profilens eller telefonens språk.
+  Skälen står samlade i `server/reasons.js`; `test/server-i18n.test.js` kräver en engelsk text för varje skäl och
+  att `decide` inte lägger till fri text. Uppmätt i Chrome med engelsk profil: titelsidan för en MKV med AC-3 visar
+  *Remux (the picture is copied without transcoding, the audio is converted to AAC)* (förut svensk text).
 - **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
   redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i

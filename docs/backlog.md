@@ -140,9 +140,27 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 
+**Från kvalitetsgranskningen 2026-11-30 (kontrollerat i Chrome mot testserver)**
+- Kontrollerat, inget fel: ett svar `304` på `/api/image` behåller bildens `Cache-Control: private, max-age=86400`
+  (vägens egna huvuden går före `no-store` i `send`, `server/util.js`). I Chrome gav en tvingad kontroll `304` och
+  nästa hämtning kom åter ur diskcachen utan anrop till servern. `no-store` på `304` gäller bara svar som saknar egen
+  `Cache-Control` (t.ex. JSON med `ETag: 'auto'`).
+- Musik: med Web Audio-motorn (glapplöst på, standard) uppdateras inte tiden, linjen och `aria-valuenow` när man spolar
+  medan musiken är pausad utan att röra linjen: *Föregående* (>3 s → början), mediatangenterna bakåt/framåt och
+  mediesessionens `seekto`/`seekbackward`. Uppmätt: pausad vid 12 s, *Föregående* → positionen 0 men fältet visar 0:11
+  tills man trycker Spela. Elementet (glapplöst av) visar rätt (`timeupdate`). Motorns `time`-krok tickar inte i paus
+  (`seek` i `web/js/audioengine.js`, `seekTo` i `web/js/audio.js` anropar inte `showPos`).
+- Musik: första låten efter att sidan laddats spelas av Web Audio-motorn även när glapplöst och övertoning är av,
+  eftersom lyssningsinställningarna hämtas efter att låten startat (`playQueue` → `loadListenPrefs` utan att vänta,
+  standardvärdena i `E.prefs`). Uppmätt: `AE.on()` sann för låt 1, falsk för resten. Om jämn ljudnivå *Av* då hörs på
+  första låten är inte provat.
+- Gått igenom utan fel (Chrome, 2026-11-30): albumkö, nästa/föregående (även tre klick i rad), spolning med tangenter,
+  mus och under byte av låt, kön, upprepa, omladdning mitt i låt och mitt i bok (plats och hastighet kvar), ljudbok
+  över filgränser och snabba hopp mellan filer, kapitel i m4b, bokens slut, byte bok ↔ musik med omladdning. Inga
+  konsolfel utöver Cast-skriptet över http. Engelska: ett trettiotal sidor och musikfältets menyer utan svensk text
+  utom skälen (rättade, se *Klart*) och administratörens logg.
+
 **Från arbetspasset 2026-11-29 kväll (sett men inte gjort)**
-- Bilder: ett svar `304` på en ETag sätter alltid `no-store` (`send` i `server/util.js`). För bilder med ETag
-  (`/api/image`) kan en kontroll om bilden ändrats då ta bort den långa cachen – kontrollera först i Chrome.
 - "Spela på…": servern kunde skicka en händelse när en enhet ansluter eller kopplar ner (`server/remote.js`), så att
   menyn slipper fråga var 1,5:e sekund och TV:n syns direkt. Efter ett fel som stänger anslutningen väntar webben 15 s
   innan den ansluter igen (`startRemote` i `web/js/player/remote.js`) – kortare första väntan gör listan tom kortare.
@@ -267,6 +285,9 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   Chromecast. Bibliotekets och samlingarnas Blanda använder samma sak för serier. Framsteg med `shuffle: true`
   (`progress.shuffled`) rubbar inte Fortsätt titta. Apparna läser inte nyckeln än. `test/serieshuffle.test.js`,
   `test/web-shuffle-show.test.js`.
+- 2026-11-30: Uppspelningens skäl på profilens språk (förut punkt 9 i *Näst på tur*), gren
+  `team/skal-engelska-2026-11-30`. Skälen samlade i `server/reasons.js`, översätts i `server/i18n.js` `reasonsIn` för
+  `/api/items/:id/playback` och `/api/activity`; loggen och webhooks behåller svenskan. `test/server-i18n.test.js`.
 - 2026-11-29: Luckor efter öppen GOP och Apples spelare, gren `team/uppspelning-rest-2026-11-29`. (1) Safari kodade om
   vid spolning till filmens första GOP i en `tc`-remux; nu `tcRestart` (`web/js/player/hlsconfig.js`) med samma regel
   som `SeekCore.gopRestart` (jämförs med Expo-appens i testet). (2) Testsamlingens `apple-app`/`apple-tv` saknade

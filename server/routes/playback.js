@@ -24,7 +24,7 @@ import * as subsync from '../subsync.js';
 import * as prestart from '../prestart.js';
 import * as pace from '../pace.js';
 import * as screen from '../screentime.js';
-import { reqLang, subsIn } from '../i18n.js';
+import { reqLang, subsIn, reasonsIn } from '../i18n.js';
 import * as family from '../familyfilter.js';
 import * as sublines from '../sublines.js';
 import crypto from 'node:crypto';
@@ -284,7 +284,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // Bildundertexter (PGS) som webbspelaren ritar själv – appar använder inbränning via sub=
   const imageSubs = allSubs.filter(s => s.pgs).map(s => ({ id: s.id, label: s.label, lang: s.lang, forced: s.forced, url: `${base}/pgs/${s.id}?v=${it.mtime | 0}${token ? '&t=' + token : ''}` }));
   send(c.res, 200, {
-    mode: d.mode, url, reasons: d.reasons, hdr: it.hdr, tonemap: d.tonemap, burn: d.burn || null,
+    mode: d.mode, url, reasons: reasonsIn(lang, d.reasons), hdr: it.hdr, tonemap: d.tonemap, burn: d.burn || null,
     // Remux av en fil med öppen GOP (mse=1, och AVPlayer – nhls=1/avp=1 – som alltid får 'tc'): 'tc' = spelaren kan
     // inte börja avkoda mitt i, spolning utanför bufferten byter
     // till omkodning direkt (video.js) i stället för att vänta på avkodningsfelet; 'ra' = spelaren tömmer bufferten
