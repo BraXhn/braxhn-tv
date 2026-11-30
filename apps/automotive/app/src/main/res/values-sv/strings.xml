@@ -137,6 +137,12 @@
     <string name="listen_undo_failed">Det gick inte att ångra: %1$s. Försök igen.</string>
     <string name="listen_menu_more">Mer för %1$s</string>
     <string name="undo">Ångra</string>
+    <string name="watch_mark_watched">Markera som sedd</string>
+    <string name="watch_mark_unwatched">Markera som osedd</string>
+    <string name="watch_remove">Ta bort från Fortsätt titta</string>
+    <string name="watch_marked_watched">Markerad som sedd: %1$s</string>
+    <string name="watch_marked_unwatched">Markerad som osedd: %1$s</string>
+    <string name="watch_removed">Borttagen från Fortsätt titta: %1$s</string>
     <string name="profiles_title">Vem tittar?</string>
     <string name="profile_current">Används nu</string>
     <string name="profile_kid">Barn</string>

@@ -115,6 +115,26 @@ t('ta bort en film från Fortsätt titta och ångra', async () => {
   assert.equal((await req(`/api/items/${S.show}/continue`, { method: 'POST', body: { hide: true } })).status, 404);
 });
 
+// Androidappens meny i Fortsätt titta (WatchMenuCore.kt) och webbens kortmeny: /watched svarar utan läget före, så
+// Ångra skickar kortets watched och position tillbaka (/watched och sedan /continue med hide: false och position)
+t('markera en film som sedd eller ej påbörjad i Fortsätt titta och ångra', async () => {
+  await req(`/api/items/${S.adult}/progress`, { method: 'POST', body: { position: 600 } });
+  for (const watched of [true, false]) {
+    assert.equal((await req(`/api/items/${S.adult}/watched`, { method: 'POST', body: { watched } })).status, 200);
+    let it = (await req('/api/items/' + S.adult)).data;
+    assert.equal(it.position, 0);
+    assert.equal(it.watched, watched);
+    assert.ok(!(await home()).includes(S.adult), `watched: ${watched} tar filmen ur Fortsätt titta`);
+    // Ångra: kortet var osett med position 600
+    await req(`/api/items/${S.adult}/watched`, { method: 'POST', body: { watched: false } });
+    await req(`/api/items/${S.adult}/continue`, { method: 'POST', body: { hide: false, position: 600 } });
+    it = (await req('/api/items/' + S.adult)).data;
+    assert.equal(it.position, 600);
+    assert.equal(it.watched, false);
+    assert.ok((await home()).includes(S.adult), `Ångra efter watched: ${watched} lägger tillbaka filmen`);
+  }
+});
+
 t('ta bort ett avsnitt: serien döljs tills man tittar igen', async () => {
   await req(`/api/items/${S.ep1}/progress`, { method: 'POST', body: { position: 300 } });
   assert.ok((await home()).includes(S.ep1));

@@ -35,6 +35,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - **byt profil** i hushållet (PIN eller huvudkontots lösenord när servern kräver det)
 - **Min lista** på titelsidan och som hylla på startsidan
 - startsidans hyllor i den ordning du valt i webben (*Anpassa startsidan*), även *Fortsätt lyssna* (spelas i ljudspelaren), *Kommer snart*, *Eftersom du såg …*, egna samlingar m.fl.
+- **menyn i *Fortsätt titta***: knappen ⋮ under kortet (eller långtryck på kortet) ger *Markera som sedd*, *Markera som ej påbörjad* (eller *osedd*) och *Ta bort från Fortsätt titta*, med *Ångra* (se nedan)
 - **menyn i *Fortsätt lyssna***: knappen ⋮ under kortet (eller långtryck på kortet) ger *Markera som färdig*, *Markera som ej påbörjad* och *Ta bort från Fortsätt lyssna*, med *Ångra* (se nedan)
 - **bild-i-bild** på telefon och surfplatta (knappen i spelaren eller hemknappen) och **uppspelningshastighet** 0,75–2×
 - **bio-läge**: trailers och förfilm före filmen med *Hoppa över* när det är påslaget under *Mitt konto → Bio-läge* i webben
@@ -65,11 +66,22 @@ skärmen öppnar också menyn). Valen är *Markera som färdig* (boken räknas s
 kommer tillbaka när man lyssnar vidare). Kortet försvinner direkt och startsidan laddas om. En rad överst i hyllan
 säger vad som hände, med *Ångra*; på Google TV får *Ångra* fokus, och raden försvinner tio sekunder efter att fokus
 lämnat den (eller efter tio sekunder på en pekskärm). Ångra skickar tillbaka läget servern gav före ändringen (`prev`),
-som webbens kortmeny. Går anropet inte igenom kommer kortet tillbaka och felet visas. Android-appen har ingen
-motsvarande meny för filmer i *Fortsätt titta* (där finns *Markera sedd* på titelsidan), så den här är ny. I bilen
+som webbens kortmeny. Går anropet inte igenom kommer kortet tillbaka och felet visas. I bilen
 gäller samma som för resten av appen: bilen spärrar appen när den rullar (se *Körning*). Anropen:
 `POST /api/audiobooks/book/:bid/watched` och `…/continue`, samma för `/api/podcasts/episodes/:eid` (docs/api.md, i
 `test/contracts/apps.json`). Reglerna: `ListenMenuCore.kt` (JVM-test i `ListenMenuCoreTest.kt`), vyn i `Extras.kt`.
+
+**Menyn i Fortsätt titta:** varje film och avsnitt i hyllan *Fortsätt titta* på startsidan har knappen ⋮ till höger
+under kortet (på Google TV: pil ned från kortet; långtryck på OK eller på skärmen öppnar också menyn). Valen är samma
+som i webbens kortmeny: *Markera som sedd*, *Markera som ej påbörjad* (positionen nollställs; för en sedd film man ser
+om heter valet *Markera som osedd*) och *Ta bort från Fortsätt titta* (positionen nollställs utan att titeln räknas som
+sedd; för ett avsnitt döljs serien tills man tittar på den igen). Kortet försvinner direkt och startsidan laddas om,
+och Google TV:s egen rad Fortsätt titta följer med. Raden med *Ångra* fungerar som i *Fortsätt lyssna*. Servern skickar
+inte läget före ändringen för filmer, så Ångra skickar tillbaka kortets markering och position (`/watched` och sedan
+`/continue` med `hide: false` och positionen), som webben; efter *Ta bort* används positionen i serverns svar. Titelsidans
+knapp *Markera sedd/osedd* finns kvar. I bilen spärrar bilen appen när den rullar (se *Körning*). Anropen:
+`POST /api/items/:id/watched` och `POST /api/items/:id/continue` (i `test/contracts/apps.json`). Reglerna:
+`WatchMenuCore.kt` (JVM-test i `WatchMenuCoreTest.kt`), vyn i `Extras.kt` (`WatchMenu`, `WatchShelf`).
 **Speltid före start:** titelsidan visar hur lång titeln är utan att man startar den: *1 h 52 min* för en film eller ett avsnitt, *3 säsonger · 24 avsnitt · ca 45 min per avsnitt* för en serie. Är filmen eller avsnittet påbörjat (mer än 30 s, samma gräns som *Fortsätt*) och inte sett står *38 min kvar · slutar 21:47* under; klockslaget följer enhetens 24-timmarsinställning (*9:47 PM* med 12-timmarsklocka) och uppdateras medan sidan är öppen. Avsnittslistan visar längd och tid kvar (utan sluttid), och filmkorten i hyllorna längden efter året – samma vyer på Google TV, telefonen och i bilen (bilen spärrar appen när den rullar, se *Körning*). Längden är serverns `runtime` (filmer och avsnitt) och `episodeRuntime` (seriens median), avrundad till närmaste minut; tid kvar = `runtime − position`, avrundad uppåt. Säsonger och avsnitt räknas ur seriens avsnitt utan specialavsnitt när det finns vanliga säsonger (som webben), annars `seasons` och `episodes`. Okänd längd visar ingenting, och en äldre server utan `runtime` ger filens `duration` som förut. Reglerna: `RuntimeCore.kt` (JVM-test i `RuntimeCoreTest.kt`, med midnatt, sommartid och vintertid), texterna i `strings.xml` (svenska och engelska).
 
 ## Nedladdat och utan nät
@@ -219,6 +231,6 @@ Intern testning kräver ingen granskning av bilanpassningen. Läs Googles regler
 
 ## Status
 
-Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, nedladdade ljudböcker och poddavsnitt, bildtoken, feedbackens regler, menyn i Fortsätt lyssna, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
+Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, nedladdade ljudböcker och poddavsnitt, bildtoken, feedbackens regler, menyerna i Fortsätt titta och Fortsätt lyssna, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
 
 **Inte provat på riktig enhet (appversion 0.7.0):** spolningen i en omkodning (omstarten vid målet, fjärrkontrollens steg, bilen), att 60 s räcker mot NVENC på en riktig server, Stoppa från Föräldraöversikten och skärmtidens stopp, fokus och Bakåt med en riktig Google TV-fjärrkontroll, https via BraXhn Relay från bilen och ett självsignerat certifikat som installerats på telefonen.

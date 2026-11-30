@@ -104,7 +104,7 @@ private val DEFAULT_NAMES = mapOf("foryou" to R.string.shelf_foryou, "continue" 
     "toprated" to R.string.shelf_toprated, "onthisday" to R.string.shelf_onthisday, "gems" to R.string.shelf_gems)
 
 /** Lägger startsidans hyllor i LazyColumn i den ordning användaren valt (dolda hyllor hoppas över). */
-fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) -> Unit, listenMenu: ListenMenu, onListen: (ListenEntry) -> Unit) {
+fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) -> Unit, watchMenu: WatchMenu, listenMenu: ListenMenu, onListen: (ListenEntry) -> Unit) {
     val layout = x?.homeLayout
     val order = layout?.order?.takeIf { it.isNotEmpty() } ?: DEFAULT_ORDER
     val hidden = layout?.hidden?.toSet() ?: emptySet()
@@ -114,7 +114,8 @@ fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) ->
         if (id in hidden) continue
         when (id) {
             "foryou" -> if (h.forYou.isNotEmpty()) item(key = "s:foryou") { Shelf(name(id), h.forYou, true, push) }
-            "continue" -> if (h.continueWatching.isNotEmpty()) item(key = "s:continue") { Shelf(name(id), h.continueWatching, true, push) }
+            // Som Fortsätt lyssna: med raden "… Ångra" kvar syns hyllan även när sista titeln just togs bort
+            "continue" -> if (h.continueWatching.isNotEmpty() || watchMenu.note != null) item(key = "s:continue") { WatchShelf(name(id), h.continueWatching, watchMenu, push) }
             "recent" -> items(h.rows.filter { it.items.isNotEmpty() }, key = { "s:recent:${it.library.id}:${it.title}" }) { r -> Shelf(r.title, r.items, false, push) }
         }
         if (x == null) continue
@@ -142,6 +143,97 @@ fun LazyListScope.homeShelves(h: HomeResponse, x: HomeExtras?, push: (Screen) ->
 @Composable
 private fun ShelfTitle(title: String) =
     Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+
+/**
+ * Menyn i Fortsätt titta (Markera som sedd, Markera som osedd/ej påbörjad, Ta bort från Fortsätt titta) och raden med
+ * Ångra efteråt. Samma mönster som ListenMenu nedan, med filmernas anrop. Servern skickar inget läge före ändringen för
+ * filmer, så Ångra tar det ur kortet i hyllan, som webbens kortmeny. Reglerna: WatchMenuCore.kt.
+ * I bilen gäller samma som för resten av appen: bilen spärrar den när den rullar (se Körning i README).
+ */
+class WatchMenu(private val scope: CoroutineScope, private val reload: () -> Unit) {
+    /** Titlar som ändrats och tagits bort ur hyllan innan startsidan laddats om */
+    var removed by mutableStateOf(emptySet<String>())
+        private set
+    /** Titeln vars meny är öppen */
+    var open by mutableStateOf<MediaItem?>(null)
+    /** Raden efter ett val: texten och anropen som ångrar */
+    var note by mutableStateOf<ListenMenu.Note?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    private var seq = 0L
+
+    companion object {
+        /** Namnet i menyn och på raden: serien och avsnittets nummer för ett avsnitt, annars titeln */
+        fun label(m: MediaItem): String = if (m.isEpisode && m.showTitle != null) "${m.showTitle} ${m.sxe}".trim() else m.title
+    }
+
+    fun choose(ctx: Context, m: MediaItem, choice: WatchMenuCore.Choice) {
+        val call = WatchMenuCore.call(choice, m.kind, m.id) ?: return
+        val key = WatchMenuCore.key(m.id)
+        open = null; busy = true; removed = removed + key
+        scope.launch { try {
+            val r = Api.watchCall(call)
+            val text = ctx.getString(when (choice) {
+                WatchMenuCore.Choice.WATCHED -> R.string.watch_marked_watched
+                WatchMenuCore.Choice.UNWATCHED -> if (WatchMenuCore.unwatchedIsNotStarted(m.watched)) R.string.listen_marked_not_started else R.string.watch_marked_unwatched
+                WatchMenuCore.Choice.REMOVE -> R.string.watch_removed
+            }, label(m))
+            note = ListenMenu.Note(++seq, text, WatchMenuCore.undo(choice, m.kind, m.id, m.watched, m.position, r), key)
+            reload()
+        } catch (ex: Exception) {
+            removed = removed - key
+            Toast.makeText(ctx, ctx.getString(R.string.listen_menu_failed, ex.message ?: ex.toString()), Toast.LENGTH_LONG).show()
+        } finally { busy = false } }
+    }
+
+    fun undo(ctx: Context) {
+        val n = note ?: return
+        busy = true
+        scope.launch { try {
+            for (c in n.undo) Api.watchCall(c)
+            note = null; removed = removed - n.key
+            reload()
+        } catch (ex: Exception) {
+            Toast.makeText(ctx, ctx.getString(R.string.listen_undo_failed, ex.message ?: ex.toString()), Toast.LENGTH_LONG).show()
+        } finally { busy = false } }
+    }
+
+    fun hide(n: ListenMenu.Note) { if (note?.seq == n.seq) note = null }
+
+    /** Startsidan har laddats om: serverns hylla gäller igen */
+    fun loaded() { if (!busy) removed = emptySet() }
+}
+
+/** Fortsätt titta: kortet öppnar titelsidan, knappen ⋮ under kortet (eller långtryck på kortet) öppnar menyn */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun WatchShelf(title: String, all: List<MediaItem>, menu: WatchMenu, push: (Screen) -> Unit) {
+    val list = ListenMenuCore.shelf(all, menu.removed) { WatchMenuCore.key(it.id) }
+    Column(Modifier.padding(vertical = 10.dp)) {
+        ShelfTitle(title)
+        menu.note?.let { n -> UndoNoteRow(n, menu.busy, { menu.undo(it) }, menu::hide) }
+        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            items(list, key = { it.id }) { m ->
+                val hasMenu = WatchMenuCore.choices(m.kind).isNotEmpty()
+                Column(Modifier.width(280.dp)) {
+                    // Kortet är bara bild här (onClick = null); klick och långtryck (OK hålls in, fingret på skärmen) ligger runt det
+                    Box(Modifier.clip(RoundedCornerShape(10.dp)).focusRing()
+                        .combinedClickable(onClick = { push(Screen.Detail(m.id)) }, onLongClick = if (hasMenu) ({ menu.open = m }) else null)) {
+                        PosterCard(m, landscape = true, onClick = null)
+                    }
+                    // Utanför kortets klickyta, till höger under kortet (på Google TV: pil ned från kortet)
+                    if (hasMenu) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        IconButton(onClick = { menu.open = m }, enabled = !menu.busy, modifier = Modifier.size(40.dp).focusRing(RoundedCornerShape(20.dp))) {
+                            Icon(Icons.Filled.MoreVert, tr(R.string.listen_menu_more, WatchMenu.label(m)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+    menu.open?.let { WatchMenuDialog(it, menu) }
+}
 
 /**
  * Menyn i Fortsätt lyssna (Markera som färdig, Markera som ej påbörjad, Ta bort från Fortsätt lyssna) och raden med
@@ -209,7 +301,7 @@ private fun ListenShelf(title: String, all: List<ListenEntry>, menu: ListenMenu,
     val list = ListenMenuCore.shelf(all, menu.removed) { ListenMenuCore.key(it.type, it.id) }
     Column(Modifier.padding(vertical = 10.dp)) {
         ShelfTitle(title)
-        menu.note?.let { ListenNoteRow(it, menu) }
+        menu.note?.let { n -> UndoNoteRow(n, menu.busy, { menu.undo(it) }, menu::hide) }
         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             items(list, key = { "${it.type}:${it.id}" }) { e ->
                 val t = tok
@@ -254,41 +346,64 @@ private fun ListenShelf(title: String, all: List<ListenEntry>, menu: ListenMenu,
     menu.open?.let { ListenMenuDialog(it, menu) }
 }
 
-/** "Markerad som färdig: Titel" med Ångra. På TV får Ångra fokus (kortet som hade fokus är borta). Försvinner efter 10 s utan fokus. */
+/**
+ * "Markerad som färdig: Titel" med Ångra (Fortsätt lyssna och Fortsätt titta). På TV får Ångra fokus (kortet som hade
+ * fokus är borta). Försvinner efter 10 s utan fokus.
+ */
 @Composable
-private fun ListenNoteRow(n: ListenMenu.Note, menu: ListenMenu) {
+private fun UndoNoteRow(n: ListenMenu.Note, busy: Boolean, onUndo: (Context) -> Unit, onHide: (ListenMenu.Note) -> Unit) {
     val ctx = LocalContext.current
     val fr = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
     LaunchedEffect(n.seq) { if (n.undo.isNotEmpty() && isTv(ctx)) runCatching { fr.requestFocus() } }
-    LaunchedEffect(n.seq, focused) { if (!focused) { delay(10_000); menu.hide(n) } }
+    LaunchedEffect(n.seq, focused) { if (!focused) { delay(10_000); onHide(n) } }
     Row(Modifier.padding(horizontal = 20.dp).padding(bottom = 8.dp).background(Surface2, RoundedCornerShape(10.dp)).padding(horizontal = 14.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(n.text, Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (n.undo.isNotEmpty()) TextButton(onClick = { menu.undo(ctx) }, enabled = !menu.busy,
+        if (n.undo.isNotEmpty()) TextButton(onClick = { onUndo(ctx) }, enabled = !busy,
             modifier = Modifier.focusRequester(fr).onFocusChanged { focused = it.isFocused }.focusRing(RoundedCornerShape(20.dp))) {
             Text(tr(R.string.undo), fontWeight = FontWeight.Bold)
         }
     }
 }
 
-/** Menyn för en post: de tre valen och Avbryt. På TV får första valet fokus. */
+/** Menyn för en post i Fortsätt lyssna: de tre valen och Avbryt */
 @Composable
 private fun ListenMenuDialog(e: ListenEntry, menu: ListenMenu) {
     val ctx = LocalContext.current
+    val choices = ListenMenuCore.choices(e.type)
+    ShelfMenuDialog(e.title ?: tr(if (e.type == "book") R.string.audiobook else R.string.podcast),
+        choices.map { c -> tr(when (c) {
+            ListenMenuCore.Choice.FINISHED -> R.string.listen_mark_finished
+            ListenMenuCore.Choice.NOT_STARTED -> R.string.listen_mark_not_started
+            ListenMenuCore.Choice.REMOVE -> R.string.listen_remove
+        }) }, menu.busy, onChoose = { i -> menu.choose(ctx, e, choices[i]) }, onDismiss = { menu.open = null })
+}
+
+/** Menyn för en titel i Fortsätt titta: de tre valen och Avbryt */
+@Composable
+private fun WatchMenuDialog(m: MediaItem, menu: WatchMenu) {
+    val ctx = LocalContext.current
+    val choices = WatchMenuCore.choices(m.kind)
+    ShelfMenuDialog(WatchMenu.label(m),
+        choices.map { c -> tr(when (c) {
+            WatchMenuCore.Choice.WATCHED -> R.string.watch_mark_watched
+            WatchMenuCore.Choice.UNWATCHED -> if (WatchMenuCore.unwatchedIsNotStarted(m.watched)) R.string.listen_mark_not_started else R.string.watch_mark_unwatched
+            WatchMenuCore.Choice.REMOVE -> R.string.watch_remove
+        }) }, menu.busy, onChoose = { i -> menu.choose(ctx, m, choices[i]) }, onDismiss = { menu.open = null })
+}
+
+/** Dialogen med en hyllas val och Avbryt. På TV får första valet fokus. */
+@Composable
+private fun ShelfMenuDialog(title: String, labels: List<String>, busy: Boolean, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
     val fr = remember { FocusRequester() }
-    LaunchedEffect(e) { runCatching { fr.requestFocus() } }
-    AlertDialog(onDismissRequest = { menu.open = null },
-        title = { Text(e.title ?: tr(if (e.type == "book") R.string.audiobook else R.string.podcast), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+    LaunchedEffect(title) { runCatching { fr.requestFocus() } }
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         text = {
             Column {
-                ListenMenuCore.choices(e.type).forEachIndexed { i, c ->
-                    val label = tr(when (c) {
-                        ListenMenuCore.Choice.FINISHED -> R.string.listen_mark_finished
-                        ListenMenuCore.Choice.NOT_STARTED -> R.string.listen_mark_not_started
-                        ListenMenuCore.Choice.REMOVE -> R.string.listen_remove
-                    })
-                    TextButton(onClick = { menu.choose(ctx, e, c) }, enabled = !menu.busy,
+                labels.forEachIndexed { i, label ->
+                    TextButton(onClick = { onChoose(i) }, enabled = !busy,
                         modifier = Modifier.fillMaxWidth().then(if (i == 0) Modifier.focusRequester(fr) else Modifier).focusRing(RoundedCornerShape(20.dp))) {
                         Text(label, Modifier.fillMaxWidth(), fontSize = 17.sp)
                     }
@@ -296,7 +411,7 @@ private fun ListenMenuDialog(e: ListenEntry, menu: ListenMenu) {
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = { menu.open = null }) { Text(tr(R.string.cancel)) } })
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) } })
 }
 
 /** Ladda ner en bok eller ett poddavsnitt (spelas sedan utan nät, även i bilen): knappen, förloppet, Nedladdad eller felet */

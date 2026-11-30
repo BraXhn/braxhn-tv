@@ -372,6 +372,8 @@
         "duration": "number", "position": "number" } },
     "ListenMark.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/ListenMenuCore.kt:11-14 (prev för Ångra: ListenMenuCore.undo)",
       "optional": { "ok": "boolean", "prev": { "optional": { "position": "number", "finished": "boolean", "played": "boolean", "hidden": "boolean" } } } },
+    "WatchReply.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/WatchMenuCore.kt:13 (position för Ångra efter Ta bort: WatchMenuCore.undo; /watched svarar bara ok)",
+      "optional": { "ok": "boolean", "position": "number" } },
     "ListenHide.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/ListenMenuCore.kt:14 (position för Ångra: ListenMenuCore.undo)",
       "optional": { "ok": "boolean", "position": "number", "kept": "boolean" } },
     "ComskipInfo.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Live.kt:65",
@@ -569,7 +571,9 @@
         "body": { "device": "kontrakt-ios", "entries": [{ "id": "kontrakt-ios-1", "at": "$nyss", "seconds": 30.5, "audio": false }, { "id": "kontrakt-ios-2", "at": "$nyss", "seconds": 12, "audio": true }] }, "svar": "@ScreenOfflineReply.ios" } },
     "POST /api/items/:id/watched": {
       "ios": { "källa": "apps/apple/Shared/DetailView.swift:137", "body": { "watched": false }, "svar": null },
-      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:295", "body": { "watched": false }, "svar": null } },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:374 (titelsidan, svaret läses inte), Api.kt:445 (menyn i Fortsätt titta: WatchMenuCore.kt:32-33, Extras.kt:176; Ångra skickar förra watched, WatchMenuCore.kt:48, Extras.kt:194)", "body": { "watched": false }, "svar": "@WatchReply.android" } },
+    "POST /api/items/:id/continue": {
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:445 (Ta bort från Fortsätt titta: WatchMenuCore.kt:34, Extras.kt:176; Ångra skickar hide: false med position, WatchMenuCore.kt:50-54, Extras.kt:194)", "body": { "hide": true }, "svar": "@WatchReply.android" } },
     "POST /api/items/:id/offline": {
       "ios": { "källa": "apps/apple/Shared/Offline.swift:616 (svaret läses inte)", "body": { "q": "480" }, "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Offline.kt:177 (svaret läses inte)", "body": { "q": "480" }, "svar": null } },
