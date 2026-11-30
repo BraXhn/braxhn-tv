@@ -18,6 +18,12 @@
     <string name="subtitle">Subtitle</string>
     <string name="subtitles">Subtitles</string>
     <string name="season_n">Season %1$d</string>
+    <!-- Speltid före start (RuntimeCore.kt) -->
+    <string name="runtime_hm">%1$d h %2$d min</string>
+    <string name="runtime_m">%1$d min</string>
+    <string name="runtime_left">%1$s left</string>
+    <string name="runtime_ends">ends at %1$s</string>
+    <string name="runtime_per_episode">about %1$s per episode</string>
     <string name="specials">Specials</string>
     <string name="episode">Episode</string>
     <string name="favorite">Favourite</string>
@@ -298,6 +304,10 @@
     <plurals name="episodes_n">
         <item quantity="one">%1$d episode</item>
         <item quantity="other">%1$d episodes</item>
+    </plurals>
+    <plurals name="seasons_n">
+        <item quantity="one">%1$d season</item>
+        <item quantity="other">%1$d seasons</item>
     </plurals>
     <plurals name="stars_n">
         <item quantity="one">%1$d star</item>

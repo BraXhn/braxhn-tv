@@ -558,6 +558,12 @@ fun DetailScreen(id: Int, push: (Screen) -> Unit) {
             ?: it.subtitles?.firstOrNull { s -> Api.subtitleLang.isNotEmpty() && s.lang == Api.subtitleLang && s.bitmap != true })
     }
 
+    // Speltid före start: sluttiden ("slutar 21:47") följer klockan medan sidan är öppen
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(30_000); now = System.currentTimeMillis() } }
+    val words = runtimeWords()
+    val runtime = if (it.isShow) null else it.runtimeInfo(now)
+    val leftLine = RuntimeCore.leftText(runtime, words, ::runtimeClock)
     // Temamusik enligt profilens val (låg volym, tonas ut när sidan lämnas)
     ThemeMusicEffect(it)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -567,8 +573,13 @@ fun DetailScreen(id: Int, push: (Screen) -> Unit) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (it.isEpisode) Text("${it.showTitle ?: ""} · ${it.sxe}", color = Color.Gray)
                     Text(it.title, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(listOfNotNull(it.year?.toString(), if (!it.isShow) formatDuration(it.duration) else it.episodes?.let { n -> plural(R.plurals.episodes_n, n) },
+                    // Film/avsnitt: "1 h 52 min"; serie: "3 säsonger · 24 avsnitt · ca 45 min per avsnitt" (RuntimeCore)
+                    val length = if (it.isShow) RuntimeCore.showText(RuntimeCore.show(it.seasons, it.episodes, it.episodeRuntime, it.children?.map { e -> e.season }), words)
+                        else RuntimeCore.lengthText(runtime, words)
+                    Text(listOfNotNull(it.year?.toString(), length.ifEmpty { null },
                         it.rating?.let { r -> "★ %.1f".format(r) }, it.hdr?.uppercase()).joinToString("  ·  "), color = Color.Gray)
+                    // Påbörjad och inte sedd: "38 min kvar · slutar 21:47"
+                    if (leftLine.isNotEmpty()) Text(leftLine, color = Color(0xFFCFD3DD), fontWeight = FontWeight.SemiBold)
                     it.overview?.let { o -> Text(o, color = Color(0xFFCFD3DD), maxLines = 6, overflow = TextOverflow.Ellipsis) }
                     // Rollista: regi/skapare och de första skådespelarna
                     castLine(it.cast)?.let { c -> Text(c, color = Color.Gray, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis) }
@@ -630,7 +641,10 @@ fun DetailScreen(id: Int, push: (Screen) -> Unit) {
                     PosterCard(e, landscape = true, width = 240, onClick = null)
                     Column(Modifier.weight(1f)) {
                         Text("${e.episode}. ${e.title}", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(formatDuration(e.duration) + if (e.watched == true) " · " + tr(R.string.watched) else "", color = Color.Gray)
+                        // Avsnittets längd och tid kvar (utan sluttid, så att raden är kort)
+                        val ei = e.runtimeInfo(now)
+                        Text(listOfNotNull(RuntimeCore.lengthText(ei, words).ifEmpty { null }, if (e.watched == true) tr(R.string.watched) else RuntimeCore.leftText(ei, words, ::runtimeClock, endsAt = false).ifEmpty { null })
+                            .joinToString(" · "), color = Color.Gray)
                         e.overview?.let { o -> Text(o, color = Color.Gray, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = 14.sp) }
                     }
                 }

@@ -16,6 +16,12 @@
     <string name="subtitle">Undertext</string>
     <string name="subtitles">Undertexter</string>
     <string name="season_n">Säsong %1$d</string>
+    <!-- Speltid före start (RuntimeCore.kt) -->
+    <string name="runtime_hm">%1$d h %2$d min</string>
+    <string name="runtime_m">%1$d min</string>
+    <string name="runtime_left">%1$s kvar</string>
+    <string name="runtime_ends">slutar %1$s</string>
+    <string name="runtime_per_episode">ca %1$s per avsnitt</string>
     <string name="specials">Special</string>
     <string name="episode">Avsnitt</string>
     <string name="favorite">Favorit</string>
@@ -296,6 +302,10 @@
     <plurals name="episodes_n">
         <item quantity="one">%1$d avsnitt</item>
         <item quantity="other">%1$d avsnitt</item>
+    </plurals>
+    <plurals name="seasons_n">
+        <item quantity="one">%1$d säsong</item>
+        <item quantity="other">%1$d säsonger</item>
     </plurals>
     <plurals name="stars_n">
         <item quantity="one">%1$d stjärna</item>

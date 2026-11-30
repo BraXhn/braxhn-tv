@@ -8,6 +8,15 @@
   Seriernas median räknas i en fråga per lista och sparas en stund i minnet: hela biblioteket med 3 000 serier ×
   30 avsnitt tar 55 ms (46 ms före ändringen), första gången efter en skanning 170 ms. `test/runtime.test.js`,
   docs/api.md.
+- **Android-appen (Google TV och bilen) visar hur lång en film eller serie är utan att man startar den.** Titelsidan
+  visar *1 h 52 min* för en film eller ett avsnitt och *3 säsonger · 24 avsnitt · ca 45 min per avsnitt* för en serie
+  (säsonger och avsnitt räknas utan specialavsnitt när det finns vanliga säsonger, som webben). Är filmen påbörjad
+  och inte sedd står *38 min kvar · slutar 21:47* under, med klockslaget efter enhetens 24-timmarsinställning (*9:47
+  PM* med 12-timmarsklocka). Avsnittslistan visar varje avsnitts längd och tid kvar, och filmkorten i hyllorna
+  längden efter året. Längden avrundas till närmaste minut (förut kapades den), tid kvar uppåt. Okänd längd visar
+  ingenting, och en äldre server utan `runtime` ger filens längd som förut. Reglerna i `RuntimeCore.kt` (JVM-test i
+  `RuntimeCoreTest.kt`, sju fall med midnatt, sommartid och vintertid), svenska och engelska texter.
+  `test/contracts/apps.json`: `runtime`, `episodeRuntime` och `seasons` i Android-appens MediaItem.
 
 ## 1.5.2 – 2026-11-30
 - **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret
