@@ -195,6 +195,14 @@ const FMP4_SEG = ['-f', 'segment', '-segment_format', 'mp4', '-segment_format_op
 export const GOP_SEC = 2;
 /** GOP-längd i bilder för källans bildfrekvens (okänd: 25) */
 export const gopFrames = (fps) => Math.max(2, Math.round(GOP_SEC * (Number(fps) > 0 ? Number(fps) : 25)));
+// SVT-AV1 håller inte taket strikt: i läget "CRF med tak" (-crf + -maxrate) styr den mot taket över flera bilder i
+// stället för att följa en buffert (VBV) som x264/x265, och -bufsize/-rc_init_occupancy stoppar inte topparna. I
+// testsamlingen (ffmpeg 7.1, SVT-AV1 2.x, 720p med taket 2000 kbit/s och BANDWIDTH 2392) låg AV1-segmenten upp till
+// 1,29 × taket (ensamma 1 s-segment 2717–2779 kbit/s, 2 s-fönster 2639). Därför får SVT-AV1 ett lägre tak än det
+// BANDWIDTH räknas från, så att BANDWIDTH förblir ett ärligt toppvärde. BANDWIDTH ändras inte: spelarnas val mellan
+// stegen (ABR, startsteget efter mätningen) blir detsamma som förut. Grafikkortens AV1-kodare följer taket och berörs inte.
+export const SVTAV1_CAP = 0.85;
+const svtCap = (br) => Math.round(br * SVTAV1_CAP);
 /** Kodarens argument. kind = nvenc/vaapi/qsv/none (processorn), br = bithastighetstak (kbit/s) eller null = kvalitetsstyrd.
  *  fps = källans bildfrekvens (GOP-längden för grafikkortets kodare). */
 export function encArgs(kind, vc, br, big, fps = null) {
@@ -224,10 +232,10 @@ export function encArgs(kind, vc, br, big, fps = null) {
   // låg ~10 % över BANDWIDTH (x265, 480p: 1,09–1,11 × BANDWIDTH → 0,91). Gäller varje start, även efter spolning.
   const init = br ? ['-rc_init_occupancy', Math.round(br / 2) + 'k'] : [];
   // x265/SVT-AV1: bufferten lika stor som taket – med dubbel buffert låg första segmentet över BANDWIDTH
-  const tight = br ? ['-maxrate', br + 'k', '-bufsize', br + 'k', ...init] : [];
-  if (vc === 'hevc') return ['-c:v', 'libx265', '-preset', process.env.X265_PRESET || (big ? 'superfast' : 'veryfast'), ...(br ? ['-crf', '26', ...tight] : ['-crf', '24']),
+  const tight = (b) => b ? ['-maxrate', b + 'k', '-bufsize', b + 'k', '-rc_init_occupancy', Math.round(b / 2) + 'k'] : [];
+  if (vc === 'hevc') return ['-c:v', 'libx265', '-preset', process.env.X265_PRESET || (big ? 'superfast' : 'veryfast'), ...(br ? ['-crf', '26', ...tight(br)] : ['-crf', '24']),
     '-profile:v', 'main', '-forced-idr', '1', '-x265-params', 'log-level=error:scenecut=0:open-gop=0:keyint=1000', ...tag];
-  if (vc === 'av1') return ['-c:v', 'libsvtav1', '-preset', process.env.SVTAV1_PRESET || (big ? '12' : '10'), ...(br ? ['-crf', '35', ...tight] : ['-crf', '32']),
+  if (vc === 'av1') return ['-c:v', 'libsvtav1', '-preset', process.env.SVTAV1_PRESET || (big ? '12' : '10'), ...(br ? ['-crf', '35', ...tight(svtCap(br))] : ['-crf', '32']),
     ...keys, '-svtav1-params', 'scd=0'];
   return ['-c:v', 'libx264', '-preset', process.env.X264_PRESET || (big ? 'superfast' : 'veryfast'), ...(br ? ['-crf', '23', ...cap, ...init] : ['-crf', '21']), '-profile:v', 'high', '-sc_threshold', '0'];
 }

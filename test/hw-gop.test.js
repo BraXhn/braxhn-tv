@@ -96,3 +96,35 @@ test('mekanismen i fMP4 (HEVC): libx265 med grafikkortets GOP utan tvingade nyck
   assert.ok(old[0] > 10 && old[0] < 10.6, `GOP 250: ${old}`);
   near(bounds(x265(g), { forced: false, fmp4: true }), [2, 4, 6, 12, 18], 'GOP 2 s');
 });
+
+// SVT-AV1 (processorn) håller inte taket strikt i läget "CRF med tak". Testsamlingen i CI (ffmpeg 7.1, SVT-AV1 2.x,
+// h264-2997-ac3 omkodat till AV1 720p: taket 2000 kbit/s, BANDWIDTH 2392) mätte upp till 2779 kbit/s för ett ensamt
+// 1 s-segment och 2639 för ett 2 s-fönster (gränsen 1,1 × BANDWIDTH = 2631). Video ≈ 2779 − 192 (ljud) ≈ 1,29 × taket.
+// BANDWIDTH ska vara ett ärligt toppvärde och behålls (ABR-valen ändras inte); SVT-AV1 får i stället ett lägre tak.
+test('kvalitetsgräns med SVT-AV1: kodarens tak ligger under det BANDWIDTH räknas från, så att topparna ryms', () => {
+  const it = { id: 1, duration: 600, streams: JSON.stringify([{ type: 'video', index: 0, codec: 'h264', width: 1920, height: 1080 }]) };
+  const bw = (vc, q = '720') => st.abrVariants(it, { q, mode: 'transcode', vc, audioMode: 'aac' })[0].bw;
+  // BANDWIDTH oförändrat: taket × 1,1 + ljud
+  assert.equal(bw('av1'), 2392000);
+  assert.equal(bw('hevc'), (2400 * 1.1 + 192) * 1000);
+  assert.equal(bw('h264'), (4000 * 1.1 + 192) * 1000);
+  const OVERSHOOT = 1.29; // uppmätt i CI (se ovan)
+  for (const q of ['1080', '720', '480', '360']) {
+    const br = st.videoKbps(q, 'av1');
+    const enc = st.encArgs('none', 'av1', br, false, 25);
+    const maxrate = parseInt(val(enc, '-maxrate'));
+    assert.equal(val(enc, '-crf'), '35', q);
+    assert.ok(maxrate < br, `${q}: SVT-AV1:s tak ${maxrate} ska ligga under ${br}`);
+    assert.equal(val(enc, '-bufsize'), maxrate + 'k', q);
+    assert.equal(val(enc, '-rc_init_occupancy'), Math.round(maxrate / 2) + 'k', q);
+    assert.ok(maxrate * OVERSHOOT + 192 <= bw('av1', q) / 1000, `${q}: ${Math.round(maxrate * OVERSHOOT + 192)} kbit/s över BANDWIDTH ${bw('av1', q) / 1000}`);
+  }
+  assert.equal(val(st.encArgs('none', 'av1', 2000, false, 25), '-maxrate'), '1700k');
+  // Utan kvalitetsgräns: inget tak
+  assert.equal(val(st.encArgs('none', 'av1', null, false, 25), '-maxrate'), undefined);
+  // x264/x265 och grafikkortens AV1 följer taket (VBV) och får det oförändrat
+  assert.equal(val(st.encArgs('none', 'h264', 2000, false, 25), '-maxrate'), '2000k');
+  assert.equal(val(st.encArgs('none', 'hevc', 2000, false, 25), '-maxrate'), '2000k');
+  assert.equal(val(st.encArgs('none', 'hevc', 2000, false, 25), '-rc_init_occupancy'), '1000k');
+  for (const kind of ['nvenc', 'vaapi', 'qsv']) assert.equal(val(st.encArgs(kind, 'av1', 2000, false, 25), '-maxrate'), '2000k', kind);
+});
