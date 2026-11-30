@@ -126,15 +126,34 @@ struct ItemDetailView: View {
                 Text(it.title).font(.largeTitle.bold()).lineLimit(2)
                 HStack(spacing: 12) {
                     if let y = it.year { Text(String(y)) }
-                    if !it.isShow { Text(formatDuration(it.duration)) }
-                    if let n = it.episodes, it.isShow { Text("\(n) avsnitt") }
+                    // Speltid före start (RuntimeCore): filmens eller avsnittets längd
+                    if !it.isShow, let l = RuntimeCore.amount(it.length, tr: L) { Text(l) }
                     if let r = it.rating { Label(String(format: "%.1f", r), systemImage: "star.fill") }
                     if let h = it.hdr { Text(h.uppercased()).font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).stroke()) }
                 }
                 .font(.subheadline).foregroundStyle(.secondary)
+                if it.isShow {
+                    // "3 säsonger · 24 avsnitt · ca 45 min per avsnitt"
+                    if let line = showLine(it) { Text(line).font(.subheadline).foregroundStyle(.secondary) }
+                } else {
+                    // "38 min kvar · slutar 21:47" när titeln är påbörjad; sluttiden följer klockan medan sidan är öppen
+                    TimelineView(.everyMinute) { ctx in
+                        if let line = RuntimeCore.progressLine(RuntimeCore.movie(runtime: it.length, position: it.position, watched: it.watched, now: ctx.date, tr: L)) {
+                            Text(line).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
             .padding()
         }
+    }
+
+    /// Seriens omfång: säsonger och avsnitt ur avsnittslistan som webben (utan specialavsnitt när det finns vanliga
+    /// säsonger), annars serverns seasons och episodes; avsnittslängden är serverns median (episodeRuntime)
+    private func showLine(_ it: MediaItem) -> String? {
+        let c = RuntimeCore.counts(seasonsOf: (it.children ?? []).map { $0.season })
+        return RuntimeCore.show(seasons: c?.seasons ?? it.seasons, episodes: c?.episodes ?? it.episodes,
+                                episodeRuntime: it.episodeRuntime.map(Double.init), tr: L)
     }
 
     private var headerHeight: CGFloat {
@@ -229,7 +248,9 @@ struct ItemDetailView: View {
                         PosterCard(item: e, landscape: true).frame(maxWidth: 250)
                         VStack(alignment: .leading, spacing: 4) {
                             Text("\(e.episode ?? 0). \(e.title)").font(.headline)
-                            Text(formatDuration(e.duration) + (e.watched == true ? " · " + L("Sedd") : "")).font(.caption).foregroundStyle(.secondary)
+                            // Avsnittets längd, tid kvar om det är påbörjat, eller Sedd (RuntimeCore)
+                            let line = RuntimeCore.episode(runtime: e.length, position: e.position, watched: e.watched, tr: L)
+                            if !line.isEmpty { Text(line).font(.caption).foregroundStyle(.secondary) }
                             if let o = e.overview { Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
                         }
                         Spacer()
