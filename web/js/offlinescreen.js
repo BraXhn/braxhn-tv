@@ -74,22 +74,33 @@ export function offlineSeconds(status, plays, nowMs) {
 }
 
 /**
+ * Regeln { daily, from, until } som gäller dagen d. Statusens egen dag (same): statusens (sluttiden med dagens extra
+ * tid). En annan dag: veckodagens regel ur week (index 0 = söndag, som Date.getDay och servern). Äldre servrar utan
+ * week: statusens regel utan extra tid.
+ */
+export function dayRule(s, d, same) {
+  if (same) return { daily: s.daily ?? null, from: s.from ?? null, until: s.until ?? null };
+  const w = Array.isArray(s.week) && s.week.length === 7 ? s.week[d.getDay()] : null;
+  if (w && typeof w === 'object') return { daily: Number.isFinite(w.daily) ? w.daily : null, from: w.from ?? null, until: w.until ?? null };
+  const u = toMin(s.until);
+  return { daily: s.daily ?? null, from: s.from ?? null, until: u == null ? null : hhmm(Math.max(0, u - (s.extra || 0))) };
+}
+
+/**
  * Får profilen spela nu, utan kontakt med servern? status = senaste svaret från /api/screentime (null eller utan
  * limited = ingen skärmtid: alltid ja), plays = posterna som inte lämnats in, extra = sekunder som spelats men inte
- * sparats än. Samma dag som statusen gäller dess tid kvar och klockslag (med extra tid); en ny dag samma dagliga gräns
- * och klockslag utan extra tid. Returnerar { allowed, left (sekunder, null = ingen gräns), reason: 'limit' | 'window'
- * | null, from, to } – from/to är klockslagen för meddelandet.
+ * sparats än. Samma dag som statusen gäller dess tid kvar och klockslag (med extra tid); en ny dag den veckodagens
+ * regel (dayRule) utan extra tid. Returnerar { allowed, left (sekunder, null = ingen gräns), reason: 'limit' |
+ * 'window' | null, from, to } – from/to är klockslagen för meddelandet.
  */
 export function gate(status, plays, nowMs = Date.now(), audio = false, extra = 0) {
   const ok = { allowed: true, left: null, reason: null, from: null, to: null };
   const s = status;
   if (!s || typeof s !== 'object' || !s.limited || (audio && !s.audio)) return ok;
-  const d = new Date(nowMs), same = s.day === localDay(d);
+  const d = new Date(nowMs), same = s.day === localDay(d), r = dayRule(s, d, same);
   const off = offlineSeconds(s, plays, nowMs) + Math.max(0, extra || 0);
-  const remaining = same ? (s.remaining == null ? null : s.remaining - off) : s.daily == null ? null : s.daily * 60 - off;
-  const from = toMin(s.from);
-  let until = toMin(s.until);
-  if (until != null && !same) until = Math.max(0, until - (s.extra || 0)); // statusens sluttid har dagens extra tid
+  const remaining = same ? (s.remaining == null ? null : s.remaining - off) : r.daily == null ? null : r.daily * 60 - off;
+  const from = toMin(r.from), until = toMin(r.until);
   const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
   let inWindow = true, windowLeft = null;
   if (from != null || until != null) {
@@ -98,7 +109,7 @@ export function gate(status, plays, nowMs = Date.now(), audio = false, extra = 0
     else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = Math.round(((nowMin >= f ? e + 1440 : e) - nowMin) * 60); }
   }
   if (remaining != null && remaining <= 0) return { ...ok, allowed: false, left: 0, reason: 'limit' };
-  if (!inWindow) return { ...ok, allowed: false, left: 0, reason: 'window', from: from != null ? s.from : null, to: until != null ? hhmm(until) : null };
+  if (!inWindow) return { ...ok, allowed: false, left: 0, reason: 'window', from: from != null ? r.from : null, to: until != null ? hhmm(until) : null };
   const left = remaining == null ? windowLeft : windowLeft == null ? Math.round(remaining) : Math.min(Math.round(remaining), windowLeft);
   return { ...ok, left };
 }

@@ -32,7 +32,11 @@ import javax.net.ssl.SSLHandshakeException
 /** Skärmtiden (GET /api/screentime, screenTime i framstegssvaret): message är serverns förklaring, left tiden kvar i spelaren (ScreenLeftCore), resten används utan nät (OfflineSync) */
 @Serializable data class ScreenTimeState(val allowed: Boolean = true, val message: String? = null, val limited: Boolean = true, val day: String? = null, val daily: Int? = null, val used: Double = 0.0, val extra: Int = 0, val remaining: Double? = null, val from: String? = null, val until: String? = null, val audio: Boolean = false,
     /** Sekunder kvar av det som tar slut först, dagens tid eller sluttiden (null = ingen gräns idag): spelarens "X min kvar" */
-    val left: Double? = null)
+    val left: Double? = null,
+    /** Veckans regler (index 0 = söndag, utan extra tid): en ny dag utan nät räknas med den dagens regel (ScreenClock.gate) */
+    val week: List<ScreenDayState>? = null)
+/** En veckodags regel i statusens week: daily i minuter, from/until "HH:MM" (null = ingen gräns) */
+@Serializable data class ScreenDayState(val daily: Int? = null, val from: String? = null, val until: String? = null)
 /** POST /api/items/:id/progress – stop = en vuxen/administratören stoppade uppspelningen eller skärmtiden är slut */
 @Serializable data class ProgressResult(val watched: Boolean = false, val stop: Boolean = false, val screenTime: ScreenTimeState? = null)
 

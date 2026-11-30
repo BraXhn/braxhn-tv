@@ -50,55 +50,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   starter, nollställer vid tryck/fjärrkontroll och visar *Tittar du fortfarande?* med samma inställning som webben
   (test av kärnan i varje app), och apparna har sovtimer för video som webben.
 
-### 2. Fel: *Markera som färdig/ej påbörjad* på boken som spelas ångras av spelaren inom 15 s
-
-- **Vad:** markeras en ljudbok (eller ett poddavsnitt) i Fortsätt lyssna medan den spelas i webbens musikfält, fortsätter
-  den att spela och nästa sparning (`spokenSave` var 15:e sekund, `web/js/audio.js`) skriver tillbaka positionen.
-  Uppmätt i Chrome (1.5.3, testserver, riktig mp3): *Markera som färdig* gav `finished true, position 0` och kortet
-  försvann; 20 s senare `finished false, position 150` och kortet var tillbaka. *Markera som ej påbörjad*: position 0
-  → 165 efter 17 s, kortet tillbaka. Valet tappas alltså tyst, och Ångra-raden ljuger. Apple-appen stoppar boken i
-  samma läge (CHANGELOG 1.5.3), webben gör det inte (`listenWatched`/`listenHide` i `web/js/ui/cardmenu.js` rör inte
-  `M.spoken`).
-- **Varför:** det vanligaste tillfället att markera en bok som färdig är när man just lyssnat ut den eller vill börja om –
-  ofta medan den fortfarande ligger i spelaren. Felet syns först senare som en bok som "inte går att ta bort".
-- **Filer:** `web/js/ui/cardmenu.js` (`listenWatched`, `listenHide`), `web/js/audio.js` (`M.spoken`, `spokenSave`,
-  `stopAudio`), samma knappar på boksidan (`#bdone`/`#bundone`, `web/js/views/books.js`) – kontrollera först om de
-  har samma fel.
-- **Klart när:** markeras boken/avsnittet som spelas stoppas (eller nollställs) spelaren först, och ett Chrome-test i
-  `test/web-listen-menu.test.js` spelar en riktig fil, markerar den som färdig och ej påbörjad och ser att servern
-  har samma läge 20 s senare; Ångra fungerar som förut.
-### 3. Fel: *Ångra* går inte att nå med fjärrkontrollen, och fokus försvinner efter Ångra
-
-- **Vad:** i TV-läge (`?tv=1`) går fokus efter *Ta bort från Fortsätt lyssna* till nästa kort (bra), men meddelandet med
-  *Ångra* går inte att nå: sex pil ned och tre pil höger gick genom korten, *Anpassa startsidan* och musikfältet till
-  tidslinjen utan att nå `.toast-act` (uppmätt i Chrome 1280×800). Med tangentbordet (fokus på knappen och Enter) ångras
-  det, men efter Ångra hamnar fokus på `body` (`hide()` i `toast`, `web/js/core.js`, gör meddelandet `inert` medan
-  knappen har fokus) och nästa pil går till första kortet på sidan (*Langfilmen*), inte kortet som kom tillbaka.
-  Samma meddelande används för *Ta bort från Fortsätt titta*, *Markera som sedd* m.fl. i kortmenyn. Android- och
-  Apple TV-appen ger *Ångra* fokus (CHANGELOG 1.5.3).
-- **Varför:** på TV:n är Ångra bara en text som försvinner efter 7 s; ett felaktigt tryck i menyn går inte att ta
-  tillbaka utan att öppna boken och lyssna eller gå via mobilen.
-- **Filer:** `web/js/core.js` (`toast`), `web/js/ui/cardmenu.js` (`undoToast`, `removeCard` – återställningen sätter
-  inte tillbaka fokus), `web/js/ui/spatial.js`.
-- **Klart när:** i TV-läge får *Ångra* fokus (eller nås med en pil) och efter Ångra står fokus på kortet som kom
-  tillbaka; Chrome-test med `?tv=1` i `test/web-listen-menu.test.js` (pilar och Enter, inga `focus()`-genvägar).
-
-### 4. Fel: skärmtid utan nät använder gårdagens regler en ny veckodag
-
-- **Vad:** skärmtiden kan ha egna regler per veckodag (`rules.days`, `server/screentime.js`), men statusen som sparas för
-  Nedladdat har bara dagens `daily`/`from`/`until`, och `gate` i `web/js/offlinescreen.js` använder dem för nästa dag
-  också. Kontrollerat med `gate` i Node (TZ=Europe/Stockholm): status från fredag (30 min, 19:00–20:00), lördag
-  10:00 → `allowed: false, reason: 'window'` fast lördagens regel kan vara hela dagen; lördag 19:30 → 30 min i stället
-  för lördagens gräns. Åt andra hållet släpps en strängare helgregel igenom. CHANGELOG 1.5.2 säger "samma regler som
-  apparna": `screenGate` i `apps/expo/src/offlinecore.ts` (och iOS/Android) – kontrollera först om de har samma lucka.
-- **Varför:** Nedladdat används mest på resan, ofta en fredag till söndag utan nät; barnet blir stoppat eller får titta
-  för länge just då.
-- **Filer:** `server/screentime.js` (status: skicka med veckodagarnas regler), `web/js/offlinescreen.js` (`gate`),
-  `test/screentime-nedladdning.test.js`, apparnas `screenGate`.
-- **Klart när:** en ny dag utan nät följer den dagens regel (fall: fredag → lördag med egen regel, söndag → måndag,
-  midnatt och 25 oktober 2026) i webben, och apparna har fått samma ändring eller en egen punkt.
-
-### 5. Ladda ner musik i apparna
+### 2. Ladda ner musik i apparna
 
 - **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
   och podd (`AudioDownloadCore.kt`, `OfflineAudio.kt`), Expo-appen `'movie' | 'episode' | 'book'` (`Kind` i
@@ -112,7 +64,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
   med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
 
-### 6. Låttexter i apparna
+### 3. Låttexter i apparna
 
 - **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
   har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
@@ -338,6 +290,10 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   markeras (som iPhone-appen); boksidans och poddsidans knappar också. Servern ignorerade redan offline-sparningar med
   äldre `at` (nu provat); en sparning utan `at` går inte att skilja från att lyssna vidare. Chrome med riktig mp3:
   utläst och ej påbörjad står kvar 20 s senare (före rättningen: inte utläst, position 165). Kvar: Chromecast (se Idéer).
+- 2026-11-30: Skärmtid utan nät följer veckodagens regel en ny dag (förut punkt 4 i *Näst på tur*), gren
+  `team/skarmtid-veckodag-2026-11-30`. Servern skickar `week` i statusen; webbens `gate`, Expos `screenGate`, Androids
+  och iPhones `ScreenClock.gate` tar dagens regel. Före: fredagsstatus (30 min, 19–20) gav lördag 10:00
+  `reason: 'window'`; nu 120 min. Test i webben, Expo, Android (JVM, kört lokalt) och iOS (XCTest, körs i `apple.yml`).
 - 2026-11-30: Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (förut punkt 3 i *Näst på tur*), gren
   `team/expo-las-2026-11-30`. Kontrollerat i `expo-audio` 58.0.12: en `AudioPlayer` säger alltid att nästa/föregående
   saknas (`supportsNextTrack` false i `ios/MediaController.swift` rad 25–31 och `android/.../LockScreenPlayable.kt` rad

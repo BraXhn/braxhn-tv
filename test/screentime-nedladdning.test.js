@@ -184,3 +184,68 @@ test('webben utan kontakt: gate följer senaste statusen minus det som spelats h
   assert.equal(scr.gate(dst, scr.addTime([], late, 40), late + 1000).left, 3560);
   assert.equal(scr.gate(dst, scr.addTime([], new Date(2026, 9, 24, 23, 59, 30).getTime(), 40), late).left, 3600, 'i går räknas inte');
 });
+
+// Felet: statusen hade bara dagens regel, så en ny veckodag utan nät fick gårdagens (fredagens 30 min 19–20 stoppade
+// lördag 10:00 fast lördagen har en egen regel). Nu skickar servern veckans regler (week, index 0 = söndag) och gate
+// tar dagens.
+// Standard 60 min; fredag 30 min 19:00–20:00; lördag 120 min fram till 21:00; söndag 20 min 07:00–19:00
+const WEEK_RULES = { daily: 60, days: { 5: { daily: 30, from: '19:00', until: '20:00' }, 6: { daily: 120, until: '21:00' }, 0: { daily: 20, from: '07:00', until: '19:00' } } };
+test('servern skickar veckans regler (week) i statusen, utan extra tid', async () => {
+  const k = profile(WEEK_RULES);
+  screen.addExtra(k.uid, 15, new Date(2026, 10, 27, 19, 10));
+  const s = screen.status(k.uid, new Date(2026, 10, 27, 19, 10)); // fredag
+  assert.equal(s.until, '20:15', 'dagens sluttid har extra tid');
+  assert.equal(s.week.length, 7);
+  assert.deepEqual(s.week[5], { daily: 30, from: '19:00', until: '20:00' }, 'fredag utan extra tid');
+  assert.deepEqual(s.week[6], { daily: 120, from: null, until: '21:00' });
+  assert.deepEqual(s.week[0], { daily: 20, from: '07:00', until: '19:00' });
+  assert.deepEqual(s.week[1], { daily: 60, from: null, until: null }, 'måndag: standardvärdena');
+  const r = await (await get('/api/screentime', k)).json();
+  assert.equal(r.week.length, 7, 'GET /api/screentime har week');
+  assert.equal(screen.status(profile(null).uid), null);
+});
+
+test('webben utan kontakt: en ny veckodag följer den dagens regel (fredag → lördag, söndag → måndag, midnatt)', () => {
+  const k = profile(WEEK_RULES);
+  const at = (day, h, m = 0, s = 0) => new Date(2026, 10, day, h, m, s).getTime(); // 27 = fredag … 30 = måndag
+  const fri = screen.status(k.uid, new Date(at(27, 19, 10)));
+  // Lördag: egen regel (120 min, fram till 21:00) – förut stoppade fredagens 19–20 klockan 10
+  assert.deepEqual(scr.gate(fri, [], at(28, 10)), { allowed: true, left: 7200, reason: null, from: null, to: null });
+  assert.equal(scr.gate(fri, [], at(28, 19, 30)).left, 5400, 'lördag 19:30: fram till 21:00, inte fredagens 30 min');
+  assert.deepEqual(scr.gate(fri, [], at(28, 21, 30)), { allowed: false, left: 0, reason: 'window', from: null, to: '21:00' });
+  // Midnatt: fredagens tid är slut 23:59:59, lördagen börjar 00:00:00 med lördagens regel
+  const spent = { ...fri, remaining: 0, allowed: false, reason: 'limit' };
+  assert.equal(scr.gate(spent, [], at(27, 23, 59, 59)).allowed, false);
+  assert.deepEqual(scr.gate(spent, [], at(28, 0, 0, 0)), { allowed: true, left: 7200, reason: null, from: null, to: null });
+  // Söndag är strängare än lördag (20 min, 07–19): släpps inte igenom med lördagens regel
+  const sat = screen.status(k.uid, new Date(at(28, 12)));
+  assert.equal(scr.gate(sat, [], at(29, 19, 30)).reason, 'window');
+  assert.equal(scr.gate(sat, [], at(29, 12)).left, 1200);
+  // Söndag → måndag: standardvärdena (60 min, inga klockslag)
+  const sun = screen.status(k.uid, new Date(at(29, 12)));
+  assert.equal(scr.gate(sun, [], at(30, 12)).left, 3600);
+  assert.equal(scr.gate(sun, [], at(30, 20)).allowed, true);
+  // Flera dagar utan nät: veckan räcker, även nästa fredag
+  assert.equal(scr.gate(sun, [], new Date(2026, 11, 4, 19, 30).getTime()).left, 1800);
+  // Tid som spelats här samma dag räknas av från den dagens gräns
+  assert.equal(scr.gate(fri, scr.addTime([], at(28, 9, 59, 50), 40), at(28, 10)).left, 7160);
+  // Äldre server (ingen week) eller trasig week: som förut, samma regel som statusens dag
+  const old = { ...fri }; delete old.week;
+  assert.equal(scr.gate(old, [], at(28, 10)).reason, 'window');
+  assert.equal(scr.gate({ ...fri, week: [1, 2] }, [], at(28, 10)).reason, 'window');
+});
+
+test('webben utan kontakt: veckodagens regel när sommartiden börjar (29 mars) och slutar (25 oktober 2026)', () => {
+  const k = profile(WEEK_RULES);
+  for (const [mon, satDay] of [[2, 28], [9, 24]]) { // lördag före söndagen då klockan ställs om
+    const sat = screen.status(k.uid, new Date(2026, mon, satDay, 20));
+    const sun = (h, m = 0) => new Date(2026, mon, satDay + 1, h, m).getTime();
+    assert.equal(new Date(sun(12)).getDay(), 0);
+    assert.equal(scr.gate(sat, [], sun(1, 30)).reason, 'window', 'natten efter midnatt: söndagens 07–19');
+    assert.equal(scr.gate(sat, [], sun(12)).left, 1200, 'söndagens 20 min');
+    assert.equal(scr.gate(sat, [], sun(20)).reason, 'window', 'inte lördagens 21:00');
+    // En post från lördag kväll över midnatt: bara söndagens del räknas
+    const plays = scr.addTime([], sun(0, 0) + 20e3, 40);
+    assert.equal(scr.gate(sat, plays, sun(12)).left, 1180);
+  }
+});

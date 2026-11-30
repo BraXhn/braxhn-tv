@@ -70,12 +70,18 @@ export function setRules(uid, rules) {
   return r;
 }
 
-/** Dagens regler: veckodagens värden ersätter standardvärdena */
+/** Regeln för veckodagen wd (0 = söndag): veckodagens värden ersätter standardvärdena */
+const dayRule = (rules, wd) => {
+  const o = rules.days?.[wd] || {};
+  return { daily: o.daily ?? rules.daily ?? null, from: o.from ?? rules.from ?? null, until: o.until ?? rules.until ?? null };
+};
+/** Dagens regler */
 export function rulesToday(rules, d = new Date()) {
   if (!rules) return null;
-  const o = rules.days?.[d.getDay()] || {};
-  return { daily: o.daily ?? rules.daily ?? null, from: o.from ?? rules.from ?? null, until: o.until ?? rules.until ?? null, audio: !!rules.audio };
+  return { ...dayRule(rules, d.getDay()), audio: !!rules.audio };
 }
+/** Veckans regler (index 0 = söndag, utan extra tid): appar och webben räknar en ny dag utan nät med dem */
+export const weekRules = (rules) => Array.from({ length: 7 }, (_, wd) => dayRule(rules, wd));
 
 // ---------- förbrukad tid ----------
 const usage = new Map(); // uid -> { day, seconds, extra }
@@ -337,6 +343,7 @@ export function streamMeter(tick, now = Date.now(), bytes = 0) {
 /**
  * Status för användaren just nu. null = ingen skärmtid inställd.
  * allowed: får titta nu; remaining: sekunder kvar (null = ingen daglig gräns); reason: 'limit' | 'window'.
+ * week: veckans regler [{ daily, from, until }] (index 0 = söndag) – för en ny dag utan nät (web/js/offlinescreen.js).
  */
 export function status(uid, d = new Date()) {
   const rules = rulesFor(uid);
@@ -355,7 +362,8 @@ export function status(uid, d = new Date()) {
     else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = Math.round(((nowMin >= f ? e + 1440 : e) - nowMin) * 60); }
   }
   const out = { limited: true, day: localDay(d), weekday: DAYS[d.getDay()], daily: t.daily, used: Math.round(u.seconds), extra: u.extra,
-    remaining, from: t.from, until: until != null ? hhmm(until) : null, audio: t.audio, allowed: true, reason: null, message: null, left: null };
+    remaining, from: t.from, until: until != null ? hhmm(until) : null, audio: t.audio, allowed: true, reason: null, message: null, left: null,
+    week: weekRules(rules) };
   out.left = remaining == null ? windowLeft : windowLeft == null ? remaining : Math.min(remaining, windowLeft);
   if (remaining != null && remaining <= 0) Object.assign(out, { allowed: false, reason: 'limit', left: 0 });
   else if (!inWindow) Object.assign(out, { allowed: false, reason: 'window', left: 0 });

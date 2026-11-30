@@ -254,8 +254,9 @@ Servern bestämmer, som för allt annat. Det här gäller:
 Det här **kan inte** upprätthållas utan nät:
 
 - Tiden som spelats utan nät räknas på servern först när nätet är tillbaka. Tills dess vet andra enheter inte om den.
-- En ny dag utan nät gäller samma dagliga gräns och klockslag som senast, utan extra tid – veckodagarnas egna regler och
-  ändringar som en vuxen gjort efteråt känner appen inte till förrän den har nät igen.
+- En ny dag utan nät gäller den veckodagens gräns och klockslag ur den senaste statusen (`week`), utan extra tid –
+  ändringar som en vuxen gjort efteråt känner appen inte till förrän den har nät igen. Mot en äldre server utan `week`
+  gäller samma dagliga gräns och klockslag som senast.
 - En vuxen kan inte stoppa uppspelningen på distans, och en åldersgräns som sänkts gäller nedladdade titlar först när
   servern svarar.
 - Telefonens klocka går att ställa om.

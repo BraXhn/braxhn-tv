@@ -3,7 +3,8 @@ import Foundation
 // Nedladdningar per server och profil, positioner som väntar på nätet och skärmtiden utan nät – utan filer, nät eller
 // SwiftUI. Samma regler som Android-appen (apps/automotive/.../DownloadCore.kt och OfflineCore.kt ProgressQueue och
 // ScreenClock) och Expo-appen (apps/expo/src/offlinecore.ts scopeOf, progressRequest, ackSent, screenGate). Filerna, bakgrundssessionen och anropen sköter
-// Offline.swift. Swift kompileras inte här: test/apple-offline.test.js kontrollerar reglerna statiskt.
+// Offline.swift. Reglerna kontrolleras statiskt i test/apple-offline.test.js; skärmtiden utan nät (ScreenClock) provas
+// också i Tests/OfflineCoreTests.swift (målet CoreTests).
 
 /// En nedladdad titel. file = filens namn i profilens mapp (Downloads/<server>-<profil>/)
 struct DownloadRecord: Codable, Identifiable, Hashable {
@@ -200,7 +201,8 @@ enum DownloadAccess {
 /// Serverns status (GET /api/screentime, screenTime i framstegssvaret). remaining och used i sekunder, daily i minuter.
 /// Fält som saknas (t.ex. { limited: false }) får sina standardvärden. allowed och left (sekunder kvar: det som tar slut
 /// först av dagens tid och sluttiden; saknas hos äldre servrar) visar tiden kvar i spelaren (ScreenLeftCore) – räkningen
-/// utan nät (ScreenClock.gate) använder dem inte.
+/// utan nät (ScreenClock.gate) använder dem inte. week = veckans regler (index 0 = söndag, utan extra tid; saknas hos
+/// äldre servrar): en ny dag utan nät räknas med den dagens regel.
 struct ScreenStatus: Codable, Equatable {
     var limited: Bool
     var day: String?
@@ -213,10 +215,11 @@ struct ScreenStatus: Codable, Equatable {
     var audio: Bool
     var allowed: Bool?
     var left: Double?
+    var week: [ScreenDay]?
 
     init(limited: Bool = false, day: String? = nil, daily: Int? = nil, used: Double = 0, extra: Int = 0,
          remaining: Double? = nil, from: String? = nil, until: String? = nil, audio: Bool = false,
-         allowed: Bool? = nil, left: Double? = nil) {
+         allowed: Bool? = nil, left: Double? = nil, week: [ScreenDay]? = nil) {
         self.limited = limited
         self.day = day
         self.daily = daily
@@ -228,9 +231,10 @@ struct ScreenStatus: Codable, Equatable {
         self.audio = audio
         self.allowed = allowed
         self.left = left
+        self.week = week
     }
 
-    private enum CodingKeys: String, CodingKey { case limited, day, daily, used, extra, remaining, from, until, audio, allowed, left }
+    private enum CodingKeys: String, CodingKey { case limited, day, daily, used, extra, remaining, from, until, audio, allowed, left, week }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -250,6 +254,31 @@ struct ScreenStatus: Codable, Equatable {
         audio = (try? c.decodeIfPresent(Bool.self, forKey: .audio)) ?? false
         allowed = try? c.decodeIfPresent(Bool.self, forKey: .allowed)
         left = num(.left)
+        week = try? c.decodeIfPresent([ScreenDay].self, forKey: .week)
+    }
+}
+
+/// En veckodags regel i statusens week: daily i minuter, from/until "HH:MM" (nil = ingen gräns)
+struct ScreenDay: Codable, Equatable {
+    var daily: Int?
+    var from: String?
+    var until: String?
+
+    init(daily: Int? = nil, from: String? = nil, until: String? = nil) {
+        self.daily = daily
+        self.from = from
+        self.until = until
+    }
+
+    private enum CodingKeys: String, CodingKey { case daily, from, until }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let i = try? c.decodeIfPresent(Int.self, forKey: .daily) { daily = i }
+        else if let d = try? c.decodeIfPresent(Double.self, forKey: .daily) { daily = Int(d.rounded()) }
+        else { daily = nil }
+        from = try? c.decodeIfPresent(String.self, forKey: .from)
+        until = try? c.decodeIfPresent(String.self, forKey: .until)
     }
 }
 
@@ -307,10 +336,19 @@ enum ScreenClock {
         return c
     }
 
+    /// Regeln som gäller dagen med veckodagen weekday (0 = söndag). Statusens egen dag (same): statusens (sluttiden med
+    /// dagens extra tid). En annan dag: veckodagens regel ur week. Äldre servrar utan week: statusens regel utan extra
+    /// tid. Samma regel som Android-appens dayRule, webbens dayRule och Expo-appens screenDay.
+    static func dayRule(_ s: ScreenStatus, weekday: Int, same: Bool) -> ScreenDay {
+        if same { return ScreenDay(daily: s.daily, from: s.from, until: s.until) }
+        if let w = s.week, w.count == 7, (0..<7).contains(weekday) { return w[weekday] }
+        return ScreenDay(daily: s.daily, from: s.from, until: toMin(s.until).map { hhmm(max(0, $0 - s.extra)) }) // statusens sluttid har dagens extra tid
+    }
+
     /**
-     * Samma dag som statusen gäller dess tid kvar och klockslag (med dagens extra tid); en ny dag samma dagliga gräns
-     * och klockslag utan extra tid – veckodagarnas egna regler känner appen inte till utan nät. Klockslagen följer
-     * väggklockan (som servern); tiden kvar till sluttiden räknas i riktig tid, så att sommartiden blir rätt.
+     * Samma dag som statusen gäller dess tid kvar och klockslag (med dagens extra tid); en ny dag den veckodagens regel
+     * (dayRule) utan extra tid. Klockslagen följer väggklockan (som servern); tiden kvar till sluttiden räknas i riktig
+     * tid, så att sommartiden blir rätt.
      */
     static func gate(_ c: ScreenCache?, now: Date, calendar cal: Calendar = ScreenClock.calendar(), audio: Bool = false) -> ScreenGate {
         guard let c else { return ok }
@@ -318,11 +356,12 @@ enum ScreenClock {
         if !s.limited || (audio && !s.audio) { return ok }
         let day = localDay(now, cal)
         let same = s.day == day
+        let weekday = (cal.component(.weekday, from: now) + 6) % 7 // söndag = 0, som servern
+        let rule = dayRule(s, weekday: weekday, same: same)
         let off = c.offDay == day ? c.offSeconds : 0
-        let remaining: Double? = same ? s.remaining.map { $0 - off } : s.daily.map { Double($0) * 60 - off }
-        let from = toMin(s.from)
-        var until = toMin(s.until)
-        if let u = until, !same { until = max(0, u - s.extra) } // statusens sluttid har dagens extra tid
+        let remaining: Double? = same ? s.remaining.map { $0 - off } : rule.daily.map { Double($0) * 60 - off }
+        let from = toMin(rule.from)
+        let until = toMin(rule.until)
         let hms = cal.dateComponents([.hour, .minute, .second], from: now)
         let nowMin = Double((hms.hour ?? 0) * 60 + (hms.minute ?? 0)) + Double(hms.second ?? 0) / 60
         var inWindow = true
@@ -338,14 +377,13 @@ enum ScreenClock {
                 if inWindow, until != nil { windowLeft = secondsTo(now, days: nowMin >= Double(f) ? 1 : 0, minutes: e, cal) }
             }
         }
-        let weekday = (cal.component(.weekday, from: now) + 6) % 7 // söndag = 0, som servern
         if let r = remaining, r <= 0 {
             let used = (same ? s.used : 0) + off
-            let total = (s.daily ?? 0) + (same ? s.extra : 0)
+            let total = (rule.daily ?? 0) + (same ? s.extra : 0)
             return ScreenGate(allowed: false, left: 0, reason: "limit", usedMinutes: Int((used / 60).rounded()), totalMinutes: total, weekday: weekday)
         }
         if !inWindow {
-            return ScreenGate(allowed: false, left: 0, reason: "window", from: s.from, until: until.map { hhmm($0) } ?? s.until, weekday: weekday)
+            return ScreenGate(allowed: false, left: 0, reason: "window", from: rule.from, until: until.map { hhmm($0) } ?? rule.until, weekday: weekday)
         }
         let r = remaining.map { Int($0.rounded()) }
         let left: Int?

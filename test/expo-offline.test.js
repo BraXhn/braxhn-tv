@@ -298,6 +298,57 @@ test('skärmtid utan nät: tid kvar, klockslag, ny dag och ljud', { skip }, () =
   assert.equal(c.screenGate(night, at(1, 30)).left, 1800);
 });
 
+// Felet: en ny veckodag utan nät fick gårdagens regel (fredagens 30 min 19–20 stoppade lördag 10:00). Servern skickar
+// veckans regler (week, index 0 = söndag) och screenGate tar dagens – samma fall som webbens gate
+// (test/screentime-nedladdning.test.js). Standard 60 min; fredag 30 min 19–20; lördag 120 min till 21; söndag 20 min 07–19.
+const WEEK = [{ daily: 20, from: '07:00', until: '19:00' }, { daily: 60, from: null, until: null }, { daily: 60, from: null, until: null },
+  { daily: 60, from: null, until: null }, { daily: 60, from: null, until: null }, { daily: 30, from: '19:00', until: '20:00' }, { daily: 120, from: null, until: '21:00' }];
+const dayStatus = (day, wd, extra = 0) => ({ limited: true, day, daily: WEEK[wd].daily, used: 0, extra, remaining: (WEEK[wd].daily + extra) * 60,
+  from: WEEK[wd].from, until: WEEK[wd].until, audio: false, allowed: true, week: WEEK });
+test('skärmtid utan nät: en ny veckodag följer den dagens regel (fredag → lördag, söndag → måndag, midnatt)', { skip }, () => {
+  const at = (day, h, m = 0, s = 0) => new Date(2026, 10, day, h, m, s); // 27 = fredag … 30 = måndag
+  const fri = c.freshScreen(dayStatus('2026-11-27', 5));
+  assert.deepEqual(c.screenGate(fri, at(28, 10)), { allowed: true, left: 7200, message: '' }, 'lördag 10: lördagens regel');
+  assert.equal(c.screenGate(fri, at(28, 19, 30)).left, 5400, 'lördag 19:30: fram till 21:00');
+  assert.match(c.screenGate(fri, at(28, 21, 30)).message, /fram till 21:00/);
+  // Midnatt: fredagens tid slut 23:59:59, lördagen börjar 00:00:00
+  const spent = c.freshScreen({ ...dayStatus('2026-11-27', 5), remaining: 0, allowed: false });
+  assert.equal(c.screenGate(spent, at(27, 23, 59, 59)).allowed, false);
+  assert.deepEqual(c.screenGate(spent, at(28, 0, 0, 0)), { allowed: true, left: 7200, message: '' });
+  // Söndag strängare än lördag; söndag → måndag standardvärdena; flera dagar (nästa fredag)
+  const sat = c.freshScreen(dayStatus('2026-11-28', 6));
+  assert.match(c.screenGate(sat, at(29, 19, 30)).message, /mellan 07:00 och 19:00/);
+  assert.equal(c.screenGate(sat, at(29, 12)).left, 1200);
+  const sun = c.freshScreen(dayStatus('2026-11-29', 0));
+  assert.equal(c.screenGate(sun, at(30, 12)).left, 3600);
+  assert.equal(c.screenGate(sun, at(30, 20)).allowed, true);
+  assert.equal(c.screenGate(sun, new Date(2026, 11, 4, 19, 30)).left, 1800);
+  // Extra tid gäller bara statusens dag; tid spelad här räknas av från dagens gräns
+  const ex = c.freshScreen({ ...dayStatus('2026-11-27', 5, 30), until: '20:30' });
+  assert.equal(c.screenGate(ex, at(27, 20, 10)).left, 1200);
+  assert.equal(c.screenGate(c.addOfflineTime(fri, at(28, 10), 40), at(28, 10)).left, 7160);
+  // Äldre server utan week (eller trasig): som förut
+  const { week, ...old } = dayStatus('2026-11-27', 5);
+  assert.equal(c.screenGate(c.freshScreen(old), at(28, 10)).allowed, false);
+  assert.equal(c.screenGate(c.freshScreen({ ...old, week: [1] }), at(28, 10)).allowed, false);
+  // En gammal sparad cache (list.json) läses med week
+  assert.equal(c.screenGate(c.readScreen(JSON.parse(JSON.stringify(fri))), at(28, 10)).left, 7200);
+});
+
+test('skärmtid utan nät: veckodagens regel när sommartiden börjar (29 mars) och slutar (25 oktober 2026)', { skip }, () => {
+  for (const [mon, satDay] of [[2, 28], [9, 24]]) {
+    const sat = c.freshScreen(dayStatus(`2026-${String(mon + 1).padStart(2, '0')}-${satDay}`, 6));
+    const sun = (h, m = 0) => new Date(2026, mon, satDay + 1, h, m);
+    assert.equal(sun(12).getDay(), 0);
+    assert.equal(c.screenGate(sat, sun(1, 30)).allowed, false, 'efter midnatt: söndagens 07–19');
+    assert.equal(c.screenGate(sat, sun(12)).left, 1200);
+    assert.equal(c.screenGate(sat, sun(20)).allowed, false, 'inte lördagens 21:00');
+    // En post från lördag kväll över midnatt: bara söndagens del räknas
+    const p = c.addOfflineTime(sat, new Date(sun(0).getTime() + 20e3), 40);
+    assert.equal(c.screenGate(p, sun(12)).left, 1180);
+  }
+});
+
 test('skärmtid utan nät: en post per uppspelning, ny efter paus och varje timme, delad vid midnatt', { skip }, () => {
   const T = (h, m = 0, s = 0, day = 26) => new Date(2026, 10, day, h, m, s);
   const sec = (d) => Math.round(d.getTime() / 1000);
