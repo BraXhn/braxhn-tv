@@ -15,26 +15,45 @@ import Foundation
 // Kortet visar också vad som kommer: bild, S1 · A2 och namnet (nextEpisode i /api/items/:id, som webbens nextCard i
 // web/js/player/video.js). Saknas fältet (äldre server, nedladdad titel utan nät) visas bara rubriken. Testas i
 // test/apple-skip.test.js.
+// *Tittar du fortfarande?* (kontots val autoNext.stillWatching, som webbens stillWatchingDue i web/js/player/autoskip.js
+// och Expo-appens i apps/expo/src/skipcore.ts): har nästa avsnitt startat av sig självt så många gånger i rad, eller har
+// ingen rört något på länge, visar kortet frågan i stället för nedräkningen. Streak räknar; pauseIsActivity och
+// userAction avgör vad som räknas som att någon rört spelaren. Testas i Tests/NextCoreTests.swift (samma fall som
+// webben) och test/apple-still-watching.test.js.
 
-/// autoNext i svaret från /playback. countdown tas emot som heltal, decimaltal eller text (som webbens parseInt), och
-/// ett fält med fel typ ger nil i stället för att hela svaret inte går att läsa.
+/// autoNext i svaret från /playback. countdown, stillWatching och stillWatchingMinutes tas emot som heltal, decimaltal
+/// eller text (som webbens parseInt), och ett fält med fel typ ger nil i stället för att hela svaret inte går att läsa.
+/// stillWatching = automatiska avsnitt i rad innan frågan (0 = aldrig), stillWatchingMinutes = minuter utan aktivitet
+/// (saknas = 150, 0 = bara antalet). En äldre server utan stillWatching frågar aldrig.
 struct AutoNext: Decodable, Equatable {
     var enabled: Bool?
     var countdown: Double?
+    var stillWatching: Double?
+    var stillWatchingMinutes: Double?
 
-    init(enabled: Bool? = nil, countdown: Double? = nil) {
+    init(enabled: Bool? = nil, countdown: Double? = nil, stillWatching: Double? = nil, stillWatchingMinutes: Double? = nil) {
         self.enabled = enabled
         self.countdown = countdown
+        self.stillWatching = stillWatching
+        self.stillWatchingMinutes = stillWatchingMinutes
     }
 
-    private enum CodingKeys: String, CodingKey { case enabled, countdown }
+    private enum CodingKeys: String, CodingKey { case enabled, countdown, stillWatching, stillWatchingMinutes }
 
     init(from decoder: Decoder) throws {
         guard let c = try? decoder.container(keyedBy: CodingKeys.self) else { return }
         enabled = try? c.decodeIfPresent(Bool.self, forKey: .enabled)
-        if let i = try? c.decodeIfPresent(Int.self, forKey: .countdown) { countdown = Double(i) }
-        else if let d = try? c.decodeIfPresent(Double.self, forKey: .countdown) { countdown = d }
-        else if let s = try? c.decodeIfPresent(String.self, forKey: .countdown) { countdown = NextCore.leadingInt(s).map(Double.init) }
+        countdown = Self.numeric(c, .countdown)
+        stillWatching = Self.numeric(c, .stillWatching)
+        stillWatchingMinutes = Self.numeric(c, .stillWatchingMinutes)
+    }
+
+    /// Ett tal som heltal, decimaltal eller text ("12" → 12, "x" → nil); fel typ eller null ger nil
+    private static func numeric(_ c: KeyedDecodingContainer<CodingKeys>, _ k: CodingKeys) -> Double? {
+        if let i = try? c.decodeIfPresent(Int.self, forKey: k) { return Double(i) }
+        if let d = try? c.decodeIfPresent(Double.self, forKey: k) { return d }
+        if let s = try? c.decodeIfPresent(String.self, forKey: k) { return NextCore.leadingInt(s).map(Double.init) }
+        return nil
     }
 }
 
@@ -97,14 +116,83 @@ enum NextCore {
         /// Kortet: auto = "Nästa avsnitt om N s" med Spela nu och Avbryt; annars "Nästa avsnitt" utan nedräkning med
         /// Spela nu och Stäng (seconds = 0)
         case card(seconds: Int, auto: Bool)
+        /// Nästa avsnitt skulle ha startat av sig självt, men kortet frågar "Tittar du fortfarande?" med Fortsätt titta
+        /// och Stäng (stillWatchingDue)
+        case still
     }
 
-    /// Som webben och Android-appens SkipCore.atEnd. known = false: valet är inte känt (nedladdad titel utan /playback)
-    static func end(_ n: AutoNext?, hasNext: Bool, known: Bool = true) -> End {
+    /// Som webbens onEnded och Android-appens SkipCore.atEnd. known = false: valet är inte känt (nedladdad titel utan
+    /// /playback). still = stillWatchingDue: frågan i stället för nedräkningen eller starten direkt.
+    static func end(_ n: AutoNext?, hasNext: Bool, known: Bool = true, still: Bool = false) -> End {
         guard let p = plan(n, hasNext: hasNext) else { return .close }
         guard known, p.auto else { return .card(seconds: 0, auto: false) }
+        if still { return .still }
         return p.seconds == 0 ? .next : .card(seconds: p.seconds, auto: true)
     }
+
+    // MARK: Tittar du fortfarande?
+
+    /// Minuter utan aktivitet innan frågan när servern inte skickar stillWatchingMinutes (som webbens STILL_MINUTES)
+    static let stillMinutes = 150
+    /// Sekunder efter appens egen spolning eller paus (startpositionen, hoppa över intro, omstart vid spolning) då ett
+    /// hopp eller en paus inte räknas som användarens (som Expo-appens SELF_SEEK_MS)
+    static let selfQuiet = 3.0
+
+    /// Automatiska starter av nästa avsnitt (nedräkningen i slutet, starten direkt, eftertexternas hopp) sedan någon
+    /// senast rörde skärmen, reglagen eller fjärrkontrollen, pausade eller spolade, och när det var. En ny spelare
+    /// (startad med ett tryck) börjar om.
+    struct Streak: Equatable {
+        private(set) var count = 0
+        private(set) var since: Date
+
+        init(now: Date = Date()) { since = now }
+
+        /// Nästa avsnitt startade av sig självt
+        mutating func auto() { count += 1 }
+
+        /// Någon rörde spelaren: räkningen börjar om
+        mutating func activity(now: Date = Date()) {
+            count = 0
+            since = now
+        }
+    }
+
+    /// Ska spelaren fråga "Tittar du fortfarande?" i stället för att starta nästa avsnitt av sig självt? Samma regel som
+    /// webbens stillWatchingDue: stillWatching = automatiska avsnitt i rad (0 = aldrig), stillWatchingMinutes = minuter
+    /// utan aktivitet. count = automatiska starter sedan senaste aktiviteten, since = när den var (nil = okänt).
+    /// Decimaler kapas som parseInt. En äldre server utan fältet, och en nedladdad titel (inget autoNext), frågar aldrig.
+    static func stillWatchingDue(_ n: AutoNext?, count: Int, since: Date?, now: Date = Date()) -> Bool {
+        guard let s = n?.stillWatching, s.isFinite else { return false }
+        let k = s.rounded(.towardZero)
+        guard k > 0 else { return false }
+        if Double(count) >= k { return true }
+        var m = Double(stillMinutes)
+        if let x = n?.stillWatchingMinutes, x.isFinite { m = x.rounded(.towardZero) }
+        guard m > 0, let since else { return false }
+        return now.timeIntervalSince(since) >= m * 60
+    }
+
+    /// Som ovan med räkningen
+    static func stillWatchingDue(_ n: AutoNext?, _ s: Streak, now: Date = Date()) -> Bool {
+        stillWatchingDue(n, count: s.count, since: s.since, now: now)
+    }
+
+    /// Är en paus något användaren gjort (som Expo-appens pauseIsActivity)? Inte när avsnittet tagit slut eller är i
+    /// sista sekunderna (spelaren pausar själv i slutet), och inte medan spelaren laddar, buffrar eller startar om
+    /// (ready = false). Okänd längd: bara ended avgör.
+    static func pauseIsActivity(ready: Bool, ended: Bool, pos: Double, duration: Double) -> Bool {
+        if !ready || ended { return false }
+        guard duration > 0, pos.isFinite else { return true }
+        return !(pos >= duration - 1.5)
+    }
+
+    /// Hände något (hopp i tiden, paus) så långt efter appens egen spolning eller paus (selfAt, sekunder i systemets
+    /// uptime) att det är användarens?
+    static func userAction(at now: Double, selfAt: Double) -> Bool { now - selfAt > selfQuiet }
+
+    /// Eftertexterna: hoppet till nästa avsnitt av sig självt bara när frågan inte är på tur – annars spelar avsnittet
+    /// klart och frågan kommer i slutet (som webben)
+    static func autoSkips(auto: Bool, toNext: Bool, still: Bool) -> Bool { auto && !(toNext && still) }
 
     /// Nedräkningen i kortet: left sekunder kvar. tick() varje sekund; true = starta nästa avsnitt nu.
     struct Countdown: Equatable {

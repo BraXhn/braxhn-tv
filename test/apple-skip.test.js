@@ -112,7 +112,7 @@ test('nedräkningen "Hoppar över intro… 3" med Avbryt: 3 s som webben, vänta
   const tick = body(player, 'private func tick(');
   assert.match(tick, /let plan = SkipCore\.plan\(recap: recap, intro: intro, credits: credits, auto: pb\?\.autoSkip, t: t, hasNext: item\?\.nextId != nil, done: skipDone\)/);
   assert.match(tick, /let skip = plan\.map \{ SkipKind\.title\(\$0\.kind\) \}/);
-  assert.match(tick, /if plan\?\.kind != shownSkip \{\s*shownSkip = plan\?\.kind\s*stopSkipCountdown\(\)\s*if let p = plan, p\.auto \{ startSkipCountdown\(p\) \}\s*\}/);
+  assert.match(tick, /if plan\?\.kind != shownSkip \{\s*shownSkip = plan\?\.kind\s*stopSkipCountdown\(\)\s*(?:\/\/.*\s*)*if let p = plan, NextCore\.autoSkips\(auto: p\.auto, toNext: p\.to == nil, still: stillDue\) \{ startSkipCountdown\(p\) \}\s*\}/);
   const start = body(player, 'fileprivate func startSkipCountdown(');
   assert.match(start, /var cd = SkipCore\.Countdown\(\)/);
   assert.match(start, /Task\.sleep\(nanoseconds: 1_000_000_000\)/);
@@ -120,10 +120,10 @@ test('nedräkningen "Hoppar över intro… 3" med Avbryt: 3 s som webben, vänta
   assert.match(start, /if cd\.tick\(paused: self\.player\.timeControlStatus == \.paused\) \{ self\.doSkip\(p\); return \}/, 'pausad: väntar');
   const doSkip = body(player, 'fileprivate func doSkip(');
   assert.match(doSkip, /stopSkipCountdown\(\)\s*skipDone\.insert\(p\.kind\)/);
-  assert.match(doSkip, /if let to = p\.to \{ player\.seek\(to: CMTime\(seconds: to, preferredTimescale: 600\)\) \}\s*else if let next = item\?\.nextId \{ load\(itemId: next, at: 0, audio: nil, subtitle: nil\) \}/);
-  assert.match(body(player, 'func cancelSkip()'), /if let k = shownSkip \{ skipDone\.insert\(k\) \}\s*stopSkipCountdown\(\)/);
+  assert.match(doSkip, /if let to = p\.to \{ markSelf\(\); player\.seek\(to: CMTime\(seconds: to, preferredTimescale: 600\)\) \}\s*else if let next = item\?\.nextId \{ streak\.auto\(\); load\(itemId: next, at: 0, audio: nil, subtitle: nil\) \}/);
+  assert.match(body(player, 'func cancelSkip()'), /noteActivity\(\)\s*if let k = shownSkip \{ skipDone\.insert\(k\) \}\s*stopSkipCountdown\(\)/);
   // Hoppa över för hand räknas också: delen hoppas inte över igen av sig själv efter en spolning bakåt
-  assert.match(body(player, 'func skip()'), /stopSkipCountdown\(\)\s*if let k = shownSkip \{ skipDone\.insert\(k\) \}/);
+  assert.match(body(player, 'func skip()'), /noteActivity\(\)\s*stopSkipCountdown\(\)\s*if let k = shownSkip \{ skipDone\.insert\(k\) \}/);
   // Ny titel: allt nollställs; stängd spelare: ingen nedräkning kvar
   assert.match(body(player, 'private func resetState()'), /stopSkipCountdown\(\)\s*skipDone = \[\]\s*shownSkip = nil/);
   assert.match(body(player, 'func close()'), /skipTask\?\.cancel\(\)/);
@@ -163,7 +163,7 @@ test('kortet Nästa avsnitt: bild, S1 · A2 och namnet när nextEpisode finns, a
   // Bilden bara från serverns bildadresser (bildtoken skickas inte någon annanstans)
   assert.match(body(next, 'static func imagePath('), /guard let p = e\?\.image, p\.hasPrefix\("\/api\/image\/"\) else \{ return nil \}/);
   // Kortet
-  assert.match(player, /NextCard\(seconds: n, auto: ctrl\.nextAuto, episode: ctrl\.upNext, play: \{ ctrl\.playNext\(\) \}, cancel: \{ ctrl\.cancelNext\(\) \}\)/);
+  assert.match(player, /NextCard\(seconds: n, auto: ctrl\.nextAuto, still: ctrl\.stillAsk, episode: ctrl\.upNext, play: \{ ctrl\.playNext\(\) \}, cancel: \{ ctrl\.cancelNext\(\) \}\)/);
   assert.match(player, /var upNext: NextEpisode\? \{ item\?\.nextId == nil \? nil : item\?\.nextEpisode \}/);
   const card = body(player, 'struct NextCard: View');
   assert.match(card, /let episode: NextEpisode\?/);

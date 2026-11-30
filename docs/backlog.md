@@ -33,6 +33,10 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   räkningen `StillWatch` i `PlayerScreen.kt`, JVM-test `StillWatchingTest.kt` mot webbens fall i
   `test/fixtures/still-watching.json`; inte provad på en riktig Google TV). Kvar: iPhone/Apple TV-appen frågar inte
   utan startar nästa avsnitt utan slut, och ingen app har sovtimer för video (inget om sovtimer i
+  räkningen i `Player.tsx`, `test/expo-still-watching.test.js`), iPhone/iPad/Apple TV-appen också (`stillWatchingDue`
+  och `Streak` i `apps/apple/Shared/NextCore.swift`, räkningen i `Player.swift`, XCTest i `Tests/NextCoreTests.swift`,
+  `test/apple-still-watching.test.js`; inte kompilerat lokalt – kontrollera `apple.yml`). Kvar: Android-appen frågar
+  inte utan startar nästa avsnitt utan slut, och ingen app har sovtimer för video (inget om sovtimer i
   `apps/apple/Shared/Player.swift`, `apps/automotive/.../PlayerScreen.kt` eller `apps/expo/src/screens/Player.tsx`).
   Servern skickar redan valet i `/playback` (`autoNext.stillWatching`, `autoNext.stillWatchingMinutes`; 0 = aldrig).
   Inte heller Windows-appens inbyggda spelare
@@ -42,6 +46,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Filer:** apparnas spelare ovan och deras rena kärnor (`NextCore.swift`, `SkipCore.kt` – samma regel som webbens
   och Expo-appens `stillWatchingDue`), `test/contracts/apps.json` (fälten i `autoNext`).
 - **Klart när:** (Expo och Android klara; iPhone, Windows och sovtimern för video kvar) apparna räknar automatiska
+- **Klart när:** (Expo och iPhone/iPad/Apple TV klart; Android, Windows och sovtimern för video kvar) apparna räknar automatiska
   starter, nollställer vid tryck/fjärrkontroll och visar *Tittar du fortfarande?* med samma inställning som webben
   (test av kärnan i varje app), och apparna har sovtimer för video som webben.
 

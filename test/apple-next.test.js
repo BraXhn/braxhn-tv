@@ -38,9 +38,9 @@ test('slutet av avsnittet läser kontots val (felet: nästa avsnitt startade all
   const ended = body(player, 'private func ended()');
   assert.ok(!/if let next = item\?\.nextId \{ load\(itemId: next/.test(ended), 'ended() startar inte längre nästa avsnitt utan att fråga');
   // known: pb != nil – en nedladdad titel har ingen /playback, och då är valet inte känt
-  assert.match(ended, /switch NextCore\.end\(pb\?\.autoNext, hasNext: item\?\.nextId != nil, known: pb != nil\)/);
+  assert.match(ended, /switch NextCore\.end\(pb\?\.autoNext, hasNext: item\?\.nextId != nil, known: pb != nil, still: stillDue\)/);
   assert.match(ended, /case \.close: onFinished\?\(\)/, 'inget nästa avsnitt: spelaren stängs');
-  assert.match(ended, /case \.next: playNext\(\)/, '0 s: direkt');
+  assert.match(ended, /case \.next: playNext\(auto: true\)/, '0 s: direkt');
   assert.match(ended, /case \.card\(let seconds, let auto\): showNext\(seconds, auto: auto\)/);
   assert.match(ended, /guard !closed, nextIn == nil else \{ return \}/, 'kortet visas en gång');
   assert.match(models, /struct Playback: Decodable \{[\s\S]*?let autoNext: AutoNext\?\n[\s\S]*?\n\}/);
@@ -56,10 +56,10 @@ test('samma regler som webbens nextPlan och onEnded: av = kortet utan nedräknin
   assert.match(core, /static let longest = 60\b/);
   // Som Android-appens SkipCore.atEnd: stäng bara utan nästa avsnitt; valet av eller inte känt = kortet utan nedräkning
   const end = body(core, 'static func end(');
-  assert.match(end, /static func end\(_ n: AutoNext\?, hasNext: Bool, known: Bool = true\) -> End/);
+  assert.match(end, /static func end\(_ n: AutoNext\?, hasNext: Bool, known: Bool = true, still: Bool = false\) -> End/);
   assert.match(end, /guard let p = plan\(n, hasNext: hasNext\) else \{ return \.close \}/);
   assert.match(end, /guard known, p\.auto else \{ return \.card\(seconds: 0, auto: false\) \}/);
-  assert.match(end, /return p\.seconds == 0 \? \.next : \.card\(seconds: p\.seconds, auto: true\)/);
+  assert.match(end, /if still \{ return \.still \}\s*return p\.seconds == 0 \? \.next : \.card\(seconds: p\.seconds, auto: true\)/);
   // Det Swift-koden ger, mot webbens onEnded (nextPlan: null = stäng, auto && 0 = direkt, annars kortet)
   const swiftEnd = (n, hasNext, known = true) => {
     const p = !hasNext ? null : !n ? { auto: true, seconds: 8 } : { auto: n.enabled === true, seconds: Math.trunc(Math.min(60, Math.max(0, Number.isFinite(+n.countdown) ? +n.countdown : 8))) };
@@ -96,7 +96,10 @@ test('autoNext tas emot som heltal, decimaltal eller text, och fel typ stoppar i
   const dec = body(core, 'init(from decoder: Decoder) throws');
   assert.match(dec, /guard let c = try\? decoder\.container\(keyedBy: CodingKeys\.self\) else \{ return \}/);
   assert.match(dec, /enabled = try\? c\.decodeIfPresent\(Bool\.self, forKey: \.enabled\)/);
-  assert.match(dec, /decodeIfPresent\(Int\.self, forKey: \.countdown\)[\s\S]*decodeIfPresent\(Double\.self, forKey: \.countdown\)[\s\S]*decodeIfPresent\(String\.self, forKey: \.countdown\) \{ countdown = NextCore\.leadingInt\(s\)/);
+  assert.match(dec, /countdown = Self\.numeric\(c, \.countdown\)/);
+  const num = body(core, 'private static func numeric(');
+  assert.match(num, /decodeIfPresent\(Int\.self, forKey: k\)[\s\S]*decodeIfPresent\(Double\.self, forKey: k\)[\s\S]*decodeIfPresent\(String\.self, forKey: k\) \{ return NextCore\.leadingInt\(s\)/);
+  assert.ok(!/try c\./.test(num), 'inget fält kastar');
   assert.ok(!/try c\./.test(dec), 'inget fält kastar');
   const li = body(core, 'static func leadingInt(');
   assert.match(li, /drop\(while: \{ \$0 == " " \|\| \$0 == "\\t" \|\| \$0 == "\\n" \}\)/);
@@ -117,8 +120,8 @@ test('kortet: nedräkning varje sekund med Spela nu och Avbryt, utan nedräkning
   assert.match(show, /var cd = NextCore\.Countdown\(seconds: seconds\)/);
   assert.match(show, /Task\.sleep\(nanoseconds: 1_000_000_000\)/);
   assert.match(show, /self\.generation == gen, self\.nextIn != nil/, 'Avbryt eller ny titel stoppar nedräkningen');
-  assert.match(show, /if go \{ self\.playNext\(\); return \}\s*self\.warmNext\(\)/, 'förvärmningen hålls vid liv');
-  const next = body(player, 'func playNext()');
+  assert.match(show, /if go \{ self\.playNext\(auto: true\); return \}\s*self\.warmNext\(\)/, 'förvärmningen hålls vid liv');
+  const next = body(player, 'func playNext(');
   assert.match(next, /load\(itemId: next, at: 0, audio: nil, subtitle: nil\)/);
   assert.match(body(player, 'func cancelNext()'), /nextTask\?\.cancel\(\)\s*nextTask = nil\s*nextIn = nil/);
   // Stängs spelaren eller startar en ny titel försvinner kortet
@@ -126,12 +129,12 @@ test('kortet: nedräkning varje sekund med Spela nu och Avbryt, utan nedräkning
   assert.match(body(player, 'func close()'), /nextTask\?\.cancel\(\)/);
   // Vyn
   const card = body(player, 'struct NextCard: View');
-  assert.match(card, /Text\(auto \? String\(format: L\("Nästa avsnitt om %d s"\), max\(0, seconds\)\) : L\("Nästa avsnitt"\)\)/);
-  assert.match(card, /Button\(action: play\) \{ Label\("Spela nu", systemImage: "play\.fill"\) \}[\s\S]*?\.focused\(\$focusPlay\)/);
+  assert.match(card, /Text\(still \? L\("Tittar du fortfarande\?"\) : auto \? String\(format: L\("Nästa avsnitt om %d s"\), max\(0, seconds\)\) : L\("Nästa avsnitt"\)\)/);
+  assert.match(card, /Button\(action: play\) \{ Label\(still \? L\("Fortsätt titta"\) : L\("Spela nu"\), systemImage: "play\.fill"\) \}[\s\S]*?\.focused\(\$focusPlay\)/);
   assert.match(card, /Button\(auto \? L\("Avbryt"\) : L\("Stäng"\), action: cancel\)/, 'Avbryt med nedräkning, annars Stäng (Menu likadant)');
   assert.match(card, /#if os\(tvOS\)\s*\.onExitCommand\(perform: cancel\)\s*#endif/);
-  assert.match(card, /\.onAppear \{ DispatchQueue\.main\.async \{ focusPlay = true \} \}/);
-  assert.match(player, /if let n = ctrl\.nextIn, ctrl\.error == nil, ctrl\.stopNotice == nil \{\s*NextCard\(seconds: n, auto: ctrl\.nextAuto, episode: ctrl\.upNext, play: \{ ctrl\.playNext\(\) \}, cancel: \{ ctrl\.cancelNext\(\) \}\)/);
+  assert.match(card, /\.onAppear \{\s*DispatchQueue\.main\.async \{ focusPlay = true \}/);
+  assert.match(player, /if let n = ctrl\.nextIn, ctrl\.error == nil, ctrl\.stopNotice == nil \{\s*NextCard\(seconds: n, auto: ctrl\.nextAuto, still: ctrl\.stillAsk, episode: ctrl\.upNext, play: \{ ctrl\.playNext\(\) \}, cancel: \{ ctrl\.cancelNext\(\) \}\)/);
   // Apple TV: spelarvyn tas bort medan kortet syns (annars behåller AVPlayerViewController fokus)
   assert.match(player, /if ctrl\.error == nil && ctrl\.stopNotice == nil && !cardTakesFocus \{\s*PlayerVC\(/);
   assert.match(body(player, 'private var cardTakesFocus: Bool'), /#if os\(tvOS\)\s*return ctrl\.nextIn != nil\s*#else\s*return false/);
