@@ -654,9 +654,14 @@ export function setRate(rate: number) {
   if (S.mode === 'book') progress();
 }
 
-/** Stänger spelaren (krysset): kön tas bort på servern (även en bok eller ett avsnitt), som när webbens spelare stängs */
-export async function close() {
-  if (S.mode && S.mode !== 'music') await progress(true);
+/** Det som spelas just nu för menyn i Fortsätt lyssna (stopsPlayer i listencore.ts) */
+export const playingNow = () => ({ mode: S.mode, id: S.mode === 'book' ? S.book?.id ?? null : S.mode === 'podcast' ? S.episode?.id ?? null : null });
+/**
+ * Stänger spelaren (krysset): kön tas bort på servern (även en bok eller ett avsnitt), som när webbens spelare stängs.
+ * save = false: positionen sparas inte – boken/avsnittet markerades just som färdig eller ej påbörjad (listencore.ts).
+ */
+export async function close(save = true) {
+  if (save && S.mode && S.mode !== 'music') await progress(true);
   const owner = Q.owner;
   Q.owner = 0; Q.touched = false; clearTimeout(Q.timer);
   stopAll();

@@ -54,6 +54,20 @@ export function stopAudio() {
   setSession({}); sessionPos(null);
   return saved;
 }
+/**
+ * Boken/avsnittet (kind 'book' eller 'podcast', id) markerades som färdig eller ej påbörjad: spelas det just nu stängs
+ * spelaren utan att spara och kön glöms – annars skriver nästa sparning (spokenSave, var 15:e s) tillbaka positionen
+ * och valet ångras. Stängd i stället för pausad: kortet lämnar hyllan, och en pausad spelare kvar skulle ta tillbaka
+ * boken på första tryck på Spela. Samma som apparna (ListenMenu). Ger true om spelaren stängdes.
+ */
+export function stopSpoken(kind, id) {
+  const s = M.spoken;
+  if (!s || s.kind !== kind || +s.id !== +id) return false;
+  M.spoken = null; // stopAudio och elementets pause-händelse sparar då ingen position
+  queueForget();
+  stopAudio();
+  return true;
+}
 const setMplay = (playing) => { const b = $('#mplay'); if (!b) return; b.innerHTML = playing ? ICON.pause : ICON.play; b.title = playing ? t('Pausa') : t('Spela'); b.setAttribute('aria-label', b.title); };
 function setPlaying(playing) {
   setMplay(playing);

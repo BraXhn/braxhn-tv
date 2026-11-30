@@ -1,7 +1,7 @@
 // Vyer: ljudböcker och poddar
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, coverImg, esc, fmtDate, fmtDur, fmtTime, hue, keyClick, later, libs, main, me, store, toast, views, toastErr, t } from '../core.js';
-import { M, bookSpoken, episodeSpoken, playSpoken, spokenPos, spokenSeek } from '../audio.js';
+import { M, bookSpoken, episodeSpoken, playSpoken, spokenPos, spokenSeek, stopSpoken } from '../audio.js';
 import { downloadBook, stateOf, supported as offlineOk } from '../offline.js';
 import { loadLibs, route } from '../router.js';
 import { emptyState, errorState, loadingState, noLib } from '../ui/states.js';
@@ -83,8 +83,9 @@ views.book = async (id) => {
     await api(`/audiobooks/book/${b.id}/bookmarks`, { method: 'POST', body: { position: pos, note } }); route();
   });
   // Samma markering som kortmenyn i Fortsätt lyssna (räknas inte som lyssnad tid eller skärmtid)
-  if ($('#bdone')) $('#bdone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: true, uid: me?.id } }); route(); });
-  if ($('#bundone')) $('#bundone').onclick = act(async () => { await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: false, uid: me?.id } }); toast(t('Markerad som oläst')); route(); });
+  // Spelas boken stängs spelaren först utan att spara – annars tar nästa sparning tillbaka valet (stopSpoken)
+  if ($('#bdone')) $('#bdone').onclick = act(async () => { stopSpoken('book', b.id); await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: true, uid: me?.id } }); route(); });
+  if ($('#bundone')) $('#bundone').onclick = act(async () => { stopSpoken('book', b.id); await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: false, uid: me?.id } }); toast(t('Markerad som oläst')); route(); });
   if ($('#bfeed')) $('#bfeed').onclick = () => feedDialog({ book: b.id, title: b.title });
   const playing = () => M.spoken?.kind === 'book' && M.spoken.id === b.id ? spokenPos() : null;
   if ($('#bchap')) $('#bchap').onclick = () => chapterEditor(b, { pos: playing, onSaved: () => route() });
@@ -157,7 +158,7 @@ const epRows = (eps, showPod) => `<table class="tracks">${eps.map((e, i) => `<tr
   <td class="r" style="white-space:nowrap">${iconButton({ icon: '▶', label: t('Spela {title}', { title: e.title }), data: { epplay: i } })} ${iconButton({ icon: e.played ? '↺' : '✓', label: `${e.played ? t('Markera som ej lyssnad') : t('Markera som lyssnad')}: ${e.title}`, data: { epdone: i } })}</td></tr>`).join('')}</table>`;
 function bindEps(eps) {
   $$('[data-epplay]').forEach(b => b.onclick = () => playSpoken(episodeSpoken(eps[+b.dataset.epplay])));
-  $$('[data-epdone]').forEach(b => b.onclick = act(async () => { const e = eps[+b.dataset.epdone]; await api(`/podcasts/episodes/${e.id}/progress`, { method: 'POST', body: { position: 0, played: !e.played, uid: me?.id } }); route(); }));
+  $$('[data-epdone]').forEach(b => b.onclick = act(async () => { const e = eps[+b.dataset.epdone]; stopSpoken('podcast', e.id); await api(`/podcasts/episodes/${e.id}/progress`, { method: 'POST', body: { position: 0, played: !e.played, uid: me?.id } }); route(); }));
 }
 views.podcasts = async () => {
   store.set('pods', '1');

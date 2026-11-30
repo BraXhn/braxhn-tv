@@ -67,6 +67,21 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** markeras boken/avsnittet som spelas stoppas (eller nollställs) spelaren först, och ett Chrome-test i
   `test/web-listen-menu.test.js` spelar en riktig fil, markerar den som färdig och ej påbörjad och ser att servern
   har samma läge 20 s senare; Ångra fungerar som förut.
+### 3. Fel: *Ångra* går inte att nå med fjärrkontrollen, och fokus försvinner efter Ångra
+
+- **Vad:** i TV-läge (`?tv=1`) går fokus efter *Ta bort från Fortsätt lyssna* till nästa kort (bra), men meddelandet med
+  *Ångra* går inte att nå: sex pil ned och tre pil höger gick genom korten, *Anpassa startsidan* och musikfältet till
+  tidslinjen utan att nå `.toast-act` (uppmätt i Chrome 1280×800). Med tangentbordet (fokus på knappen och Enter) ångras
+  det, men efter Ångra hamnar fokus på `body` (`hide()` i `toast`, `web/js/core.js`, gör meddelandet `inert` medan
+  knappen har fokus) och nästa pil går till första kortet på sidan (*Langfilmen*), inte kortet som kom tillbaka.
+  Samma meddelande används för *Ta bort från Fortsätt titta*, *Markera som sedd* m.fl. i kortmenyn. Android- och
+  Apple TV-appen ger *Ångra* fokus (CHANGELOG 1.5.3).
+- **Varför:** på TV:n är Ångra bara en text som försvinner efter 7 s; ett felaktigt tryck i menyn går inte att ta
+  tillbaka utan att öppna boken och lyssna eller gå via mobilen.
+- **Filer:** `web/js/core.js` (`toast`), `web/js/ui/cardmenu.js` (`undoToast`, `removeCard` – återställningen sätter
+  inte tillbaka fokus), `web/js/ui/spatial.js`.
+- **Klart när:** i TV-läge får *Ångra* fokus (eller nås med en pil) och efter Ångra står fokus på kortet som kom
+  tillbaka; Chrome-test med `?tv=1` i `test/web-listen-menu.test.js` (pilar och Enter, inga `focus()`-genvägar).
 
 ### 4. Fel: skärmtid utan nät använder gårdagens regler en ny veckodag
 
@@ -111,6 +126,9 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 ## Idéer
 
 
+- Markera som färdig/ej påbörjad medan boken castas (Chromecast, `web/js/player/cast.js` `report`): mottagaren sparar
+  positionen var 15:e s och vid paus, så valet ångras som det gjorde i musikfältet. Kontrollera först och stoppa castningen
+  utan slutsparning när `C.cur` är samma bok/avsnitt (som `stopSpoken` i `web/js/audio.js`).
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
@@ -315,6 +333,11 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   flyttar fokus tillbaka innan meddelandet görs `inert`, och `removeCard`s återställning sätter fokus på kortet som kom
   tillbaka. Chrome-test med `?tv=1`, pilar, Menu och Enter för Fortsätt titta och Fortsätt lyssna i
   `test/web-listen-menu.test.js` (föll före rättningen: nio pilar nådde inte Ångra).
+- 2026-11-30: *Markera som färdig/ej påbörjad* på boken som spelas står kvar (förut punkt 2 i *Näst på tur*), gren
+  `team/markera-spelas-2026-11-30`. Webben, Expo- och Android-appen stänger spelaren utan att spara när det som spelas
+  markeras (som iPhone-appen); boksidans och poddsidans knappar också. Servern ignorerade redan offline-sparningar med
+  äldre `at` (nu provat); en sparning utan `at` går inte att skilja från att lyssna vidare. Chrome med riktig mp3:
+  utläst och ej påbörjad står kvar 20 s senare (före rättningen: inte utläst, position 165). Kvar: Chromecast (se Idéer).
 - 2026-11-30: Expo-appen: nästa och föregående låt på låsskärmen och i hörlurarna (förut punkt 3 i *Näst på tur*), gren
   `team/expo-las-2026-11-30`. Kontrollerat i `expo-audio` 58.0.12: en `AudioPlayer` säger alltid att nästa/föregående
   saknas (`supportsNextTrack` false i `ios/MediaController.swift` rad 25–31 och `android/.../LockScreenPlayable.kt` rad

@@ -65,6 +65,18 @@ object ListenMenuCore {
         }
     }
 
+    /**
+     * Ska ljudspelaren stängas utan att spara före valet? Ja när färdig/ej påbörjad gäller boken/avsnittet som spelas –
+     * annars skriver nästa sparning (var 15:e s) tillbaka positionen och valet ångras. Inte för Ta bort: den som lyssnar
+     * vidare ska få tillbaka posten, som servern gör. playing = det som spelas (AudioKey.of, "b12"/"p7"), null = inget
+     * tal. Samma som webben (stopSpoken), Expo-appen (stopsPlayer) och Apple-appen (ListenMenu.swift).
+     */
+    fun stopsPlayer(choice: Choice, type: String, id: Int, playing: String?): Boolean {
+        if (choice == Choice.REMOVE || playing == null) return false
+        val kind = when (type) { "book" -> ProgressQueue.BOOK; "podcast" -> ProgressQueue.POD; else -> return false }
+        return AudioKey.of(kind, id) == playing
+    }
+
     /** Hyllan utan de poster som just ändrats (alla tre valen tar bort posten ur Fortsätt lyssna, innan servern svarat) */
     fun <T> shelf(list: List<T>, removed: Set<String>, keyOf: (T) -> String): List<T> =
         if (removed.isEmpty()) list else list.filter { keyOf(it) !in removed }

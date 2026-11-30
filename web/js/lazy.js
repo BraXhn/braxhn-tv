@@ -57,6 +57,8 @@ export const loadPlayer = () => need('player/video.js');
 export const curPlayer = () => mods.video?.P ?? null;
 export function closeAllPlayers() { mods.video?.closeAllPlayers(); }
 export function stopAudio() { mods.audio?.stopAudio(); }
+/** Stänger ljudspelaren utan att spara om den spelar boken/avsnittet (stopSpoken i audio.js) */
+export const stopSpoken = (kind, id) => !!mods.audio?.stopSpoken(kind, id);
 /** Stoppar film och ljud och väntar in deras sista sparning (högst ms) – före ett profilbyte, så att den inte går med
  *  nästa profils kaka och nekas (409) */
 export const stopPlayersSaved = (ms = 3000) => Promise.race([

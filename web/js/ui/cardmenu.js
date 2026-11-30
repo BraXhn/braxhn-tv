@@ -3,7 +3,7 @@
 // Korten i Fortsätt lyssna (ljudböcker och poddavsnitt): färdig, ej påbörjad och ta bort (listenActions).
 // Kortet uppdateras direkt (optimistiskt) och ändringar som går att ångra får "Ångra" i toasten.
 import { $$, act, api, fmtTime, me, resumeAt, sxe, toast, toastErr, t } from '../core.js';
-import { need, play, startPlay } from '../lazy.js';
+import { need, play, startPlay, stopSpoken } from '../lazy.js';
 import { route } from '../router.js';
 import { card, cardItem, listenItem, seasonCard, seasonItem, setCardItem } from './cards.js';
 import { closeMenu, openMenu } from './menu.js';
@@ -157,6 +157,9 @@ export function cardActions(it, st, el) {
 const listenBase = (x) => x.type === 'podcast' ? `/podcasts/episodes/${+x.id}` : `/audiobooks/book/${+x.id}`;
 /** Markera som färdig (true) eller ej påbörjad (false): kortet lämnar hyllan; Ångra lägger tillbaka läget och positionen */
 async function listenWatched(x, el, watched) {
+  // Spelas den just nu skulle nästa sparade position ta tillbaka den: stäng spelaren utan att spara först (inte för
+  // Ta bort – den som lyssnar vidare ska få tillbaka kortet, som servern gör)
+  stopSpoken(x.type === 'podcast' ? 'podcast' : 'book', x.id);
   const restore = removeCard(el);
   let r;
   try { r = await api(`${listenBase(x)}/watched`, { method: 'POST', body: { watched }, bg: true }); }

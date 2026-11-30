@@ -4,6 +4,7 @@ import kotlinx.serialization.json.Json
 import net.braxhn.tv.ListenMenuCore.Call
 import net.braxhn.tv.ListenMenuCore.Choice
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,6 +21,22 @@ class ListenMenuCoreTest {
         assertEquals(listOf(Choice.FINISHED, Choice.NOT_STARTED, Choice.REMOVE), ListenMenuCore.choices("podcast"))
         assertEquals("en ny sort från en nyare server", emptyList<Choice>(), ListenMenuCore.choices("ebook"))
         assertNull(ListenMenuCore.call(Choice.FINISHED, "ebook", 1))
+    }
+
+    @Test fun spelarenStangsForeFardigOchEjPaborjadPaDetSomSpelas() {
+        // Boken eller avsnittet som spelas (AudioKey.of): färdig och ej påbörjad stänger spelaren utan att spara
+        assertTrue(ListenMenuCore.stopsPlayer(Choice.FINISHED, "book", 12, "b12"))
+        assertTrue(ListenMenuCore.stopsPlayer(Choice.NOT_STARTED, "book", 12, "b12"))
+        assertTrue(ListenMenuCore.stopsPlayer(Choice.FINISHED, "podcast", 7, "p7"))
+        assertTrue(ListenMenuCore.stopsPlayer(Choice.NOT_STARTED, "podcast", 7, "p7"))
+        // Ta bort: den som lyssnar vidare ska få tillbaka posten – spelaren fortsätter
+        assertFalse(ListenMenuCore.stopsPlayer(Choice.REMOVE, "book", 12, "b12"))
+        // Något annat spelas: avsnitt 12 är inte bok 12, en annan bok, musik eller inget
+        assertFalse(ListenMenuCore.stopsPlayer(Choice.FINISHED, "book", 12, "p12"))
+        assertFalse(ListenMenuCore.stopsPlayer(Choice.FINISHED, "podcast", 12, "b12"))
+        assertFalse(ListenMenuCore.stopsPlayer(Choice.FINISHED, "book", 12, "b13"))
+        assertFalse(ListenMenuCore.stopsPlayer(Choice.FINISHED, "book", 12, null))
+        assertFalse(ListenMenuCore.stopsPlayer(Choice.FINISHED, "ebook", 12, "b12"))
     }
 
     @Test fun anropenForEnBok() {
