@@ -2,8 +2,8 @@ import Foundation
 
 // Musikens kö i iPhone-, iPad- och Apple TV-appen, utan nät, AVFoundation eller SwiftUI: vilken låt som kommer sedan,
 // när den laddas i förväg, vad som händer när en låt inte går att spela och kön som delas med webben och Expo-appen
-// (/api/me/queue, server/musicqueue.js). Samma regler som Expo-appen (apps/expo/src/music.ts preloadNext, saveQueue
-// och restoreQueue). Uppspelningen sköter MusicPlayer i Music.swift (AVQueuePlayer). Provas med XCTest i
+// (/api/me/queue, server/musicqueue.js). Kön sparas och hämtas som i Expo-appen (apps/expo/src/music.ts saveQueue och
+// restoreQueue); nästa låt laddas 30 s före slutet (Expo-appen lägger den i spelarlistan direkt, lockcore.ts). Uppspelningen sköter MusicPlayer i Music.swift (AVQueuePlayer). Provas med XCTest i
 // apps/apple/Tests/MusicQueueCoreTests.swift (målet CoreTests) och statiskt i test/apple-music.test.js.
 
 /// Vilken låt som kommer efter den som spelas, och när den laddas i förväg

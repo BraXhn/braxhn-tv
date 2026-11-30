@@ -46,12 +46,10 @@ test('MusicQueueCore.swift är en ren typ (bara Foundation) och har ett XCTest-m
   assert.match(read('.github', 'workflows', 'apple.yml'), /-scheme CoreTests -destination 'platform=macOS' test/);
 });
 
-test('nästa låt: samma regler som Expo-appens preloadNext (30 s före slutet, okänd längd direkt, upprepning)', () => {
+test('nästa låt: laddas 30 s före slutet, okänd längd direkt, upprepning (Expo-appen lägger i stället nästa låt i spelarlistan direkt, lockcore.ts)', () => {
   assert.match(core, /static let preloadLead: Double = 30\b/);
-  assert.match(expo, /if \(S\.dur && S\.dur - S\.pos > 30\) return;/, 'Expo-appen: 30 s, och utan längd direkt');
   assert.match(core, /guard let r = remaining, r\.isFinite else \{ return true \}\s*return r <= preloadLead/);
   assert.match(core, /if i \+ 1 < count \{ return i \+ 1 \}\s*return repeating && count > 1 \? 0 : nil/);
-  assert.match(expo, /S\.idx \+ 1 < S\.queue\.length \? S\.idx \+ 1 : S\.repeat && S\.queue\.length > 1 \? 0 : -1/);
 });
 
 test('spelaren: AVQueuePlayer med nästa låt inlagd före slutet (felet: ny AVPlayerItem först när låten slutat)', () => {
