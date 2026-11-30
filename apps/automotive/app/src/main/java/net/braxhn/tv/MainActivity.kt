@@ -97,11 +97,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Fjärrkontrollens kanal- och sifferknappar går till live-spelaren (KeyHook) före PlayerView och Compose */
+    /**
+     * Fjärrkontrollens kanal- och sifferknappar går till live-spelaren (KeyHook) före PlayerView och Compose. Varje
+     * tryck räknas som aktivitet för spelarens "Tittar du fortfarande?" (StillWatch).
+     */
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN) StillWatch.activity()
         val h = KeyHook.handler
         if (h != null && h(event)) return true
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Ett tryck på skärmen (telefon, surfplatta, bilens skärm) räknas som aktivitet för "Tittar du fortfarande?" */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN) StillWatch.activity()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onNewIntent(intent: Intent) {

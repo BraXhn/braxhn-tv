@@ -122,8 +122,13 @@ fun castLine(cast: List<CastMember>?): String? {
             SkipCore.Kind.CREDITS.takeIf { autoSkip?.credits == true }))
 }
 @Serializable data class AutoSkip(val intro: Boolean? = null, val recap: Boolean? = null, val credits: Boolean? = null)
-/** countdown: sekunder (0–60); läses som text, så att både tal och text tas emot (SkipCore.next) */
-@Serializable data class AutoNext(val enabled: Boolean? = null, val countdown: JsonPrimitive? = null)
+/**
+ * countdown: sekunder (0–60); läses som text, så att både tal och text tas emot (SkipCore.next). stillWatching: fråga
+ * "Tittar du fortfarande?" efter så många automatiska avsnitt i rad (0 = aldrig), stillWatchingMinutes: eller efter så
+ * många minuter utan aktivitet (SkipCore.stillWatchingDue; saknas hos äldre servrar, då frågar appen aldrig)
+ */
+@Serializable data class AutoNext(val enabled: Boolean? = null, val countdown: JsonPrimitive? = null,
+    val stillWatching: JsonPrimitive? = null, val stillWatchingMinutes: JsonPrimitive? = null)
 @Serializable data class Chapter(val start: Double, val end: Double, val title: String)
 
 class ApiException(msg: String, val need2fa: Boolean = false, val needPassword: Boolean = false, val code: Int = 0) : IOException(msg)

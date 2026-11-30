@@ -1,9 +1,10 @@
 package net.braxhn.tv
 
 // Sammanfattning, intro och eftertexter i spelaren, utan Android (testas på JVM i SkipCoreTest.kt): vilken knapp som
-// visas, om den trycks av sig själv efter en kort nedräkning (kontots val, autoSkip i /playback) och vad som händer när
-// avsnittet är slut (autoNext). Samma regler som webbspelaren (web/js/player/autoskip.js) och Expo-appen
-// (apps/expo/src/skipcore.ts); testfallen är desamma som i test/expo-skip.test.js. Kopplas i PlayerScreen.kt.
+// visas, om den trycks av sig själv efter en kort nedräkning (kontots val, autoSkip i /playback), vad som händer när
+// avsnittet är slut (autoNext) och när spelaren frågar "Tittar du fortfarande?" (stillWatching). Samma regler som
+// webbspelaren (web/js/player/autoskip.js) och Expo-appen (apps/expo/src/skipcore.ts); testfallen är desamma som i
+// test/expo-skip.test.js och test/fixtures/still-watching.json. Kopplas i PlayerScreen.kt.
 
 object SkipCore {
     /** Sekunder som "Hoppar över intro… Avbryt" visas innan spelaren hoppar (som webben) */
@@ -65,13 +66,45 @@ object SkipCore {
         return Next(enabled == true, s)
     }
 
+    /** Minuter utan aktivitet innan "Tittar du fortfarande?" när servern inte skickar stillWatchingMinutes (som webben) */
+    const val STILL_MINUTES = 150
+
+    /**
+     * Ska spelaren fråga "Tittar du fortfarande?" i stället för att starta nästa avsnitt av sig självt? Samma regel som
+     * webbens stillWatchingDue: stillWatching = antal automatiska avsnitt i rad (0 = aldrig), minutes = minuter utan
+     * aktivitet (båda som text ur autoNext, så att tal och text läses som webbens parseInt; null = fältet saknas, och
+     * en äldre server eller en nedladdad titel utan nät frågar då aldrig). count = automatiska starter sedan någon
+     * senast tryckte på fjärrkontrollen eller skärmen, pausade eller spolade, since = när det var (ms, 0 = okänt),
+     * now = nu (ms, samma klocka som since).
+     */
+    fun stillWatchingDue(stillWatching: String?, minutes: String?, count: Int, since: Long, now: Long): Boolean {
+        val n = leadingInt(stillWatching) ?: return false
+        if (n <= 0) return false
+        if (count >= n) return true
+        val min = (leadingInt(minutes) ?: STILL_MINUTES).toLong()
+        return min > 0 && since > 0 && now - since >= min * 60_000
+    }
+
+    /**
+     * Räkningen för "Tittar du fortfarande?": gäller över avsnitten (nästa avsnitt startar en ny uppspelning) så länge
+     * appen kör. auto() när nästa avsnitt startar av sig självt (nedräkningen i slutet, eftertexterna), activity() när
+     * någon trycker, pausar eller spolar (inte appens egna spolningar eller pausen i slutet).
+     */
+    class Watch(since: Long) {
+        var count = 0; private set
+        var since = since; private set
+        fun auto() { count++ }
+        fun activity(now: Long) { count = 0; since = now }
+    }
+
     /** Heltalet först i texten, som JavaScripts parseInt ("12.7" → 12, "x" → null) */
     private fun leadingInt(s: String?): Int? {
         val m = Regex("^\\s*([+-]?\\d+)").find(s ?: return null) ?: return null
         return m.groupValues[1].toBigInteger().coerceIn(Int.MIN_VALUE.toBigInteger(), Int.MAX_VALUE.toBigInteger()).toInt()
     }
 
-    enum class EndAction { CLOSE, PLAY_NEXT, CARD }
+    /** STILL = kortet "Tittar du fortfarande?" med Fortsätt titta och Stäng, inget startar av sig självt */
+    enum class EndAction { CLOSE, PLAY_NEXT, CARD, STILL }
     /** auto = kortet räknar ner seconds sekunder och startar nästa avsnitt; annars står det kvar utan nedräkning */
     data class End(val action: EndAction, val seconds: Int = 0, val auto: Boolean = false)
 
@@ -81,9 +114,13 @@ object SkipCore {
      * Valet av: kortet "Nästa avsnitt" utan nedräkning, med Spela nu och Stäng. I bilen visas inget kort (föraren ska
      * inte få något nytt att läsa, och bilen pausar själv när den rullar): nästa avsnitt direkt när valet är på,
      * annars stängs spelaren.
+     * still = stillWatchingDue: nästa avsnitt skulle ha startat av sig självt, men ingen har rört något på länge. Då
+     * frågar kortet "Tittar du fortfarande?" i stället (i bilen stängs spelaren). Valet av frågar aldrig (inget
+     * startar ändå av sig självt).
      */
-    fun atEnd(n: Next?, car: Boolean): End = when {
+    fun atEnd(n: Next?, car: Boolean, still: Boolean = false): End = when {
         n == null -> End(EndAction.CLOSE)
+        n.auto && still -> End(if (car) EndAction.CLOSE else EndAction.STILL)
         car -> End(if (n.auto) EndAction.PLAY_NEXT else EndAction.CLOSE)
         !n.auto -> End(EndAction.CARD, 0, auto = false)
         n.seconds == 0 -> End(EndAction.PLAY_NEXT)

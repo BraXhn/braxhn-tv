@@ -1,6 +1,16 @@
 # Ändringar
 
 ## Ej utgiven
+- **Android-appen (Google TV, telefonen) frågar *Tittar du fortfarande?*.** Som webbspelaren och Expo-appen: har nästa
+  avsnitt startat av sig självt så många gånger i rad som kontot valt (*Mitt konto → Uppspelning*, förval 3), eller
+  har ingen rört något på två och en halv timme, visar kortet i slutet *Tittar du fortfarande?* med *Fortsätt titta*
+  och *Stäng* i stället för nedräkningen till nästa avsnitt. Eftertexternas automatiska nedräkning startar då inte
+  heller, avsnittet spelar klart. Räkningen börjar om vid varje knapp på fjärrkontrollen, tryck på skärmen och paus
+  eller spolning i spelarens kontroller – inte vid appens egna hopp (intro, kapitel, familjefiltret) eller pausen i
+  slutet. *Fortsätt titta* har fokus på Google TV. I bilen, där inget kort visas, stängs spelaren i stället för att
+  starta nästa avsnitt. Svenska och engelska, samma text som webben. Regeln är `SkipCore.stillWatchingDue`; JVM-testet
+  `StillWatchingTest.kt` kör 560 fall ur `test/fixtures/still-watching.json`, som `test/android-still-watching.test.js`
+  räknar fram med webbens `stillWatchingDue`. Inte provat på en riktig Google TV eller telefon.
 
 ## 1.5.3 – 2026-11-30
 - **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många
