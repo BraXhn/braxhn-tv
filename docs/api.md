@@ -950,6 +950,28 @@ Bara tillägg – apparna läser inget av det (de nya fälten i `GET /api/audiob
   `book_meta_region`, `PUT /api/settings { bookMetaRegion }`: us, uk, de, fr, ca, au, it, es, in, jp), och `POST …/match` tar
   `source: 'audible'` (detaljerna hämtas från Audnexus).
 
+## Fortsätt lyssna: färdig, ej påbörjad och ta bort (`…/watched`, `…/continue`)
+
+Bara tillägg. Samma kroppar som filmernas `POST /api/items/:id/watched` och `POST /api/items/:id/continue`, så att en
+app kan återanvända sin meny för Fortsätt titta med en annan bas-sökväg. Gäller bara den inloggade profilens framsteg.
+`uid` (valfritt) som i `…/progress`: en annan profil än den inloggade ger **409** `{ code: 'other_profile' }`.
+
+| Anrop | Kropp | Svar |
+|---|---|---|
+| `POST /api/audiobooks/book/:bid/watched` | `{ watched: true }` = Markera som färdig (utläst, `finished: true`, `position: 0` – samma som när boken lyssnats klart; räknas i `finished` i statistiken men inte som lyssnad tid). `{ watched: false }` = Markera som ej påbörjad (`position: 0`, `finished: false`). | `{ ok: true, prev: { position, finished, hidden } }` (läget före, för Ångra) |
+| `POST /api/audiobooks/book/:bid/continue` | `{ hide: true }` = Ta bort från Fortsätt lyssna. `{ hide: false, position? }` = ångra; med `position` > 0 återställs positionen om den är 0 (Ångra efter `watched`). | `hide: true` → `{ ok: true, position, kept: true }`; `hide: false` → `{ ok: true }` |
+| `POST /api/podcasts/episodes/:eid/watched` | som för böcker; `true` = lyssnat (`played: true`) | `{ ok: true, prev: { position, played, hidden } }` |
+| `POST /api/podcasts/episodes/:eid/continue` | som för böcker | som för böcker |
+
+- Fel: **400** utan `watched`/`hide` som `true`/`false`, **404** för en bok i ett bibliotek profilen inte får se eller
+  ett okänt id; poddanropen ger **404** i en barnprofil (som övriga poddanrop).
+- Skillnad mot filmerna: `{ hide: true }` behåller positionen (`kept: true`) – filmerna nollställer den. Boken eller
+  avsnittet döljs i `listening` i `GET /api/home` och i `continue` i `GET /api/audiobooks/:lib`, men `position` i
+  `GET /api/audiobooks/book/:bid` och `GET /api/podcasts/episodes/:eid` är kvar. Nästa `…/progress` utan `at`, eller med
+  ett `at` som inte är äldre än borttagningen (man lyssnar vidare), tar tillbaka den i hyllan. En gammal offline-position
+  gör det inte.
+- Databasen: kolumnen `hidden` (Unix-sekunder, `NULL` = syns) i `book_progress` och `podcast_progress`, läggs till vid start.
+
 ## Import av tittarhistorik: `/api/import/*` (admin, betrott nät)
 
 Bara webbens administration använder dem (inte apparna). Token, API-nycklar och PIN skickas bara in och syns aldrig i något svar.

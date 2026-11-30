@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS book_progress(user_id INTEGER NOT NULL REFERENCES use
 CREATE TABLE IF NOT EXISTS bookmarks(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   book_id INTEGER NOT NULL REFERENCES books(id) ON DELETE CASCADE, position REAL NOT NULL, note TEXT, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS book_probe_fail(path TEXT PRIMARY KEY, size INTEGER, mtime INTEGER);`);
+// "Ta bort från Fortsätt lyssna": hidden = när boken doldes (Unix-sekunder). Positionen finns kvar; nästa sparade
+// framsteg som är minst lika nytt (man lyssnar vidare) tar bort markeringen (saveProgress).
+if (!all('PRAGMA table_info(book_progress)').some(c => c.name === 'hidden')) db.exec('ALTER TABLE book_progress ADD COLUMN hidden INTEGER');
 searchKeys('books', ['title'], ['author', 'narrator', 'series']);
 
 export const coverFile = (id) => path.join(IMAGES, `b${id}-cover.jpg`);
@@ -198,7 +201,7 @@ export function searchBooks(Q, uid, limit = 20) {
 }
 export function continueBooks(uid, limit = 12) {
   const f = libFilter(uid, 'b.library_id');
-  return all(`SELECT ${BOOK}, p.position, p.finished, p.updated FROM ${FROM} JOIN book_progress p ON p.book_id=b.id AND p.user_id=? WHERE p.finished=0 AND p.position > 30${f.sql}
+  return all(`SELECT ${BOOK}, p.position, p.finished, p.updated FROM ${FROM} JOIN book_progress p ON p.book_id=b.id AND p.user_id=? WHERE p.finished=0 AND p.position > 30 AND p.hidden IS NULL${f.sql}
     ORDER BY p.updated DESC LIMIT ?`, uid, ...f.params, limit).map(shape);
 }
 /** En bok med de fält som visas (för bookmeta.js och routes) */
@@ -231,8 +234,41 @@ export function saveProgress(uid, id, position, speed, at = null) {
   if (!at) countListening(uid, id, pos, speed);
   const finished = b.duration && b.duration - pos < Math.min(30, b.duration * 0.02) ? 1 : 0;
   run(`INSERT INTO book_progress(user_id,book_id,position,finished,speed,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,book_id) DO UPDATE SET
-    position=excluded.position, finished=excluded.finished, speed=COALESCE(excluded.speed, speed), updated=excluded.updated`, uid, id, finished ? 0 : pos, finished, speed ? Math.max(0.5, Math.min(3, +speed)) : null, at || now());
+    position=excluded.position, finished=excluded.finished, speed=COALESCE(excluded.speed, speed), updated=excluded.updated,
+    hidden=CASE WHEN excluded.updated >= hidden THEN NULL ELSE hidden END`, uid, id, finished ? 0 : pos, finished, speed ? Math.max(0.5, Math.min(3, +speed)) : null, at || now());
   return { finished: !!finished };
+}
+/** Profilens läge för boken före en ändring från kortmenyn (för Ångra) */
+const progressOf = (uid, id) => {
+  const p = get('SELECT position, finished, hidden FROM book_progress WHERE user_id=? AND book_id=?', uid, id);
+  return { position: p?.position || 0, finished: !!p?.finished, hidden: p?.hidden != null };
+};
+/**
+ * Markera som färdig (watched true: samma markering som när boken lyssnats klart – utläst, position 0) eller som ej
+ * påbörjad (false: position 0, inte utläst). Räknas inte som lyssnad tid. Ger läget före (prev), eller null om boken
+ * inte finns för profilen.
+ */
+export function markFinished(uid, id, watched) {
+  const b = get('SELECT library_id FROM books WHERE id=?', id); if (!b || !libOk(uid, b.library_id)) return null;
+  const prev = progressOf(uid, id);
+  run(`INSERT INTO book_progress(user_id,book_id,position,finished,updated) VALUES(?,?,0,?,?) ON CONFLICT(user_id,book_id) DO UPDATE SET
+    position=0, finished=excluded.finished, updated=excluded.updated, hidden=NULL`, uid, id, watched ? 1 : 0, now());
+  return prev;
+}
+/**
+ * "Ta bort från Fortsätt lyssna" (hide true): boken döljs i hyllan men positionen finns kvar. hide false ångrar; med
+ * position återställs positionen om den fortfarande är 0 (Ångra efter Markera som färdig/ej påbörjad, som filmerna).
+ */
+export function hideContinue(uid, id, hide, position = 0) {
+  const b = get('SELECT library_id, duration FROM books WHERE id=?', id); if (!b || !libOk(uid, b.library_id)) return null;
+  const prev = progressOf(uid, id);
+  if (hide) run('UPDATE book_progress SET hidden=? WHERE user_id=? AND book_id=?', now(), uid, id);
+  else {
+    const pos = Math.max(0, Math.min(+position || 0, b.duration || 1e9));
+    run('UPDATE book_progress SET hidden=NULL WHERE user_id=? AND book_id=?', uid, id);
+    if (pos > 0 && !prev.position) run('UPDATE book_progress SET position=?, finished=0 WHERE user_id=? AND book_id=?', pos, uid, id);
+  }
+  return prev;
 }
 export const fileRow = (fid) => get('SELECT f.*, b.library_id FROM book_files f JOIN books b ON b.id=f.book_id WHERE f.id=?', fid);
 

@@ -302,7 +302,7 @@ export function listening(uid, n = 12) {
   const b = books.continueBooks(uid, n).map(x => ({ type: 'book', ...x }));
   const p = all(`SELECT e.id, e.podcast_id, e.title, e.duration, q.position, q.updated, p.title AS ptitle, p.image FROM podcast_progress q
     JOIN podcast_episodes e ON e.id=q.episode_id JOIN podcasts p ON p.id=e.podcast_id
-    WHERE q.user_id=? AND q.played=0 AND q.position > 30 ORDER BY q.updated DESC LIMIT ?`, uid, n)
+    WHERE q.user_id=? AND q.played=0 AND q.position > 30 AND q.hidden IS NULL ORDER BY q.updated DESC LIMIT ?`, uid, n)
     .map(e => ({ type: 'podcast', id: e.id, podcast: e.podcast_id, podcastTitle: e.ptitle, title: e.title, image: !!e.image, duration: e.duration, position: e.position || 0, updated: e.updated }));
   return [...b, ...p].sort((x, y) => (y.updated || 0) - (x.updated || 0)).slice(0, n);
 }

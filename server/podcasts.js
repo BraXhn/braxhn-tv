@@ -32,6 +32,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS pe_guid ON podcast_episodes(podcast_id, guid);
 CREATE INDEX IF NOT EXISTS pe_pub ON podcast_episodes(podcast_id, published DESC);
 CREATE TABLE IF NOT EXISTS podcast_progress(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, episode_id INTEGER NOT NULL REFERENCES podcast_episodes(id) ON DELETE CASCADE,
   position REAL NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY(user_id, episode_id));`);
+// "Ta bort från Fortsätt lyssna" (hidden, Unix-sekunder): som book_progress.hidden i audiobooks.js
+if (!all('PRAGMA table_info(podcast_progress)').some(c => c.name === 'hidden')) db.exec('ALTER TABLE podcast_progress ADD COLUMN hidden INTEGER');
 searchKeys('podcasts', ['title'], ['author']);
 searchKeys('podcast_episodes', ['title']);
 // Nedladdningar som avbröts av en omstart: nollställ flaggan (annars laddas avsnittet aldrig ner) och ta bort halvfärdiga filer
@@ -356,8 +358,33 @@ export function saveProgress(uid, epId, position, played, at = null) {
   const pos = Math.max(0, +position || 0);
   const done = played != null ? (played ? 1 : 0) : (e.duration && e.duration - pos < 45 ? 1 : 0);
   run(`INSERT INTO podcast_progress(user_id,episode_id,position,played,updated) VALUES(?,?,?,?,?) ON CONFLICT(user_id,episode_id) DO UPDATE SET
-    position=excluded.position, played=${played != null ? 'excluded.played' : 'MAX(played, excluded.played)'}, updated=excluded.updated`, uid, epId, done ? 0 : pos, done, at || now());
+    position=excluded.position, played=${played != null ? 'excluded.played' : 'MAX(played, excluded.played)'}, updated=excluded.updated,
+    hidden=CASE WHEN excluded.updated >= hidden THEN NULL ELSE hidden END`, uid, epId, done ? 0 : pos, done, at || now());
   return { played: !!done };
+}
+const epProgressOf = (uid, epId) => {
+  const p = get('SELECT position, played, hidden FROM podcast_progress WHERE user_id=? AND episode_id=?', uid, epId);
+  return { position: p?.position || 0, played: !!p?.played, hidden: p?.hidden != null };
+};
+/** Markera som lyssnat (true) eller ej påbörjat (false, position 0) från kortmenyn. Ger läget före, null = finns inte. */
+export function markPlayed(uid, epId, watched) {
+  if (!get('SELECT 1 FROM podcast_episodes WHERE id=?', epId)) return null;
+  const prev = epProgressOf(uid, epId);
+  run(`INSERT INTO podcast_progress(user_id,episode_id,position,played,updated) VALUES(?,?,0,?,?) ON CONFLICT(user_id,episode_id) DO UPDATE SET
+    position=0, played=excluded.played, updated=excluded.updated, hidden=NULL`, uid, epId, watched ? 1 : 0, now());
+  return prev;
+}
+/** "Ta bort från Fortsätt lyssna" för ett avsnitt (hide false + position ångrar), som hideContinue i audiobooks.js */
+export function hideContinue(uid, epId, hide, position = 0) {
+  if (!get('SELECT 1 FROM podcast_episodes WHERE id=?', epId)) return null;
+  const prev = epProgressOf(uid, epId);
+  if (hide) run('UPDATE podcast_progress SET hidden=? WHERE user_id=? AND episode_id=?', now(), uid, epId);
+  else {
+    run('UPDATE podcast_progress SET hidden=NULL WHERE user_id=? AND episode_id=?', uid, epId);
+    const pos = Math.max(0, +position || 0);
+    if (pos > 0 && !prev.position) run('UPDATE podcast_progress SET position=?, played=0 WHERE user_id=? AND episode_id=?', pos, uid, epId);
+  }
+  return prev;
 }
 export const episodeRow = (id) => get('SELECT * FROM podcast_episodes WHERE id=?', id);
 

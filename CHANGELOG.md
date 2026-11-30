@@ -1,6 +1,13 @@
 # Ändringar
 
 ## Ej utgiven
+- **Fortsätt lyssna: markera som färdig, ej påbörjad eller ta bort.** Ljudböcker och poddavsnitt i Fortsätt lyssna gick
+  inte att ta bort ur hyllan. Nu har korten samma meny (⋮, högerklick, långtryck eller Menu-tangenten) som filmerna:
+  *Markera som färdig* (boken räknas som utläst och dyker inte upp igen), *Markera som ej påbörjad* (positionen
+  nollställs) och *Ta bort från Fortsätt lyssna* (boken döljs men positionen finns kvar och den kommer tillbaka när man
+  lyssnar vidare). Alla tre går att ångra. Bara den egna profilen påverkas. Servern gör jobbet, så apparnas hylla
+  Fortsätt lyssna följer också valen. Nya anrop `POST /api/audiobooks/book/:bid/watched` och `…/continue` (och samma för
+  `/api/podcasts/episodes/:eid`) med samma kroppar som filmernas, se docs/api.md. `test/listen-actions.test.js`.
 
 ## 1.5.2 – 2026-11-30
 - **HDR-filer spelar på en SDR-skärm även när ffmpeg saknar zscale.** Tonmappningen med processorn krävde filtret

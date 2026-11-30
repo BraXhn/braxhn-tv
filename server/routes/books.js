@@ -54,6 +54,24 @@ route('POST', '/api/audiobooks/book/:bid/progress', user, async (c) => {
   const sc = screen.heartbeat(c.user.id, 'b:' + (+c.p.bid), +position, { audio: true });
   send(c.res, 200, sc ? { ...r, stop: !sc.allowed, screenTime: screen.inLang(sc, reqLang(c.req)) } : r);
 });
+// Kortmenyn i Fortsätt lyssna, med samma kroppar som filmernas /api/items/:id/watched och /continue (apparnas meny för
+// filmer går att återanvända). watched true = Markera som färdig (utläst), false = Markera som ej påbörjad. Svar: läget
+// före (prev) för Ångra. Bara den egna profilens framsteg; uid = profilen klienten tror är inloggad (otherProfile).
+const bodyBool = (c, b, k) => { if (typeof b[k] !== 'boolean') { fail(c.res, 400, `Ange ${k}: true eller false`); return false; } return true; };
+route('POST', '/api/audiobooks/book/:bid/watched', user, async (c) => {
+  const b = await readJson(c.req);
+  if (otherProfile(c, b.uid) || !bodyBool(c, b, 'watched')) return;
+  const prev = books.markFinished(c.user.id, +c.p.bid, b.watched); if (!prev) return fail(c.res, 404, 'Finns inte');
+  send(c.res, 200, { ok: true, prev });
+});
+// "Ta bort från Fortsätt lyssna": { hide: true } döljer boken i hyllan, positionen finns kvar (kept) och boken kommer
+// tillbaka när man lyssnar vidare. { hide: false, position } ångrar (positionen återställs om den är 0).
+route('POST', '/api/audiobooks/book/:bid/continue', user, async (c) => {
+  const b = await readJson(c.req);
+  if (otherProfile(c, b.uid) || !bodyBool(c, b, 'hide')) return;
+  const prev = books.hideContinue(c.user.id, +c.p.bid, b.hide, b.position); if (!prev) return fail(c.res, 404, 'Finns inte');
+  send(c.res, 200, b.hide ? { ok: true, position: prev.position, kept: true } : { ok: true });
+});
 route('POST', '/api/audiobooks/book/:bid/bookmarks', user, async (c) => {
   const { position, note } = await readJson(c.req);
   if (!bookOk(c, c.p.bid)) return fail(c.res, 404, 'Finns inte');
@@ -238,6 +256,21 @@ route('POST', '/api/podcasts/episodes/:eid/progress', user, async (c) => {
   if (r.stale || syncAt(at)) return send(c.res, 200, r); // offline-synk: ingen skärmtid
   const sc = played ? null : screen.heartbeat(c.user.id, 'p:' + (+c.p.eid), +position, { audio: true });
   send(c.res, 200, sc ? { ...r, stop: !sc.allowed, screenTime: screen.inLang(sc, reqLang(c.req)) } : r);
+});
+// Poddavsnitt i Fortsätt lyssna: samma val och kroppar som ljudböckerna ovan (watched true = lyssnat)
+route('POST', '/api/podcasts/episodes/:eid/watched', user, async (c) => {
+  if (kidPods(c)) return;
+  const b = await readJson(c.req);
+  if (otherProfile(c, b.uid) || !bodyBool(c, b, 'watched')) return;
+  const prev = pods.markPlayed(c.user.id, +c.p.eid, b.watched); if (!prev) return fail(c.res, 404, 'Finns inte');
+  send(c.res, 200, { ok: true, prev });
+});
+route('POST', '/api/podcasts/episodes/:eid/continue', user, async (c) => {
+  if (kidPods(c)) return;
+  const b = await readJson(c.req);
+  if (otherProfile(c, b.uid) || !bodyBool(c, b, 'hide')) return;
+  const prev = pods.hideContinue(c.user.id, +c.p.eid, b.hide, b.position); if (!prev) return fail(c.res, 404, 'Finns inte');
+  send(c.res, 200, b.hide ? { ok: true, position: prev.position, kept: true } : { ok: true });
 });
 route('POST', '/api/podcasts/episodes/:eid/download', user, (c) => { if (c.user.max_age != null) return fail(c.res, 403, 'Inte tillgängligt i barnprofiler'); pods.download(+c.p.eid); send(c.res, 200, { ok: true }); });
 route('GET', '/api/podcasts/episodes/:eid', user, (c) => {
