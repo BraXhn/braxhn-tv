@@ -105,7 +105,7 @@ test('autoNext tas emot som heltal, decimaltal eller text, och fel typ stoppar i
   assert.equal(contract.typer['Playback.ios'].optional.autoNext.optional.countdown, 'number');
   assert.equal(contract.typer['Playback.ios'].optional.autoNext.optional.enabled, 'boolean');
   // Servern skickar valet i /playback
-  assert.match(read('server', 'routes', 'playback.js'), /autoNext: \{ enabled: prefs\.autoNext, countdown: prefs\.nextCountdown \}/);
+  assert.match(read('server', 'routes', 'playback.js'), /autoNext: \{ enabled: prefs\.autoNext, countdown: prefs\.nextCountdown[,\s]/);
 });
 
 test('kortet: nedräkning varje sekund med Spela nu och Avbryt, utan nedräkning Spela nu och Stäng, Apple TV med fokus på Spela nu och Menu', () => {

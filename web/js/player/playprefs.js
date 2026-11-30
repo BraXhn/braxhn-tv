@@ -1,5 +1,5 @@
 // Uppspelningsval per konto (sparas på servern, /api/me/playback-prefs): ljud- och undertextspråk, undertextläge,
-// SDH, automatisk överhoppning, nästa avsnitt och standardkvalitet. Servern väljer spåren (playprefs.js) och skickar
+// SDH, automatisk överhoppning, nästa avsnitt (och "Tittar du fortfarande?") och standardkvalitet. Servern väljer spåren (playprefs.js) och skickar
 // förvalen i /api/items/:id (defaultAudio/defaultSub) och /api/items/:id/playback (autoSkip/autoNext) – här finns
 // panelen under Mitt konto och flytten av de gamla webbläsarvalen (sublang, quality) till kontot.
 import { $, $$, act, api, esc, locale, me, routeGen, status, store, toast, t } from '../core.js';
@@ -13,6 +13,7 @@ const SUB_MODES = [['off', t('Av')], ['forced', t('Bara tvingade undertexter')],
 const QUALS = [['orig', 'Original'], ...QUALITY_STEPS.map(([q, mb]) => [q, qualityLabel(q, mb, locale)])];
 const QRANK = { orig: 99, '2160': 6, '1080': 5, '720': 4, '480': 3, '360': 2 };
 const COUNTDOWNS = [0, 5, 8, 10, 15, 20, 30];
+const STILL = [2, 3, 4, 5, 6];
 const N_AUDIO = 3, N_SUB = 3;
 
 /**
@@ -76,7 +77,9 @@ export async function renderPlaybackPrefs(box) {
       <label class="ccheck"><input type="checkbox" id="pprecap" ${p.skipRecap ? 'checked' : ''}> ${t('Hoppa över sammanfattningen ("tidigare i serien")')}</label>
       <label class="ccheck"><input type="checkbox" id="ppcred" ${p.skipCredits ? 'checked' : ''}> ${t('Hoppa över eftertexterna – nästa avsnitt startar')}</label>
       <label class="ccheck"><input type="checkbox" id="ppnext" ${p.autoNext ? 'checked' : ''}> ${t('Spela nästa avsnitt automatiskt')}</label></div>
-    <div class="row ppgrid"><div><label for="ppcd">${t('Nedräkning före nästa avsnitt')}</label>${sel('ppcd', COUNTDOWNS.map(s => [s, s ? s + t(' sekunder') : t('Ingen – direkt')]), p.nextCountdown)}</div></div>
+    <div class="row ppgrid"><div><label for="ppcd">${t('Nedräkning före nästa avsnitt')}</label>${sel('ppcd', COUNTDOWNS.map(s => [s, s ? s + t(' sekunder') : t('Ingen – direkt')]), p.nextCountdown)}</div>
+      <div><label for="ppstill">${t('Fråga "Tittar du fortfarande?"')}</label>${sel('ppstill', [...STILL.map(n => [n, t('Efter {n} avsnitt i rad', { n })]), [0, t('Aldrig')]], p.stillWatching ?? 3)}</div></div>
+    <p class="muted small">${t('Har ingen rört tangentbord, mus, fjärrkontroll eller skärmen startar nästa avsnitt inte av sig självt efter så många avsnitt (eller efter två och en halv timme) – spelaren frågar först.')}</p>
     <p class="muted small">${t('Innan spelaren hoppar visas "Hoppar över intro…" i några sekunder med Avbryt. Fungerar när intro och eftertexter har hittats i avsnittet.')}</p>
     <h3 class="pph">${t('Kvalitet')}</h3>
     <div class="row ppgrid">
@@ -88,7 +91,7 @@ export async function renderPlaybackPrefs(box) {
     const body = {
       audioLangs: langs('ppa', N_AUDIO), subLangs: langs('pps', N_SUB), subMode: $('#ppmode', box).value, sdh: $('#ppsdh', box).value,
       skipIntro: $('#ppintro', box).checked, skipRecap: $('#pprecap', box).checked, skipCredits: $('#ppcred', box).checked,
-      autoNext: $('#ppnext', box).checked, nextCountdown: +$('#ppcd', box).value, qualityHome: $('#ppqh', box).value, qualityRemote: $('#ppqr', box).value,
+      autoNext: $('#ppnext', box).checked, nextCountdown: +$('#ppcd', box).value, stillWatching: +$('#ppstill', box).value, qualityHome: $('#ppqh', box).value, qualityRemote: $('#ppqr', box).value,
       autoSync: $('#ppsync', box).checked, audioDesc: $('#ppad', box).checked
     };
     await api('/me/playback-prefs', { method: 'PUT', body, bg: true });

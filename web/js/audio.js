@@ -255,9 +255,12 @@ function setSession(h) {
   if (!navigator.mediaSession) return;
   for (const k of MS_ACTIONS) { try { navigator.mediaSession.setActionHandler(k, h[k] || null); } catch {} }
 }
-export function videoSession(v) {
-  setSession({ play: () => v.play().catch(() => {}), pause: () => v.pause(),
-    seekto: (d) => { v.currentTime = d.seekTime; }, seekbackward: () => { v.currentTime -= 10; }, seekforward: () => { v.currentTime += 10; } });
+/** onUse: anropas när en mediatangent används (videospelarens "Tittar du fortfarande?" räknar det som aktivitet) */
+export function videoSession(v, onUse = null) {
+  const h = { play: () => v.play().catch(() => {}), pause: () => v.pause(),
+    seekto: (d) => { v.currentTime = d.seekTime; }, seekbackward: () => { v.currentTime -= 10; }, seekforward: () => { v.currentTime += 10; } };
+  if (onUse) for (const k of Object.keys(h)) { const f = h[k]; h[k] = (d) => { onUse(); return f(d); }; }
+  setSession(h);
   if (navigator.mediaSession) navigator.mediaSession.metadata = null;
 }
 export function musicSession() {

@@ -51,18 +51,38 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   behåller spola ±15/30 s, och ett test med `test/helpers/expo-fakes.mjs` visar vilka knappar som skickas.
 
 ### 3. Somnar man framför: sovtimer för video i apparna och *Tittar du fortfarande?*
+### 3. Musikappar (Subsonic): okända anrop, låtradio och delad kö
 
-- **Vad:** webbspelaren har sovtimer, men ingen av apparna har det för video (inget om sovtimer i
-  `apps/apple/Shared/Player.swift`, `apps/automotive/.../PlayerScreen.kt` eller `apps/expo/src/screens/Player.tsx`).
-  *Spela nästa avsnitt automatiskt* (`autoNext` i `server/playprefs.js`) fortsätter dessutom utan slut – ingen fråga
-  efter några avsnitt i rad i webben (sökt i `web/js/player/`) eller apparna. Lyft från raden om sovtimern under *Idéer*.
+- **Vad:** en metod som inte finns svarar HTTP 404 med serverns vanliga JSON-fel, inte ett Subsonic-svar (uppmätt
+  2026-11-29: `/rest/getPlayQueue` och `/rest/getSimilarSongs2` → 404). Subsonic-API:t svarar annars med
+  `status="failed"`. Saknas helt (listan `api('…')` i `server/routes/subsonic.js`): `getSimilarSongs`/`getSimilarSongs2`
+  (låtradio, *Instant mix* i Symfonium), `getPlayQueue`/`savePlayQueue` (fortsätt kön på en annan enhet) och
+  `getBookmarks`/`createBookmark`. Ljudanalysen har redan `sonic.similarTracks` och `sonic.radio`, och kön finns i
+  `server/musicqueue.js`. Ersätter raden om `savePlayQueue` under *Idéer*.
+- **Varför:** jämförelsen säger att Symfonium och Amperfy är bästa sättet att lyssna i mobilen i dag. Låtradio och att
+  fortsätta kön mellan telefonen och webben är det Plexamp gör bäst; hur apparna hanterar 404 är inte provat.
+- **Filer:** `server/routes/subsonic.js`, `server/subsonic.js`, `server/sonic.js`, `server/musicqueue.js`,
+  `test/subsonic.test.js`.
+- **Klart när:** okända metoder svarar som Subsonic (fel 0 i XML och JSON), `getSimilarSongs2` ger låtar från
+  ljudanalysen som profilen får se, `savePlayQueue`/`getPlayQueue` läser och skriver samma kö som webben, och testerna
+  täcker alla tre.
+
+### 4. Somnar man framför: sovtimer för video och *Tittar du fortfarande?* i apparna
+
+- **Vad:** webbspelaren har sovtimer och frågar *Tittar du fortfarande?* (2026-11-30: efter kontots val
+  `stillWatching`, förval 3 automatiska avsnitt i rad, eller 150 minuter utan aktivitet – `stillWatchingDue` i
+  `web/js/player/autoskip.js`). Apparna har inget av det: ingen sovtimer för video (inget om sovtimer i
+  `apps/apple/Shared/Player.swift`, `apps/automotive/.../PlayerScreen.kt` eller `apps/expo/src/screens/Player.tsx`) och
+  ingen fråga – de startar nästa avsnitt utan slut. Servern skickar redan valet i `/playback`
+  (`autoNext.stillWatching`, `autoNext.stillWatchingMinutes`; 0 = aldrig). Inte heller Windows-appens inbyggda spelare
+  (mpv, `native-next` i `web/js/player/native.js`) frågar – webben ser inte tangenterna i mpv-fönstret.
 - **Varför:** barnen somnar med iPaden och vuxna framför TV:n; då spelas avsnitt efter avsnitt hela natten, framsteget
   hamnar långt fram och skärmtiden räknas. Netflix frågar *Tittar du fortfarande?*.
-- **Filer:** `web/js/player/video.js` (`onEnded`), `server/playprefs.js` (en inställning, t.ex. fråga efter 3 avsnitt),
-  apparnas spelare ovan.
-- **Klart när:** efter N automatiska avsnitt utan att någon rört kontrollerna pausar spelaren med *Tittar du
-  fortfarande?* (webben och apparna, samma inställning), apparna har sovtimer för video som webben, och ett
-  webbtest visar att fjärde avsnittet inte startar av sig självt.
+- **Filer:** apparnas spelare ovan och deras rena kärnor (`NextCore.swift`, `SkipCore.kt`, `apps/expo/src/skipcore.ts`
+  – samma regel som webbens `stillWatchingDue`), `test/contracts/apps.json` (fälten i `autoNext`).
+- **Klart när:** apparna räknar automatiska starter, nollställer vid tryck/fjärrkontroll och visar *Tittar du
+  fortfarande?* med samma inställning som webben (test av kärnan i varje app), och apparna har sovtimer för video som
+  webben.
 
 ### 4. Ladda ner musik i apparna
 

@@ -290,7 +290,7 @@ Bara webben använder dem; apparna loggar in som förut (LDAP-användare med `PO
 ```json
 { "audioLangs": ["sv", "en", "orig"], "subMode": "foreign", "subLangs": ["sv"], "sdh": "avoid",
   "skipIntro": true, "skipRecap": false, "skipCredits": false, "autoNext": true, "nextCountdown": 8,
-  "qualityHome": "auto", "qualityRemote": "720", "autoSync": true, "audioDesc": false, "saved": true, "remoteCap": "1080" }
+  "stillWatching": 3, "qualityHome": "auto", "qualityRemote": "720", "autoSync": true, "audioDesc": false, "saved": true, "remoteCap": "1080" }
 ```
 
 - Språk är ISO 639-1 (`sv`, `en`); trebokstavskoder (`swe`) tas emot och skrivs om. `orig` i `audioLangs` = filens
@@ -301,13 +301,17 @@ Bara webben använder dem; apparna loggar in som förut (LDAP-användare med `PO
   språk – `subLangs` och `audioLangs` – annars tvingade), `always`. `sdh`: `avoid` eller `prefer`.
 - `qualityHome`/`qualityRemote`: `auto`, `orig`, `1080`, `720`, `480`, `360`. Gäller när klienten inte skickar `q`;
   utanför hemmet aldrig över administratörens tak (`remoteCap`). `saved` = valen har sparats någon gång.
+- `stillWatching`: fråga *Tittar du fortfarande?* i stället för att starta nästa avsnitt när så många avsnitt i rad
+  har startat automatiskt utan att någon rört kontrollerna (0 = aldrig, högst 10, förval 3).
 
 `/api/items/:id/playback` använder valen när klienten inte själv valt (inga ändrade fält, bara tillägg):
 utan `audio=` spelas det föredragna ljudspåret, utan `q` (eller `q=auto`) gäller standardkvaliteten. Nya fält:
 `defaultAudio` (spårets `index` eller `null`), `defaultSub` (ett `id` i `subtitles` eller `null` – visa den från
 början om appen inte har ett eget val), `autoSkip` (`{ intro, recap, credits }`, bool: hoppa över automatiskt efter
 en kort nedräkning; `credits` = gå till nästa avsnitt när eftertexterna börjar) och `autoNext`
-(`{ enabled: bool, countdown: heltal sekunder }`). `/api/items/:id` har också `defaultAudio`/`defaultSub`, där
+(`{ enabled: bool, countdown: heltal sekunder, stillWatching: heltal, stillWatchingMinutes: heltal }`: efter
+`stillWatching` automatiska avsnitt i rad, eller `stillWatchingMinutes` minuter, utan aktivitet ska klienten fråga
+*Tittar du fortfarande?* i stället för att starta nästa; 0 = aldrig. Saknas fälten (äldre server) frågar webben inte). `/api/items/:id` har också `defaultAudio`/`defaultSub`, där
 `defaultSub` kan vara en PGS-bildundertext (webbspelaren ritar dem själv). Avsnitt har dessutom `nextEpisode`
 (`{ id, title, season, episode, image }` eller `null` när `nextId` saknas): `image` är avsnittets stillbild
 (`/api/image/<id>/thumb`), annars seriens bakgrund eller affisch, eller `null`. Webbspelaren visar det på kortet i

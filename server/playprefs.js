@@ -1,17 +1,24 @@
 // Uppspelningsval per användare (users.playback_prefs, JSON), som i Plex: föredragna ljudspråk i prioritetsordning,
 // undertextläge och -språk, SDH, automatisk överhoppning av intro/sammanfattning/eftertexter, nästa avsnitt och
-// standardkvalitet hemma och utanför hemmet. Valen sparas på servern så att alla webbläsare och apparna får samma.
+// standardkvalitet hemma och utanför hemmet, och efter hur många automatiska avsnitt i rad spelaren frågar
+// "Tittar du fortfarande?". Valen sparas på servern så att alla webbläsare och apparna får samma.
 // pickAudio/pickSub är rena funktioner (testas i test/playprefs.test.js) och används av /api/items/:id och
 // /api/items/:id/playback när klienten inte själv har valt spår.
 import { get, run } from './db.js';
 
 export const SUB_MODES = ['off', 'forced', 'foreign', 'always'];
 export const QUALITY_PREFS = ['auto', 'orig', '1080', '720', '480', '360'];
+export const STILL_WATCHING_MAX = 10;
+/** Minuter utan aktivitet innan spelaren frågar "Tittar du fortfarande?" (när stillWatching är på) */
+export const STILL_WATCHING_MINUTES = 150;
 export const ORIG = 'orig'; // "originalspråk" i ljudlistan = filens standardspår
 const DEFAULTS = Object.freeze({
   audioLangs: [], subMode: 'forced', subLangs: [], sdh: 'avoid',
   skipIntro: false, skipRecap: false, skipCredits: false,
   autoNext: true, nextCountdown: 8, qualityHome: 'auto', qualityRemote: 'auto',
+  // "Tittar du fortfarande?": efter så många automatiska avsnitt i rad utan att någon rört kontrollerna frågar
+  // spelaren i stället för att starta nästa (0 = aldrig). Frågar också efter STILL_WATCHING_MINUTES utan aktivitet.
+  stillWatching: 3,
   autoSync: true, // synka nedladdade undertexter mot ljudet automatiskt (subsync.js)
   audioDesc: false // syntolkning: välj ljudspåret med ljudbeskrivning (visual_impaired/AD) när filmen har ett
 });
@@ -49,7 +56,7 @@ const bool = (v, d) => v == null ? d : v === true || v === 1 || v === '1' || v =
 /** Giltiga val (okända/felaktiga fält får standardvärdet) */
 export function normalize(p = {}) {
   p = p && typeof p === 'object' ? p : {};
-  const n = parseInt(p.nextCountdown);
+  const n = parseInt(p.nextCountdown), sw = parseInt(p.stillWatching);
   return {
     audioLangs: cleanLangs(p.audioLangs, true),
     subMode: SUB_MODES.includes(p.subMode) ? p.subMode : DEFAULTS.subMode,
@@ -59,6 +66,7 @@ export function normalize(p = {}) {
     skipCredits: bool(p.skipCredits, DEFAULTS.skipCredits),
     autoNext: bool(p.autoNext, DEFAULTS.autoNext),
     nextCountdown: Number.isFinite(n) ? Math.max(0, Math.min(60, n)) : DEFAULTS.nextCountdown,
+    stillWatching: Number.isFinite(sw) ? Math.max(0, Math.min(STILL_WATCHING_MAX, sw)) : DEFAULTS.stillWatching,
     qualityHome: QUALITY_PREFS.includes(String(p.qualityHome)) ? String(p.qualityHome) : DEFAULTS.qualityHome,
     qualityRemote: QUALITY_PREFS.includes(String(p.qualityRemote)) ? String(p.qualityRemote) : DEFAULTS.qualityRemote,
     autoSync: bool(p.autoSync, DEFAULTS.autoSync),

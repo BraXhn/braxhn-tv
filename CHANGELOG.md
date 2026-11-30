@@ -11,6 +11,17 @@
   inte finns svarade HTTP 404 (med HEAD dessutom serverns eget JSON-fel), som appar kan tolka som att servern är fel
   inställd; nu svarar de som Subsonic: HTTP 200 med `status="failed"` och fel 0, i XML eller JSON som appen bad om.
   `test/subsonic.test.js`.
+- **Webbspelaren frågar *Tittar du fortfarande?*** Med *Spela nästa avsnitt automatiskt* fortsatte avsnitten utan slut,
+  även när alla somnat framför TV:n eller med iPaden – framsteget hamnade långt fram och skärmtiden räknades. Nu startar
+  nästa avsnitt inte av sig självt när tre avsnitt i rad har startat automatiskt (eller efter två och en halv timme) utan
+  att någon rört tangentbord, mus, pekskärm, mediatangenter eller fjärrkontrollen (*Spela på…*). I stället kommer kortet
+  *Tittar du fortfarande?* med nästa avsnitt, *Fortsätt titta* (har fokus, så OK/Enter startar nästa) och *Stäng*.
+  Eftertexterna hoppas inte över när frågan är på väg, så avsnittet spelas klart. Antalet väljs under *Mitt konto →
+  Uppspelning* (2–6 avsnitt eller *Aldrig*, förval 3) och sparas på kontot. Servern skickar valet i samma svar som
+  `autoNext` (`/api/items/:id/playback`: `autoNext.stillWatching` och `stillWatchingMinutes`), så att apparna kan
+  använda det; apparna frågar inte än. `test/web-still-watching.test.js` (riktig Chrome: frågan i stället för fjärde
+  avsnittet, tangent och mus nollställer räkningen, *Fortsätt titta* startar nästa, *Stäng*, *Aldrig* och valet i Mitt
+  konto i 1280×800 och 390×844), `test/playprefs.test.js`.
 - **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
   redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i

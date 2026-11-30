@@ -6,7 +6,7 @@
 // Webbläsare får inte spela upp med ljud utan ett tryck på sidan: nekas play() visas "Tryck för att starta".
 import { $, api, esc, fmtTime, me, store, toast, toastErr, t } from '../core.js';
 import { M, applyVolume, seekTo, spokenPos, stopAudio } from '../audio.js';
-import { P, closePlayer, play } from './video.js';
+import { P, closePlayer, noteActivity, play } from './video.js';
 import { promptDialog } from '../ui/dialog.js';
 import { iconButton, setIconButton } from '../ui/buttons.js';
 import { ICON } from '../ui/icons.js';
@@ -147,6 +147,7 @@ function noteController(name, always) {
   R.ctlName = name; R.ctlAt = Date.now();
 }
 async function onCommand(c) {
+  noteActivity(); // fjärrkontrollen i en annan enhet räknas som aktivitet ("Tittar du fortfarande?")
   noteController(c.from?.name || t('en annan enhet'), c.cmd === 'play');
   try {
     const el = mediaEl();
