@@ -28,6 +28,14 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   samma fråga som uppspelningen) när eftertexterna börjar och under nedräkningen. Reglerna: `Shared/NextCore.swift`.
   Kortet visar också vad som kommer: bild, *S1 · A2* och namnet (`nextEpisode` i `/api/items/:id`, som webben); en
   äldre server eller en nedladdad titel utan nät visar bara rubriken
+- *Tittar du fortfarande?* efter kontots val (`autoNext.stillWatching` i `/playback`, förval 3, 0 = aldrig; som webben och
+  Expo-appen): har nästa avsnitt startat av sig självt så många gånger i rad (nedräkningen i slutet, 0 s eller
+  eftertexternas hopp), eller har ingen rört något på `stillWatchingMinutes` minuter (150), visar kortet *Tittar du
+  fortfarande?* med *Fortsätt titta* (fokus på Apple TV) och *Stäng* i stället för nästa avsnitt, och eftertexterna
+  hoppar inte av sig själva. Räkningen börjar om vid tryck på skärmen och reglagen, fjärrkontrollens knappar och yta,
+  paus och spolning (inte appens egna spolningar eller spelarens paus i slutet) och när spelaren öppnas. Reglerna:
+  `NextCore.stillWatchingDue` och `NextCore.Streak`, testade i `Tests/NextCoreTests.swift` (samma fall som webben)
+  och `test/apple-still-watching.test.js`
 - skärmtiden kvar i spelaren, som webben, Android- och Expo-appen: för en profil med skärmtid och en gräns i dag visar
   iPhone och iPad *12 min kvar idag* i spelarens överkant (*⏱ 12 min kvar* på en smal skärm), Apple TV när filmen är
   pausad, och de sista fem minuterna syns *Skärmtiden tar slut om 4 min* hela tiden. VoiceOver läser upp varningen när
@@ -223,8 +231,9 @@ appen att installera alls. Därför är det inte byggt – hellre en app som all
 Workflowet `.github/workflows/apple.yml` kompilerar båda målen på GitHubs macOS-maskiner vid varje push, utan signering. Koden är skriven och granskad, men **har inte kompilerats** i miljön där den skapades eftersom Xcode saknades där. Kör workflowet, eller bygg i Xcode, och rätta eventuella kompileringsfel.
 
 Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärnorna; i dag musikens kö
-(`Shared/MusicQueueCore.swift`, testerna i `Tests/MusicQueueCoreTests.swift`) och speltiden före start
-(`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`). Workflowet kör det i jobbet *Rena
+(`Shared/MusicQueueCore.swift`, testerna i `Tests/MusicQueueCoreTests.swift`), speltiden före start
+(`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`) och nästa avsnitt med *Tittar du fortfarande?*
+(`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 

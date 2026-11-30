@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import AVFoundation
+import UIKit.UIGestureRecognizerSubclass
 
 struct SubtitleCue {
     let start: Double
@@ -70,6 +71,8 @@ final class PlayerController: ObservableObject {
     @Published private(set) var nextIn: Int?
     /// Kortet räknar ner till nästa avsnitt (Spela nu och Avbryt); false = utan nedräkning (Spela nu och Stäng)
     @Published private(set) var nextAuto = false
+    /// Kortet frågar "Tittar du fortfarande?" (Fortsätt titta och Stäng) i stället för att starta nästa avsnitt
+    @Published private(set) var stillAsk = false
     /// Skärmtiden kvar idag (ScreenLeftCore): först appens senast kända status, sedan serverns svar på varje
     /// framstegsrapport och utan nät appens egen räkning. nil = ingen skärmtid eller ingen gräns idag. VoiceOver läser
     /// upp varningen när den syns och när minuten ändras.
@@ -155,6 +158,16 @@ final class PlayerController: ObservableObject {
     private var seekRestarting = false
     /// Nedräkningen till nästa avsnitt (kortet när avsnittet är slut)
     private var nextTask: Task<Void, Never>?
+    /// "Tittar du fortfarande?" (NextCore.Streak): automatiska starter av nästa avsnitt sedan någon senast rörde
+    /// spelaren. Gäller över avsnitten i samma spelare; en spelare som öppnas med ett tryck börjar om.
+    private var streak = NextCore.Streak()
+    /// När appen själv senast spolade eller pausade (systemets uptime): ett hopp eller en paus strax efter är inte
+    /// användarens (NextCore.userAction)
+    private var selfAt: Double = 0
+    /// Förra mätningen av positionen (spolning upptäcks som ett hopp, SeekCore.seekJump)
+    private var lastSeen: SeekCore.Sample?
+    /// Avsnittet har spelat klart (spelarens egen paus i slutet räknas inte som aktivitet)
+    private var atEnd = false
 
     init(model: AppModel) {
         self.model = model
@@ -171,6 +184,7 @@ final class PlayerController: ObservableObject {
             Task { @MainActor [weak self] in
                 self?.paused = paused
                 self?.playStateChanged(playing)
+                if paused { self?.pausedNow() }
             }
         }
         #if os(iOS)
@@ -223,6 +237,7 @@ final class PlayerController: ObservableObject {
             screenLeft = ScreenLeftCore.ofGate(gate)
             player.replaceCurrentItem(with: AVPlayerItem(url: local))
             reporting = true
+            markSelf()
             if start > 1 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
             guard isLive(gen) else { return }
             player.play()
@@ -337,6 +352,7 @@ final class PlayerController: ObservableObject {
         reporting = true
         // HLS med xs: spellistan börjar själv vid start (EXT-X-START) – en seek här hamnade på nyckelbilden före
         let url = (playerItem.asset as? AVURLAsset)?.url.absoluteString ?? ""
+        markSelf()
         if SeekCore.needsSeek(url, at: start, duration: duration) { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
         guard isLive(gen) else { return }
         // Pausad film förblir pausad efter en omstart vid spolning (då är bilden där och inget förbereds längre)
@@ -389,6 +405,7 @@ final class PlayerController: ObservableObject {
 
     func skipAllPreroll() {
         guard prerollTitle != nil else { return }
+        noteActivity()
         prerollQueue = []
         prerollTitles = []
         playNextPreroll()
@@ -404,12 +421,14 @@ final class PlayerController: ObservableObject {
     // MARK: - nattläge och tydligare dialog (servern filtrerar ljudet – kräver en ny ström)
 
     func toggleNight() {
+        noteActivity()
         model.nightMode.toggle()
         night = model.nightMode
         restart(audio: audio, subtitle: subtitle)
     }
 
     func toggleDialog() {
+        noteActivity()
         model.clearDialog.toggle()
         dialog = model.clearDialog
         restart(audio: audio, subtitle: subtitle)
@@ -466,6 +485,9 @@ final class PlayerController: ObservableObject {
         nextTask = nil
         nextIn = nil
         nextAuto = false
+        stillAsk = false
+        atEnd = false
+        lastSeen = nil
     }
 
     private func metadata(_ it: MediaItem) -> [AVMetadataItem] {
@@ -502,11 +524,13 @@ final class PlayerController: ObservableObject {
 
     // MARK: - byte av spår under uppspelning
     func selectAudio(_ index: Int) {
+        noteActivity()
         guard index != selectedAudio else { return }
         restart(audio: index, subtitle: subtitle)
     }
 
     func selectSubtitle(_ id: String) {
+        noteActivity()
         let s = subtitleTracks.first { $0.id == id }
         model.subtitleLang = s?.lang ?? ""
         // Bildundertexter bränns in av servern och kräver en ny ström; textundertexter byts direkt
@@ -519,6 +543,7 @@ final class PlayerController: ObservableObject {
     }
 
     func seek(to chapter: Chapter) {
+        noteActivity()
         player.seek(to: CMTime(seconds: chapter.start + 0.05, preferredTimescale: 600))
     }
 
@@ -564,6 +589,8 @@ final class PlayerController: ObservableObject {
         guard t.isFinite, !closed, prerollTitle == nil else { return }
         // Spolning i en omkodning: ett hopp utanför bufferten startar om strömmen vid målet
         if seekWatch != nil || gopWatch != nil, !seekRestarting { observeSeek(t) }
+        // Användaren spolade: räknas som aktivitet för "Tittar du fortfarande?"
+        noteSeek(t)
         // Nedladdad titel: tiden som spelas (räknas som skärmtid om framsteget inte kommer fram)
         if isLocal { countLocal() }
         // Undertexter
@@ -578,7 +605,9 @@ final class PlayerController: ObservableObject {
         if plan?.kind != shownSkip {
             shownSkip = plan?.kind
             stopSkipCountdown()
-            if let p = plan, p.auto { startSkipCountdown(p) }
+            // Eftertexterna när "Tittar du fortfarande?" är på tur: bara knappen, avsnittet spelar klart och frågan
+            // kommer i slutet (som webben)
+            if let p = plan, NextCore.autoSkips(auto: p.auto, toNext: p.to == nil, still: stillDue) { startSkipCountdown(p) }
         }
         // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu, som webben
         if NextCore.warmsNext(skip: skip, nextKind: SkipKind.next) { warmNext() }
@@ -608,6 +637,7 @@ final class PlayerController: ObservableObject {
         guard let t = skipTitle else { return }
         if prerollTitle != nil { playNextPreroll(); return }
         // Hoppat för hand: delen hoppas inte över igen av sig själv (efter en spolning bakåt)
+        noteActivity()
         stopSkipCountdown()
         if let k = shownSkip { skipDone.insert(k) }
         if t == SkipKind.recap, let r = recap {
@@ -621,15 +651,18 @@ final class PlayerController: ObservableObject {
 
     /// Avsnittet är slut: kontots val Spela nästa avsnitt automatiskt (autoNext i /playback, NextCore.end). Inget
     /// nästa avsnitt: spelaren stängs. På och 0 s: nästa direkt. På: kortet "Nästa avsnitt om N s". Av, eller inte känt
-    /// (nedladdad titel, ingen /playback): kortet "Nästa avsnitt" utan nedräkning.
+    /// (nedladdad titel, ingen /playback): kortet "Nästa avsnitt" utan nedräkning. Har nästa avsnitt startat av sig
+    /// självt för många gånger i rad (eller rörde ingen något på länge): kortet "Tittar du fortfarande?".
     private func ended() {
         guard !closed, nextIn == nil else { return }
+        atEnd = true
         stopSkipCountdown()
         stopReporting()
-        switch NextCore.end(pb?.autoNext, hasNext: item?.nextId != nil, known: pb != nil) {
+        switch NextCore.end(pb?.autoNext, hasNext: item?.nextId != nil, known: pb != nil, still: stillDue) {
         case .close: onFinished?()
-        case .next: playNext()
+        case .next: playNext(auto: true)
         case .card(let seconds, let auto): showNext(seconds, auto: auto)
+        case .still: showStill()
         }
     }
 
@@ -699,6 +732,10 @@ struct PlayerVC: UIViewControllerRepresentable {
         vc.allowsPictureInPicturePlayback = true
         vc.canStartPictureInPictureAutomaticallyFromInline = true
         #endif
+        // Tryck på skärmen och spelarens reglage (iPhone/iPad) och fjärrkontrollens knappar och yta (Apple TV): räkningen
+        // till "Tittar du fortfarande?" börjar om. Tar inga tryck från spelaren.
+        let c = ctrl
+        vc.view.addGestureRecognizer(ActivityWatcher.make { [weak c] in c?.noteActivity() })
         return vc
     }
 
@@ -935,9 +972,9 @@ struct PlayerContent: View {
                 }
                 .allowsHitTesting(false)
             }
-            // Avsnittet är slut: nästa avsnitt om N s, med Spela nu och Avbryt (NextCore)
+            // Avsnittet är slut: nästa avsnitt om N s, med Spela nu och Avbryt, eller "Tittar du fortfarande?" (NextCore)
             if let n = ctrl.nextIn, ctrl.error == nil, ctrl.stopNotice == nil {
-                NextCard(seconds: n, auto: ctrl.nextAuto, episode: ctrl.upNext, play: { ctrl.playNext() }, cancel: { ctrl.cancelNext() })
+                NextCard(seconds: n, auto: ctrl.nextAuto, still: ctrl.stillAsk, episode: ctrl.upNext, play: { ctrl.playNext() }, cancel: { ctrl.cancelNext() })
             }
             if ctrl.slowStart && ctrl.error == nil && ctrl.stopNotice == nil {
                 // Omkodning med grafikkort kan ta ~10 s till första bilden – säg det, så att ingen startar om
@@ -1026,11 +1063,14 @@ struct PlayerContent: View {
 
 /// Kortet när avsnittet är slut (NextCore.swift, som webben, Expo- och Android-appen): "Nästa avsnitt om N s" med
 /// Spela nu och Avbryt, eller utan nedräkning (valet av eller inte känt) "Nästa avsnitt" med Spela nu och Stäng.
-/// Apple TV: fokus på Spela nu när kortet visas, fjärrkontrollens Menu = Avbryt/Stäng.
+/// still: "Tittar du fortfarande?" med Fortsätt titta och Stäng (inget startar av sig självt).
+/// Apple TV: fokus på Spela nu/Fortsätt titta när kortet visas, fjärrkontrollens Menu = Avbryt/Stäng.
 struct NextCard: View {
     @EnvironmentObject var model: AppModel
     let seconds: Int
     let auto: Bool
+    /// "Tittar du fortfarande?" i stället för nästa avsnitt
+    let still: Bool
     /// Vad som kommer: bild, S1 · A2 och namnet (nextEpisode i /api/items/:id); nil = bara rubriken
     let episode: NextEpisode?
     let play: () -> Void
@@ -1039,9 +1079,13 @@ struct NextCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(auto ? String(format: L("Nästa avsnitt om %d s"), max(0, seconds)) : L("Nästa avsnitt"))
+            Text(still ? L("Tittar du fortfarande?") : auto ? String(format: L("Nästa avsnitt om %d s"), max(0, seconds)) : L("Nästa avsnitt"))
                 .font(.headline)
                 .monospacedDigit()
+                .accessibilityAddTraits(.isHeader)
+            if still {
+                Text("Nästa avsnitt startar inte förrän du svarar.").font(.subheadline).foregroundStyle(.secondary)
+            }
             if let e = episode, e.title != nil || NextCore.number(e) != nil {
                 HStack(alignment: .center, spacing: 12) {
                     if let u = imageURL {
@@ -1063,7 +1107,7 @@ struct NextCard: View {
                 .frame(maxWidth: maxWidth, alignment: .leading)
             }
             HStack(spacing: 16) {
-                Button(action: play) { Label("Spela nu", systemImage: "play.fill") }
+                Button(action: play) { Label(still ? L("Fortsätt titta") : L("Spela nu"), systemImage: "play.fill") }
                     .buttonStyle(.borderedProminent)
                     .focused($focusPlay)
                 Button(auto ? L("Avbryt") : L("Stäng"), action: cancel)
@@ -1078,7 +1122,11 @@ struct NextCard: View {
         .onExitCommand(perform: cancel)
         #endif
         // Fokus (Apple TV) först när kortet finns i vyn
-        .onAppear { DispatchQueue.main.async { focusPlay = true } }
+        // VoiceOver läser upp frågan
+        .onAppear {
+            DispatchQueue.main.async { focusPlay = true }
+            if still { UIAccessibility.post(notification: .announcement, argument: L("Tittar du fortfarande?")) }
+        }
     }
 
     private var edge: CGFloat {
@@ -1110,6 +1158,34 @@ struct NextCard: View {
         return 340
         #endif
     }
+}
+
+/// Ser varje tryck och knapp i spelarens vy utan att ta dem: känner aldrig igen en gest (failed direkt), så spelarens
+/// egna reglage, svep och knappar fungerar som förut. Anropar onTouch för "Tittar du fortfarande?" (noteActivity).
+final class ActivityWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private var onTouch: (@MainActor () -> Void)?
+
+    static func make(_ onTouch: @escaping @MainActor () -> Void) -> ActivityWatcher {
+        let w = ActivityWatcher(target: nil, action: nil)
+        w.onTouch = onTouch
+        w.cancelsTouchesInView = false
+        w.delaysTouchesBegan = false
+        w.delaysTouchesEnded = false
+        w.delegate = w
+        return w
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        onTouch?()
+        state = .failed
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent) {
+        onTouch?()
+        state = .failed
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
 
 /// Knappens text i spelaren (svenskan är också nyckeln i Localizable.strings – visas med L())
@@ -1244,7 +1320,7 @@ extension PlayerController {
         Task { [weak self] in
             guard let self, self.generation == gen, !self.closed else { return }
             await self.startMain(item, at: at, gen: gen)
-            if paused, self.generation == gen { self.player.pause() }
+            if paused, self.generation == gen { self.markSelf(); self.player.pause() }
         }
     }
 
@@ -1269,6 +1345,7 @@ extension PlayerController {
         let g = OfflineScreen.played(model, seconds: secs, play: play)
         if !closed, gen == generation, currentId == id { screenLeft = ScreenLeftCore.ofGate(g) }
         guard !g.allowed, !closed, gen == generation, currentId == id, isLocal, stopNotice == nil else { return }
+        markSelf()
         player.pause()
         stopReporting()
         stopNotice = OfflineScreen.message(g)
@@ -1277,6 +1354,7 @@ extension PlayerController {
     /// Servern svarade stop på framstegsanropet: sluta spela och visa varför
     fileprivate func stoppedByServer(_ r: ProgressReply, id: Int, gen: Int) {
         guard !closed, gen == generation, currentId == id, stopNotice == nil else { return }
+        markSelf()
         player.pause()
         stopReporting()
         clearMainObservers()
@@ -1290,6 +1368,7 @@ extension PlayerController {
     /// Försök igen efter ett fel: en ny start där filmen var (ny /playback – användaren har själv valt det)
     func retry() {
         guard canRetry else { return }
+        noteActivity()
         error = nil
         canRetry = false
         restart(audio: audio, subtitle: subtitle)
@@ -1324,17 +1403,20 @@ extension PlayerController {
                 guard !Task.isCancelled, let self, !self.closed, self.generation == gen, self.nextIn != nil else { return }
                 let go = cd.tick()
                 self.nextIn = cd.left
-                if go { self.playNext(); return }
+                if go { self.playNext(auto: true); return }
                 self.warmNext()
             }
         }
     }
 
-    /// Spela nu (eller nedräkningen är slut): nästa avsnitt från början, som skip() under eftertexterna
-    func playNext() {
+    /// Spela nu, Fortsätt titta (eller nedräkningen är slut, auto): nästa avsnitt från början, som skip() under
+    /// eftertexterna. auto = startade av sig självt (räknas för "Tittar du fortfarande?"), annars ett tryck.
+    func playNext(auto: Bool = false) {
+        if auto { streak.auto() } else { noteActivity() }
         nextTask?.cancel()
         nextTask = nil
         nextIn = nil
+        stillAsk = false
         guard !closed, let next = item?.nextId else { onFinished?(); return }
         load(itemId: next, at: 0, audio: nil, subtitle: nil)
     }
@@ -1342,9 +1424,60 @@ extension PlayerController {
     /// Avbryt eller Stäng: kortet försvinner och spelaren står kvar i slutet, som webben (krysset, eller Menu igen på
     /// Apple TV, går tillbaka)
     func cancelNext() {
+        noteActivity()
         nextTask?.cancel()
         nextTask = nil
         nextIn = nil
+        stillAsk = false
+    }
+
+    /// "Tittar du fortfarande?" i stället för nästa avsnitt: inget startar av sig självt och nästa avsnitt förvärms inte
+    /// (ingen kanske tittar). Fortsätt titta = playNext, Stäng = cancelNext.
+    fileprivate func showStill() {
+        nextTask?.cancel()
+        nextTask = nil
+        nextAuto = false
+        stillAsk = true
+        nextIn = 0
+    }
+
+    /// Frågan är på tur (kontots val autoNext.stillWatching, NextCore.stillWatchingDue)
+    fileprivate var stillDue: Bool { NextCore.stillWatchingDue(pb?.autoNext, streak) }
+
+    /// Någon rörde skärmen, reglagen eller fjärrkontrollen, pausade eller spolade: räkningen börjar om
+    func noteActivity() {
+        streak.activity()
+    }
+
+    /// Appen spolar eller pausar själv: ett hopp eller en paus de närmaste sekunderna räknas inte som användarens
+    fileprivate func markSelf() {
+        selfAt = ProcessInfo.processInfo.systemUptime
+    }
+
+    /// Positionen hoppade (inte strax efter appens egen spolning, och inte under start eller omstart): användaren spolade
+    fileprivate func noteSeek(_ t: Double) {
+        let now = SeekCore.Sample(pos: t, buf: 0, at: ProcessInfo.processInfo.systemUptime,
+                                  playing: player.timeControlStatus == .playing, rate: Double(player.rate))
+        let ok = playbackBegan && !seekRestarting && !atEnd
+        if ok, let prev = lastSeen, SeekCore.seekJump(prev, now), NextCore.userAction(at: now.at, selfAt: selfAt) { noteActivity() }
+        lastSeen = ok ? now : nil
+    }
+
+    /// Spelaren pausades. Avgörs en sekund senare, så att spelarens egen paus i slutet (ended) hinner märkas: bara en
+    /// paus mitt i avsnittet som appen inte gjort själv räknas (NextCore.pauseIsActivity)
+    fileprivate func pausedNow() {
+        let at = ProcessInfo.processInfo.systemUptime
+        guard !closed, NextCore.userAction(at: at, selfAt: selfAt) else { return }
+        let gen = generation
+        let pos = player.currentTime().seconds
+        let d = player.currentItem?.duration.seconds ?? .nan
+        let length = d.isFinite && d > 0 ? d : duration
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            guard let self, !self.closed, self.generation == gen, NextCore.userAction(at: at, selfAt: self.selfAt) else { return }
+            let ready = self.playbackBegan && self.prerollTitle == nil && !self.seekRestarting && self.error == nil && self.stopNotice == nil
+            if NextCore.pauseIsActivity(ready: ready, ended: self.atEnd || self.nextIn != nil, pos: pos, duration: length) { self.noteActivity() }
+        }
     }
 
     /// Nästa avsnitt på kortet (nextEpisode i titelns svar); nil = bara rubriken
@@ -1371,12 +1504,13 @@ extension PlayerController {
     fileprivate func doSkip(_ p: SkipCore.Plan) {
         stopSkipCountdown()
         skipDone.insert(p.kind)
-        if let to = p.to { player.seek(to: CMTime(seconds: to, preferredTimescale: 600)) }
-        else if let next = item?.nextId { load(itemId: next, at: 0, audio: nil, subtitle: nil) }
+        if let to = p.to { markSelf(); player.seek(to: CMTime(seconds: to, preferredTimescale: 600)) }
+        else if let next = item?.nextId { streak.auto(); load(itemId: next, at: 0, audio: nil, subtitle: nil) }
     }
 
     /// Avbryt: knappen står kvar, och delen hoppas inte över av sig själv igen i den här uppspelningen
     func cancelSkip() {
+        noteActivity()
         if let k = shownSkip { skipDone.insert(k) }
         stopSkipCountdown()
     }
@@ -1503,6 +1637,7 @@ extension PlayerController {
         readyTask?.cancel()
         readyTask = nil
         seekRestarting = true
+        markSelf()
         let play = player.timeControlStatus != .paused
         let rate = player.rate
         // Den gamla strömmen står still: den stoppas ändå på servern (prev), och dess fel visas inte (seekRestarting)

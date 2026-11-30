@@ -1,6 +1,15 @@
 # Ändringar
 
 ## Ej utgiven
+- **iPhone-, iPad- och Apple TV-appen frågar *Tittar du fortfarande?*.** Som webbspelaren och Expo-appen: har nästa
+  avsnitt startat av sig självt så många gånger i rad som kontot valt (*Mitt konto → Uppspelning*, förval 3), eller har
+  ingen rört något på två och en halv timme, visar kortet i slutet *Tittar du fortfarande?* med *Fortsätt titta* (har
+  fokus på Apple TV) och *Stäng* i stället för nästa avsnitt. Eftertexternas automatiska hopp startar då inte heller,
+  avsnittet spelar klart. Förut startade appen nästa avsnitt utan slut. Räkningen börjar om vid tryck på skärmen och
+  spelarens reglage, fjärrkontrollens knappar och yta, paus och spolning (inte appens egna spolningar eller pausen i
+  slutet) och när spelaren öppnas. Svenska och engelska. Regeln i `NextCore.swift` (`stillWatchingDue`, `Streak`) med
+  XCTest i `Tests/NextCoreTests.swift` (målet `CoreTests`), vars fall `test/apple-still-watching.test.js` räknar om
+  mot webbens modul. Inte kompilerat här och inte provat på en riktig iPhone, iPad eller Apple TV.
 
 ## 1.5.3 – 2026-11-30
 - **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många

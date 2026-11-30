@@ -294,9 +294,11 @@
 "fredagar" = "Fridays";
 "lördagar" = "Saturdays";
 
-/* Nästa avsnitt när avsnittet är slut (NextCard i Player.swift, NextCore.swift): samma ord som webben och Expo-appen */
+/* Nästa avsnitt när avsnittet är slut och "Tittar du fortfarande?" (NextCard i Player.swift, NextCore.swift): samma ord som webben och Expo-appen */
 "Nästa avsnitt om %d s" = "Next episode in %d s";
 "Spela nu" = "Play now";
+"Tittar du fortfarande?" = "Are you still watching?";
+"Nästa avsnitt startar inte förrän du svarar." = "The next episode won't start until you answer.";
 "S%d · A%d" = "S%d · E%d";
 "Specialavsnitt" = "Specials";
 
