@@ -28,6 +28,13 @@
   slutet) och när spelaren öppnas. Svenska och engelska. Regeln i `NextCore.swift` (`stillWatchingDue`, `Streak`) med
   XCTest i `Tests/NextCoreTests.swift` (målet `CoreTests`), vars fall `test/apple-still-watching.test.js` räknar om
   mot webbens modul. Inte kompilerat här och inte provat på en riktig iPhone, iPad eller Apple TV.
+- **Ångra går att nå med fjärrkontrollen.** I TV-läge (`?tv=1`) gick kortmenyns *Ångra* (*Ta bort från Fortsätt titta*,
+  *Ta bort från Fortsätt lyssna*, *Markera som sedd/färdig* m.fl.) inte att nå med pilarna, och efter Ångra hamnade
+  fokus utanför sidan så att nästa pil gick till första kortet. Nu får *Ångra* fokus när meddelandet visas med
+  fjärrkontrollen (som Android- och Apple TV-appen), Enter ångrar och fokus står på kortet som kom tillbaka. En pil,
+  Bakåt eller tiden (10 s) lämnar meddelandet och fokus går till kortet bredvid det borttagna. Meddelandet tappar inte
+  längre fokus till sidan när det göms med fokus i sig (gäller alla meddelanden med knapp). Chrome-test med bara pilar,
+  Menu och Enter i `test/web-listen-menu.test.js`.
 
 ## 1.5.3 – 2026-11-30
 - **Expo-appen frågar *Tittar du fortfarande?*.** Som webbspelaren: har nästa avsnitt startat av sig självt så många

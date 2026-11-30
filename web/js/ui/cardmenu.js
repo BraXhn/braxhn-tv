@@ -31,7 +31,10 @@ function redraw(it) {
     if (had) n.querySelector(had)?.focus({ preventScroll: true });
   }
 }
-/** Tar bort kortet ur sin rad (döljer raden om den blir tom). Returnerar en funktion som sätter tillbaka det. */
+/**
+ * Tar bort kortet ur sin rad (döljer raden om den blir tom) och flyttar fokus till kortet bredvid. Returnerar en funktion
+ * som sätter tillbaka det – och fokus på det igen, om fokus stod kvar i raden, i meddelandet (Ångra) eller försvann.
+ */
 function removeCard(el) {
   const parent = el.parentNode, next = el.nextSibling, section = el.closest('.section');
   const focusNext = el.contains(document.activeElement);
@@ -39,10 +42,16 @@ function removeCard(el) {
   el.remove();
   if (section && !parent.querySelector('.card')) section.hidden = true;
   if (focusNext) (sib?.querySelector('.clink') || document.querySelector('#main h1, #main a, #main button'))?.focus({ preventScroll: true });
-  return () => { parent.insertBefore(el, next && next.parentNode === parent ? next : null); if (section) section.hidden = false; };
+  return () => {
+    parent.insertBefore(el, next && next.parentNode === parent ? next : null);
+    if (section) section.hidden = false;
+    const a = document.activeElement;
+    if (focusNext && (!a || a === document.body || parent.contains(a) || a.closest('#toast'))) el.querySelector('.clink')?.focus({ preventScroll: true });
+  };
 }
 const rowOf = (el) => el.closest('[data-row]')?.dataset.row || '';
-const undoToast = (msg, undo) => toast(msg, { action: { label: t('Ångra'), onClick: act(undo) } });
+// Ångra får fokus med fjärrkontrollen (focus: true) – annars går den inte att nå med pilarna
+const undoToast = (msg, undo) => toast(msg, { action: { label: t('Ångra'), onClick: act(undo) }, focus: true });
 
 async function setWatched(it, watched) {
   const prev = { watched: it.watched, position: it.position, watchedEpisodes: it.watchedEpisodes };
