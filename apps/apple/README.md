@@ -30,6 +30,11 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   spelar; en äldre server ger `remaining`) och appens egen räkning utan nät; en paus räknas inte, så tiden står still.
   Reglerna: `Shared/ScreenLeftCore.swift`
 - tittarstatus som synkas med webben
+- musik: nästa låt laddas 30 s före slutet och ligger klar i spelaren (`AVQueuePlayer`), så den startar utan paus. En
+  låt som inte går att spela visar *Låten gick inte att spela – provar nästa.* i minispelaren och nästa provas; efter
+  tre i rad stannar musiken med en förklaring. Kön delas med webben och Expo-appen (`/api/me/queue`): den sparas vid
+  låtbyte, paus, var 20:e sekund och när appen lämnas, visas pausad när appen startar och tas bort med krysset.
+  Reglerna: `Shared/MusicQueueCore.swift`
 - AirPlay och bild-i-bild (iPhone/iPad)
 - HDR-filer spelas i HDR på enheter som klarar det, annars tonmappar servern
 - live-TV: kanaler med logga och *Nu/Sen*, TV-guide, boka inspelning från ett program, inspelningar (spela, ta bort, avboka)
@@ -195,7 +200,12 @@ appen att installera alls. Därför är det inte byggt – hellre en app som all
 
 Workflowet `.github/workflows/apple.yml` kompilerar båda målen på GitHubs macOS-maskiner vid varje push, utan signering. Koden är skriven och granskad, men **har inte kompilerats** i miljön där den skapades eftersom Xcode saknades där. Kör workflowet, eller bygg i Xcode, och rätta eventuella kompileringsfel.
 
-Det finns inga XCTest-mål. Valet av hemadress (`LocalPick`), Feedbacks regler (`FeedbackCore` i `Feedback.swift`),
+Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärnorna; i dag musikens kö
+(`Shared/MusicQueueCore.swift`, testerna i `Tests/MusicQueueCoreTests.swift`). Workflowet kör det i jobbet *Rena
+kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
+platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
+
+Valet av hemadress (`LocalPick`), Feedbacks regler (`FeedbackCore` i `Feedback.swift`),
 de sparade bildtoken (`ImageTokenBook` sist i `AppModel.swift`), spolningen (`SeekCore`) och nedladdningarna per profil
 med kön för positioner och skärmtiden utan nät (`OfflineCore.swift`) är rena typer utan nät och
 vyer, så att ett testmål kan läggas till för dem utan att något annat behöver ändras. `test/apple-i18n.test.js` (Node,
@@ -206,5 +216,6 @@ desamma som i Expo- och Android-appen; `test/apple-offline.test.js` att nedladdn
 nedladdningsspelaren, serverns besked och kön som lämnar in tiden utan nät); `test/apple-next.test.js` att nästa
 avsnitt följer kontots val med webbens regler och förvärms med samma fråga; `test/apple-screenleft.test.js` att tiden
 kvar och varningen räknas och skrivs som i webben och Android-appen; `test/apple-bw.test.js` att uppkopplingen mäts
-som i webben, bara utanför hemmet, och att förvärmningen och uppspelningen skickar samma `bw`. Nästa avsnitt (`NextCore.swift`) och tiden kvar
+som i webben, bara utanför hemmet, och att förvärmningen och uppspelningen skickar samma `bw`. `test/apple-music.test.js` att musikens
+förladdning, fel och kö följer Expo-appens och serverns regler och att spelaren använder dem. Nästa avsnitt (`NextCore.swift`) och tiden kvar
 (`ScreenLeftCore.swift`) och uppkopplingen (`BwCore.swift`) är också rena typer.

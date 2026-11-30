@@ -68,3 +68,21 @@ targets:
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
     scheme: {}
+  # De rena kärnorna (bara Foundation) provas med XCTest på macOS, utan app och simulator:
+  # xcodebuild test -project BraXhnTV.xcodeproj -scheme CoreTests -destination platform=macOS
+  CoreTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "13.0"
+    sources:
+      - path: Shared/MusicQueueCore.swift
+      - path: Tests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.braxhn.tv.coretests
+        GENERATE_INFOPLIST_FILE: YES
+        # Lokal signering räcker för att köra testerna (inget team behövs)
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+    scheme:
+      testTargets: [CoreTests]

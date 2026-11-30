@@ -41,6 +41,8 @@ struct RootView: View {
         .task { await model.restore() }
         // Hemma via den publika adressen (Hemma.swift): när servern öppnas och när appen kommer tillbaka
         .task(id: model.isLoggedIn) { if model.isLoggedIn { model.checkHome(force: true) } }
+        // Musikkön från webben eller förra gången (pausad), och musiken slutar vid profilbyte och utloggning
+        .task(id: model.user?.id) { await MusicPlayer.shared.restore(model: model) }
         .onChange(of: phase) { p in if p == .active && model.isLoggedIn { model.checkHome() } }
     }
 }

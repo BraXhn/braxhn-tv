@@ -35,6 +35,18 @@
   `.wav` efter hur den börjar (reserv `.mp3`, som iPhone-appen). Böcker och avsnitt som redan är nedladdade byter namn
   när Nedladdat öppnas; går det inte spelas de som förut. En nedladdad bok som spelas till slut utan nät blir *utläst*
   i telefonen och på servern när nätet är tillbaka, och börjar om nästa gång.
+- **Musiken i appen för iPhone, iPad och Apple TV: nästa låt ligger klar, fel syns och kön delas med webben.** Förut
+  hämtade appen nästa låt först när förra slutat, så det blev en paus mellan varje låt, och gick en låt inte att spela
+  stannade musiken utan förklaring. Nu laddas nästa låt 30 sekunder före slutet (direkt om längden inte är känd) och
+  ligger klar i spelaren (`AVQueuePlayer`), så den tar vid utan att laddas – även *Nästa*. Går en låt inte att spela
+  står *Låten gick inte att spela – provar nästa.* i minispelaren och nästa låt startar; efter tre i rad stannar musiken
+  med *Kontrollera nätet och tryck på Spela igen*. Kön sparas på servern som i webben och Expo-appen (`/api/me/queue`:
+  vid låtbyte, paus, var 20:e sekund och när appen lämnas) och visas pausad på samma ställe när appen startar – börja i
+  webben och fortsätt i telefonen, eller tvärtom. Upprepning och låtradio från webben följer med, krysset tar bort kön,
+  och vid profilbyte eller utloggning slutar musiken utan att röra den nya profilens kö. Reglerna ligger i
+  `apps/apple/Shared/MusicQueueCore.swift` och provas med XCTest (nytt mål `CoreTests`, körs i `apple.yml` på macOS),
+  `test/apple-music.test.js` och kontraktstestet (`PUT`, `GET` och `DELETE /api/me/queue` för iOS). Glappet mellan
+  låtarna är inte uppmätt på en riktig iPhone.
 - **Musikappar (Subsonic): låtradio, samma kö som webben och bokmärken.** *Instant mix* i Symfonium och andra appar
   (`getSimilarSongs`/`getSimilarSongs2`) ger nu samma låtradio som webben, från ljudanalysen (eller artist och genre när
   låtarna inte är analyserade än), och bara låtar som profilen får se. Kön i appen (`savePlayQueue`/`getPlayQueue`) är

@@ -570,7 +570,7 @@ Bara tillägg (server/gapless.js, server/listening.js) – apparna kan använda 
 ## Musikkön: `/api/me/queue`
 
 Kön i webbens minispelare sparas per användare/profil (server/musicqueue.js), så att den överlever omladdning och följer
-med mellan enheter. Apparna kan använda samma adresser.
+med mellan enheter. Expo-appen och appen för iPhone, iPad och Apple TV (`MusicQueueCore.swift`) använder samma adresser.
 
 - `GET /api/me/queue` → `{ tracks, idx, pos, repeat, radio, spoken, updated }`. `tracks` är spår som i albumlistorna, i köns
   ordning (blandat är redan blandat). Spår som tagits bort eller som profilen inte får se är borttagna; saknas spåret på
@@ -585,7 +585,8 @@ med mellan enheter. Apparna kan använda samma adresser.
   Fel: 400, högst 64 kB.
 - `PUT /api/me/queue` `{ ids: [], spoken: { kind: 'book' | 'podcast', id }, uid }`: boken eller avsnittet ersätter
   musiken (webben gör det när talet startar; positionen sparas som vanligt med `/progress`). En vanlig kö tar bort det.
-- `DELETE /api/me/queue` tar bort kön (webben och Expo-appen gör det när spelaren stängs med ✕). Expo-appen sparar en
+- `DELETE /api/me/queue` tar bort kön (webben, Expo-appen och appen för iPhone, iPad och Apple TV gör det när
+  spelaren stängs med ✕). Expo-appen sparar en
   bok eller ett avsnitt med `spoken` när det startar, som webben.
 - Musikappar (Subsonic) läser och skriver samma kö med `getPlayQueue`/`savePlayQueue` (och OpenSubsonic
   `getPlayQueueByIndex`/`savePlayQueueByIndex`); appen som sparade kön sist visas där som `changedBy` (*BraXhn TV* när

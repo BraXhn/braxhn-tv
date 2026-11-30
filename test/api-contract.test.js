@@ -308,7 +308,7 @@ after(async () => { await srv?.stop(); feed?.close(); fs.rmSync(ROOT, { recursiv
 // Bearer-header (AVPlayer/bildladdning använder token i adressen), token = annan apptoken
 const VARS = { $namn: 'admin', get $nyss() { return Math.floor(Date.now() / 1000) - 120; }, $lösenord: PW, $sök: 'Film', $musiksök: 'Låt', $replik: 'Hej', get $kanaler() { return String(S.channel); },
   get $från() { return String(Math.floor(Date.now() / 1000) - 3600); }, get $till() { return String(Math.floor(Date.now() / 1000) + 3 * 3600); }, get $har() { return `${S.ep3},99999999`; },
-  get $program() { return S.program; }, get $profil() { return S.admin; }, get $artist() { return S.artist; }, get $film() { return S.film; } };
+  get $program() { return S.program; }, get $profil() { return S.admin; }, get $artist() { return S.artist; }, get $film() { return S.film; }, get $låt() { return S.track; } };
 const sub = (v) => typeof v === 'string' && v.startsWith('$') ? VARS[v] : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
 const playbackQ = (app, i = 0) => new URLSearchParams([C.endpoints['GET /api/items/:id/playback'][app].query].flat()[i]).toString();
 const json = async (app, p) => ok(await call(app, 'GET', p), p);
@@ -414,6 +414,10 @@ const CASES = {
     ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=mp3,aac,flac,alac', auth: false }]
     : [{ p: { tid: S.track } }],
   'POST /api/music/tracks/:tid/played': () => [{ p: { tid: S.track } }],
+  // Musikkön (iOS: sparas, hämtas pausad vid start och tas bort med krysset) – i den ordningen, så att GET har en kö
+  'PUT /api/me/queue': () => [{}],
+  'GET /api/me/queue': () => [{}],
+  'DELETE /api/me/queue': () => [{}],
   'GET /api/music/cover/:aid': (app) => [{ url: `/api/music/cover/${S.album}?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/audiobooks/:lib': () => [{ p: { lib: S.bookLib } }],
   'GET /api/audiobooks/book/:bid': () => [{ p: { bid: S.book } }],
