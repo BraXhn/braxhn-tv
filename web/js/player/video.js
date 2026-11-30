@@ -77,12 +77,14 @@ export async function play(id, start = 0, opts = {}) {
   // /playback skickas samtidigt som titelns uppgifter hämtas (förut efter: 40–150 ms senare), så att servern startar
   // strömmen direkt. load() använder svaret om spårvalen stämmer, annars frågar den igen (earlyPlayback)
   const early = earlyPlayback(id, start, { want, partyId, opts });
+  // Blanda (opts.shuffle = blandnyckeln från /api/items/:id/shuffle): servern ger nästa avsnitt i den blandade ordningen
+  const itemUrl = (v) => '/items/' + id + (v || opts.shuffle ? '?' + new URLSearchParams([...(v ? [['version', v]] : []), ...(opts.shuffle ? [['shuffle', opts.shuffle]] : [])]) : '');
   try {
-    it = await api('/items/' + id + (want ? '?version=' + encodeURIComponent(want) : ''), { bg: true });
+    it = await api(itemUrl(want), { bg: true });
     if (it.versions && !it.versions.some(v => String(v.id) === String(want))) {
       // Versionen som servern väljer står i svaret från /playback (eller frågas efter när det inte skickats)
       const p = (early && await early.pb.catch(() => null)) || await api(`/items/${id}/playback?${capsQuery({ q: quality === 'auto' ? '' : quality })}&info=1`, { bg: true });
-      if (p.version && p.version !== it.version) it = await api(`/items/${id}?version=${p.version}`, { bg: true });
+      if (p.version && p.version !== it.version) it = await api(itemUrl(p.version), { bg: true });
     }
   }
   catch (e) { dropEarly(early, id); if (seq === playSeq) toastErr(e); return; }
@@ -92,7 +94,7 @@ export async function play(id, start = 0, opts = {}) {
   if (!partyId && !opts.noNative && inWindowsApp()) {
     const defA = it.audio.find(a => it.defaultAudio != null && a.index === it.defaultAudio) || it.audio.find(a => a.default) || it.audio[0];
     const ok = await playNative(it, { start, audio: defA ? defA.index : '', version: it.version, q: quality, sub: it.defaultSub || '',
-      cinema: it.kind === 'movie' && !(start > 0) && !opts.noCinema, onNext: (nextId) => play(nextId, 0) });
+      cinema: it.kind === 'movie' && !(start > 0) && !opts.noCinema, onNext: (nextId) => play(nextId, 0, it.shuffle ? { shuffle: it.shuffle } : {}) });
     if (seq !== playSeq) { if (ok) stopNative(); return; }
     if (ok) { if (P) closePlayer(false); if (M.audio && !M.audio.paused) M.audio.pause(); return; }
   }
@@ -110,7 +112,7 @@ export async function play(id, start = 0, opts = {}) {
   const defSub = it.defaultSub ? it.subtitles.find(s => s.id === it.defaultSub) : null;
   const sub2Pref = store.get('sub2lang', ''), defSub2 = sub2Pref && textSubs.find(s => s.lang === sub2Pref && s.id !== defSub?.id);
   const cur = P = { it, el, q: quality, audio: defAudio ? String(defAudio.index) : '', sub: defSub ? defSub.id : '', sub2: defSub2 ? defSub2.id : '', offset: 0, hls: null, lastSent: 0, nextTimer: null, pb: null, early,
-    party: partyId, es: keepParty, applying: false, tok: null, lmd: null, skipDone: new Set(), skipTimer: null, forceTc: noRemux.has(it.id),
+    party: partyId, es: keepParty, applying: false, shuffle: it.shuffle || null, tok: null, lmd: null, skipDone: new Set(), skipTimer: null, forceTc: noRemux.has(it.id),
     // Bio-läge: trailers före filmen – bara filmer som startas från början (inte avsnitt, Fortsätt titta eller Titta tillsammans)
     cinema: it.kind === 'movie' && !(start > 0) && !partyId && !opts.noCinema, pre: null };
   const title = it.kind === 'episode' ? `${esc(it.showTitle)} · ${sxe(it)} · ${esc(it.title)}` : esc(it.title);
@@ -808,7 +810,7 @@ function sendProgress(final = false, wait = false) {
   const cur = P, v = $('#vid', cur.el); if (!v || !v.duration || v.currentTime < 1) return;
   cur.lastSent = Date.now();
   // uid, 409 och 401: postProgress i core.js (en annan flik bytte profil → omladdning, utloggad → inloggningen)
-  return postProgress(`/api/items/${cur.it.id}/progress`, { position: v.currentTime, duration: cur.it.duration || v.duration }, { beacon: final && !wait, keepalive: wait })
+  return postProgress(`/api/items/${cur.it.id}/progress`, { position: v.currentTime, duration: cur.it.duration || v.duration, ...(cur.shuffle ? { shuffle: true } : {}) }, { beacon: final && !wait, keepalive: wait })
     .then(d => {
       if (!d) return;
       if (d.screenTime) { screenBadge(d.screenTime); if (P === cur) showScreenLeft(cur.el, d.screenTime); }
@@ -877,8 +879,8 @@ function epNum(ne) {
 /** auto: nästa avsnitt startar av sig självt (räknas för "Tittar du fortfarande?") */
 async function goNext(nextId, { auto = false } = {}) {
   if (auto) AUTO.count++;
-  const party = P?.party;
-  await play(nextId, 0);
+  const party = P?.party, shuffle = P?.shuffle; // Blanda fortsätter med samma blandade ordning
+  await play(nextId, 0, shuffle ? { shuffle } : {});
   // I ett rum byter alla till nästa avsnitt
   if (party) api(`/party/${party}/state`, { method: 'POST', body: { itemId: nextId, playing: true, position: 0 }, bg: true }).catch(() => {});
 }

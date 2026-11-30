@@ -117,7 +117,7 @@ views.lib = async (id, folder) => {
   $('#shuffle').onclick = act(async (e) => {
     const b = e.currentTarget, r = await api(`/libraries/${id}/shuffle${qs ? '?' + qs : ''}`);
     toast(r.play.kind === 'episode' ? t('Blandat: {title} · {play}', { title: r.item.title, play: sxe(r.play) }) : t('Blandat: {title}', { title: r.play.title }));
-    startPlay(b, r.play.id, r.play.watched ? 0 : r.play.position || 0);
+    startPlay(b, r.play.id, r.shuffle ? 0 : r.play.watched ? 0 : r.play.position || 0, r.shuffle ? { shuffle: r.shuffle } : {}); // serie: blandad ordning
   });
   if ($('#smartsave')) $('#smartsave').onclick = act(async () => {
     const cid = await (await need('ui/collections.js')).collectionForm(null, null, { library: lib.id, query: qs }); // dialogen laddas när den behövs

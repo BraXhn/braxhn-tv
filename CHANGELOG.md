@@ -22,6 +22,20 @@
   använda det; apparna frågar inte än. `test/web-still-watching.test.js` (riktig Chrome: frågan i stället för fjärde
   avsnittet, tangent och mus nollställer räkningen, *Fortsätt titta* startar nästa, *Stäng*, *Aldrig* och valet i Mitt
   konto i 1280×800 och 390×844), `test/playprefs.test.js`.
+- **Nästa avsnitt hoppar över avsnitt som profilen inte får se.** Hade ett avsnitt en egen högre åldersgräns än
+  serien pekade *Nästa avsnitt* för en barnprofil ändå dit, och spelaren stannade med ett fel i stället för att gå
+  vidare. Nu går nästa (och förra) avsnitt till närmaste avsnitt som profilen får se, i webben, Chromecast och apparna
+  (de läser samma `nextId`). Seriesidans *Spela* föreslår inte längre ett osett specialavsnitt (säsong 0) före nästa
+  vanliga avsnitt: den väljer samma avsnitt som *Fortsätt titta* på startsidan (efter det senast sedda), och
+  specialavsnitt bara när serien inte har några vanliga säsonger. `test/next-episode-age.test.js`.
+- **Blanda en serie.** Seriesidan har fått *🔀 Blanda* (och varje säsong *🔀 Blanda säsongen*). Avsnitten spelas i
+  slumpad ordning: när ett avsnitt tar slut kommer nästa slumpade, inte nästa i ordning, och inget avsnitt kommer två
+  gånger förrän alla spelats – sedan tar det slut. Bibliotekets och samlingarnas *Blanda* gör likadant när det blir en
+  serie (utom med filtret osedda, som förut). Avsnitt som spelats i Blanda räknas som sedda men flyttar inte *Fortsätt
+  titta* eller seriesidans *Fortsätt* – serien fortsätter där man var. Barnprofilens åldersgräns gäller för varje
+  avsnitt, och familjefiltret som vanligt. Ordningen räknas fram på servern (`GET /api/items/:id/shuffle`, sedan
+  `?shuffle=` på `/api/items/:id`), så Chromecast följer den redan och apparna kan använda samma sak.
+  `test/serieshuffle.test.js`, `test/web-shuffle-show.test.js`.
 - **Knappen *Nästa avsnitt* vid eftertexterna säger vilket avsnitt som kommer.** Kortet i slutet av ett avsnitt visade
   redan namn, nummer och bild, men knappen som kommer när eftertexterna börjar sa bara *Nästa avsnitt ⏭*. Nu står
   nästa avsnitts nummer och namn under (*S1 · A2 Fortsättningen*), även för skärmläsare. Uppgifterna finns redan i

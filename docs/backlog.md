@@ -261,6 +261,12 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   OpenSubsonic `getPlayQueueByIndex`/`savePlayQueueByIndex` (tillägget `indexBasedQueue`) mot samma kö som webben
   (`musicqueue.saveFromApp`, `music_queue.client` för `changedBy`), och `getBookmarks`/`createBookmark`/`deleteBookmark`
   (tabellen `subsonic_bookmarks`). `test/subsonic.test.js`: 3 nya tester och det om okända metoder utökat – alla föll före.
+- 2026-11-30: Blanda en serie (förut punkt 6 i *Näst på tur*), gren `team/blanda-serie-2026-11-30`. *🔀 Blanda* på
+  seriesidan och *🔀 Blanda säsongen*; ordningen räknas ur en blandnyckel (`server/serieshuffle.js`,
+  `GET /api/items/:id/shuffle`, `?shuffle=` på `/api/items/:id`), så nästa avsnitt följer den utan upprepning, även på
+  Chromecast. Bibliotekets och samlingarnas Blanda använder samma sak för serier. Framsteg med `shuffle: true`
+  (`progress.shuffled`) rubbar inte Fortsätt titta. Apparna läser inte nyckeln än. `test/serieshuffle.test.js`,
+  `test/web-shuffle-show.test.js`.
 - 2026-11-29: Luckor efter öppen GOP och Apples spelare, gren `team/uppspelning-rest-2026-11-29`. (1) Safari kodade om
   vid spolning till filmens första GOP i en `tc`-remux; nu `tcRestart` (`web/js/player/hlsconfig.js`) med samma regel
   som `SeekCore.gopRestart` (jämförs med Expo-appens i testet). (2) Testsamlingens `apple-app`/`apple-tv` saknade

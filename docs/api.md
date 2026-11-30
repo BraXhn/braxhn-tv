@@ -612,6 +612,24 @@ Utan nya parametrar svarar `/api/libraries/:id/items` exakt som förut (`sort` =
 - Smarta samlingar: `POST/PUT /api/custom-collections` med `smart: { library, query }`; samlingen får fälten `smart`,
   `library` och `query`. `GET /api/custom-collections/:cid/shuffle` som ovan.
 
+## Blanda en serie: `/api/items/:id/shuffle` och `?shuffle=`
+
+Avsnitten i en serie (eller en säsong) i slumpad ordning, alla en gång (server/serieshuffle.js). Ordningen sparas inte på
+servern utan räknas fram ur en blandnyckel som klienten skickar med.
+
+- `GET /api/items/:id/shuffle[?season=N]` (`:id` = serien): `{ item, play, shuffle }` – `play` är första avsnittet,
+  `shuffle` blandnyckeln (sträng, `"<frö>"` eller `"<frö>.<säsong>"`; behandla den som en ogenomskinlig sträng). Utan
+  `season` blandas de vanliga säsongerna (specialavsnitt bara om serien saknar andra). 404 när serien inte finns eller
+  inte är tillåten för profilen, eller när inga avsnitt finns.
+- `GET /api/items/:avsnitt?shuffle=<nyckel>`: som vanligt, men `nextId`, `nextEpisode` och `prevId` följer den blandade
+  ordningen (`nextId: null` efter det sista), och svaret har `shuffle` (nyckeln). En ogiltig nyckel ignoreras.
+  Avsnitt utanför profilens åldersgräns eller bibliotek kommer aldrig med.
+- `POST /api/items/:id/progress` tar `shuffle: true` (valfritt): framsteget sparas som vanligt (sedd räknas), men räknas
+  inte i *Fortsätt titta* i `/api/home` eller i seriens `next`. Ett vanligt framsteg för avsnittet tar bort markeringen.
+- `GET /api/libraries/:id/shuffle` och `GET /api/custom-collections/:cid/shuffle` har `shuffle` när titeln är en serie
+  (inte med `filter=unwatched`/`inprogress`). Äldre appar som inte läser fältet fungerar som förut (nästa i ordning).
+- Webben skickar nyckeln vidare till nästa avsnitt (`goNext` i `web/js/player/video.js`) och till Chromecasts kö.
+
 ## Redigerad metadata: `tagline`, `logo`, `originalTitle`
 
 `/api/items/:id` har tre nya valfria fält (bara när de finns): `tagline` (sträng), `logo: true` (bilden finns som

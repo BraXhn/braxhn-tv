@@ -698,6 +698,8 @@ addCol('recordings', 'keep_forever', 'INTEGER NOT NULL DEFAULT 0');
 addCol('recordings', 'parts', 'TEXT');
 addCol('recordings', 'gap', 'INTEGER');
 addCol('recordings', 'gap_start', 'INTEGER'); // av gap: sekunder som saknas i början (inspelningen startade sent)
+// Blanda en serie (server/serieshuffle.js): framsteg från en blandad uppspelning (1) räknas inte i Fortsätt titta
+addCol('progress', 'shuffled', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE INDEX IF NOT EXISTS rec_rule ON recordings(rule_id, status)');
 // Diskrådgivaren (server/shrink.js): ett jobb per omkodning till HEVC/AV1. status queued → running → done | rejected
 // (kvaliteten räckte inte, originalet behålls) | failed | cancelled | restored. src_path/src_size = originalet,

@@ -84,7 +84,7 @@ export function stopNative() {
 function sendProgress(pos, final = false) {
   const cur = N; if (!cur || !(pos >= 1)) return;
   // Profilen byttes i en annan flik eller utloggad (postProgress i core.js): mpv spelar utanför sidan och stoppas först
-  postProgress(`/api/items/${cur.id}/progress`, JSON.parse(progressBody(pos, cur.duration)), { beacon: final, onLost: () => { if (N === cur) { stopNative(); N = null; } } })
+  postProgress(`/api/items/${cur.id}/progress`, { ...JSON.parse(progressBody(pos, cur.duration)), ...(cur.it?.shuffle ? { shuffle: true } : {}) }, { beacon: final, onLost: () => { if (N === cur) { stopNative(); N = null; } } })
     .then(d => {
       if (!d) return;
       if (d.screenTime) screenBadge(d.screenTime);

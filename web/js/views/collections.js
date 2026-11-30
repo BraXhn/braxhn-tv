@@ -43,7 +43,7 @@ views.ucollection = async (id) => {
   if ($('#cshuffle')) $('#cshuffle').onclick = act(async (e) => {
     const b = e.currentTarget, r = await api(`/custom-collections/${+c.id}/shuffle`);
     toast(r.play.kind === 'episode' ? t('Blandat: {title} · {play}', { title: r.item.title, play: sxe(r.play) }) : t('Blandat: {title}', { title: r.play.title }));
-    startPlay(b, r.play.id, r.play.watched ? 0 : r.play.position || 0);
+    startPlay(b, r.play.id, r.shuffle ? 0 : r.play.watched ? 0 : r.play.position || 0, r.shuffle ? { shuffle: r.shuffle } : {}); // serie: blandad ordning
   });
   if (!c.editable) return;
   $('#cedit').onclick = act(async () => { if (await collectionForm(c)) route(); });

@@ -15,6 +15,7 @@ import { ageFilter, PROG, FROM, MAIN_ONLY, MY_RATING, listItems } from './http/c
 import { streamsOf, subtitlesOf } from './stream.js';
 import { langKey } from './playprefs.js';
 import { startedSql } from './resume.js';
+import * as serieshuffle from './serieshuffle.js';
 
 const DAY = 86400;
 export const MAX_LIST = 30;
@@ -309,8 +310,10 @@ export function items(uid, lib, f, limit = 1000, offset = 0) {
 }
 
 /**
- * "Blanda": en slumpad titel ur filtreringen. Serier: ett slumpat avsnitt (osedda först om filtret gäller osedda).
- * @returns {{ item: object, play: object } | null} item = filmen/serien, play = det som ska spelas
+ * "Blanda": en slumpad titel ur filtreringen. Serier: ett slumpat avsnitt och blandnyckeln (shuffle), så att nästa
+ * avsnitt följer en blandad ordning (serieshuffle.js). Med filtret osedda/påbörjade: ett slumpat osett avsnitt, som förut
+ * utan nyckel (nästa i ordning).
+ * @returns {{ item: object, play: object, shuffle?: string } | null} item = filmen/serien, play = det som ska spelas
  */
 export function shuffle(uid, lib, f) {
   const q = query(lib, f);
@@ -318,9 +321,8 @@ export function shuffle(uid, lib, f) {
   if (!it) return null;
   if (it.kind !== 'show') return { item: it, play: it };
   const unw = f.filter === 'unwatched' || f.filter === 'inprogress';
-  const pick = (extra) => listItems(uid, `i.parent_id=?${extra}`, [it.id], 'random()', 1, 0, { slim: true })[0];
-  const ep = (unw && pick(' AND COALESCE(p.watched,0)=0')) || pick(' AND i.season > 0') || pick('');
-  return ep ? { item: it, play: ep } : null;
+  const ep = unw && listItems(uid, 'i.parent_id=? AND COALESCE(p.watched,0)=0', [it.id], 'random()', 1, 0, { slim: true })[0];
+  return ep ? { item: it, play: ep } : serieshuffle.start(uid, it);
 }
 /** En slumpad spelbar titel bland id:n (filmer/serier, t.ex. en samling) – serie → slumpat avsnitt */
 export function shuffleIds(uid, ids) {
@@ -329,9 +331,7 @@ export function shuffleIds(uid, ids) {
   const it = listItems(uid, 'i.id=?', [id], 'i.id', 1, 0, { slim: true })[0];
   if (!it) return null;
   if (it.kind !== 'show') return { item: it, play: it };
-  const ep = listItems(uid, 'i.parent_id=? AND i.season > 0', [it.id], 'random()', 1, 0, { slim: true })[0]
-    || listItems(uid, 'i.parent_id=?', [it.id], 'random()', 1, 0, { slim: true })[0];
-  return ep ? { item: it, play: ep } : null;
+  return serieshuffle.start(uid, it); // slumpat avsnitt + blandnyckel (nästa avsnitt följer den blandade ordningen)
 }
 
 // ---------- val i filterpanelen ----------

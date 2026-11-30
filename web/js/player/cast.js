@@ -79,7 +79,7 @@ function finish() {
 function started(cur) {
   if (cur.kind === 'track' && C.skipPlayed !== cur.id) fetch(`/api/music/tracks/${cur.id}/played`, { method: 'POST', headers: profileHeaders({ 'Content-Type': 'application/json' }), body: '{}' }).catch(() => {});
   C.skipPlayed = null;
-  if (cur.kind === 'video' && cur.nextId) queueNext(cur.nextId);
+  if (cur.kind === 'video' && cur.nextId) queueNext(cur.nextId, cur.shuffle);
 }
 /** Spara framsteget med webbspelarens API (filmer/avsnitt) eller ljudböckernas och poddarnas */
 function report(cur, position, final = false) {
@@ -88,7 +88,7 @@ function report(cur, position, final = false) {
   const url = cur.kind === 'video' ? `/api/items/${cur.id}/progress` : cur.kind === 'book' ? `/api/audiobooks/book/${cur.id}/progress`
     : cur.kind === 'podcast' ? `/api/podcasts/episodes/${cur.id}/progress` : null;
   if (!url) return;
-  const body = cur.kind === 'video' ? { position, duration: cur.duration } : { position };
+  const body = cur.kind === 'video' ? { position, duration: cur.duration, ...(cur.shuffle ? { shuffle: true } : {}) } : { position };
   fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true })
     .then(r => r.json()).then(d => {
       // Administratören stoppade uppspelningen eller skärmtiden tog slut
@@ -127,7 +127,7 @@ export async function videoMedia(it, { audio = '', sub, queue = false } = {}) {
   const si = want ? p.subtitles.findIndex(s => s.id === want) : -1;
   const active = si >= 0 ? [si + 1] : [];
   mi.customData = { bx: 1, kind: 'video', id: it.id, version: it.version || null, title, sub: it.kind !== 'episode' && it.year ? String(it.year) : '',
-    duration: p.duration || it.duration || 0, nextId: it.nextId || null, audio: p.audioSelected != null ? String(p.audioSelected) : String(audio || ''),
+    duration: p.duration || it.duration || 0, nextId: it.nextId || null, ...(it.shuffle ? { shuffle: it.shuffle } : {}), audio: p.audioSelected != null ? String(p.audioSelected) : String(audio || ''),
     audios: (p.audio || []).map(a => ({ i: a.index, l: audioLabel(a) })),
     subs: p.subtitles.map((s, i) => ({ t: i + 1, l: subLabel(s) })),
     // Familjefiltret: scener att hoppa över ([start, slut]) – ljudet tystas av servern (ingen ffc=1)
@@ -154,14 +154,14 @@ export async function castItem(it, position, opts = {}) {
   // köas igen även när det är samma titel (byte av ljudspår).
   const c = curOf(m.info);
   if (C.player) adopt(c, position || 0);
-  if (c.nextId) queueNext(c.nextId);
+  if (c.nextId) queueNext(c.nextId, c.shuffle);
 }
-/** Köa nästa avsnitt på mottagaren (med egen mediatoken), så att det startar av sig självt */
-async function queueNext(nextId) {
+/** Köa nästa avsnitt på mottagaren (med egen mediatoken), så att det startar av sig självt. shuffle: Blandas nyckel */
+async function queueNext(nextId, shuffle) {
   if (C.queued.has(nextId)) return;
   C.queued.add(nextId);
   try {
-    const nx = await api('/items/' + nextId, { bg: true });
+    const nx = await api('/items/' + nextId + (shuffle ? '?shuffle=' + encodeURIComponent(shuffle) : ''), { bg: true });
     const m = await videoMedia(nx, { queue: true });
     const media = C.ctx.getCurrentSession()?.getMediaSession(); if (!media) throw new Error(t('ingen mediesession'));
     const qi = new chrome.cast.media.QueueItem(m.info);
