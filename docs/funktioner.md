@@ -272,7 +272,7 @@ En bok per mapp (`Författare/Bok/`) eller per `.m4b`. Kapitel, position som spa
 
 ### Poddar
 
-Sök på poddens namn (Apples poddkatalog, ingen nyckel) och prenumerera med ett klick – eller klistra in RSS-adressen. De senaste avsnitten laddas ner automatiskt, position sparas per person. Även i bilen.
+Sök på poddens namn (Apples poddkatalog, ingen nyckel) och prenumerera med ett klick – eller klistra in RSS-adressen. De senaste avsnitten laddas ner automatiskt, position sparas per person. Även i bilen. Avsnitt kan laddas ner till telefonen och lyssnas på utan nät i iPhone/iPad-, Android- och Expo-appen (positionen skickas när nätet är tillbaka).
 
 ### E-böcker och serietidningar
 

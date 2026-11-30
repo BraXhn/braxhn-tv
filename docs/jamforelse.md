@@ -51,7 +51,7 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
    och kontrollerade mot serverns svar, men inte körda på en riktig iPhone, Android-telefon, Apple TV, Google TV eller i
    en bil. Plex och Jellyfin har år av användare bakom sina appar.
 3. **Nedladdning och offline i alla appar.** Android-appen och appen för iPhone och iPad laddar ner filmer, avsnitt,
-   ljudböcker och poddavsnitt per server och profil; Expo-appen filmer, avsnitt och ljudböcker, inte poddar. Apple TV
+   ljudböcker och poddavsnitt per server och profil; Expo-appen också (poddavsnitt sedan 2026-11-30). Apple TV
    laddar inte ner (*Kontrollerat i koden*, inget av det provat på en riktig enhet). Audiobookshelf, Plexamp och
    Infuse har detta provat av många användare.
 4. **Musik i apparna.** Expo-appen och bilen spelar musik, men låttexter saknas i alla appar (*Kontrollerat i koden*).

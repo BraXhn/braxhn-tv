@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, type NavigationProp } from '@react-navigation/native';
 import { C, R } from '../theme';
 import { fmtTime, imageFailed } from '../api';
-import { bookCoverUrl, chapterAt, coverUrl, currentTrack, enqueue, next, playNext, podImageUrl, toggle, useNowPlaying, useNowPlayingPart, type Album, type Track } from '../music';
+import { bookCoverUrl, chapterAt, coverUrl, currentTrack, enqueue, next, playNext, episodeImageUrl, toggle, useNowPlaying, useNowPlayingPart, type Album, type Track } from '../music';
 import { useImageToken } from './ui';
 import type { Stack } from '../nav';
 import { t } from '../i18n';
@@ -107,7 +107,7 @@ export function MiniPlayer({ bottomInset = 0 }: { bottomInset?: number }) {
   const cur = currentTrack();
   const title = np.mode === 'music' ? cur?.title || '' : np.mode === 'book' ? np.book?.title || '' : np.episode?.title || '';
   const sub = np.mode === 'music' ? [cur?.artist, cur?.album].filter(Boolean).join(' · ') : np.mode === 'book' ? chapterAt(np.pos)?.title || np.book?.author || '' : np.episode?.podcastTitle || '';
-  const uri = np.mode === 'music' ? (cur ? albumCover(cur, 120) : null) : np.mode === 'book' ? (np.book?.cover ? bookCoverUrl(np.book.id, 120) : null) : np.episode ? podImageUrl(np.episode.podcast, 120) : null;
+  const uri = np.mode === 'music' ? (cur ? albumCover(cur, 120) : null) : np.mode === 'book' ? (np.book?.cover ? bookCoverUrl(np.book.id, 120) : null) : np.episode ? episodeImageUrl(np.episode, 120) : null;
   const frac = np.dur > 0 ? Math.min(1, np.pos / np.dur) : 0;
   return (
     <View style={[s.mini, { paddingBottom: bottomInset }]}>

@@ -7,9 +7,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import * as off from '../offline';
-import { fmtSize, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
+import { fmtSize, isVideo, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
 import { fmtDur, fmtTime } from '../api';
-import { playBook } from '../music';
+import { playBook, playEpisode } from '../music';
 import { Button, Empty } from '../components/ui';
 import { askRemove, confirm, EntryActions, Progress } from '../components/download';
 import { MiniPlayer } from '../components/audio';
@@ -24,11 +24,13 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
   const play = (e: DlEntry) => {
     setErr('');
     if (e.kind === 'book') playBook(e.id).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Boken gick inte att spela')));
+    else if (e.kind === 'podcast') playEpisode(e.id).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Avsnittet gick inte att spela')));
     else navigation.push('Player', { id: e.id, start: startAt(e), title: e.kind === 'episode' ? `${e.show?.title || ''} · ${e.title}` : e.title });
   };
   const active = list.filter((e) => e.state !== 'done');
   const done = list.filter((e) => e.state === 'done');
   const movies = done.filter((e) => e.kind === 'movie'), books = done.filter((e) => e.kind === 'book');
+  const pods = done.filter((e) => e.kind === 'podcast').sort((a, b) => (a.sub || '').localeCompare(b.sub || '') || a.added - b.added);
   // Avsnitten per serie, i ordning
   const shows = new Map<number, DlEntry[]>();
   for (const e of done.filter((x) => x.kind === 'episode').sort((a, b) => (a.season ?? 0) - (b.season ?? 0) || (a.episode ?? 0) - (b.episode ?? 0))) {
@@ -56,7 +58,7 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
         ) : null}
         {notice ? <Pressable onPress={off.clearNotice} style={st.banner} accessibilityRole="button" accessibilityLabel={notice + ' ' + t('Tryck för att stänga.')}><Ionicons name="information-circle-outline" size={22} color={C.dim} /><Text style={[st.bannerT, { flex: 1 }]}>{notice}</Text></Pressable> : null}
         {!off.supported ? <Empty text={t('Nedladdning finns i appen på telefonen (Expo Go eller ett eget bygge), inte i webbläsaren.')} /> : null}
-        {off.supported && !list.length ? <Text style={st.dim}>{t('Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt eller en ljudbok när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.')}</Text> : null}
+        {off.supported && !list.length ? <Text style={st.dim}>{t('Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt, en ljudbok eller ett poddavsnitt när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.')}</Text> : null}
         {list.length ? <Text style={st.dim}>{t('Nedladdningarna tar {v}', { v: fmtSize(used) }) + (free ? ' · ' + t('ledigt på telefonen: {v}', { v: fmtSize(free) }) : '')}</Text> : null}
         {waiting ? <Text style={st.dim}>{tn(waiting, 'En position skickas till servern när nätet är tillbaka.', '{n} positioner skickas till servern när nätet är tillbaka.')}</Text> : null}
         {err ? <Text style={{ color: C.err }}>{err}</Text> : null}
@@ -67,7 +69,7 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
             <Art e={e} />
             <View style={{ flex: 1, gap: 6 }}>
               <Text style={st.t} numberOfLines={2}>{e.title}</Text>
-              <Text style={st.s} numberOfLines={1}>{[e.sub, e.kind !== 'book' ? qualityLabel(e.q) : ''].filter(Boolean).join(' · ')}</Text>
+              <Text style={st.s} numberOfLines={1}>{[e.sub, isVideo(e) ? qualityLabel(e.q) : ''].filter(Boolean).join(' · ')}</Text>
               <Progress e={e} />
               <EntryActions e={e} />
             </View>
@@ -84,6 +86,8 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
         ))}
         {books.length ? <Text style={st.h2}>{t('Ljudböcker')}</Text> : null}
         {books.map((e) => <DoneRow key={e.key} e={e} onPlay={() => play(e)} />)}
+        {pods.length ? <Text style={st.h2}>{t('Poddavsnitt')}</Text> : null}
+        {pods.map((e) => <DoneRow key={e.key} e={e} onPlay={() => play(e)} />)}
 
         {list.length > 1 ? (
           <Button kind="danger" icon="trash-outline" label={t('Ta bort allt')} style={{ marginTop: 18, alignSelf: 'flex-start' }}
@@ -97,18 +101,18 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
 
 function Art({ e }: { e: DlEntry }) {
   const uri = off.artUri(e);
-  const land = e.kind === 'episode';
+  const land = e.kind === 'episode', square = e.kind === 'book' || e.kind === 'podcast';
   return (
-    <View style={[st.art, land ? { width: 112, aspectRatio: 16 / 9 } : { width: 64, aspectRatio: e.kind === 'book' ? 1 : 2 / 3 }]}>
+    <View style={[st.art, land ? { width: 112, aspectRatio: 16 / 9 } : { width: 64, aspectRatio: square ? 1 : 2 / 3 }]}>
       {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        : <Ionicons name={e.kind === 'book' ? 'book-outline' : 'film-outline'} size={22} color={C.dim} />}
+        : <Ionicons name={e.kind === 'book' ? 'book-outline' : e.kind === 'podcast' ? 'mic-outline' : 'film-outline'} size={22} color={C.dim} />}
     </View>
   );
 }
 
 function DoneRow({ e, onPlay }: { e: DlEntry; onPlay: () => void }) {
   const at = startAt(e);
-  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, fmtDur(e.duration), at > 0 ? t('fortsätt från {v}', { v: fmtTime(at) }) : e.finished ? (e.kind === 'book' ? t('utläst') : t('sedd')) : '', fmtSize(e.size)].filter(Boolean);
+  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, fmtDur(e.duration), at > 0 ? t('fortsätt från {v}', { v: fmtTime(at) }) : e.finished ? (e.kind === 'book' ? t('utläst') : e.kind === 'podcast' ? t('lyssnat') : t('sedd')) : '', fmtSize(e.size)].filter(Boolean);
   return (
     <Pressable onPress={onPlay} onLongPress={() => askRemove(e)} style={({ pressed }) => [st.row, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={t('Spela {title}', { title: e.title })} accessibilityHint={t('Håll inne för att ta bort')}>
       <Art e={e} />

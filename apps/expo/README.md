@@ -91,7 +91,7 @@ och sedan `npx expo install --fix`.
   starten), så att det startar fortare. Samma regler som webbspelaren. Spolar du långt i en film som servern kodar om
   startar appen om strömmen där du spolade till, så att bilden kommer på ungefär en sekund (se *Spolning* nedan).
 - Musik, ljudböcker och poddar med minispelare, helskärmsspelare, kö som delas med webben och låsskärmens reglage.
-- Nedladdning av filmer, avsnitt och ljudböcker som spelas utan nät (se *Nedladdat* nedan).
+- Nedladdning av filmer, avsnitt, ljudböcker och poddavsnitt som spelas utan nät (se *Nedladdat* nedan).
 - Feedback och felrapporter (se *Feedback* nedan).
 - Svenska och engelska efter telefonens språk, eller valt under *Konto* (se *Språk* ovan).
 
@@ -166,8 +166,8 @@ hamnar du också här.
 - **Ljudböcker:** *Fortsätt lyssna* och alla böcker. Boksidan har *Fortsätt från …*, *Börja om* och kapitlen. Platsen
   sparas på servern var 15:e sekund, vid paus och när appen går i bakgrunden, så boken fortsätter där du slutade –
   även i webben och de andra apparna. Helskärmsspelaren har 15 s bakåt, 30 s framåt, hastighet (0,8–2×) och kapitel.
-- **Poddar:** poddarna och de senaste avsnitten; tryck på ett avsnitt för att spela det där du slutade. Poddar läggs
-  till i webbgränssnittet.
+- **Poddar:** poddarna och de senaste avsnitten; tryck på ett avsnitt för att spela det där du slutade. Knappen längst
+  till höger på avsnittet laddar ner det (se *Nedladdat*). Poddar läggs till i webbgränssnittet.
 - **Skärmtid:** säger servern stopp (skärmtiden är slut eller en vuxen stoppade) pausar spelaren och visar varför.
   För en profil med skärmtid och en gräns idag visar spelaren *12 min kvar idag* (*⏱ 12 min kvar* på en smal skärm,
   *1 h 5 min* från en timme), som webben: i appens överkant innan bilden kommer och när filmen är pausad (telefonens
@@ -200,20 +200,23 @@ mediakontroller). Det här vet vi från Expos dokumentation för SDK 58:
 
 ## Nedladdat (utan nät)
 
-Ladda ner filmer, avsnitt och ljudböcker till telefonen och titta eller lyssna utan nät – på resan eller i flygplanet.
+Ladda ner filmer, avsnitt, ljudböcker och poddavsnitt till telefonen och titta eller lyssna utan nät – på resan, i bilen
+eller i flygplanet.
 Kräver att kontot och profilen får ladda ner (rätten ställs in i webbgränssnittet). Utan den visas ingen knapp.
 
 - **Ladda ner** finns på titelsidan för filmer och avsnitt, som *Ladda ner säsong N* för en hel säsong, och som en liten
-  knapp på varje avsnitt (i senast valda kvalitet). Boksidan har *Ladda ner boken*.
+  knapp på varje avsnitt (i senast valda kvalitet). Boksidan har *Ladda ner boken*. Poddavsnitt har en liten knapp på
+  raden (i poddens lista och bland *Nya avsnitt*): tryck igen för att pausa eller fortsätta, och på bocken för att ta bort.
 - **Kvalitet:** 480p (minst, räcker på telefonen), 720p, 1080p eller full upplösning, med ungefärlig storlek och hur mycket
   plats som finns kvar. Servern gör en mobilanpassad MP4 (H.264/AAC) – *Servern förbereder filen 40 %* syns medan den
-  arbetar, sedan *Laddar ner 300 MB av 1,2 GB*. En ljudbok laddas ner i ett ljudformat telefonen spelar.
+  arbetar, sedan *Laddar ner 300 MB av 1,2 GB*. En ljudbok laddas ner i ett ljudformat telefonen spelar, ett
+  poddavsnitt som filen poddens server har.
 - **Pausa, Fortsätt, Avbryt och Försök igen** på titelsidan och i Nedladdat. Försvinner nätet väntar nedladdningen och
   fortsätter av sig själv.
 - **Hemma går det fortare:** när appen har bekräftat serverns hemadress (se *Servrar*) hämtas filen därifrån. Lämnar
   du hemmet mitt i fortsätter den från den sparade adressen.
-- **Nedladdat** (under **Konto → Visa Nedladdat**) fungerar helt utan nät: filmer, serier (per serie och säsong) och
-  ljudböcker med omslag, var du är, storlek, *Ta bort* och *Ta bort allt*, och hur mycket plats det tar och hur mycket
+- **Nedladdat** (under **Konto → Visa Nedladdat**) fungerar helt utan nät: filmer, serier (per serie och säsong),
+  ljudböcker och poddavsnitt med omslag, var du är, storlek, *Ta bort* och *Ta bort allt*, och hur mycket plats det tar och hur mycket
   som är ledigt. Startar appen utan kontakt med servern öppnas Nedladdat direkt, med *Försök igen*.
 - **Spelaren** spelar den nedladdade filen även när du har nät (sparar data). Undertexter som fanns som text på servern
   laddas ner med filmen och visas ovanpå bilden; knappen uppe till höger byter spår eller stänger av. Undertexterna syns
@@ -221,7 +224,11 @@ Kräver att kontot och profilen får ladda ner (rätten ställs in i webbgränss
   spelaren vidare till nästa *nedladdade* avsnitt.
 - **Var du är:** med nät skickas positionen till servern som vanligt. Utan nät sparas den i telefonen och skickas med
   tidpunkten (`at`) när servern svarar igen – en senare position från en annan enhet vinner. Nedladdat visar hur många
-  som väntar.
+  som väntar. Ett poddavsnitt med under 45 sekunder kvar räknas som lyssnat och en bok med under 30 sekunder (eller 2 %)
+  kvar som utläst, som på servern – de börjar om nästa gång.
+- **Ljudfilerna** får en ändelse efter innehållet (`.mp3`, `.m4b`, `.ogg` …), eftersom iPhonens spelare känner igen
+  filen på ändelsen. Äldre nedladdningar med `.audio` byter namn när listan öppnas, eller spelas som förut om det inte går.
+  Med nät börjar en nedladdad bok eller ett nedladdat avsnitt där servern säger (kanske från webben).
 - **Per server och profil:** varje profil har sina egna nedladdningar. Byter du profil syns den profilens. **Logga ut**
   frågar först och tar sedan bort allt som laddats ner från servern; att ta bort servern ur listan gör samma sak.
 
@@ -237,7 +244,8 @@ Servern bestämmer, som för allt annat. Det här gäller:
 - **Skärmtid med nät:** som vanlig uppspelning – servern räknar tiden och kan säga stopp, även för en nedladdad fil.
 - **Skärmtid utan nät:** appen använder den senaste statusen från servern (tid kvar i dag och klockslagen) och räknar
   själv tiden som spelas utan nät. När tiden är slut eller klockslaget passerat pausar spelaren med en förklaring, och
-  filmen startar inte. Tiden sparas som en post per uppspelning (när den började, hur länge, film eller ljudbok) och
+  filmen startar inte. Ljudböcker och poddavsnitt räknas som ljud (bara när skärmtiden gäller ljud). Tiden sparas som
+  en post per uppspelning (när den började, hur länge, film eller ljud) och
   lämnas in när nätet kommer tillbaka (`POST /api/screentime/offline`, tillsammans med positionerna). Servern räknar
   den på dagen den spelades och bara en gång, så den syns i föräldraöversikten och minskar tiden kvar på andra enheter.
   Det servern tagit emot tas bort ur telefonen; tills dess räknas det av från tiden kvar. *Ta bort allt* i Nedladdat tar

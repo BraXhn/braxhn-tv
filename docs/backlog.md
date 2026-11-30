@@ -261,6 +261,11 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   buffring), högst två i rad, och visar nätfel utan kontakt med servern (`/api/screentime`). Appen vet inte om
   telefonen är på mobildata, så gränsen är densamma där. `test/expo-lockscreen.test.js`: 19 tester; 9 föll före
   listan, 3 utan vakten. **Inte provat på riktig telefon** (se *Bara Anton kan göra*).
+- 2026-11-30: Expo-appen laddar ner poddavsnitt (förut punkt 7 i *Näst på tur*), gren `team/expo-podd-2026-11-30`.
+  `Kind` har `'podcast'` (nyckel `p<id>`, en fil `p<id>.0.audio`) med play-adressen som Android- och iPhone-appen, knapp
+  på avsnittets rad, egen rad i Nedladdat, uppspelning från telefonen i `playEpisode` och position/skärmtid utan nät som
+  för böckerna (`spokenStartAt`, `accessPath`, under 45 s kvar = lyssnat). Kärnan och `offline.ts`/`music.ts` provade i
+  `test/expo-offline.test.js` och `test/expo-spoken.test.js`; inte provat på en riktig telefon.
 - 2026-11-30: Musikappar (Subsonic): okända anrop, låtradio och delad kö (förut punkt 3 i *Näst på tur*), gren
   `team/subsonic-2026-11-30`. Okända metoder svarade HTTP 404 (HEAD dessutom med serverns JSON-fel); nu HTTP 200 med
   Subsonic-fel 0 i XML eller JSON (även `f` i formulärkroppen och HEAD), efter inloggningen. Nya metoder:

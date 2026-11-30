@@ -1,4 +1,4 @@
-// Ladda ner för offline: knappen på titelsidan (film, avsnitt, hel säsong) och boksidan, med kvalitet, förlopp,
+// Ladda ner för offline: knappen på titelsidan (film, avsnitt, hel säsong), boksidan och poddavsnittets rad, med kvalitet, förlopp,
 // paus, fortsätt och ta bort. Själva nedladdningen sköter src/offline.ts.
 import React, { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -126,6 +126,35 @@ export function EpisodeDownload({ it }: { it: { id: number; kind: string; title:
     <Pressable onPress={press} hitSlop={8} style={st.epBtn} accessibilityRole="button" accessibilityLabel={label}>
       <Ionicons name={icon} size={22} color={e?.state === 'done' ? C.ok : e?.state === 'error' ? C.err : C.dim} />
       {e && e.state !== 'done' && e.state !== 'error' ? <Text style={st.tiny}>{e.state === 'preparing' ? '…' : `${Math.round(p!.part * 100)}%`}</Text> : null}
+    </Pressable>
+  );
+}
+
+/** Liten knapp på poddavsnittets rad: ladda ner, se förlopp, pausa/fortsätt, ta bort (som EpisodeDownload, utan kvalitet) */
+export function PodcastDownload({ ep }: { ep: { id: number; podcast?: number | null; podcastTitle?: string | null; title: string; duration?: number | null; position?: number; played?: boolean } }) {
+  const list = off.useDownloads();
+  const [busy, setBusy] = useState(false);
+  if (!off.mayDownload() && !list.length) return null;
+  const e = list.find((x) => x.key === keyOf('podcast', ep.id));
+  if (!e && !off.mayDownload()) return null;
+  const p = e ? progressOf(e) : null;
+  const icon: keyof typeof Ionicons.glyphMap = !e ? 'download-outline' : e.state === 'done' ? 'checkmark-circle' : e.state === 'paused' ? 'pause-circle-outline' : e.state === 'error' ? 'alert-circle-outline' : 'cloud-download';
+  const label = !e ? t('Ladda ner {title}', { title: ep.title }) : e.state === 'done' ? t('Nedladdat, ta bort') : p!.text;
+  const press = () => {
+    if (!e) {
+      if (busy) return;
+      setBusy(true);
+      off.downloadEpisode(ep).catch((x) => Alert.alert(t('Det gick inte att ladda ner'), x?.message || '')).finally(() => setBusy(false));
+      return;
+    }
+    if (e.state === 'done') askRemove(e);
+    else if (e.state === 'paused' || e.state === 'error') off.resume(e.key);
+    else off.pause(e.key);
+  };
+  return (
+    <Pressable onPress={press} hitSlop={8} style={st.epBtn} accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={icon} size={22} color={e?.state === 'done' ? C.ok : e?.state === 'error' ? C.err : C.dim} />
+      {busy ? <Text style={st.tiny}>…</Text> : e && e.state !== 'done' && e.state !== 'error' ? <Text style={st.tiny}>{`${Math.round(p!.part * 100)}%`}</Text> : null}
     </Pressable>
   );
 }

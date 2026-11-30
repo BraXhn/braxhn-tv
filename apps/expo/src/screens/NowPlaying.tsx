@@ -5,7 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import { fmtTime } from '../api';
-import { bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, podImageUrl, prev, removeAt, seek, setRate, shuffleRest, toggle, toggleRepeat, useNowPlaying } from '../music';
+import { bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, episodeImageUrl, prev, removeAt, seek, setRate, shuffleRest, toggle, toggleRepeat, useNowPlaying } from '../music';
 import { albumCover, Cover, Sheet } from '../components/audio';
 import type { Props } from '../nav';
 import { t } from '../i18n';
@@ -31,7 +31,7 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
   const ch = np.mode === 'book' ? chapterAt(np.pos) : null;
   const title = music ? cur?.title || '' : np.mode === 'book' ? np.book?.title || '' : np.episode?.title || '';
   const sub = music ? cur?.artist || '' : np.mode === 'book' ? [np.book?.author, ch?.title].filter(Boolean).join(' · ') : np.episode?.podcastTitle || '';
-  const uri = music ? (cur ? albumCover(cur, 600) : null) : np.mode === 'book' ? (np.book?.cover ? bookCoverUrl(np.book.id, 600) : null) : np.episode ? podImageUrl(np.episode.podcast, 600) : null;
+  const uri = music ? (cur ? albumCover(cur, 600) : null) : np.mode === 'book' ? (np.book?.cover ? bookCoverUrl(np.book.id, 600) : null) : np.episode ? episodeImageUrl(np.episode, 600) : null;
   const size = Math.min(width - 56, height * 0.42, 420);
   const label = music ? t('Kö') : t('Kapitel');
   const hasList = music ? np.queue.length > 1 : (np.book?.chapters.length || 0) > 1;
