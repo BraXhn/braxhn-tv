@@ -81,7 +81,7 @@ export function bindControls(cur, v) {
   const toggle = () => v.paused ? v.play().catch(() => {}) : v.pause();
   playBtn.onclick = toggle;
   // Pekskärm: första trycket när kontrollerna är dolda visar dem i stället för att pausa
-  el.addEventListener('touchstart', () => { cur.tapWake = el.classList.contains('idle'); }, { passive: true });
+  el.addEventListener('touchstart', () => { cur.tapWake = el.classList.contains('idle'); }, { passive: true, signal: cur.ac?.signal });
   v.onclick = () => { if (cur.tapWake) { cur.tapWake = false; return; } if (cur.mini) return setMini(false); if (!q('#setp').hidden || !q('#chlist').hidden) { q('#setp').hidden = true; q('#chlist').hidden = true; return; } toggle(); };
   const full = () => {
     if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});
@@ -116,7 +116,8 @@ export function bindControls(cur, v) {
   const volOpen = (on) => {
     box.classList.toggle('open', on);
     muteBtn.setAttribute('aria-expanded', String(on));
-    document[on ? 'addEventListener' : 'removeEventListener']('pointerdown', outside, true);
+    if (on) document.addEventListener('pointerdown', outside, { capture: true, signal: cur.ac?.signal });
+    else document.removeEventListener('pointerdown', outside, true);
   };
   muteBtn.onclick = () => {
     if (touchTap && !vol.hidden) { touchTap = false; return volOpen(!box.classList.contains('open')); }
