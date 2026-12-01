@@ -49,8 +49,9 @@ test('AudioOfflineCore.swift är en ren typ: bara Foundation', () => {
 });
 
 test('posten och filerna: samma regler som Android-appens AudioPlan (en fil per ljudfil i bokens ordning)', () => {
-  // "b12" för bok 12, "p12" för avsnitt 12: böckernas och poddarnas filer krockar inte
-  assert.match(core, /\(kind == ProgressQueue\.book \? "b" : "p"\) \+ String\(id\)/);
+  // "b12" för bok 12, "p12" för avsnitt 12, "a12" för album 12: böckernas, poddarnas och albumens filer krockar inte
+  // (albumen: test/apple-music-offline.test.js)
+  assert.match(core, /\(kind == ProgressQueue\.book \? "b" : kind == AudioKind\.album \? "a" : "p"\) \+ String\(id\)/);
   assert.match(kt, /\(if \(kind == ProgressQueue\.BOOK\) "b" else "p"\) \+ id/);
   const b = block(core, 'struct AudioPlan');
   assert.match(b, /\.sorted \{ \(\$0\.offset \?\? 0\) < \(\$1\.offset \?\? 0\) \}/, 'i bokens ordning');
@@ -69,7 +70,7 @@ test('bakgrundsuppgiftens märkning: ljudets och filmernas blandas aldrig ihop',
   assert.match(core, /"audio \\\(key\) \\\(index\) \\\(scope\)"/);
   const p = block(core, 'enum AudioTag');
   assert.match(p, /p\.count == 4, p\[0\] == "audio"/);
-  assert.match(p, /k == "b" \|\| k == "p", Int\(p\[1\]\.dropFirst\(\)\) != nil/);
+  assert.match(p, /k == "b" \|\| k == "p" \|\| k == "a", Int\(p\[1\]\.dropFirst\(\)\) != nil/);
   // Filmernas märkning börjar med ett tal (DownloadTag.parse kräver det), så "audio …" är aldrig en film
   assert.match(fn(offcore, 'parse'), /guard let id = Int\(parts\[0\]\), id > 0 else \{ return nil \}/);
   // Delegaten tar ljudet först, i alla tre händelserna

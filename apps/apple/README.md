@@ -120,6 +120,19 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   cachen när appen inte körs) och Apple TV står hemma på nätet, så nyttan är liten. Reglerna:
   `Shared/AudioOfflineCore.swift`, filerna: `Shared/OfflineAudio.swift`, testade statiskt i
   `test/apple-audio-offline.test.js`
+- musik för nedladdning (iPhone/iPad), som Expo-appen: *Ladda ner albumet* på albumsidan, bara för konton som får ladda
+  ner. Albumet hämtas med `GET /api/music/albums/:id/offline` (en adress med egen mediatoken per låt) i samma
+  bakgrundssession och profilmapp som böckerna (`a3.0.flac`, `a3.1.m4a` med ändelsen efter svarets typ, och omslaget)
+  och syns under *Musik* i Nedladdat, med förloppet medan det laddas ner. En nedladdad låt spelas från filen i den vanliga
+  musikkön (`trackURL` tar filen före `/play`, även för förladdningen), också medan resten av albumet laddas ner. Svarar
+  servern inte går kön till nästa nedladdade låt; finns ingen stannar musiken med *Ingen kontakt med servern – bara
+  nedladdade låtar spelas utan nät.* `/played` som inte når fram för en nedladdad låt sparas med starttiden och lämnas in
+  med `POST /api/music/plays` när servern svarar (`PendingListens`, högst 200 åt gången, inte äldre än 60 dygn).
+  Skärmtiden: tiden en fil spelar räknas alltid i appen som ljud (servern räknar bara strömmar) var 15:e sekund och vid
+  paus, lämnas in med `POST /api/screentime/offline`, och musiken stannar med skärmtidens besked när tiden är slut –
+  före start frågas servern om en vuxen gett mer tid. Borttagning (rätten att ladda ner, 403/404, *Logga ut*) som för
+  böckerna. Reglerna: `Shared/MusicOfflineCore.swift` (XCTest i `Tests/MusicOfflineCoreTests.swift`), lyssningarna och
+  raden i Nedladdat: `Shared/MusicOffline.swift`, testade statiskt i `test/apple-music-offline.test.js`
 - Fortsätt lyssna: håll inne en ljudbok eller ett poddavsnitt (Apple TV: håll inne Välj) för *Markera som färdig*,
   *Markera som ej påbörjad* och *Ta bort från Fortsätt lyssna* – på startsidans hylla, i Lyssna (Fortsätt lyssna, alla
   böcker och poddavsnitten) och som knappar på bokens sida. Kortet försvinner direkt och startsidan, Lyssna, boken och
@@ -252,7 +265,9 @@ Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärno
 (`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`) och videons sovtimer (`Shared/SleepCore.swift`,
 `Tests/SleepCoreTests.swift`, som läser `test/fixtures/sleep.json` i repot). Workflowet kör det i jobbet *Rena
 (`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`) och nästa avsnitt med *Tittar du fortfarande?*
-(`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`) och låttexten (`Shared/LyricsCore.swift`, `Tests/LyricsCoreTests.swift`). Workflowet kör det i jobbet *Rena
+(`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`), låttexten (`Shared/LyricsCore.swift`, `Tests/LyricsCoreTests.swift`)
+och nedladdad musik (`Shared/MusicOfflineCore.swift` med böckernas `Shared/AudioOfflineCore.swift`,
+`Tests/MusicOfflineCoreTests.swift`). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 
@@ -268,5 +283,6 @@ nedladdningsspelaren, serverns besked och kön som lämnar in tiden utan nät); 
 avsnitt följer kontots val med webbens regler och förvärms med samma fråga; `test/apple-screenleft.test.js` att tiden
 kvar och varningen räknas och skrivs som i webben och Android-appen; `test/apple-bw.test.js` att uppkopplingen mäts
 som i webben, bara utanför hemmet, och att förvärmningen och uppspelningen skickar samma `bw`. `test/apple-music.test.js` att musikens
-förladdning, fel och kö följer Expo-appens och serverns regler och att spelaren använder dem. Nästa avsnitt (`NextCore.swift`) och tiden kvar
+förladdning, fel och kö följer Expo-appens och serverns regler och att spelaren använder dem; `test/apple-music-offline.test.js`
+att nedladdad musik följer Expo-appens regler (filen i kön, nästa nedladdade låt utan nät, lyssningar och skärmtid). Nästa avsnitt (`NextCore.swift`) och tiden kvar
 (`ScreenLeftCore.swift`) och uppkopplingen (`BwCore.swift`) är också rena typer.

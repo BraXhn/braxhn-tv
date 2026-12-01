@@ -589,9 +589,9 @@ struct ListenView: View {
                 Button { dl.lastError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel(Text("Stäng"))
             }.padding(.horizontal)
         }
-        if !dl.records.isEmpty {
+        if !dl.spoken.isEmpty {
             Text("Nedladdat").font(.title3.bold()).padding(.horizontal)
-            VStack(spacing: 10) { ForEach(dl.records, id: \.key) { AudioDownloadRow(record: $0) } }.padding(.horizontal)
+            VStack(spacing: 10) { ForEach(dl.spoken, id: \.key) { AudioDownloadRow(record: $0) } }.padding(.horizontal)
         }
     }
     #endif

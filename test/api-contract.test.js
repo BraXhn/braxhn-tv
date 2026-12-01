@@ -410,12 +410,17 @@ const CASES = {
   'GET /api/music/:lib/smart/:sid': async (app) => (await json(app, `/api/music/${S.musicLib}/home`)).smart.map(s => ({ p: { lib: S.musicLib, sid: s.id } })),
   'POST /api/music/radio': () => [{}],
   'GET /api/music/albums/:aid': () => [{ p: { aid: S.album } }],
+  // iOS: Ladda ner albumet (en fil per låt, med mediatoken per låt) och lyssningar på nedladdad musik utan nät
+  'GET /api/music/albums/:aid/offline': () => [{ p: { aid: S.album } }],
+  'POST /api/music/plays': () => [{}],
   'GET /api/music/artists/:arid': () => [{ p: { arid: S.artist } }],
   'GET /api/music/playlists': () => [{}],
   'GET /api/music/playlists/:pid': () => [{ p: { pid: S.playlist } }],
   'GET /api/music/tracks/:tid/play': () => [{ p: { tid: S.track } }],
   'GET /api/music/tracks/:tid/stream': async (app) => app === 'ios'
-    ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=mp3,aac,flac,alac', auth: false }]
+    // iOS: strömmen med play-adressen, och nedladdningen (bakgrundssessionen) med adresserna ur albumets /offline
+    ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=mp3,aac,flac,alac', auth: false },
+      ...(await json(app, `/api/music/albums/${S.album}/offline?a=mp3,aac,flac,alac`)).tracks.map(t => ({ url: t.url, auth: false }))]
     : [{ p: { tid: S.track } }],
   'POST /api/music/tracks/:tid/played': () => [{ p: { tid: S.track } }],
   'GET /api/music/tracks/:tid/lyrics': () => [{ p: { tid: S.track } }],
