@@ -340,6 +340,8 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   som jämför med webben) och `src/screens/Player.tsx`. *Tittar du fortfarande?*: `stillWatchingDue` och
   `pauseIsActivity` i `src/skipcore.ts` (`test/expo-still-watching.test.js`, jämför med webben); räkningen (`AUTO`)
   ligger i `Player.tsx` och gäller över avsnitten.
+  Sovtimern (månen i spelaren): `src/sleepcore.ts` (val, nedtoning, nedräkning och vad som händer i slutet, samma som
+  webbens `web/js/player/sleep.js`; testas i repots `test/expo-sleep.test.js`, som jämför med webben).
   Skärmtiden kvar i spelaren: `src/screenleft.ts` (testas i `test/expo-screenleft.test.js`).
 - **Texter:** skriv all text som syns på svenska i `t('…')` från `src/i18n.ts` (variabler `t('Säsong {n}', { n })`,
   plural `tn(n, '1 avsnitt', '{n} avsnitt')`) och lägg den engelska raden i `src/i18n-en.ts`. Finns texten redan i
