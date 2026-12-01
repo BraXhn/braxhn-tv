@@ -64,14 +64,17 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ### 3. Låttexter i apparna
 
-- **Vad:** webben visar synkade låttexter, men inget av det finns i apparna (sökt på lyric/låttext i `apps/`). Servern
-  har texterna redan (webbens låttextpanel, Subsonic `getLyricsBySongId`). Lyft från *Idéer*.
+- **Vad:** Expo-appen (helskärmsspelaren, `apps/expo/src/screens/NowPlaying.tsx`, `lyricscore.ts`) och
+  iPhone/iPad/Apple TV-appen (knappen i minispelaren, `LyricsView` i `apps/apple/Shared/Music.swift`, `LyricsCore.swift`)
+  visar sedan 2026-12-01 låttexten från `GET /api/music/tracks/:tid/lyrics`: synkad text med markerad rad som följer
+  låten och rullar själv, tryck på en rad spolar dit, vanlig text annars och *Ingen låttext* när den saknas. Samma fall
+  som webben (`test/fixtures/lyrics.json`, `test/expo-lyrics.test.js`, `LyricsCoreTests.swift`). Kvar: prova på riktiga
+  enheter (rullningen, att raden hinner med när expo-audio rapporterar platsen var 0,5 s, VoiceOver), och
+  karaokeläget med ordtider (webbens helskärm fyller orden; servern skickar `words`, apparna läser dem inte).
+  Android-appens musik spelas i bilens mediaspelare och Android Auto (`MusicService.kt`), där text inte kan visas under
+  körning.
 - **Varför:** Plexamp visar synkade texter; barnen sjunger med i köket och i baksätet.
-- **Filer:** `apps/expo/src/screens/NowPlaying.tsx`, `apps/apple/Shared/Music.swift`; serverns låttextväg
-  `GET /api/music/tracks/:tid/lyrics` (`server/routes/music.js`). Android-appens musik spelas i bilens mediaspelare och
-  Android Auto (`MusicService.kt`), där text inte kan visas under körning.
-- **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
-  när den saknas.
+- **Klart när:** provat på en iPhone och en Android-telefon med Expo-appen; då tas punkten bort.
 
 ## Idéer
 

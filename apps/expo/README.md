@@ -150,6 +150,14 @@ hamnar du också här.
 - **Minispelaren** ligger ovanför flikraden och längst ner på album-, artist-, spellist-, bok- och poddsidorna. Tryck
   på den för **helskärmsspelaren**: stort omslag, tidslinje att dra i, föregående/nästa, blanda resten av kön,
   upprepa, och kön (tryck för att hoppa dit, ✕ för att ta bort). Pilen ner minimerar, ✕ stänger spelaren.
+- **Låttext** i helskärmsspelaren (knappen *Låttext* bredvid kön): samma text som webbens låttextpanel
+  (`GET /api/music/tracks/:tid/lyrics` – egen .lrc-fil, taggar eller LRCLIB). Synkad text följer låten: raden som
+  sjungs markeras och rullas till mitten, tidigare rader tonas ner, och ett tryck på en rad spolar dit. Rullar du själv
+  följer texten inte med på fyra sekunder. Vanlig text visas som den är, och saknas text står *Ingen låttext*
+  (*Instrumental – ingen text* när LRCLIB säger att låten är instrumental). Går texten inte att hämta (till exempel utan
+  nät) står det, med *Försök igen*. Servern tolkar LRC (tider, `[offset:]`); appen läser svaret och väljer rad i
+  `src/lyricscore.ts`, testad i repots `test/expo-lyrics.test.js` mot `test/fixtures/lyrics.json` (samma rad som webben
+  i varje fall). Inte provat på en riktig telefon.
 - **Kön delas med webben.** Den sparas på servern för profilen – vid låtbyte, paus, spolning, var 20:e sekund och när
   appen går i bakgrunden. När appen startar visas den pausad där du var, och samma kö syns i webbappen (och tvärtom).
   En kö som bara visas skrivs inte, så den enhet du senast spelade på vinner. Stänger du spelaren med ✕ tas kön bort.

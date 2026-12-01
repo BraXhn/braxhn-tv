@@ -350,3 +350,12 @@
 "%d säsonger" = "%d seasons";
 "1 avsnitt" = "1 episode";
 "ca %@ per avsnitt" = "about %@ per episode";
+/* Låttexten (LyricsView i Music.swift, knappen i minispelaren) */
+"Låttext" = "Lyrics";
+"Hämtar låttext…" = "Fetching lyrics…";
+"Ingen låttext" = "No lyrics";
+"Instrumental – ingen text" = "Instrumental – no lyrics";
+"Text från LRCLIB" = "Lyrics from LRCLIB";
+"Kunde inte hämta låttexten. Kontrollera nätet och försök igen." = "Couldn't fetch the lyrics. Check the connection and try again.";
+"Spola hit" = "Skip to here";
+"Inget spelas just nu." = "Nothing is playing right now.";

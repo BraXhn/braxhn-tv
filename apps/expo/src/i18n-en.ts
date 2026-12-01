@@ -5,6 +5,8 @@
 // ingen rad är oanvänd.
 const EN: Record<string, string> = {
   // ---------- samma som webben (web/i18n/en.js) ----------
+  "Låttext": "Lyrics",
+  "Hämtar låttext…": "Fetching lyrics…",
   "1 säsong": "1 season",
   "slutar {time}": "ends {time}",
   "Slutar {time} om du börjar nu": "Ends {time} if you start now",
@@ -442,5 +444,12 @@ const EN: Record<string, string> = {
   "En lyssning skickas till servern när nätet är tillbaka.": "One play will be sent to the server when the connection is back.",
   "{n} lyssningar skickas till servern när nätet är tillbaka.": "{n} plays will be sent to the server when the connection is back.",
   "Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.": "No contact with the server – only downloaded songs play without a connection.",
+  // Låttexten i helskärmsspelaren (screens/NowPlaying.tsx)
+  "Visa låttexten": "Show the lyrics",
+  "Ingen låttext": "No lyrics",
+  "Instrumental – ingen text": "Instrumental – no lyrics",
+  "Text från LRCLIB": "Lyrics from LRCLIB",
+  "Kunde inte hämta låttexten. Kontrollera nätet och försök igen.": "Couldn't fetch the lyrics. Check the connection and try again.",
+  "Spola hit": "Skip to here",
 };
 export default EN;

@@ -118,21 +118,21 @@
     "ListenPrefs.ios": { "källa": "apps/apple/Shared/Listening.swift:6",
       "required": { "normalize": "boolean", "skipBack": "integer", "skipForward": "integer" },
       "optional": { "skipSilence": "boolean" } },
-    "MAlbum.ios": { "källa": "apps/apple/Shared/Music.swift:7",
+    "MAlbum.ios": { "källa": "apps/apple/Shared/Music.swift:8",
       "required": { "id": "integer", "title": "string", "cover": "boolean" },
       "optional": { "year": "integer", "artist": "string", "artistId": "integer", "tracks": "integer" } },
-    "MTrack.ios": { "källa": "apps/apple/Shared/Music.swift:17",
+    "MTrack.ios": { "källa": "apps/apple/Shared/Music.swift:18",
       "required": { "id": "integer", "title": "string", "cover": "boolean" },
       "optional": { "track": "integer", "duration": "number", "albumId": "integer", "album": "string", "artist": "string", "gain": "number", "peak": "number" } },
-    "MAlbumDetail.ios": { "källa": "apps/apple/Shared/Music.swift:31",
+    "MAlbumDetail.ios": { "källa": "apps/apple/Shared/Music.swift:32",
       "required": { "id": "integer", "title": "string", "cover": "boolean", "trackList": ["@MTrack.ios"] },
       "optional": { "artist": "string", "year": "integer" } },
-    "MHome.ios": { "källa": "apps/apple/Shared/Music.swift:40",
+    "MHome.ios": { "källa": "apps/apple/Shared/Music.swift:41",
       "required": { "recentAlbums": ["@MAlbum.ios"], "recentlyPlayed": ["@MAlbum.ios"], "favorites": ["@MTrack.ios"] },
       "optional": { "smart": ["@MSmart.ios"] } },
-    "MSmart.ios": { "källa": "apps/apple/Shared/Music.swift:48",
+    "MSmart.ios": { "källa": "apps/apple/Shared/Music.swift:49",
       "required": { "id": "string", "name": "string", "count": "integer" } },
-    "MSmartDetail.ios": { "källa": "apps/apple/Shared/Music.swift:54",
+    "MSmartDetail.ios": { "källa": "apps/apple/Shared/Music.swift:55",
       "required": { "id": "string", "trackList": ["@MTrack.ios"] },
       "optional": { "name": "string" } },
     "OfflineBook.ios": { "källa": "apps/apple/Shared/AudioOfflineCore.swift:50 (nedladdning av en bok: OfflineAudio.swift:155, filerna: AudioPlan.book)",
@@ -141,14 +141,20 @@
     "OfflineBookFile.ios": { "källa": "apps/apple/Shared/AudioOfflineCore.swift:43 (url laddas ner i bakgrundssessionen med den sparade adressen: OfflineAudio.swift:187-191)",
       "required": { "id": "integer", "url": "string:path?" },
       "optional": { "offset": "number", "duration": "number" } },
-    "PlayURL.ios": { "källa": "apps/apple/Shared/Music.swift:60",
+    "PlayURL.ios": { "källa": "apps/apple/Shared/Music.swift:61",
       "required": { "url": "string:path" } },
-    "MQueue.ios": { "källa": "apps/apple/Shared/Music.swift:89 (radio: MusicRadio i MusicQueueCore.swift:50)",
+    "MQueue.ios": { "källa": "apps/apple/Shared/Music.swift:90 (radio: MusicRadio i MusicQueueCore.swift:50)",
       "optional": { "tracks": ["@MTrack.ios"], "idx": "integer", "pos": "number", "repeat": "boolean",
         "radio": { "required": { "seed": { "optional": { "trackId": "integer", "albumId": "integer", "artistId": "integer" } } }, "optional": { "name": "string" } },
         "spoken": { "required": { "kind": "string", "id": "integer" } } } },
-    "TrackPlayURL.ios": { "källa": "apps/apple/Shared/Music.swift:60 + :184 (appen lägger till \"&a=…\" – adressen måste redan ha en ?-del)",
+    "TrackPlayURL.ios": { "källa": "apps/apple/Shared/Music.swift:61 + :185 (appen lägger till \"&a=…\" – adressen måste redan ha en ?-del)",
       "required": { "url": "string:path?" } },
+    "MLyrics.ios": { "källa": "apps/apple/Shared/LyricsCore.swift:36 (läses med JSONSerialization: fel form ger ingen text, inget fel)",
+      "required": { "synced": "boolean", "lines": ["@MLyricLine.ios"] },
+      "optional": { "instrumental": "boolean", "source": "string" } },
+    "MLyricLine.ios": { "källa": "apps/apple/Shared/LyricsCore.swift:40 (t i sekunder, null för vanlig text)",
+      "required": { "text": "string" },
+      "optional": { "t": "number" } },
     "OfflineStatus.ios": { "källa": "apps/apple/Shared/Offline.swift:6",
       "required": { "status": "string" },
       "optional": { "progress": "integer", "url": "string:path", "size": "integer", "error": "string" } },
@@ -500,7 +506,7 @@
       "ios": { "källa": "apps/apple/Shared/Views.swift:290", "svar": "@HomeResponse.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:303-305 (HomeResponse och HomeExtras ur samma svar)", "svar": "@HomeResponse.android" } },
     "GET /api/libraries": {
-      "ios": { "källa": "apps/apple/Shared/Views.swift:291, Listen.swift:652, Music.swift:620", "svar": ["@Library.ios"] },
+      "ios": { "källa": "apps/apple/Shared/Views.swift:291, Listen.swift:652, Music.swift:636", "svar": ["@Library.ios"] },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:301, MusicService.kt:295", "svar": ["@Library.android"] } },
     "GET /api/libraries/:id/items": {
       "ios": { "källa": "apps/apple/Shared/Views.swift:351 (sort: Views.swift:329)", "query": [{ "sort": "title" }, { "sort": "added" }, { "sort": "year" }], "svar": "@LibraryItems.ios" },
@@ -601,22 +607,22 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:155", "body": { "skipForward": 30, "skipSilence": false }, "svar": "@ListenPrefs.android" } },
 
     "GET /api/music/:lib/home": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:623", "svar": "@MHome.ios" },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:639", "svar": "@MHome.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:335, :353, :354, :359, :361, :375", "svar": "@MHome.android" } },
     "GET /api/music/:lib/albums": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:624", "query": { "sort": "artist" }, "svar": ["@MAlbum.ios"] },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:640", "query": { "sort": "artist" }, "svar": ["@MAlbum.ios"] },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:373", "query": { "sort": "artist" }, "svar": ["@MAlbum.android"] } },
     "GET /api/music/:lib/artists": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:374", "svar": ["@MArtist.android"] } },
     "GET /api/music/:lib/search": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:537, :540 (röstsökning)", "query": { "q": "$musiksök" }, "svar": "@MSearch.android" } },
     "GET /api/music/:lib/smart/:sid": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:601", "svar": "@MSmartDetail.ios" },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:617", "svar": "@MSmartDetail.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:336", "svar": "@MSmartDetail.android" } },
     "POST /api/music/radio": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:600 (artistens radio i bilen)", "body": { "artistId": "$artist", "count": 50 }, "svar": "@MRadio.android" } },
     "GET /api/music/albums/:aid": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:663", "svar": "@MAlbumDetail.ios" },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:679", "svar": "@MAlbumDetail.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:332, :490", "svar": "@MAlbumDetail.android" } },
     "GET /api/music/artists/:arid": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:334, :366", "svar": "@MArtistDetail.android" } },
@@ -625,21 +631,23 @@
     "GET /api/music/playlists/:pid": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:333", "svar": "@MPlaylistDetail.android" } },
     "GET /api/music/tracks/:tid/play": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:183 (låten som spelas och nästa låt, som laddas i förväg)", "svar": "@TrackPlayURL.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:184 (låten som spelas och nästa låt, som laddas i förväg)", "svar": "@TrackPlayURL.ios" } },
     "GET /api/music/tracks/:tid/stream": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:184 (play-adressen + \"&a=mp3,aac,flac,alac\")", "svar": { "media": "^audio/" } },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:185 (play-adressen + \"&a=mp3,aac,flac,alac\")", "svar": { "media": "^audio/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:271 (Bearer i header)", "query": { "a": "mp3,aac,flac,opus,vorbis", "br": "256" }, "svar": { "media": "^audio/" } } },
     "POST /api/music/tracks/:tid/played": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:218, :325", "svar": null },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:219, :326", "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:143", "svar": null } },
+    "GET /api/music/tracks/:tid/lyrics": {
+      "ios": { "källa": "apps/apple/Shared/Music.swift:804 (låttexten från minispelaren)", "svar": "@MLyrics.ios" } },
     "PUT /api/me/queue": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:442 (kroppen: MusicQueueSync.body i MusicQueueCore.swift)", "body": { "uid": "$profil", "ids": ["$låt"], "idx": 0, "pos": 12.5, "repeat": false }, "svar": null } },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:458 (kroppen: MusicQueueSync.body i MusicQueueCore.swift)", "body": { "uid": "$profil", "ids": ["$låt"], "idx": 0, "pos": 12.5, "repeat": false }, "svar": null } },
     "GET /api/me/queue": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:456", "svar": "@MQueue.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:472", "svar": "@MQueue.ios" } },
     "DELETE /api/me/queue": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:409 (krysset i minispelaren)", "svar": null } },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:425 (krysset i minispelaren)", "svar": null } },
     "GET /api/music/cover/:aid": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:485, :505 (bildtoken i ?t=)", "svar": { "media": "^image/" } },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:501, :521 (bildtoken i ?t=)", "svar": { "media": "^image/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:274 (bildtoken i ?t=)", "svar": { "media": "^image/" } } },
 
     "GET /api/audiobooks/:lib": {

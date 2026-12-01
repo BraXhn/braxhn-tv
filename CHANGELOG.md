@@ -1,6 +1,17 @@
 # Ändringar
 
 ## Ej utgiven
+- **Låttexter i Expo-appen och iPhone/iPad/Apple TV-appen.** Samma text som webbens låttextpanel
+  (`GET /api/music/tracks/:tid/lyrics`: egen .lrc-fil, taggar eller LRCLIB). Expo-appen: knappen *Låttext* i
+  helskärmsspelaren. iPhone-appen: knappen med pratbubblan i minispelaren. Synkad text följer låten – raden som sjungs
+  markeras 0,2 s före sin tid och rullas till mitten, och ett tryck på en rad spolar dit, som i webben; rullar man själv
+  följer texten inte med på fyra sekunder. Vanlig text visas som den är, och saknas text står *Ingen låttext*
+  (*Instrumental – ingen text*). Servern tolkar LRC (tider, `[offset:]`); apparna läser svaret och väljer rad i
+  `apps/expo/src/lyricscore.ts` och `apps/apple/Shared/LyricsCore.swift`. Båda provas mot den nya delade fixturen
+  `test/fixtures/lyrics.json` (12 LRC-texter, 47 positioner, 10 trasiga svar), som `test/expo-lyrics.test.js`
+  kontrollerar mot serverns `parseLrc` och webbens `lineAt`; iPhone-appens fall körs i XCTest (`LyricsCoreTests.swift`,
+  `apple.yml`). Kontraktstestet läser nu också `/lyrics` för iOS, med en .lrc-fil bredvid testlåten. Svenska och
+  engelska. Inte provat på riktiga enheter.
 - **Skärmtid: midnatt som sluttid stoppar inte längre allt.** Gav extra tid en sluttid vid midnatt (till exempel
   23:00 med en timme extra) skickade servern sluttiden `00:00`, och webbens *Nedladdat* och apparna läste det som
   dygnets början: utan nät stoppades all uppspelning resten av dagen. Samma sak för en veckodag med regeln *till 00:00*

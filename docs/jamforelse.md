@@ -54,7 +54,8 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
    ljudböcker och poddavsnitt per server och profil; Expo-appen också (poddavsnitt sedan 2026-11-30). Apple TV
    laddar inte ner (*Kontrollerat i koden*, inget av det provat på en riktig enhet). Audiobookshelf, Plexamp och
    Infuse har detta provat av många användare.
-4. **Musik i apparna.** Expo-appen och bilen spelar musik, men låttexter saknas i alla appar (*Kontrollerat i koden*).
+4. **Musik i apparna.** Expo-appen och bilen spelar musik. Låttexter (synkade, med markerad rad) finns sedan 2026-12-01
+   i Expo-appen och iPhone/iPad/Apple TV-appen, inte i Android-appen (*Kontrollerat i koden*, inte provat på en riktig enhet).
    Nästa/föregående låt på Expo-appens låsskärm finns i koden men är inte provat på en riktig telefon. Plexamp är klart bättre i telefonen; Symfonium och Amperfy
    via Subsonic-API:t är i dag det bästa sättet att lyssna i mobilen, även offline och i CarPlay (Amperfy).
 5. **CarPlay.** Android Auto finns, CarPlay kräver ett tillstånd från Apple och är inte byggt.
