@@ -63,7 +63,7 @@ test('posten och filerna: samma regler som Android-appens AudioPlan (en fil per 
   assert.match(e, /files: \[AudioFile\(id: id, offset: 0, duration: d\)\], art: podcast != nil\),\s*urls: \[url\]/);
   // Kontrollen när servern svarar: bokens och avsnittets egen sida (403/404 = tas bort)
   assert.match(core, /r\.isBook \? "\/api\/audiobooks\/book\/\\\(r\.id\)" : "\/api\/podcasts\/episodes\/\\\(r\.id\)"/);
-  assert.match(kt, /"\/api\/audiobooks\/book\/\$\{r\.id\}" else "\/api\/podcasts\/episodes\/\$\{r\.id\}"/);
+  assert.match(kt, /ProgressQueue\.BOOK -> "\/api\/audiobooks\/book\/\$\{r\.id\}"\s+MusicKind\.ALBUM -> "\/api\/music\/albums\/\$\{r\.id\}"\s+else -> "\/api\/podcasts\/episodes\/\$\{r\.id\}"/);
 });
 
 test('bakgrundsuppgiftens märkning: ljudets och filmernas blandas aldrig ihop', () => {
