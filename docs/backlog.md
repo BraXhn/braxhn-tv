@@ -30,8 +30,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 **Från arbetspasset 2026-12-01 (sett men inte gjort)**
 - Prova på riktiga enheter: sovtimer för video och *Tittar du fortfarande?* i alla appar (TV-fjärrkontroller, bilen),
   nedladdad musik (iPhone, Android i bilen, Expo), låttexter (Expo, iPhone). Står under *Bara Anton kan göra*.
-- Windows-appens egen sovtimer (mpv, `BarTick` i `MainForm.Spelare.cs`) pausar tvärt utan webbens nedtoning sista 10 s
-  och utan nedräkning sista minuten.
 - Låttexter: karaokeläget med ordtider finns bara i webben (servern skickar `words`, apparna läser dem inte).
 - Musik: spellistor går inte att ladda ner (ingen `/offline` för spellistor på servern).
 - iPhone-appen: en låt som misslyckas i nedladdningen tar bort hela albumet (`fileFailed`/`drop` i `OfflineAudio.swift`).
@@ -243,6 +241,11 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ej utgiven
+- 2026-12-01: Windows-appens sovtimer i den inbyggda spelaren (mpv) gör som webben och de andra apparna (förut en rad
+  under *Idéer*), gren `team/windows-sovtimer-2026-12-01`: nedräkning sista minuten, nedtoning av ljud och bild sista
+  10 s, paus 0,3 s före slutet, följer med till nästa avsnitt, och nästa avsnitt startar inte när timern gått ut.
+  Regeln i `Logik/SleepCore.cs`, xUnit-testet `SleepCoreTest` kör alla fall i `test/fixtures/sleep.json`
+  (`test/windows-sleep.test.js`). Inte provat på en riktig Windows-dator (står under *Bara Anton kan göra*).
 - 2026-12-01: En låst databas fryser inte längre servern (förut punkt 4 i *Näst på tur*), gren
   `team/server-las-2026-12-01`. Kort `busy_timeout` (100 ms) när servern svarar, och framsteg, lyssningar, skärmtid och
   statistik köas (`later` i `server/db.js`) och skrivs när låset släpper. Ett annat program höll skrivlåset i 4 s:
@@ -980,6 +983,10 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 **Riktiga enheter**
 
+- **Windows-appens sovtimer** (den inbyggda spelaren): välj 15 minuter i kugghjulet, spola så att det är drygt en
+  minut kvar (eller välj *När avsnittet eller filmen är slut* och spola nära slutet). Syns *Sovtimern pausar om N s*
+  bredvid kugghjulet och som text på bilden när raderna är dolda, tonas ljudet och bilden ner de sista 10 sekunderna,
+  pausas filmen och kommer volymen tillbaka efteråt? Med *Ljud orört till förstärkaren* och ett AC3/DTS-spår tonas bara bilden ner.
 - **Prova iOS-appens nedladdningar per profil** på iPad: installera den nya versionen över den gamla med en
   nedladdad film (filmen ska finnas kvar för samma profil), byt till en barnprofil (ska inte se den), titta en stund
   på en nedladdad film i flygplansläge, slå av flygplansläget (positionen ska synas i webben) och logga ut (frågan,

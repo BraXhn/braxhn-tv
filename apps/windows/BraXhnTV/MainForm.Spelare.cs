@@ -128,8 +128,11 @@ sealed partial class MainForm
             p.Ended += () =>
             {
                 if (player != p) return;
-                // Sovtimern "när avsnittet är slut": tillbaka till sidan i stället för nästa avsnitt
-                if (sleepAfter) { sleepAfter = false; Logg.Write("sovtimern: titeln slut"); ClosePlayer(); return; }
+                // Sovtimern "när avsnittet är slut" (längden var okänd, så pausen 0,3 s före slutet hann inte): tillbaka till
+                // sidan i stället för nästa avsnitt
+                if (SleepCore.StopsNext(sleep)) { sleep = SleepCore.Off; Logg.Write("sovtimern: titeln slut"); ClosePlayer(); return; }
+                // Sovtimern gick ut medan kortet räknade ner, och någon spelade vidare till slutet: inget nästa avsnitt
+                if (sleepHeld && req.NextId != null) { Logg.Write("sovtimern: titeln slut efter timern, inget nästa avsnitt"); ClosePlayer(); return; }
                 // Avbryt på kortet med nästa avsnitt: tillbaka till sidan, inget nästa avsnitt automatiskt
                 if (nextDismissed && req.NextId != null) { Logg.Write("nästa avsnitt avbrutet: tillbaka"); ClosePlayer(); return; }
                 PostNative(new { t = "native-ended", id = req.Id, pos = p.Position });
@@ -235,9 +238,12 @@ sealed partial class MainForm
         player = null;
         playerStarted = false;
         progressTimer?.Stop();
+        // Sovtimern följer med till nästa avsnitt (keepPanel: en ny titel ersätter den här), annars stängs den av
+        sleep = keepPanel ? SleepCore.Carry(sleep, SleepCore.Now()) : SleepCore.Off;
         if (p != null)
         {
-            if (p.Volume >= 0) { cfg.Volume = p.Volume; cfg.Save(); }
+            // Volymen före sovtimerns nedtoning sparas, inte den nedtonade
+            if (p.Volume >= 0) { cfg.Volume = sleepVolume ?? p.Volume; cfg.Save(); }
             var panel = playerPanel;
             if (!keepPanel)
             {
@@ -258,6 +264,7 @@ sealed partial class MainForm
             }
             try { p.Stop(); } catch { panel?.Dispose(); }
         }
+        sleepVolume = null; sleepBrightness = null;
         UpdateAwake();
     }
 
@@ -279,8 +286,11 @@ sealed partial class MainForm
     MouseLayer? mouseLayer;
     ContextMenuStrip? openMenu;
     bool barsShown = true;
-    DateTime? sleepAt;
-    bool sleepAfter;
+    // Sovtimern (Logik/SleepCore.cs): följer med till nästa avsnitt, stängs av när spelaren stängs
+    SleepCore.State sleep;
+    int? sleepVolume, sleepBrightness; // volym och ljusstyrka före nedtoningen (återställs efter pausen)
+    bool sleepHeld;                    // timern gick ut medan kortet räknade ner: nästa avsnitt startar inte av sig självt
+    int sleepShown = -1;               // senaste nedräkningen i mpv:s text (när raderna är dolda)
     int lastSid = -1;
     // Intro, eftertexter och nästa avsnitt (hämtas från servern när filmen startar)
     Spelarrad.Extras extras = Spelarrad.Extras.None;
@@ -334,7 +344,7 @@ sealed partial class MainForm
         chrome.ShowEndTime = cfg.ShowEndTime;
         chrome.SkipText = null;
         chrome.Next = null;
-        sleepAfter = false; // sovtimern "när avsnittet är slut" gäller en titel; en tid gäller över nästa avsnitt
+        sleepHeld = false; sleepShown = -1; // sovtimern själv följer med (DisposePlayer)
         extras = Spelarrad.Extras.None; trick = null; nextTitle = ""; nextDismissed = nextSent = false; autoSkipped.Clear();
         lastActivity = null; // en ny titel: första aktiviteten skickas direkt
         prefs = Spelarrad.Prefs.Default with { AutoNext = req.AutoNext };
@@ -421,27 +431,75 @@ sealed partial class MainForm
         if (p.Duration > 0) chrome.Duration = p.Duration;
         chrome.CachedUntil = p.CachedUntil;
         chrome.Paused = p.Paused;
-        if (p.Volume >= 0) chrome.Volume = p.Volume;
+        if (p.Volume >= 0) chrome.Volume = sleepVolume ?? p.Volume;
         chrome.Muted = p.Muted;
         chrome.FullScreen = fullScreen;
         chrome.Speed = double.TryParse(p.Get("speed"), NumberStyles.Float, CultureInfo.InvariantCulture, out var sp) && sp > 0 ? sp : 1;
-        chrome.SleepLabel = sleepAfter ? L.T("efter avsnittet", "after this one") : sleepAt is DateTime at ? $"{Math.Max(1, (int)Math.Ceiling((at - DateTime.Now).TotalMinutes))} min" : "";
+        SleepTick(p);
         if (playerStarted) SkipAndNext(p);
         chrome.Render();
-        // Sovtimern: pausar när tiden är ute
-        if (sleepAt is DateTime t && DateTime.Now >= t)
-        {
-            sleepAt = null;
-            if (!p.Paused) p.TogglePause();
-            p.ShowText(L.T("Sovtimern pausade filmen", "The sleep timer paused the video"), 4000);
-            Logg.Write("sovtimern pausade");
-        }
         // Tangenterna ska till appen: har mpv:s fönster tagit fokus läggs det tillbaka på panelen
         if (ActiveForm == this && openMenu?.Visible != true)
         {
             var f = Native.GetFocus();
             if (f != IntPtr.Zero && FromHandle(f) == null) playerPanel?.Focus();
         }
+    }
+
+    /// <summary>
+    /// Sovtimern (SleepCore.Step, som webbens sleep.js): sista minuten en nedräkning i spelarraden (och som mpv:s text när
+    /// raderna är dolda), de sista tio sekunderna tonas mpv:s volym ner och bilden mörknar (mpv:s brightness), och 0,3 s
+    /// före slutet pausas filmen. Pausen sparar positionen (PauseChanged → SendProgress). Räknade kortet ner till nästa
+    /// avsnitt stoppas nedräkningen, så att nästa avsnitt inte startar fast man somnat.
+    /// </summary>
+    void SleepTick(MpvPlayer p)
+    {
+        var dur = p.Duration > 0 ? p.Duration : p.Request.Duration;
+        var paused = p.Paused || !playerStarted;
+        var k = SleepCore.Step(sleep, SleepCore.Now(), p.Position, dur, chrome!.Speed, paused);
+        // Nedtoningen; pausad av användaren väntar den (som webben: står kvar där den var)
+        if (k.Fade < 1)
+        {
+            sleepVolume ??= p.Volume >= 0 ? p.Volume : cfg.Volume;
+            sleepBrightness ??= (int)Math.Round(PlayerNumber("brightness", 0));
+            p.Set("volume", SleepCore.Volume(sleepVolume.Value, k.Fade).ToString("0.##", CultureInfo.InvariantCulture));
+            p.Set("brightness", Math.Min(sleepBrightness.Value, SleepCore.Brightness(k.Fade)).ToString(CultureInfo.InvariantCulture));
+        }
+        else if (sleepVolume != null && !(k.Left < SleepCore.Fade)) SleepRestore(p);
+        if (k.Stop)
+        {
+            // Spelade filmen pausas den; stod den redan still stängs bara timern av. Kortets nedräkning stoppas.
+            var was = !p.Paused && playerStarted;
+            var counting = chrome.Next is { Auto: true };
+            sleep = SleepCore.Off;
+            if (was) p.TogglePause();
+            if (counting) sleepHeld = true;
+            SleepRestore(p);
+            if (was || counting) p.ShowText(L.T("Sovtimern pausade uppspelningen", "The sleep timer paused playback"), 4000);
+            Logg.Write("sovtimern: " + (was ? "pausade" : "gick ut") + (counting ? ", nästa avsnitt stoppat" : ""));
+            chrome.SleepLabel = "";
+            return;
+        }
+        if (k.Countdown is int cd)
+        {
+            var text = L.T($"Sovtimern pausar om {cd} s", $"The sleep timer pauses in {cd} s");
+            chrome.SleepLabel = text;
+            if (!barsShown && cd != sleepShown) { sleepShown = cd; p.ShowText(text, 1100); }
+        }
+        else chrome.SleepLabel = k.Label switch
+        {
+            SleepCore.EndChoice => L.T("efter avsnittet", "after this one"),
+            int min => $"{min} min",
+            _ => "",
+        };
+    }
+
+    /// <summary>Volymen och ljusstyrkan som före sovtimerns nedtoning</summary>
+    void SleepRestore(MpvPlayer p)
+    {
+        if (sleepVolume is int v) p.SetVolume(v);
+        if (sleepBrightness is int b) p.Set("brightness", b.ToString(CultureInfo.InvariantCulture));
+        sleepVolume = null; sleepBrightness = null;
     }
 
     /// <summary>"Hoppa över intro" och kortet med nästa avsnitt (Spelarrad.SkipAt / NextUpAt)</summary>
@@ -464,8 +522,8 @@ sealed partial class MainForm
             Spelarrad.SkipKind.Recap => L.T("Hoppa över sammanfattning", "Skip recap"),
             _ => null,
         };
-        // Sovtimern "efter avsnittet": inget automatiskt nästa avsnitt
-        var n = Spelarrad.NextUpAt(pos, dur, extras.Credits, p.Request.NextId != null, prefs.AutoNext && !sleepAfter, prefs.Countdown, nextDismissed);
+        // Sovtimern "efter avsnittet", eller timern gick ut medan kortet räknade ner: inget automatiskt nästa avsnitt
+        var n = Spelarrad.NextUpAt(pos, dur, extras.Credits, p.Request.NextId != null, prefs.AutoNext && !SleepCore.StopsNext(sleep) && !sleepHeld, prefs.Countdown, nextDismissed);
         chrome.Next = n.Show ? new NextCard(nextTitle, n.SecondsLeft, extras.Credits is > 0 && extras.Credits < dur ? prefs.Countdown : Spelarrad.NextUpTail, n.Auto) : null;
         if (n.Show) chrome.SkipText = null;
         if (n.PlayNow && !p.Paused && !nextSent) { nextSent = true; Logg.Write("nästa avsnitt: nedräkningen klar"); Next(auto: true); }
@@ -829,13 +887,16 @@ sealed partial class MainForm
         foreach (var min in PlayerUi.SleepMinutes)
         {
             var v = min;
-            var text = v == 0 ? L.T("Av", "Off") : v < 0 ? L.T("När avsnittet eller filmen är slut", "When this episode or film ends") : $"{v} min";
-            var on = v == 0 ? sleepAt == null && !sleepAfter : v < 0 ? sleepAfter : false;
+            var text = v == 0 ? L.T("Av", "Off") : v == SleepCore.EndChoice ? L.T("När avsnittet eller filmen är slut", "When this episode or film ends") : $"{v} min";
+            var on = v == 0 ? !SleepCore.On(sleep) : v == SleepCore.EndChoice && sleep.End;
             list.Add(Item(text, () =>
             {
-                sleepAt = v > 0 ? DateTime.Now.AddMinutes(v) : null;
-                sleepAfter = v < 0;
-                Logg.Write("sovtimer: " + (v == 0 ? "av" : v < 0 ? "efter titeln" : v + " min"));
+                // Ett nytt val börjar om: nedtoningen återställs, och nästa avsnitt får starta av sig självt igen
+                if (player != null) SleepRestore(player);
+                sleep = SleepCore.Set(v, SleepCore.Now());
+                sleepHeld = false; sleepShown = -1;
+                Logg.Write("sovtimer: " + (v == 0 ? "av" : v == SleepCore.EndChoice ? "efter titeln" : v + " min"));
+                BarTick();
             }, on));
         }
         return list;

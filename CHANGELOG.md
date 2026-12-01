@@ -1,6 +1,16 @@
 # Ändringar
 
 ## Ej utgiven
+- **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade
+  tvärt när tiden var ute. Nu gör den som webbspelaren och de andra apparna: sista minuten står *Sovtimern pausar om
+  N s* i spelarraden (och som text på bilden när raderna är dolda), de sista 10 sekunderna tonas mpv:s volym ner och
+  bilden mörknar (mpv:s ljusstyrka), och 0,3 s före slutet pausas filmen (Fortsätt titta börjar där, volymen och
+  ljusstyrkan blir som förut). Timern följer med till nästa avsnitt och stängs av när spelaren stängs; *när avsnittet
+  är slut* pausar strax före slutet i stället för att stänga spelaren, och går timern ut medan kortet räknar ner till
+  nästa avsnitt startar det inte. Valen är nu 15, 30, 45 och 60 minuter som i webben (90 är borta). Volymen som sparas
+  är den före nedtoningen. Regeln är en ren klass (`apps/windows/BraXhnTV/Logik/SleepCore.cs`) och xUnit-testet
+  `SleepCoreTest` kör alla fall i `test/fixtures/sleep.json` (samma som webben, Expo och iPhone-appen);
+  `test/windows-sleep.test.js` kontrollerar hur spelaren använder den. Inte provat på en riktig Windows-dator.
 - **Windows-appens inbyggda spelare frågar *Tittar du fortfarande?*.** Förut startade nästa avsnitt i mpv hur länge som
   helst: webben räknade inte de automatiska starterna där och såg inga tangenter eller musrörelser i spelarens fönster.
   Nu räknas nästa avsnitt som startar av sig självt (när avsnittet tar slut, och när kortets nedräkning under

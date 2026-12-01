@@ -86,7 +86,7 @@ upp och längst ner, så att bilden syns hela tiden.
 
 - **Överst:** tillbakapil, titeln (serien eller filmen, och under den *S1 · E3 · avsnittets namn*) och till höger
   inställningar (kugghjulet: hastighet, undertextstorlek och -tid, sovtimer, *Spela den här filmen i webbspelaren*).
-  En påslagen sovtimer syns som minuter kvar bredvid kugghjulet.
+  En påslagen sovtimer syns som minuter kvar bredvid kugghjulet, och sista minuten som *Sovtimern pausar om N s*.
 - **Nederst:** tidslinjen över hela bredden – tunn i vila, tjockare med musen över, en tydlig punkt för positionen och
   det buffrade ljusare. Vid muspekaren visas tiden (och kapitlet), och en förhandsbild när servern har gjort
   förhandsbilder för filmen. Förfluten tid till vänster; till höger tid kvar (*−29:36*) eller när filmen slutar
@@ -111,9 +111,15 @@ upp och längst ner, så att bilden syns hela tiden.
   (startar nästa avsnitt, fokus) och *Stäng*. Kom frågan medan kortet räknade ner under eftertexterna stängs spelaren
   där, eftertexterna spelas inte klart. Äldre appar skickar varken aktivitet eller nedräkningens `auto`: där räknas
   bara avsnitt som tar slut, och frågan kommer efter 150 minuter även om någon använt fjärrkontrollen.
-- **Sovtimern** är spelarens egen (kugghjulet, eller tiden kvar bredvid det): 15–90 minuter pausar filmen, *när avsnittet är slut*
-  går tillbaka till sidan i stället för att starta nästa avsnitt. Webbspelarens sovtimer följer inte med in i den
-  inbyggda spelaren. Till skillnad från webbspelaren tonas ljudet inte ner före pausen.
+- **Sovtimern** är spelarens egen (kugghjulet, eller tiden kvar bredvid det), med samma regler som webbspelaren och de
+  andra apparna (`Logik/SleepCore.cs`, testad mot `test/fixtures/sleep.json`): 15, 30, 45 eller 60 minuter, eller *när
+  avsnittet eller filmen är slut*. Sista minuten står *Sovtimern pausar om N s* bredvid kugghjulet (och som text på
+  bilden när raderna är dolda), de sista 10 sekunderna tonas mpv:s volym ner och bilden mörknar (mpv:s ljusstyrka), och
+  0,3 s före slutet pausas filmen – Fortsätt titta börjar där, och volymen och ljusstyrkan blir som förut. Pausad av dig
+  väntar nedtoningen. Timern följer med till nästa avsnitt och stängs av när spelaren stängs. *När avsnittet är slut*
+  stoppar kortets nedräkning, och går timern ut medan kortet räknar ner startar nästa avsnitt inte. Med *Ljud orört
+  till förstärkaren* och ett AC3-, DTS- eller TrueHD-spår kan mpv inte ändra volymen, så där tonas bara bilden ner. Webbspelarens sovtimer
+  följer inte med in i den inbyggda spelaren.
 - Raderna tonas bort efter 3 sekunder utan aktivitet (inte under paus eller när en meny är öppen) och muspekaren göms,
   i helskärm och i fönster. **Bara musrörelser inom spelaren räknas:** pekaren ska vara över appens fönster (inte ett
   annat fönster som ligger över bilden) och flyttas mer än några bildpunkter (skalat med skärmen). Rörelser någon
@@ -403,7 +409,9 @@ the same look and features as the web app, with hardware video decoding and HEVC
   right (click to switch), −10 s/play/+30 s/next in the middle, audio & subtitles panel, volume with a slide-out
   slider and full screen on the right. A large pause icon fades out on pause and the bars stay while paused. *Skip
   intro*/*Skip recap* bottom right; at the credits (or the last 30 s) a next-episode card with *Play now*/*Cancel* that
-  counts down when the account has autoplay on. Bars and cursor fade after 3 s; only pointer movement inside the
+  counts down when the account has autoplay on. The sleep timer (15–60 min or *when this episode or film ends*) works
+  like the web player's: a countdown in the last minute, volume and picture fade out over the last 10 s, it pauses
+  0.3 s before the end, carries over to the next episode and stops the next-episode countdown. Bars and cursor fade after 3 s; only pointer movement inside the
   player (over the app, more than a few pixels) shows them. Scales with DPI and with a large full-screen display. Click
   = pause, double-click = full screen, wheel = volume, right-click = menu; keys space/K, ←/→, J/L, ↑/↓, F/F11,
   Enter (skip/play now), Esc, Q, M, N, C (audio & subtitles), S, A, I, menu key/Shift+F10 and media keys.

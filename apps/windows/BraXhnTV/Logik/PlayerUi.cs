@@ -107,8 +107,8 @@ public static class PlayerUi
     /// </summary>
     public static bool ActivityDue(DateTime? last, DateTime now) => last is not DateTime l || now < l || (now - l).TotalSeconds >= ActivityEvery;
 
-    /// <summary>Sovtimerns val i minuter (0 = av, -1 = när avsnittet/filmen är slut)</summary>
-    public static readonly int[] SleepMinutes = [0, 15, 30, 45, 60, 90, -1];
+    /// <summary>Sovtimerns val i menyn: 0 = av, minuterna (som webben) och SleepCore.EndChoice (när avsnittet/filmen är slut)</summary>
+    public static readonly int[] SleepMinutes = [0, ..SleepCore.Minutes, SleepCore.EndChoice];
 
     /// <summary>"1,25×" eller "1.25×" efter språket</summary>
     public static string Factor(double f, CultureInfo c) => f.ToString("0.##", c) + "×";
