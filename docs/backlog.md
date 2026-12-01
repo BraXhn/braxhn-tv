@@ -24,25 +24,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. En dold titel (filen saknas) ser spelbar ut
-
-- **Vad:** en film eller ett avsnitt med `missing_since` döljs i listor, sökning och Fortsätt titta, men titelsidan
-  öppnas som vanligt från en gammal länk, ett bokmärke, *Spela på…* eller en app som inte hunnit hämta om hemsidan.
-  Kontrollerat 2026-12-01 i Chrome mot testservern (avsnitt S01E02 flyttat, ny skanning): `#/item/6` visar
-  *▶ Fortsätt från 0:03*, *Spara offline* och *Ladda ner* utan ett ord om att filen saknas; *Fortsätt* ger
-  *Filen finns inte längre – kör en ny skanning av biblioteket* (`FILE_GONE` i `server/stream.js`), fast skanningen
-  redan har sett att filen saknas och en ny inte hjälper, och *Spara offline* ger *Filen finns inte längre*.
-  `GET /api/items/:id` säger inte att titeln är dold.
-- **Varför:** familjen får ett råd som inte fungerar. Det de behöver veta är att filen saknas sedan ett visst datum,
-  att sedd och framsteg finns kvar och att titeln kommer tillbaka när filen gör det.
-- **Filer:** `server/routes/library.js` (`GET /api/items/:id`: nytt fält, t.ex. `missing: { since, until }`),
-  `server/stream.js` och `server/offline.js` (eget besked för dolda titlar), `web/js/views/item.js`, apparnas
-  titelsidor (`docs/api.md`, `test/contracts/apps.json`).
-- **Klart när:** titelsidan för en dold titel visar *Filen saknas sedan …* (och när den tas bort) i stället för
-  Spela/Spara offline, uppspelning och nedladdning svarar med samma text, och det provas i `test/scan-missing.test.js`
-  och i Chrome. Seriens nästa avsnitt hoppar redan över det dolda (kontrollerat: S01E01 → S01E03 automatiskt i TV-läge).
-
-### 2. En låt som misslyckas tar bort hela det nedladdade albumet (iPhone och Android)
+### 1. En låt som misslyckas tar bort hela det nedladdade albumet (iPhone och Android)
 
 - **Vad:** iPhone-appen: `fileFailed` i `apps/apple/Shared/OfflineAudio.swift` anropar `drop(p)`, som avbryter alla
   låtar och raderar filerna som redan är klara. Android-appen: `poll` i `OfflineAudio.kt` gör samma sak när en fil får
@@ -56,7 +38,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
   finns (*12 av 13 låtar*, med *Försök igen*) – samma regel i alla tre appar, med test av kärnan. Ljudböcker kan
   behålla regeln att allt eller inget sparas.
 
-### 3. Blanda en serie i apparna
+### 2. Blanda en serie i apparna
 
 - **Vad:** webben har *🔀 Blanda* för serier och säsonger sedan 1.5.2, men ingen app skickar `?shuffle=` eller
   `shuffle: true` i framsteget (kontrollerat i koden: inget i `apps/`). Servern och regeln finns redan
@@ -68,7 +50,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** seriesidan i varje app har *Blanda* (hela serien och säsongen), nästa avsnitt följer den blandade
   ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
 
-### 4. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
+### 3. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
 
 - **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
   smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
@@ -80,7 +62,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
   kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
 
-### 5. Ladda ner spellistor
+### 4. Ladda ner spellistor
 
 - **Vad:** det finns `GET /api/music/albums/:aid/offline` men ingen motsvarighet för spellistor (kontrollerat bland
   routerna i `server/routes/music.js`), så apparna och webbens *Spara offline* kan bara ladda ner hela album.
@@ -91,7 +73,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** `GET /api/music/playlists/:pid/offline` finns (samma svar som albumets, med dolda låtar borttagna), en
   låt som finns i flera nedladdningar sparas en gång, och knappen finns i apparna och webben med test.
 
-### 6. Webbens nedladdade musik: lyssningar, låsskärm och sovtimer
+### 5. Webbens nedladdade musik: lyssningar, låsskärm och sovtimer
 
 - **Vad:** *Nedladdat* i webben spelar ett album i en egen enkel spelare (`openPlayer`/`playAlbum` i
   `web/js/views/downloads.js`: `<audio controls>` och en låtlista). Kontrollerat i Chrome 390×844 utan nät: albumet
@@ -104,7 +86,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** lyssningar utan nät sparas och lämnas in när servern svarar (samma regler som apparna: 30 s, 60
   dygn), låsskärmen har nästa/föregående, sovtimern finns, och det provas i `test/offline-web.test.js` i Chrome.
 
-### 7. TV-läge: fokus stannar i minispelaren efter en länk därifrån
+### 6. TV-läge: fokus stannar i minispelaren efter en länk därifrån
 
 - **Vad:** med `?tv=1` och en ljudbok i minispelaren: pil ned till minispelarens länk (`#martist`, bokens författare)
   och Enter öppnar `#/book/1`, men fokus står kvar på länken i minispelaren i stället för på *▶ Lyssna*. Kontrollerat
@@ -124,10 +106,10 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
   hemmet, sökningen eller biblioteket; en dold låt försvinner ur albumet (*2 låtar*), och efter omladdning hoppar kön
   över den. Låttexten (egen .lrc) markerar rätt rad i 390×844, musikens och videons sovtimer har sina val, och
   videospelarens knappar ryms i 390 px. Inga konsolfel utöver Cast-skriptet över http och `trickplay` 404.
-- Ett ljudboksbibliotek med en enda bok som försvinner döljs inte (skyddet för ett tomt bibliotek) – boken står kvar
-  och spelaren får 404 på filen. Avsett, men beskedet kunde vara *Mappen går inte att nå*.
-- Smart nedladdning (`GET /api/offline/sync`) räknar ett dolt avsnitt som ett av de N nästa och filtrerar sedan bort det,
-  så appen får ett avsnitt färre än valt (`syncPlan` i `server/follows.js` saknar `missing_since IS NULL`).
+- iPhone-, iPad-, Apple TV- och Android-appens titelsida för en dold titel (filen saknas): servern skickar
+  `missing: { since, until }` i `GET /api/items/:id` (`docs/api.md`), men apparna visar Spela och Ladda ner som förut
+  och får felet först vid start (nu med rätt råd). Webben och Expo-appen visar raden (`goneBox`, `goneLine`); samma rad i
+  `DetailView.swift` och `MainActivity.kt`, och fältet i `test/contracts/apps.json` när apparna läser det.
 - Android-appen har inga låttexter (inget `lyrics` i `apps/automotive`); Expo-appen och iPhone-appen har dem. Musiken
   bläddras i bilens och aviseringens mediaspelare (`MusicService.kt`); kontrollera först om telefonen har en egen
   musikvy, annars är det Expo-appen eller Symfonium som gäller där.
@@ -339,6 +321,18 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ej utgiven
+
+- 2026-12-01: En dold titel (filen saknas) ser inte längre spelbar ut (förut punkt 1 i *Näst på tur*), gren
+  `team/dold-titel-2026-12-01`. `GET /api/items/:id` har `missing: { since, until }`; webbens och Expo-appens titelsida
+  visar *Filen hittades inte vid senaste skanningen … – anslut disken eller flytta tillbaka filen. Titeln och det du sett
+  finns kvar i X dagar till.* i stället för Spela, Spela på…, Spara offline och Ladda ner; uppspelning, nedladdning och
+  offline ger samma råd (`goneText` i `server/stream.js`), och en fil som försvunnit efter skanningen får *flytta tillbaka
+  den, eller kör en ny skanning om den har flyttats eller bytt namn* (`test/scan-missing.test.js`, Chrome 1280×800 och
+  390×844). Två rader från *Idéer*: Smart nedladdning räknar inte dolda avsnitt (`syncPlan` i `follows.js`). Den ensamma
+  ljudboken vars mapp saknas döljs fortfarande inte, med flit: skyddet *inga ljudböcker hittades* (`deletionBlocked` i
+  `audiobooks.js`, samma som för filmer i `util.js`) gäller en tom eller omonterad biblioteksmapp, och att dölja allt där
+  skulle efter `missing_keep_days` ta bort hela biblioteket med position och bokmärken. Ett bättre besked i spelaren
+  hjälper inte heller: webbens ljudspelare visar inte serverns feltext för en ljudfil.
 - 2026-12-01: En låst databas fryser inte längre servern (förut punkt 4 i *Näst på tur*), gren
   `team/server-las-2026-12-01`. Kort `busy_timeout` (100 ms) när servern svarar, och framsteg, lyssningar, skärmtid och
   statistik köas (`later` i `server/db.js`) och skrivs när låset släpper. Ett annat program höll skrivlåset i 4 s:

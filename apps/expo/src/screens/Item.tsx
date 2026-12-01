@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect } from '@react-navigation/native';
 import { C, R } from '../theme';
 import { api, ensureImageToken, fmtTime, refreshBandwidth, resumeAt, sxe, warmPlay, type ItemDetail, type MediaItem } from '../api';
-import { episodeLine, fmtDur, lenOf, showFacts, whenLine } from '../lengthcore';
+import { episodeLine, fmtDur, goneLine, lenOf, showFacts, whenLine } from '../lengthcore';
 import { Art, Button, ErrorState, Loading, Shelf } from '../components/ui';
 import { DownloadSeason, DownloadVideo, EpisodeDownload } from '../components/download';
 import type { Props } from '../nav';
@@ -50,7 +50,9 @@ export default function ItemScreen({ navigation, route }: Props<'Item'>) {
   // en rad med tid kvar och sluttid
   const facts = [it.year, show ? '' : fmtDur(lenOf(it)), !show && it.height ? `${it.height}p` : '', it.cert].filter(Boolean);
   const sfacts = show ? showFacts(it).join(' · ') : '';
-  const when = show ? '' : whenLine(it);
+  // Dold titel (filen saknas): en rad om varför i stället för Spela och Ladda ner (lengthcore.ts goneLine)
+  const gone = goneLine(it.missing);
+  const when = show || gone ? '' : whenLine(it);
   return (
     <View style={[st.root, { paddingTop: insets.top }]}>
       {back}
@@ -65,8 +67,9 @@ export default function ItemScreen({ navigation, route }: Props<'Item'>) {
             {it.genres?.length ? <Text style={st.facts} numberOfLines={2}>{it.genres.join(' · ')}</Text> : null}
           </View>
         </View>
+        {gone ? <View style={st.gone} accessibilityRole="alert"><Text style={st.goneT}>{t('Filen saknas')}</Text><Text style={st.goneP}>{gone}</Text></View> : null}
         <View style={st.actions}>
-          {show ? (nx ? <Button kind="primary" icon="play" label={nxPos > 0 ? t('Fortsätt {v}', { v: sxe(nx) }) : t('Spela {v}', { v: sxe(nx) })} onPressIn={() => warmPlay(nx.id, nxPos)} onPress={() => play(nx, nxPos)} /> : null)
+          {gone ? null : show ? (nx ? <Button kind="primary" icon="play" label={nxPos > 0 ? t('Fortsätt {v}', { v: sxe(nx) }) : t('Spela {v}', { v: sxe(nx) })} onPressIn={() => warmPlay(nx.id, nxPos)} onPress={() => play(nx, nxPos)} /> : null)
             : pos > 0 ? (<>
               <Button kind="primary" icon="play" label={t('Fortsätt från {v}', { v: fmtTime(pos) })} onPressIn={() => warmPlay(it.id, pos)} onPress={() => play(it, pos)} />
               <Button label={t('Börja om')} onPressIn={() => warmPlay(it.id, 0)} onPress={() => play(it, 0)} />
@@ -74,7 +77,7 @@ export default function ItemScreen({ navigation, route }: Props<'Item'>) {
           {!show ? <Button label={it.watched ? t('Markera som osedd') : t('Markera som sedd')} onPress={() => act(`/api/items/${it.id}/watched`, { watched: !it.watched })} /> : null}
           <Button label={it.inWatchlist ? '✓ ' + t('Min lista') : '+ ' + t('Min lista')} onPress={() => act(`/api/items/${it.id}/watchlist`, { add: !it.inWatchlist })} />
         </View>
-        {!show ? <View style={{ paddingHorizontal: 14 }}><DownloadVideo it={it} /></View> : null}
+        {!show && !gone ? <View style={{ paddingHorizontal: 14 }}><DownloadVideo it={it} /></View> : null}
         {error ? <Text style={st.err}>{error}</Text> : null}
         {it.overview ? <Text style={st.overview}>{it.overview}</Text> : null}
 
@@ -126,6 +129,9 @@ const st = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 14 },
   overview: { color: C.text, fontSize: 15, lineHeight: 22, paddingHorizontal: 14, marginTop: 16 },
   err: { color: C.err, fontSize: 14, paddingHorizontal: 14, marginTop: 10 },
+  gone: { marginHorizontal: 14, marginBottom: 12, padding: 12, borderRadius: R.md, borderWidth: 1, borderColor: 'rgba(255,200,87,.35)', backgroundColor: 'rgba(255,200,87,.08)', gap: 4 },
+  goneT: { color: C.warn, fontSize: 13, fontWeight: '700' },
+  goneP: { color: C.text, fontSize: 14, lineHeight: 20 },
   seasons: { paddingHorizontal: 14, gap: 8, marginBottom: 6 },
   chip: { height: 34, paddingHorizontal: 14, borderRadius: R.pill, backgroundColor: C.bg2, justifyContent: 'center' },
   chipOn: { backgroundColor: C.bg3 },

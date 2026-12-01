@@ -3,7 +3,7 @@
 // runtime (filmer och avsnitt) och episodeRuntime (serier), docs/api.md "Speltid före start"; äldre servrar bara
 // duration. Bara i18n importeras: testas i repots test/expo-length.test.js. Visas i screens/Item.tsx och
 // screens/Downloads.tsx (downloadState).
-import { t, tn } from './i18n';
+import { locale, t, tn } from './i18n';
 
 export interface LengthLike {
   kind?: string; runtime?: number | null; duration?: number | null; position?: number | null; watched?: boolean | null;
@@ -63,4 +63,16 @@ export function downloadState(e: { kind: string; duration?: number | null; posit
   if (e.finished) return e.kind === 'book' ? t('utläst') : e.kind === 'podcast' ? t('lyssnat') : t('sedd');
   const left = leftOf({ duration: e.duration, position: e.position });
   return left ? t('{v} kvar', { v: fmtDur(left) }) : '';
+}
+
+/** Dold titel (missing från /api/items/:id, docs/api.md): skanningen hittade inte filen, så titeln kan inte spelas.
+ *  Samma text som webbens titelsida (web/js/views/item.js goneBox): vad som hjälper och hur länge sedd och framsteg
+ *  finns kvar. Tom text när titeln finns (eller äldre server utan fältet). */
+export function goneLine(m?: { since?: number | null; until?: number | null } | null, now = Date.now()): string {
+  if (!m?.since) return '';
+  const day = new Date(m.since * 1000).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  const left = m.until ? Math.ceil((m.until * 1000 - now) / 86400e3) : null;
+  const keep = left == null ? '' : left > 0 ? tn(left, 'Titeln och det du sett finns kvar i 1 dag till.', 'Titeln och det du sett finns kvar i {n} dagar till.')
+    : t('Titeln tas bort vid nästa skanning om filen inte kommer tillbaka.');
+  return [t('Filen hittades inte vid senaste skanningen {date} – anslut disken eller flytta tillbaka filen.', { date: day }), keep].filter(Boolean).join(' ');
 }

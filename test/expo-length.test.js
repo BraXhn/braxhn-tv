@@ -4,6 +4,7 @@
 // Node 22.18+ läser TypeScript.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 process.env.TZ = 'Europe/Stockholm'; // som i Dockerfile – sommartid/vintertid i endClock-fallen
 
 const skip = process.features?.typescript ? false : 'Node utan TypeScript-stöd';
@@ -117,4 +118,22 @@ test('Nedladdat: tid kvar som på titelsidan, inte "fortsätt från 10:00"', { s
   const src = fs.readFileSync(new URL('../apps/expo/src/screens/Downloads.tsx', import.meta.url), 'utf8');
   assert.match(src, /downloadState\(e\)/, 'Downloads.tsx använder lengthcore.ts');
   assert.ok(!src.includes('fortsätt från'), 'ingen "fortsätt från" kvar i Nedladdat');
+});
+
+test('goneLine: dold titel säger när filen saknades, vad som hjälper och hur länge det sedda finns kvar (som webben)', { skip }, (t) => {
+  t.after(() => I.setLangChoice(''));
+  I.setLangChoice('sv');
+  const since = Math.floor(new Date(2026, 10, 28, 3, 0).getTime() / 1000), now = new Date(2026, 11, 1, 12, 0).getTime();
+  assert.equal(c.goneLine(null), '', 'titeln finns');
+  assert.equal(c.goneLine({ since, until: since + 30 * 86400 }, now),
+    'Filen hittades inte vid senaste skanningen 28 november 2026 – anslut disken eller flytta tillbaka filen. Titeln och det du sett finns kvar i 27 dagar till.');
+  assert.match(c.goneLine({ since, until: Math.floor(now / 1000) + 3600 }, now), /finns kvar i 1 dag till\.$/);
+  assert.match(c.goneLine({ since, until: Math.floor(now / 1000) - 60 }, now), /tas bort vid nästa skanning/);
+  assert.doesNotMatch(c.goneLine({ since, until: since + 86400 * 30 }, now), /ny skanning/, 'en ny skanning hjälper inte');
+  I.setLangChoice('en'); // datumet i telefonens engelska variant (en-GB eller en-US)
+  assert.match(c.goneLine({ since, until: since + 30 * 86400 }, now), /^The file was not found in the latest scan on (28 November|November 28,) 2026 – connect the disk or move the file back\. The title and what you have watched are kept for 27 more days\.$/);
+  const src = fs.readFileSync(new URL('../apps/expo/src/screens/Item.tsx', import.meta.url), 'utf8');
+  assert.match(src, /goneLine\(it\.missing\)/, 'Item.tsx visar raden');
+  assert.match(src, /\{gone \? null : show \?/, 'ingen Spela för en dold titel');
+  assert.match(src, /!show && !gone \? <View[^>]*><DownloadVideo/, 'ingen Ladda ner för en dold titel');
 });

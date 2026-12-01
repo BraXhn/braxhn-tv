@@ -1,6 +1,17 @@
 # Ändringar
 
 ## Ej utgiven
+- **En titel vars fil saknas säger det på titelsidan.** En film eller ett avsnitt som skanningen inte hittade döljs i
+  listor och sökning, men öppnades ändå från en gammal länk, ett bokmärke eller *Spela på…* med *▶ Fortsätt*, *Spara
+  offline* och *Ladda ner*, och *Fortsätt* sa *kör en ny skanning av biblioteket* – fast en ny skanning inte hjälper.
+  Nu visar titelsidan i webben och Expo-appen *Filen hittades inte vid senaste skanningen 28 november 2026 – anslut
+  disken eller flytta tillbaka filen. Titeln och det du sett finns kvar i 27 dagar till.* i stället för Spela, Spela
+  på…, Spara offline och Ladda ner. Uppspelning, nedladdning och offline svarar med samma råd, och en fil som försvunnit
+  efter senaste skanningen får *flytta tillbaka den, eller kör en ny skanning om den har flyttats eller bytt namn*.
+  `GET /api/items/:id` har det nya fältet `missing: { since, until }` (`docs/api.md`). Smart nedladdning räknar inte
+  längre ett dolt avsnitt som ett av de nästa, så appen får så många avsnitt som valt. Bevisat i
+  `test/scan-missing.test.js` och `test/expo-length.test.js` och i Chrome (1280×800 och 390×844). iOS- och
+  Android-appen visar inte raden än; Expo-appen är inte typkontrollerad här (inga paket installerade).
 - **Windows-appens inbyggda spelare frågar *Tittar du fortfarande?*.** Förut startade nästa avsnitt i mpv hur länge som
   helst: webben räknade inte de automatiska starterna där och såg inga tangenter eller musrörelser i spelarens fönster.
   Nu räknas nästa avsnitt som startar av sig självt (när avsnittet tar slut, och när kortets nedräkning under

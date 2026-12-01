@@ -17,7 +17,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import { CACHE, getSetting } from './db.js';
-import { streamsOf, subtitlesOf, subtitleVtt, shiftVtt, hdrToSdr } from './stream.js';
+import { streamsOf, subtitlesOf, subtitleVtt, shiftVtt, hdrToSdr, goneText } from './stream.js';
 import { fail, streamFile, MIME } from './util.js';
 import * as family from './familyfilter.js';
 import * as playprefs from './playprefs.js';
@@ -66,18 +66,18 @@ function originalOk(it) {
   return /\.(mp4|m4v|mov)$/i.test(it.path) && v && ['h264', 'hevc'].includes(v.codec) && !/10/.test(v.pix || '') && (!a || a.codec === 'aac');
 }
 
-// Filen finns inte (längre): routen svarar 404
-const GONE = () => ({ status: 'missing', error: 'Filen finns inte längre' });
+// Filen finns inte (längre): routen svarar 404 – med rätt råd för en dold titel och en fil som försvunnit (stream.js goneText)
+const GONE = (it) => ({ status: 'missing', error: goneText(it) });
 // q = 'src' (webbappen): källfilen som den är, oavsett format – webbappen väljer det bara när webbläsaren kan spela
 // filen direkt (uppspelningsbeslutet). Apparna skickar aldrig 'src'; för dem gäller orig/1080/720/480 som förut.
-const srcStatus = (it) => { try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(); } };
+const srcStatus = (it) => { try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(it); } };
 export function status(it, q = '720', uid = null) {
   if (q === 'src') return srcStatus(it);
   if (!Q[q]) q = '720';
   const plan = planOf(it, q, uid);
   // Originalfilen kan ha flyttats eller tagits bort sedan skanningen (eller disken svarar inte). Med textundertexter
   // muxas den om (bilden och ljudet kopieras) så att undertexterna kommer med.
-  if (q === 'orig' && originalOk(it) && !plan.subs.length) { try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(); } }
+  if (q === 'orig' && originalOk(it) && !plan.subs.length) { try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(it); } }
   const key = plan.key, f = fileOf(key);
   if (!jobs.get(key)) { try { fs.utimesSync(f, new Date(), new Date()); return { status: 'ready', size: fs.statSync(f).size }; } catch {} }
   const j = jobs.get(key);
@@ -90,7 +90,7 @@ export function start(it, q = '720', uid = null) {
   if (!Q[q]) q = '720';
   const st = status(it, q, uid);
   if (st.status !== 'none' && st.status !== 'error') return st;
-  if (!fs.existsSync(it.path)) return GONE();
+  if (!fs.existsSync(it.path)) return GONE(it);
   const plan = planOf(it, q, uid), key = plan.key;
   const job = { status: 'queued', progress: 0 };
   jobs.set(key, job);
@@ -244,7 +244,7 @@ export function cancel(it, q, uid = null) {
 /** Servera filen med Range-stöd (nedladdning kan återupptas). */
 export function serveFile(req, res, it, q, uid = null) {
   if (q === 'src') {
-    let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, 'Filen finns inte längre'); }
+    let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, goneText(it)); }
     const ext = path.extname(it.path).toLowerCase();
     return streamFile(req, res, it.path, st.size, { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Content-Disposition': `attachment; filename="braxhn-${it.id}${ext.replace(/[^.\w]/g, '')}"` });
   }
