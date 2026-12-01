@@ -198,7 +198,7 @@ route('POST', '/api/music/tracks/:tid/played', user, (c) => {
 // spår som profilen inte får se hoppas över. Svarar { ok, added } – appen tar bort det skickade när svaret är 2xx.
 route('POST', '/api/music/plays', user, async (c) => {
   const { plays } = await readJson(c.req);
-  if (!Array.isArray(plays)) return fail(c.res, 400, 'plays saknas');
+  if (!Array.isArray(plays)) return fail(c.res, 400, 'Lyssningarna saknas');
   const at = now();
   let added = 0;
   for (const p of plays.slice(0, 500)) {

@@ -1285,6 +1285,7 @@ self.BX_I18N = {
   "sedda/påbörjade": "watched/started",
   "matchade": "matched",
   "saknas här": "missing here",
+  "Lyssningarna saknas": "The plays are missing",
   "Omatchade ({unmatched}{v})": "Unmatched ({unmatched}{v})",
   ", visar {unmatchedSampleN}": ", showing {unmatchedSampleN}",
   "Skriv över nyare positioner här (sedda titlar avmarkeras aldrig)": "Overwrite newer positions here (watched titles are never unmarked)",
