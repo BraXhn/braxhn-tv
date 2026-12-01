@@ -1,14 +1,16 @@
 // Helskärmsspelaren: stort omslag, tidslinje att dra i, reglagen och kön (musik) eller kapitel och hastighet (tal).
-import React, { useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+// Musik har också låttexten (LyricsView): synkad text följer låten och markerar raden som sjungs, som webben.
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
-import { fmtTime } from '../api';
-import { bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, episodeImageUrl, prev, removeAt, seek, setRate, shuffleRest, toggle, toggleRepeat, useNowPlaying } from '../music';
+import { api, fmtTime } from '../api';
+import { type Track, bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, episodeImageUrl, prev, removeAt, seek, setRate, shuffleRest, toggle, toggleRepeat, useNowPlaying } from '../music';
 import { albumCover, Cover, Sheet } from '../components/audio';
 import type { Props } from '../nav';
 import { t } from '../i18n';
+import { activeLine, lyricsFollow, lyricsFrom, lyricsState, seekTarget, type Lyrics } from '../lyricscore';
 
 const RATES = [0.8, 1, 1.15, 1.25, 1.5, 1.75, 2];
 
@@ -16,7 +18,7 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const np = useNowPlaying();
-  const [view, setView] = useState<'cover' | 'list'>('cover');
+  const [view, setView] = useState<'cover' | 'list' | 'lyrics'>('cover');
   const [rateMenu, setRateMenu] = useState(false);
   if (!np.mode) {
     return (
@@ -44,7 +46,9 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
         <Pressable onPress={() => { close(); navigation.goBack(); }} style={ns.iconBtn} accessibilityRole="button" accessibilityLabel={t('Stäng spelaren')}><Ionicons name="close" size={24} color={C.dim} /></Pressable>
       </View>
 
-      {view === 'cover' || !hasList ? (
+      {view === 'lyrics' && music && cur ? (
+        <LyricsView key={cur.id} track={cur} pos={np.pos} />
+      ) : view === 'cover' || view === 'lyrics' || !hasList ? (
         <View style={ns.coverWrap}>
           <Pressable disabled={!music || !cur?.albumId} onPress={() => { navigation.goBack(); if (cur?.albumId) navigation.navigate('Album', { id: cur.albumId }); }} accessibilityRole="button" accessibilityLabel={t('Gå till albumet')}>
             <Cover uri={uri} size={size} icon={np.mode === 'book' ? 'book' : np.mode === 'podcast' ? 'mic' : 'musical-notes'} style={{ borderRadius: R.md }} />
@@ -102,15 +106,82 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
         ) : <View style={ns.iconBtn} />}
       </View>
 
-      {hasList ? (
-        <Pressable onPress={() => setView(view === 'cover' ? 'list' : 'cover')} style={ns.listBtn} accessibilityRole="button" accessibilityLabel={view === 'cover' ? (music ? t('Visa kön') : t('Visa kapitlen')) : t('Visa omslaget')}>
-          <Ionicons name={view === 'cover' ? 'list' : 'image-outline'} size={18} color={C.text} />
-          <Text style={ns.listBtnT}>{view === 'cover' ? (music ? t('{label} ({n} kvar)', { label, n: np.queue.length - np.idx - 1 }) : label) : t('Omslag')}</Text>
-        </Pressable>
-      ) : <View style={{ height: 44 }} />}
+      <View style={ns.bottom}>
+        {hasList ? (
+          <Pressable onPress={() => setView(view === 'list' ? 'cover' : 'list')} style={ns.listBtn} accessibilityRole="button" accessibilityLabel={view !== 'list' ? (music ? t('Visa kön') : t('Visa kapitlen')) : t('Visa omslaget')}>
+            <Ionicons name={view !== 'list' ? 'list' : 'image-outline'} size={18} color={C.text} />
+            <Text style={ns.listBtnT}>{view !== 'list' ? (music ? t('{label} ({n} kvar)', { label, n: np.queue.length - np.idx - 1 }) : label) : t('Omslag')}</Text>
+          </Pressable>
+        ) : null}
+        {music ? (
+          <Pressable onPress={() => setView(view === 'lyrics' ? 'cover' : 'lyrics')} style={[ns.listBtn, view === 'lyrics' && ns.listBtnOn]} accessibilityRole="button" accessibilityLabel={view === 'lyrics' ? t('Visa omslaget') : t('Visa låttexten')} accessibilityState={{ selected: view === 'lyrics' }} testID="np-lyrics">
+            <Ionicons name={view === 'lyrics' ? 'image-outline' : 'reader-outline'} size={18} color={C.text} />
+            <Text style={ns.listBtnT}>{view === 'lyrics' ? t('Omslag') : t('Låttext')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
 
       <Sheet visible={rateMenu} onClose={() => setRateMenu(false)} title={t('Hastighet')} items={RATES.map((r) => ({ icon: r === np.rate ? 'checkmark' : 'speedometer-outline', label: `${r}×`, on: r === np.rate, onPress: () => setRate(r) }))} />
     </View>
+  );
+}
+
+/**
+ * Låttexten till låten som spelas (GET /api/music/tracks/:tid/lyrics, samma text som webbens låttextpanel). Synkad
+ * text: raden som sjungs markeras och rullas till mitten, och ett tryck på en rad spolar dit. Har man rullat själv
+ * följer texten inte med på fyra sekunder. Vanlig text visas som den är, utan markering.
+ */
+function LyricsView({ track, pos }: { track: Track; pos: number }) {
+  const [ly, setLy] = useState<Lyrics | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const scroller = useRef<ScrollViewInstance>(null);
+  const rows = useRef<{ y: number; h: number }[]>([]);
+  const boxH = useRef(0);
+  const manual = useRef(0);
+  useEffect(() => {
+    let live = true;
+    setLy(null); setFailed(false); rows.current = []; manual.current = 0;
+    api(`/api/music/tracks/${track.id}/lyrics`, { timeout: 15000 })
+      .then((j) => { if (live) setLy(lyricsFrom(j)); })
+      .catch(() => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [track.id, attempt]);
+  const idx = activeLine(ly, pos);
+  const centre = (i: number, animated = true) => {
+    const r = rows.current[i];
+    if (r) scroller.current?.scrollTo({ y: Math.max(0, r.y - boxH.current / 2 + r.h / 2), animated });
+  };
+  useEffect(() => { if (idx >= 0 && lyricsFollow(manual.current, Date.now())) centre(idx); }, [idx]);
+
+  if (failed) {
+    return (
+      <View style={ns.lyMsg}>
+        <Text style={ns.lyMsgT}>{t('Kunde inte hämta låttexten. Kontrollera nätet och försök igen.')}</Text>
+        <Pressable onPress={() => setAttempt(attempt + 1)} style={[ns.listBtn, { marginTop: 14 }]} accessibilityRole="button"><Text style={ns.listBtnT}>{t('Försök igen')}</Text></Pressable>
+      </View>
+    );
+  }
+  if (!ly) return <View style={ns.lyMsg}><ActivityIndicator color={C.dim} size="small" /><Text style={[ns.lyMsgT, ns.lyWait]}>{t('Hämtar låttext…')}</Text></View>;
+  const state = lyricsState(ly);
+  if (state !== 'text') return <View style={ns.lyMsg}><Text style={ns.lyMsgT}>{state === 'instrumental' ? t('Instrumental – ingen text') : t('Ingen låttext')}</Text></View>;
+  return (
+    <ScrollView ref={scroller} style={ns.list} contentContainerStyle={ns.lyBody} testID="np-lyrics-text"
+      onLayout={(e) => { boxH.current = e.nativeEvent.layout.height; }}
+      onScrollBeginDrag={() => { manual.current = Date.now(); }}>
+      {ly.lines.map((l, i) => {
+        const at = seekTarget(ly, i);
+        const on = i === idx;
+        return (
+          <Pressable key={i} disabled={at == null} onPress={() => { if (at == null) return; manual.current = 0; seek(at); }}
+            onLayout={(e) => { rows.current[i] = { y: e.nativeEvent.layout.y, h: e.nativeEvent.layout.height }; if (on && lyricsFollow(manual.current, Date.now())) centre(i, false); }}
+            accessibilityRole={at == null ? 'text' : 'button'} accessibilityLabel={l.text || undefined} accessibilityHint={at == null ? undefined : t('Spola hit')} accessibilityState={{ selected: on }}>
+            <Text style={[ns.lyLine, ly.synced && ns.lySync, ly.synced && i < idx && ns.lyPast, on && ns.lyOn]}>{l.text || ' '}</Text>
+          </Pressable>
+        );
+      })}
+      {ly.source === 'lrclib' ? <Text style={ns.lySrc}>{t('Text från LRCLIB')}</Text> : null}
+    </ScrollView>
   );
 }
 
@@ -165,6 +236,17 @@ const ns = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
   play: { width: 70, height: 70, borderRadius: 35, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   rate: { color: C.text, fontSize: 16, fontWeight: '700' },
+  bottom: { flexDirection: 'row', justifyContent: 'center', gap: 10, minHeight: 54 },
   listBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 44, marginTop: 10, alignSelf: 'center', paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.bg2 },
+  listBtnOn: { borderWidth: 1, borderColor: C.accent },
+  lyBody: { paddingHorizontal: 8, paddingVertical: 24 },
+  lyLine: { color: C.text, fontSize: 18, lineHeight: 26, paddingVertical: 4 },
+  lySync: { color: C.dim, fontSize: 20, lineHeight: 28, fontWeight: '700' },
+  lyPast: { opacity: 0.55 },
+  lyOn: { color: C.accent, opacity: 1 },
+  lySrc: { color: C.dim, fontSize: 12, marginTop: 18 },
+  lyMsg: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  lyMsgT: { color: C.dim, fontSize: 15, textAlign: 'center' },
+  lyWait: { marginTop: 10 },
   listBtnT: { color: C.text, fontSize: 14, fontWeight: '600' },
 });

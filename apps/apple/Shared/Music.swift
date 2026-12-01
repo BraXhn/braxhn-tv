@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import MediaPlayer
+import Combine
 
 // MARK: - Modeller (matchar /api/music)
 
@@ -345,6 +346,21 @@ final class MusicPlayer: ObservableObject {
     func pause() { player.pause(); playing = false; updateNowPlaying(); saveQueue() }
     /// Sovtimern: tona ner (0…1)
     func setFade(_ f: Float) { fade = f; player.volume = gainVolume * fade }
+    /// Platsen i låten i sekunder (låttexten läser den flera gånger i sekunden)
+    var position: Double {
+        if player.currentItem == nil { return restoredPos ?? 0 }
+        let s = player.currentTime().seconds
+        return s.isFinite ? max(0, s) : 0
+    }
+    /// Spolar i låten (en rad i låttexten). Hämtad kö som inte laddats än: Spela börjar där.
+    func seek(to s: Double) {
+        guard current != nil else { return }
+        touched = true
+        guard player.currentItem != nil else { restoredPos = max(0, s); return }
+        player.seek(to: CMTime(seconds: max(0, s), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.updateNowPlaying() }
+        }
+    }
     /// Sekunder kvar av låten (för sovtimern "när låten tar slut" och förladdningen)
     func remainingInTrack() -> Double? {
         guard let t = current else { return nil }
@@ -668,6 +684,7 @@ struct AlbumView: View {
 struct MiniPlayer: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var mp = MusicPlayer.shared
+    @State private var lyrics = false
     var body: some View {
         if let t = mp.current {
             HStack(spacing: 12) {
@@ -682,6 +699,7 @@ struct MiniPlayer: View {
                 Button { mp.previous() } label: { Image(systemName: "backward.fill") }
                 Button { mp.toggle() } label: { Image(systemName: mp.playing ? "pause.fill" : "play.fill").font(.title2) }
                 Button { mp.next() } label: { Image(systemName: "forward.fill") }
+                Button { lyrics = true } label: { Image(systemName: "quote.bubble") }.accessibilityLabel(Text("Låttext"))
                 Button { SleepTimer.shared.cycle() } label: { SleepLabel() }
                 Button { mp.stop() } label: { Image(systemName: "xmark") }
             }
@@ -689,6 +707,104 @@ struct MiniPlayer: View {
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
             .padding(.horizontal, 10)
+            .sheet(isPresented: $lyrics) { LyricsView().environmentObject(model) }
+        }
+    }
+}
+
+/// Låttexten till låten som spelas (GET /api/music/tracks/:tid/lyrics, samma text som webbens låttextpanel), från
+/// knappen i minispelaren. Synkad text: raden som sjungs markeras och rullas till mitten, och ett tryck på en rad
+/// spolar dit. Har man rullat själv följer texten inte med på fyra sekunder. Vanlig text visas som den är.
+/// Reglerna står i LyricsCore.swift (samma som webben och Expo-appen).
+struct LyricsView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var mp = MusicPlayer.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var lyrics: Lyrics?
+    @State private var failed = false
+    @State private var attempt = 0
+    @State private var pos: Double = 0
+    @State private var manualAt: Double = 0
+    private let clock = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        NavigationStack {
+            content
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle(mp.current?.title ?? "")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { dismiss() } } }
+        }
+        .task(id: "\(mp.current?.id ?? 0)-\(attempt)") { await load() }
+        .onReceive(clock) { _ in pos = mp.position }
+    }
+
+    @ViewBuilder private var content: some View {
+        if mp.current == nil {
+            Text("Inget spelas just nu.").foregroundStyle(.secondary)
+        } else if failed {
+            VStack(spacing: 14) {
+                Text("Kunde inte hämta låttexten. Kontrollera nätet och försök igen.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Button("Försök igen") { attempt += 1 }
+            }.padding()
+        } else if let ly = lyrics {
+            switch LyricsCore.shown(ly) {
+            case .text: lines(ly)
+            case .instrumental: Text("Instrumental – ingen text").foregroundStyle(.secondary)
+            case .none: Text("Ingen låttext").foregroundStyle(.secondary)
+            }
+        } else {
+            VStack(spacing: 10) { ProgressView(); Text("Hämtar låttext…").foregroundStyle(.secondary) }
+        }
+    }
+
+    private func lines(_ ly: Lyrics) -> some View {
+        let idx = LyricsCore.active(ly, pos: pos)
+        return ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: ly.synced ? 12 : 6) {
+                    ForEach(ly.lines.indices, id: \.self) { i in row(ly, i, idx: idx).id(i) }
+                    if ly.source == "lrclib" { Text("Text från LRCLIB").font(.caption).foregroundStyle(.secondary).padding(.top, 12) }
+                }
+                .padding()
+            }
+            #if os(iOS)
+            .simultaneousGesture(DragGesture().onChanged { _ in manualAt = Date().timeIntervalSince1970 })
+            #else
+            .onMoveCommand { _ in manualAt = Date().timeIntervalSince1970 }
+            #endif
+            .onChange(of: idx) { i in
+                guard i >= 0, LyricsCore.follow(manualAt: manualAt, now: Date().timeIntervalSince1970) else { return }
+                withAnimation { proxy.scrollTo(i, anchor: .center) }
+            }
+            .onAppear { if idx >= 0 { proxy.scrollTo(idx, anchor: .center) } }
+        }
+    }
+
+    @ViewBuilder private func row(_ ly: Lyrics, _ i: Int, idx: Int) -> some View {
+        let on = i == idx
+        let label = Text(ly.lines[i].text.isEmpty ? " " : ly.lines[i].text)
+            .font(ly.synced ? .title3.weight(.bold) : .body)
+            .foregroundStyle(on ? Color.accentColor : ly.synced ? Color.secondary : Color.primary)
+            .opacity(ly.synced && i < idx ? 0.6 : 1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        if let at = LyricsCore.seekTarget(ly, i) {
+            Button { manualAt = 0; mp.seek(to: at) } label: { label }
+                .buttonStyle(.plain)
+                .accessibilityHint(Text("Spola hit"))
+                .accessibilityAddTraits(on ? .isSelected : [])
+        } else {
+            label
+        }
+    }
+
+    private func load() async {
+        guard let t = mp.current else { lyrics = nil; return }
+        lyrics = nil; failed = false; manualAt = 0
+        do {
+            let d = try await model.data("/api/music/tracks/\(t.id)/lyrics")
+            if mp.current?.id == t.id { lyrics = LyricsCore.from(data: d) }
+        } catch {
+            if !Task.isCancelled { failed = true }
         }
     }
 }

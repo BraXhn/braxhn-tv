@@ -363,3 +363,12 @@
 "Sovtimern pausar om %d s" = "The sleep timer pauses in %d s";
 "Sovtimern är avstängd" = "The sleep timer is off";
 "Stäng av sovtimern" = "Turn off the sleep timer";
+/* Låttexten (LyricsView i Music.swift, knappen i minispelaren) */
+"Låttext" = "Lyrics";
+"Hämtar låttext…" = "Fetching lyrics…";
+"Ingen låttext" = "No lyrics";
+"Instrumental – ingen text" = "Instrumental – no lyrics";
+"Text från LRCLIB" = "Lyrics from LRCLIB";
+"Kunde inte hämta låttexten. Kontrollera nätet och försök igen." = "Couldn't fetch the lyrics. Check the connection and try again.";
+"Spola hit" = "Skip to here";
+"Inget spelas just nu." = "Nothing is playing right now.";

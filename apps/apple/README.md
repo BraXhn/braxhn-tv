@@ -58,6 +58,12 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   tre i rad stannar musiken med en förklaring. Kön delas med webben och Expo-appen (`/api/me/queue`): den sparas vid
   låtbyte, paus, var 20:e sekund och när appen lämnas, visas pausad när appen startar och tas bort med krysset.
   Reglerna: `Shared/MusicQueueCore.swift`
+- låttext: knappen med pratbubblan i minispelaren öppnar texten till låten som spelas (`GET /api/music/tracks/:tid/lyrics`,
+  samma som webbens låttextpanel). Synkad text följer låten – raden som sjungs markeras och rullas till mitten, och ett
+  tryck på en rad spolar dit; rullar man själv följer texten inte med på fyra sekunder (på Apple TV: efter en
+  pilknapp). Vanlig text visas som den är, annars *Ingen låttext* eller *Instrumental – ingen text*. Reglerna:
+  `Shared/LyricsCore.swift`, testade i `Tests/LyricsCoreTests.swift` mot `test/fixtures/lyrics.json` (samma fall som
+  webben och Expo-appen). Inte provat på en riktig enhet.
 - AirPlay och bild-i-bild (iPhone/iPad)
 - HDR-filer spelas i HDR på enheter som klarar det, annars tonmappar servern
 - live-TV: kanaler med logga och *Nu/Sen*, TV-guide, boka inspelning från ett program, inspelningar (spela, ta bort, avboka)
@@ -245,6 +251,8 @@ Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärno
 (`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`), nästa avsnitt med *Tittar du fortfarande?*
 (`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`) och videons sovtimer (`Shared/SleepCore.swift`,
 `Tests/SleepCoreTests.swift`, som läser `test/fixtures/sleep.json` i repot). Workflowet kör det i jobbet *Rena
+(`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`) och nästa avsnitt med *Tittar du fortfarande?*
+(`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`) och låttexten (`Shared/LyricsCore.swift`, `Tests/LyricsCoreTests.swift`). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 

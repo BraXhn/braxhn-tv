@@ -81,6 +81,7 @@ targets:
       - path: Shared/NextCore.swift
       - path: Shared/OfflineCore.swift
       - path: Shared/SleepCore.swift
+      - path: Shared/LyricsCore.swift
       - path: Tests
     settings:
       base:

@@ -148,6 +148,8 @@ before(async () => {
   const alb = dir('Musik', 'Artisten', 'Albumet');
   for (const n of [1, 2]) ff('-f', 'lavfi', '-i', `sine=frequency=${300 * n}:duration=5`, '-metadata', `title=Låt ${n}`, '-metadata', 'artist=Artisten', '-metadata', 'album=Albumet',
     '-metadata', `track=${n}`, '-metadata', 'date=2019', path.join(alb, `0${n} Låt ${n}.mp3`));
+  // Synkad låttext bredvid första låten (iOS läser /lyrics; den andra låten har ingen text)
+  fs.writeFileSync(path.join(alb, '01 Låt 1.lrc'), '[ar:Artisten]\n[offset:+100]\n[00:00.50]Första raden\n[00:02.00][00:04.00]Refräng\n');
   ff('-f', 'lavfi', '-i', 'color=c=red:s=300x300', '-frames:v', '1', path.join(alb, 'cover.jpg'));
   // Ljudbok i två delar med omslag
   const bok = dir('Ljudböcker', 'Författaren', 'Boken');
@@ -416,6 +418,7 @@ const CASES = {
     ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=mp3,aac,flac,alac', auth: false }]
     : [{ p: { tid: S.track } }],
   'POST /api/music/tracks/:tid/played': () => [{ p: { tid: S.track } }],
+  'GET /api/music/tracks/:tid/lyrics': () => [{ p: { tid: S.track } }],
   // Musikkön (iOS: sparas, hämtas pausad vid start och tas bort med krysset) – i den ordningen, så att GET har en kö
   'PUT /api/me/queue': () => [{}],
   'GET /api/me/queue': () => [{}],
