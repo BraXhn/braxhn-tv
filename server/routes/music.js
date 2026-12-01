@@ -193,8 +193,9 @@ route('POST', '/api/music/tracks/:tid/played', user, (c) => {
 });
 // Lyssningar från appens nedladdade musik som spelades utan kontakt med servern: { plays: [{ id, at }] }, at = när låten
 // startade (Unix-sekunder). Räknas som /played men med sin egen tid och utan "spelas nu" (som Subsonic scrobble): samma
-// lyssning två gånger (appen skickar om efter ett avbrott) räknas en gång, ett at i framtiden räknas som nu, och spår
-// som profilen inte får se hoppas över. Svarar { ok, added } – appen tar bort det skickade när svaret är 2xx.
+// lyssning två gånger (appen skickar om efter ett avbrott) räknas en gång, ett at i framtiden räknas som nu, ett at
+// äldre än 60 dagar hoppas över (ingen telefon är så länge utan nät, och statistiken ska inte kunna skrivas om bakåt), och
+// spår som profilen inte får se hoppas över. Svarar { ok, added } – appen tar bort det skickade när svaret är 2xx.
 route('POST', '/api/music/plays', user, async (c) => {
   const { plays } = await readJson(c.req);
   if (!Array.isArray(plays)) return fail(c.res, 400, 'plays saknas');
@@ -202,7 +203,7 @@ route('POST', '/api/music/plays', user, async (c) => {
   let added = 0;
   for (const p of plays.slice(0, 500)) {
     const id = Math.floor(+p?.id), ts = Math.floor(+p?.at);
-    if (!(id > 0) || !(ts > 0) || !trackOk(c.user.id, id)) continue;
+    if (!(id > 0) || !(ts > at - 60 * 86400) || !trackOk(c.user.id, id)) continue;
     const when = Math.min(at, ts);
     if (get('SELECT 1 FROM track_plays WHERE user_id=? AND track_id=? AND ts=?', c.user.id, id, when)) continue;
     run('INSERT INTO track_plays(user_id,track_id,ts) VALUES(?,?,?)', c.user.id, id, when);

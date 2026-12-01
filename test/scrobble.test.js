@@ -269,8 +269,8 @@ test('http: Mitt konto-routes, /played skickar "spelas nu", barnprofil nekas, he
     // Lyssningar utan nät (Expo-appens nedladdade musik): egen tid, ingen "spelas nu", skickas om utan dubbletter
     const t0 = Math.floor(Date.now() / 1000) - 3600, np = lb.playing.length;
     assert.equal((await req('/api/music/plays', { method: 'POST', body: {} })).status, 400);
-    let pl = await req('/api/music/plays', { method: 'POST', body: { plays: [{ id: 9, at: t0 }, { id: 9, at: t0 + 600 }, { id: 404, at: t0 }, { id: 9, at: 0 }, { id: 'x', at: t0 }] } });
-    assert.equal(pl.status, 200); assert.equal(pl.json.added, 2, 'okänt spår och fel tid hoppas över');
+    let pl = await req('/api/music/plays', { method: 'POST', body: { plays: [{ id: 9, at: t0 }, { id: 9, at: t0 + 600 }, { id: 404, at: t0 }, { id: 9, at: 0 }, { id: 9, at: t0 - 61 * 86400 }, { id: 'x', at: t0 }] } });
+    assert.equal(pl.status, 200); assert.equal(pl.json.added, 2, 'okänt spår, fel tid och en tid äldre än 60 dagar hoppas över');
     pl = await req('/api/music/plays', { method: 'POST', body: { plays: [{ id: 9, at: t0 }, { id: 9, at: t0 + 600 }] } });
     assert.equal(pl.json.added, 0, 'samma lyssningar igen räknas inte två gånger');
     const fut = await req('/api/music/plays', { method: 'POST', body: { plays: [{ id: 9, at: t0 + 1e6 }] } });
