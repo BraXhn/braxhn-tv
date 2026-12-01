@@ -2,8 +2,11 @@
 // utan servern. Startar appen utan kontakt med servern (app.js → offlineStart) visas den senast inloggade profilens
 // nedladdningar; i övrigt kräver vyn inloggning som alla andra.
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, esc, fmtDur, fmtSize, fmtTime, main, me, onLeave, resumeAt, routeGen, sxe, toast, views, t } from '../core.js';
+import { $, $$, esc, fmtDur, fmtSize, fmtTime, main, me, mediaKey, onLeave, resumeAt, routeGen, sxe, toast, views, t } from '../core.js';
 import * as off from '../offline.js';
+import { audioSession, closeAllPlayers, pauseAudio } from '../lazy.js';
+import { attachSleep, setSleep, sleepClosed, sleepStopsNext } from '../player/sleep.js';
+import { ICON } from '../ui/icons.js';
 import { iconButton } from '../ui/buttons.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { emptyState } from '../ui/states.js';
@@ -64,11 +67,11 @@ async function render(who) {
   const s = await off.storageInfo();
   if (g !== routeGen) return; // användaren har gått vidare
   const offline = !me || navigator.onLine === false;
-  const pend = off.pendingCount();
+  const pend = off.pendingCount(), lis = off.listenCount();
   const head = `<div class="toolbar"><h1>${t('Nedladdat')}</h1><span class="muted">${l.length ? `${l.length} ${l.length === 1 ? t('sparad') : t('sparade')}` : ''}</span>
     ${l.length ? t('<button class="ghost small" id="dlclear">Ta bort allt</button>') : ''}</div>
     ${!me ? `<div class="dlbanner" role="status">${t('<b>Ingen kontakt med servern.</b> Här är det {name} har sparat offline.', { name: esc(who.name) })} <button class="ghost small" id="reconn">${t('Försök ansluta igen')}</button></div>` : ''}
-    <p class="muted small" id="dlspace">${s.quota ? t('Använder {usage} av {quota} i webbläsaren', { usage: fmtSize(s.usage), quota: fmtSize(s.quota) }) : ''}${s.quota && !s.persisted ? t(' · webbläsaren kan rensa nedladdningarna om utrymmet tar slut') : ''}${pend ? ` ${t('· {pend} {v} skickas till servern{v2}', { pend, v: pend === 1 ? 'position' : t('positioner'), v2: offline ? t(' när den svarar') : '' })}` : ''}</p>`;
+    <p class="muted small" id="dlspace">${s.quota ? t('Använder {usage} av {quota} i webbläsaren', { usage: fmtSize(s.usage), quota: fmtSize(s.quota) }) : ''}${s.quota && !s.persisted ? t(' · webbläsaren kan rensa nedladdningarna om utrymmet tar slut') : ''}${pend ? ` ${t('· {pend} {v} skickas till servern{v2}', { pend, v: pend === 1 ? 'position' : t('positioner'), v2: offline ? t(' när den svarar') : '' })}` : ''}${lis ? ` ${t('· {pend} {v} skickas till servern{v2}', { pend: lis, v: lis === 1 ? t('lyssning') : t('lyssningar'), v2: offline ? t(' när den svarar') : '' })}` : ''}</p>`;
   if (!off.supported()) {
     main.innerHTML = head + emptyState({ icon: '⤓', title: t('Inte tillgängligt här'), text: t('Att spara offline kräver att BraXhn TV öppnas via HTTPS (eller på den här datorn).') });
     return;
@@ -136,21 +139,60 @@ function row(e) {
 // ---------- spelaren ----------
 // En egen, enkel spelare (webbläsarens kontroller): den behöver inget från servern. Video: film/avsnitt med sparade
 // undertexter; ljud: album (låtlista) och ljudböcker (filer i följd, kapitel, hastighet).
-let P = null; // { e, el, media, urls[], part, save() }
+// Inte musikfältets spelare (audio.js): den spelar strömmar från servern genom Web Audio-motorn, sparar kön på servern
+// (som här skulle skrivas över med låtar som bara finns i webbläsaren), anmäler /played, låttexter och låtradio, och
+// drar med sig hela spelarstacken – inget av det fungerar utan nät. I stället har spelaren här det som behövs:
+// mediesessionen (låsskärmen, hörlurarna och mediaknapparna: spela/paus, nästa/föregående, spolning och tidslinjen),
+// sovtimern för ljud (player/sleep.js, samma val som musikfältet men en egen timer) och lyssningar som lämnas in med
+// POST /api/music/plays (offline.js noteListen). Musikfältet pausas när spelaren öppnas och får tillbaka
+// mediesessionen när den stängs.
+let P = null; // { e, el, media, urls[], part, save(), h (mediesessionens knappar), at() }
 function closePlayer(redraw = true) {
   if (!P) return;
   const p = P; P = null;
   try { p.save?.(true); } catch {}
   try { p.flushScreen?.(); } catch {}
   off.bus.removeEventListener('screenstop', p.stop);
+  sleepClosed();
   p.media.pause(); p.media.removeAttribute('src'); p.media.load?.();
   for (const u of p.urls) URL.revokeObjectURL(u);
-  document.removeEventListener('keydown', p.key);
+  document.removeEventListener('keydown', p.key, true);
+  endSession(p);
   p.el.remove();
   document.documentElement.classList.remove('dlplaying');
   p.opener?.focus?.({ preventScroll: true });
   if (redraw && document.querySelector('[data-dl]')) render(me || off.lastProfile());
 }
+// ---------- mediesessionen ----------
+const MS_ACTIONS = ['play', 'pause', 'nexttrack', 'previoustrack', 'seekto', 'seekbackward', 'seekforward', 'stop'];
+/** Knapparna (h) och det som visas (meta: { title, artist, album, cover }) på låsskärmen och i systemets mediespelare */
+function setSession(p, h, meta) {
+  p.h = h;
+  const ms = navigator.mediaSession; if (!ms || P !== p) return;
+  for (const k of MS_ACTIONS) { try { ms.setActionHandler(k, h[k] || null); } catch {} }
+  if (meta && window.MediaMetadata) {
+    try { ms.metadata = new MediaMetadata({ title: meta.title || '', artist: meta.artist || '', album: meta.album || '', artwork: meta.cover ? [{ src: meta.cover, sizes: '600x600' }] : [] }); } catch {}
+  }
+}
+/** Tidslinjen (längd, plats, hastighet) – p.at() ger { pos, dur } för låten/boken/filmen */
+function sessionPos(p) {
+  const ms = navigator.mediaSession; if (!ms || P !== p) return;
+  ms.playbackState = p.media.paused ? 'paused' : 'playing';
+  if (!ms.setPositionState) return;
+  const a = p.at?.(), rate = +p.media.playbackRate || 1;
+  if (!a || !(a.dur > 0) || !isFinite(a.dur) || !isFinite(a.pos)) return;
+  try { ms.setPositionState({ duration: a.dur, position: Math.max(0, Math.min(a.pos, a.dur)), playbackRate: rate }); } catch {}
+}
+/** Spelaren stängs: musikfältet (om det finns) får tillbaka sin mediesession och det den visade */
+function endSession(p) {
+  const ms = navigator.mediaSession; if (!ms) return;
+  for (const k of MS_ACTIONS) { try { ms.setActionHandler(k, null); } catch {} }
+  try { ms.setPositionState?.(); } catch {}
+  ms.playbackState = 'none';
+  ms.metadata = p.meta;
+  audioSession();
+}
+
 async function openPlayer(e) {
   if (!e) return;
   closePlayer(false);
@@ -160,20 +202,37 @@ async function openPlayer(e) {
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Spelar {e}', { e: titleOf(e) }));
   el.innerHTML = `<div class="dlbar"><b>${esc(titleOf(e))}</b><span class="muted small">${esc(e.kind === 'episode' ? e.show?.title || '' : e.sub || '')}</span>
     ${e.kind === 'book' ? `<label class="small muted">${t('Hastighet')} <select id="dlspeed">${[0.75, 1, 1.25, 1.5, 1.75, 2].map(v => `<option value="${v}"${v === (e.speed || 1) ? ' selected' : ''}>${String(v).replace('.', ',')}×</option>`).join('')}</select></label>` : ''}
+    ${video ? '' : `<button class="ghost small mic" id="psleep" title="${t('Sovtimer')}" aria-label="${t('Sovtimer')}" aria-haspopup="dialog">${ICON.moon}</button>`}
     ${iconButton({ icon: '✕', label: t('Stäng spelaren (Esc)'), id: 'dlclose' })}</div>
     ${video ? '<video id="dlmedia" controls playsinline autoplay preload="auto"></video>' : `<div class="dlaudio"><img id="dlcover" alt="" hidden><audio id="dlmedia" controls autoplay preload="auto"></audio><ol class="dltracks" id="dltracks"></ol></div>`}
     <p class="muted small" id="dlmsg" role="status"></p>`;
+  // Bara en sak spelar: filmspelaren stängs och musikfältet pausas
+  closeAllPlayers(); pauseAudio();
   document.body.append(el);
   document.documentElement.classList.add('dlplaying');
   const media = el.querySelector('#dlmedia');
-  P = { e, el, media, urls: [], part: 0, opener: document.activeElement };
-  P.key = (ev) => { if (ev.key === 'Escape' && !document.querySelector('dialog[open]')) { ev.preventDefault(); closePlayer(); } };
-  document.addEventListener('keydown', P.key);
+  P = { e, el, media, urls: [], part: 0, opener: document.activeElement, h: {}, meta: navigator.mediaSession?.metadata || null };
+  // Escape stänger; mediaknapparna (tangentbord, TV-fjärr) styr den här spelaren och inte musikfältet under den
+  // (fångas före audio.js, som hoppar över en tangent som redan hanterats)
+  P.key = (ev) => {
+    if (ev.key === 'Escape' && !document.querySelector('dialog[open]')) { ev.preventDefault(); closePlayer(); return; }
+    const k = mediaKey(ev), h = P?.h; if (!k || !h) return;
+    const fn = { MediaPlayPause: () => media.paused ? h.play() : h.pause(), MediaPlay: h.play, MediaPause: h.pause, MediaStop: () => closePlayer(),
+      MediaTrackNext: h.nexttrack, MediaTrackPrevious: h.previoustrack, MediaFastForward: h.seekforward, MediaRewind: h.seekbackward }[k];
+    if (!fn) return;
+    ev.preventDefault(); fn();
+  };
+  document.addEventListener('keydown', P.key, true);
   el.querySelector('#dlclose').onclick = () => closePlayer();
   el.querySelector('#dlclose').focus();
   const msg = (t) => { const m = el.querySelector('#dlmsg'); if (m) m.textContent = t; };
   const p = P;
   screenMeter(p, !video, msg);
+  for (const ev of ['loadedmetadata', 'play', 'pause', 'seeked', 'ratechange']) media.addEventListener(ev, () => sessionPos(p));
+  if (!video) {
+    // Sovtimern: "när låten/kapitlet tar slut" räknas från p.sleepAt (kapitlet) eller p.at (låten), som playAlbum/playBook sätter
+    attachSleep({ el, it: { kind: e.kind === 'book' ? 'book' : 'track' }, at: () => (p.sleepAt || p.at)?.() || null }, media);
+  }
   // Servern svarade att skärmtiden är slut (offline.js syncScreen): spelaren stannar
   P.stop = (ev) => { media.pause(); msg(ev.detail); };
   off.bus.addEventListener('screenstop', P.stop);
@@ -245,6 +304,11 @@ async function playVideo(p) {
   }
   const start = startOf(e);
   if (start) media.addEventListener('loadedmetadata', () => { media.currentTime = start; }, { once: true });
+  p.at = () => ({ pos: media.currentTime, dur: isFinite(media.duration) ? media.duration : e.duration });
+  const seek = (s) => { media.currentTime = Math.max(0, Math.min(s, (media.duration || e.duration || s) - 0.5)); };
+  setSession(p, { play: () => media.play().catch(() => {}), pause: () => media.pause(), seekto: (d) => seek(d.seekTime),
+    seekbackward: () => seek(media.currentTime - 10), seekforward: () => seek(media.currentTime + 10) },
+  { title: titleOf(e), artist: e.kind === 'episode' ? e.show?.title || '' : e.sub || '' });
   const save = saver(p, () => media.currentTime);
   media.addEventListener('ended', () => {
     p.ended = true; save(true, true);
@@ -274,7 +338,26 @@ async function playBook(p) {
   el.querySelectorAll('[data-ch]').forEach(b => b.onclick = () => load(ch[+b.dataset.ch].start + 0.01).then(() => media.play().catch(() => {})));
   el.querySelector('#dlspeed').onchange = (ev) => { media.playbackRate = +ev.target.value; };
   const save = saver(p, posNow);
+  // Låsskärmen visar hela boken; sovtimerns "när kapitlet tar slut" räknas till kapitlets slut
+  p.at = () => ({ pos: posNow(), dur: e.duration || 0 });
+  const chAt = (pos) => { let i = 0; ch.forEach((c, j) => { if ((c.start || 0) <= pos + 0.5) i = j; }); return i; };
+  const sleepAt = () => { const pos = posNow(), c = ch[chAt(pos)]; return { pos, dur: Math.min(e.duration || Infinity, c?.end || Infinity) }; };
+  p.sleepAt = sleepAt;
+  const seek = async (pos) => {
+    pos = Math.max(0, Math.min(pos, (e.duration || pos + 1) - 0.5));
+    const pt = parts[p.part], off0 = pt?.offset || 0;
+    if (pt && pos >= off0 && pos < off0 + (pt.duration || 0)) media.currentTime = pos - off0;
+    else { const was = !media.paused; await load(pos); if (was) media.play().catch(() => {}); }
+  };
+  const back = 15, fwd = 30;
+  setSession(p, { play: () => media.play().catch(() => {}), pause: () => media.pause(), seekto: (d) => seek(d.seekTime),
+    seekbackward: () => seek(posNow() - back), seekforward: () => seek(posNow() + fwd),
+    // Nästa/föregående: kapitlen (föregående börjar om kapitlet om det spelat mer än 3 s)
+    nexttrack: () => { const i = chAt(posNow()); if (i < ch.length - 1) seek(ch[i + 1].start + 0.01); },
+    previoustrack: () => { const pos = posNow(), i = chAt(pos); seek(pos - (ch[i]?.start || 0) > 3 || i === 0 ? (ch[i]?.start || 0) + 0.01 : ch[i - 1].start + 0.01); } },
+  { title: e.title, artist: e.sub || '', cover });
   media.addEventListener('ended', async () => {
+    if (sleepStopsNext() && sleepAt().dur - posNow() < 1) { setSleep(0); toast(t('Sovtimern pausade uppspelningen')); return; }
     if (p.part < parts.length - 1) { await load((parts[p.part + 1].offset || 0) + 0.01); media.play().catch(() => {}); }
     else { p.ended = true; save(true, true); }
   });
@@ -286,15 +369,38 @@ async function playAlbum(p) {
   if (cover) { p.urls.push(cover); const img = el.querySelector('#dlcover'); img.src = cover; img.hidden = false; }
   const list = el.querySelector('#dltracks');
   list.innerHTML = e.parts.map((t, i) => `<li><button class="ghost small" data-t="${i}" aria-current="false">${t.track ? `<span class="muted">${+t.track}.</span> ` : ''}${esc(t.title)} <span class="muted">${fmtTime(t.duration || 0)}</span></button></li>`).join('');
-  let urlNow = null;
+  let urlNow = null, seq = 0;
+  const meta = (i) => ({ title: e.parts[i]?.title || '', artist: e.parts[i]?.artist || e.sub || '', album: e.title, cover });
   const play = async (i) => {
-    p.part = i;
-    if (urlNow) { URL.revokeObjectURL(urlNow); p.urls = p.urls.filter(u => u !== urlNow); }
-    media.src = urlNow = await blobUrl(p, i);
+    const my = ++seq;
+    p.part = i; p.listened = false;
+    const u = await blobUrl(p, i);
+    if (my !== seq || P !== p) return; // ett senare val har hunnit före
+    if (urlNow) { URL.revokeObjectURL(urlNow); p.urls = p.urls.filter(x => x !== urlNow); }
+    media.src = urlNow = u;
     list.querySelectorAll('[data-t]').forEach(b => b.setAttribute('aria-current', String(+b.dataset.t === i)));
+    setSession(p, p.h, meta(i));
     media.play().catch(() => {});
   };
+  // Låten räknas som lyssnad när den börjar spela (som /played i musikfältet och apparna), med sin starttid
+  media.addEventListener('playing', () => {
+    if (p.listened || P !== p) return;
+    p.listened = true;
+    const id = e.parts[p.part]?.id;
+    if (id) off.noteListen(id, Date.now() - (media.currentTime || 0) * 1000);
+  });
+  p.at = () => ({ pos: media.currentTime || 0, dur: e.parts[p.part]?.duration || (isFinite(media.duration) ? media.duration : 0) });
+  const seek = (s) => { media.currentTime = Math.max(0, Math.min(s, (p.at().dur || s + 1) - 0.5)); };
+  setSession(p, { play: () => media.play().catch(() => {}), pause: () => media.pause(), seekto: (d) => seek(d.seekTime),
+    seekbackward: () => seek(media.currentTime - 10), seekforward: () => seek(media.currentTime + 10),
+    nexttrack: () => { if (p.part < e.parts.length - 1) play(p.part + 1); },
+    // Föregående: början av låten om den spelat mer än 3 s (eller är den första), annars låten före
+    previoustrack: () => { if (media.currentTime > 3 || p.part === 0) seek(0); else play(p.part - 1); } }, meta(0));
   list.querySelectorAll('[data-t]').forEach(b => b.onclick = () => play(+b.dataset.t));
-  media.addEventListener('ended', () => { if (p.part < e.parts.length - 1) play(p.part + 1); });
+  media.addEventListener('ended', () => {
+    // Sovtimern "när låten tar slut": nästa låt startar inte
+    if (sleepStopsNext()) { setSleep(0); toast(t('Sovtimern pausade uppspelningen')); return; }
+    if (p.part < e.parts.length - 1) play(p.part + 1);
+  });
   await play(0);
 }

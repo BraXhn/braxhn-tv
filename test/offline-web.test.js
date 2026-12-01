@@ -1,7 +1,8 @@
 // Offline i webbappen: serverns delar (q=src med Range, undertexter, album- och ljudboksplaner med kortlivade token,
 // tittarposition med "at") mot en riktig server, och webbklienten i Chromium (Playwright): Spara offline från titelsidan,
 // albumet och ljudboken, Nedladdat, återupptagen nedladdning, start utan kontakt med servern (service workern) och
-// uppspelning offline, och att positionen som sparats offline når servern när den svarar igen.
+// uppspelning offline, och att positionen som sparats offline når servern när den svarar igen. Nedladdad musik i riktig
+// Chrome: låsskärmens knappar (mediesessionen), mediaknapparna, sovtimern och lyssningar som når servern efteråt.
 // Kräver ffmpeg; webbdelen hoppas över utan Playwright (PLAYWRIGHT=/sökväg/till/playwright/index.mjs).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { freePort } from './helpers/port.js';
 import { clearMusicQueue } from './helpers/musicqueue.js';
+import { CHROME, launchChrome } from './helpers/chrome.js';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 let chromium = null;
@@ -473,4 +475,125 @@ w('webben: profil med skärmtid – Nedladdat stannar utan kontakt när tiden ä
   await shot(page, 'offline-skarmtid-slut-1280');
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+// Nedladdad musik (views/downloads.js): mediesessionen (nästa/föregående, tidslinjen), mediaknapparna, sovtimern "när
+// låten tar slut", och lyssningarna som sparas utan nät och lämnas in med POST /api/music/plays när servern svarar
+// (offline.js noteListen/syncListens) – med låtens egen starttid. I riktig Chrome (som telefonens webbapp).
+test('webben: nedladdad musik utan nät – låsskärmens knappar, sovtimer och lyssningar som når servern', { skip: !hasFfmpeg ? 'ffmpeg saknas' : !chromium ? 'Playwright saknas' : !CHROME ? 'Google Chrome saknas' : false }, async (tc) => {
+  await clearMusicQueue(req);
+  // En egen inloggning (ett tidigare test loggar ut sin)
+  const lr = await req('/api/login', { method: 'POST', body: { name: 'admin', password: PW }, auth: '', raw: true });
+  const kc = /kt=([0-9a-f]+)/.exec(lr.headers.get('set-cookie'))[1];
+  const chrome = await launchChrome();
+  try {
+    const ctx = await chrome.newContext({ viewport: { width: 390, height: 844 } });
+    await ctx.addCookies([{ name: 'kt', value: kc, url: B }]);
+    // Mediesessionen kan inte tryckas på från Playwright: knapparna och tidslinjen fångas när sidan sätter dem
+    await ctx.addInitScript(() => {
+      const ms = navigator.mediaSession; if (!ms) return;
+      window.__ms = {}; window.__pos = [];
+      const set = ms.setActionHandler.bind(ms), pos = ms.setPositionState?.bind(ms);
+      ms.setActionHandler = (k, fn) => { window.__ms[k] = fn; return set(k, fn); };
+      if (pos) ms.setPositionState = (s) => { window.__pos.push(s || null); return pos(s); };
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const posts = [];
+    ctx.on('request', r => { if (r.method() === 'POST' && r.url().endsWith('/api/music/plays')) posts.push(JSON.parse(r.postData() || '{}')); });
+    await page.goto(B + '/');
+    await page.waitForSelector('#tabbar a');
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.goto(B + `/#/album/${S.album}`); await page.click('#aoff');
+    await until(async () => (await dlList(page)).find(e => e.key === 'a' + S.album)?.state === 'done', 'albumet sparat');
+    const db = new DatabaseSync(path.join(CONFIG, 'braxhn-tv.db'));
+    db.exec('PRAGMA busy_timeout=5000');
+    const uid = db.prepare("SELECT id FROM users WHERE name='admin'").get().id;
+    const plays = () => db.prepare(`SELECT track_id AS id, ts FROM track_plays WHERE user_id=? AND track_id IN (${S.tracks.join(',')}) ORDER BY ts`).all(uid);
+    const before = plays().length;
+    const waiting = () => page.evaluate((u) => JSON.parse(localStorage.getItem('braxhn-tv.dlpl.' + u) || '[]'), uid);
+
+    // Utan nät: albumet spelar, låsskärmen visar låten och knapparna finns
+    await ctx.setOffline(true);
+    await page.goto(B + '/');
+    await page.waitForSelector(`[data-dl="a${S.album}"] [data-a=play]`, { timeout: 20000 });
+    const t0 = Math.floor(Date.now() / 1000);
+    await page.click(`[data-dl="a${S.album}"] [data-a=play]`);
+    await page.waitForSelector('.dlplayer audio');
+    await page.evaluate(() => { const a = document.querySelector('#dlmedia'); a.muted = true; return a.play().catch(() => {}); });
+    await until(() => page.evaluate(() => document.querySelector('#dlmedia')?.currentTime > 0.5), 'albumet spelas offline', 20000);
+    const st = () => page.evaluate(() => ({ title: navigator.mediaSession.metadata?.title, album: navigator.mediaSession.metadata?.album, state: navigator.mediaSession.playbackState,
+      handlers: Object.keys(window.__ms).filter(k => window.__ms[k]).sort(), cur: document.querySelector('#dltracks [aria-current=true]')?.dataset.t,
+      t: document.querySelector('#dlmedia').currentTime, paused: document.querySelector('#dlmedia').paused, pos: window.__pos.at(-1) }));
+    let s = await st();
+    assert.equal(s.title, 'Låt 1'); assert.equal(s.album, 'Albumet'); assert.equal(s.state, 'playing');
+    for (const k of ['nexttrack', 'previoustrack', 'play', 'pause', 'seekto']) assert.ok(s.handlers.includes(k), `${k}: ${s.handlers}`);
+    assert.ok(s.pos && Math.abs(s.pos.duration - 20) < 1.5 && s.pos.position >= 0, 'tidslinjen: ' + JSON.stringify(s.pos));
+    assert.deepEqual((await waiting()).map(x => x.id), [S.tracks[0]], 'lyssningen sparad lokalt');
+    // Nästa (låsskärmen): låt 2, ny lyssning
+    await page.evaluate(() => window.__ms.nexttrack());
+    await until(async () => (await st()).title === 'Låt 2' && (await st()).cur === '1' && (await st()).t > 0.3, 'nästa låt');
+    await until(async () => (await waiting()).length === 2, 'två lyssningar');
+    // Föregående efter mer än 3 s: början av låten; inom 3 s: låten före
+    await page.evaluate(() => { document.querySelector('#dlmedia').currentTime = 8; });
+    await until(async () => (await st()).t >= 8, 'spolat');
+    await page.evaluate(() => window.__ms.previoustrack());
+    await until(async () => { const x = await st(); return x.cur === '1' && x.t < 3; }, 'början av låten');
+    await page.evaluate(() => window.__ms.previoustrack());
+    await until(async () => (await st()).title === 'Låt 1' && (await st()).cur === '0', 'låten före');
+    // Spolning från låsskärmen och tidslinjen efter den
+    await page.evaluate(() => window.__ms.seekto({ seekTime: 12 }));
+    await until(async () => { const x = await st(); return x.t >= 12 && x.pos?.position >= 11.5; }, 'spolning och tidslinje');
+    // Mediaknapparna (tangentbord, TV-fjärr) styr den här spelaren
+    await page.keyboard.press('MediaPlayPause');
+    await until(async () => (await st()).paused && (await st()).state === 'paused', 'paus med mediaknappen');
+    await page.keyboard.press('MediaPlayPause');
+    await until(async () => !(await st()).paused, 'spelar igen');
+    await page.keyboard.press('MediaTrackNext');
+    await until(async () => (await st()).cur === '1', 'nästa med mediaknappen');
+
+    // Sovtimern "när låten tar slut": låten pausas nära slutet och nästa startar inte
+    await page.click('#psleep');
+    await page.waitForSelector('dialog [data-sl="end"]');
+    assert.match(await page.textContent('dialog'), /musiken pausas/);
+    assert.match(await page.textContent('dialog [data-sl="end"]'), /låten/);
+    await page.click('dialog [data-sl="end"]');
+    await until(async () => /slut/.test(await page.getAttribute('#psleep', 'aria-label') || ''), 'timern på');
+    await page.evaluate(() => { const a = document.querySelector('#dlmedia'); a.currentTime = a.duration - 3; return a.play().catch(() => {}); });
+    await until(async () => (await st()).paused, 'sovtimern pausade', 15000);
+    await sleep(1500);
+    s = await st();
+    assert.equal(s.paused, true); assert.equal(s.cur, '1', 'ingen ny låt startade');
+    tc.diagnostic(`sovtimern pausade vid ${s.t.toFixed(2)} s av 20`);
+    assert.ok(s.t > 16, 'pausade vid slutet av låten: ' + s.t);
+    assert.equal(await page.getAttribute('#psleep', 'aria-label'), 'Sovtimer', 'timern avstängd efter pausen');
+    // 15 minuter: knappen visar tiden kvar
+    await page.click('#psleep'); await page.click('dialog [data-sl="15"]');
+    await until(async () => /15 min/.test(await page.textContent('#psleep')), 'knappen visar 15 min');
+    await page.click('#psleep'); await page.click('dialog [data-sl="0"]');
+    await page.screenshot({ path: path.join(SHOTS || ROOT, 'nedladdat-musik-390.png') });
+    await page.click('#dlclose');
+    // Stängd spelare: låsskärmens knappar släpps
+    assert.equal(await page.evaluate(() => !window.__ms.nexttrack && navigator.mediaSession.playbackState === 'none'), true, 'mediesessionen släppt');
+    const local = await waiting();
+    // Låtarna startade flera gånger, men samma låt igen inom 30 s räknas en gång (som servern och apparna)
+    assert.deepEqual(local.map(x => x.id).sort(), [...S.tracks].sort(), 'lyssningar sparade utan nät: ' + JSON.stringify(local));
+    assert.ok(local.every(x => x.at >= t0 - 1 && S.tracks.includes(x.id)));
+    await until(async () => /2 lyssningar skickas till servern när den svarar/.test(await page.textContent('#dlspace')), 'Nedladdat säger att lyssningarna väntar');
+    assert.equal(plays().length, before, 'servern har inte fått dem än');
+
+    // Nätet tillbaka: lyssningarna lämnas in med sin egen tid och kön töms
+    await ctx.setOffline(false);
+    await page.goto(B + '/');
+    await page.waitForSelector('#tabbar a');
+    await until(async () => plays().length - before >= local.length, 'lyssningarna på servern', 20000);
+    await until(async () => (await waiting()).length === 0, 'kön tom');
+    const got = plays().slice(before);
+    assert.deepEqual(got.map(x => `${x.id}:${x.ts}`).sort(), local.map(x => `${x.id}:${x.at}`).sort(), 'samma låtar och tider');
+    assert.ok(posts.length >= 1 && posts.every(b => Array.isArray(b.plays)), JSON.stringify(posts));
+    db.close();
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  } finally { await chrome.close(); }
 });

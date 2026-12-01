@@ -1,4 +1,4 @@
-// Skärmtid för det som spelas från Nedladdat i webbappen (offline.js, views/downloads.js). Servern ser inte när en
+// Skärmtid och lyssningar (längst ner) för det som spelas från Nedladdat i webbappen (offline.js, views/downloads.js). Servern ser inte när en
 // sparad fil spelas, så webben räknar själv: en post per uppspelning { id, at, seconds, audio } som växer medan den
 // spelar (en ny post efter en paus och minst varje timme). Posterna lämnas in med POST /api/screentime/offline när
 // servern svarar (server/screentime.js addOffline räknar bara varje verklig sekund en gång, även om samma post skickas
@@ -117,4 +117,37 @@ export function gate(status, plays, nowMs = Date.now(), audio = false, extra = 0
   if (!inWindow) return { ...ok, allowed: false, left: 0, reason: 'window', from: from != null ? r.from : null, to: until != null ? hhmm(until) : null };
   const left = remaining == null ? windowLeft : windowLeft == null ? Math.round(remaining) : Math.min(Math.round(remaining), windowLeft);
   return { ...ok, left };
+}
+
+// ---------- lyssningar på nedladdad musik ----------
+// Servern ser inte när en sparad låt spelas, så en lyssning { id, at } (låtens id, när den startade i Unix-sekunder)
+// sparas här (store 'dlpl.<profil-id>' i offline.js) och lämnas in med POST /api/music/plays när servern svarar. Samma
+// regler som apparna (ListenLog i apps/apple/Shared/MusicOfflineCore.swift, addListen i apps/expo/src/offlinecore.ts):
+// samma låt igen inom 30 s räknas en gång, högst 2000 väntar, högst 200 per anrop, och äldre än 60 dygn tas bort
+// (servern tar inte emot dem).
+
+/** Samma låt igen inom så många sekunder räknas en gång; högst så många lyssningar väntar */
+export const LISTEN_SAME = 30, LISTEN_KEEP = 2000;
+
+/** Läser sparade lyssningar (localStorage) – skräp och för gamla tas bort */
+export function readListens(raw, nowSec = Date.now() / 1000) {
+  return (Array.isArray(raw) ? raw : []).filter(x => x && Number.isSafeInteger(x.id) && x.id > 0 && Number.isFinite(x.at) && x.at > nowSec - KEEP_DAYS * 86400)
+    .map(x => ({ id: x.id, at: Math.floor(x.at) })).slice(-LISTEN_KEEP);
+}
+/** En lyssning till (at i Unix-sekunder). Returnerar en ny lista. */
+export function addListen(list, id, at) {
+  const l = readListens(list, at), tid = Math.floor(+id), ts = Math.floor(+at);
+  if (!(tid > 0) || !(ts > 0)) return l;
+  if (l.some(x => x.id === tid && Math.abs(x.at - ts) < LISTEN_SAME)) return l;
+  return [...l, { id: tid, at: ts }].slice(-LISTEN_KEEP);
+}
+/** Kroppen i POST /api/music/plays (de äldsta först, högst 200 – resten nästa gång), eller null när inget väntar */
+export function listenBody(list, nowSec = Date.now() / 1000) {
+  const plays = readListens(list, nowSec).slice(0, SEND_MAX);
+  return plays.length ? { plays } : null;
+}
+/** Svaret 2xx: det som skickades tas bort (servern räknar inte samma lyssning två gånger). Nya under tiden ligger kvar. */
+export function ackListens(list, sent, nowSec = Date.now() / 1000) {
+  const gone = new Set((sent || []).map(x => x.id + ':' + x.at));
+  return readListens(list, nowSec).filter(x => !gone.has(x.id + ':' + x.at));
 }

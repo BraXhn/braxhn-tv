@@ -91,30 +91,6 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** `GET /api/music/playlists/:pid/offline` finns (samma svar som albumets, med dolda låtar borttagna), en
   låt som finns i flera nedladdningar sparas en gång, och knappen finns i apparna och webben med test.
 
-### 6. Webbens nedladdade musik: lyssningar, låsskärm och sovtimer
-
-- **Vad:** *Nedladdat* i webben spelar ett album i en egen enkel spelare (`openPlayer`/`playAlbum` i
-  `web/js/views/downloads.js`: `<audio controls>` och en låtlista). Kontrollerat i Chrome 390×844 utan nät: albumet
-  spelar. Men lyssningarna lämnas aldrig in (`/api/music/plays` används inte i webben, apparna gör det), spelaren har
-  ingen `mediaSession` (nästa/föregående på telefonens låsskärm och i hörlurarna) och ingen sovtimer.
-- **Varför:** webbappen på telefonen är familjens sätt att lyssna offline på en Android-telefon utan appen; där syns
-  det tydligast att låsskärmen bara har spela/paus och att lyssningarna saknas i historiken och smarta listor.
-- **Filer:** `web/js/views/downloads.js`, `web/js/offline.js` (kön för lyssningar som skickas när nätet kommer
-  tillbaka), `web/sw.js`; förebild Expo-appens `addListen` i `apps/expo/src/offlinecore.ts`.
-- **Klart när:** lyssningar utan nät sparas och lämnas in när servern svarar (samma regler som apparna: 30 s, 60
-  dygn), låsskärmen har nästa/föregående, sovtimern finns, och det provas i `test/offline-web.test.js` i Chrome.
-
-### 7. TV-läge: fokus stannar i minispelaren efter en länk därifrån
-
-- **Vad:** med `?tv=1` och en ljudbok i minispelaren: pil ned till minispelarens länk (`#martist`, bokens författare)
-  och Enter öppnar `#/book/1`, men fokus står kvar på länken i minispelaren i stället för på *▶ Lyssna*. Kontrollerat
-  i Chrome 1920×1080 (en film från startsidan får däremot fokus på *Fortsätt från*). Kontrollera först om samma sak
-  gäller musikens länkar.
-- **Varför:** med fjärrkontroll ser det ut som att ingenting hände, och nästa Enter gör ingenting.
-- **Filer:** `web/js/router.js` (fokus efter `route()`), `web/js/ui/spatial.js`, `web/js/audio.js`.
-- **Klart när:** fokus hamnar på sidans första knapp efter en länk från minispelaren, provat med pilar och Enter i
-  `test/web-spatial.test.js`.
-
 ## Idéer
 **Från granskningen 2026-12-01 (backlogg; Chrome 153 mot testservern, sv, 1280×800, 390×844 och `?tv=1`)**
 - Borttaget ur listan ovan som redan gjort: menyn i Fortsätt titta i Android-appen (`WatchMenuCore.kt`, 1.5.3) och

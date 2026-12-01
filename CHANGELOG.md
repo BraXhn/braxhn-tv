@@ -1,6 +1,23 @@
 # Ändringar
 
 ## Ej utgiven
+- **Nedladdad musik i webben: lyssningar, låsskärmen och sovtimer.** Lyssningar på album som spelas från *Nedladdat*
+  räknades aldrig – nu sparas varje låt som börjar spela i webbläsaren med sin starttid och lämnas in med
+  `POST /api/music/plays` när servern svarar (samma regler som apparna: samma låt inom 30 s räknas en gång, äldre än
+  60 dygn tas bort), så att historiken, smarta listor och ListenBrainz/Last.fm får dem. *Nedladdat* visar hur många som
+  väntar. Telefonens låsskärm, hörlurarna och mediaknapparna har nu nästa/föregående (föregående börjar om låten efter
+  3 s), spolning och tidslinjen; ljudböcker får kapitlen som nästa/föregående och 15/30 s spolning. Månen i spelaren
+  är sovtimern (15–60 minuter eller *när låten/kapitlet tar slut*, med nedtoning) – samma timer som filmspelaren, så
+  den krockar inte med musikfältets. Musikfältet pausas när Nedladdats spelare öppnas och får tillbaka låsskärmen när
+  den stängs. Den vanliga musikspelaren (`audio.js`) återanvänds inte: den strömmar från servern och sparar kön där.
+  Bevisat i Chrome 390×844 utan nät (`test/offline-web.test.js`: knapparna, mediaknapparna, sovtimern som pausar vid
+  19,95 s av 20 utan att nästa låt startar, och lyssningarna på servern med samma tider när nätet är tillbaka; testet
+  faller på den gamla koden) och reglerna i `test/screentime-nedladdning.test.js`.
+- **TV-läge: en länk i minispelaren ger sidans huvudknapp fokus.** Enter på författaren (eller artisten) i
+  minispelaren öppnade sidan men lämnade fokus kvar på länken i minispelaren, så nästa Enter gjorde ingenting. Nu
+  räknas fokus i fälten längst ner (minispelaren, *Spela på…*, Chromecast, låttexten) som tappat efter ett sidbyte,
+  och sidans första knapp (`data-tvfocus`, t.ex. *▶ Lyssna*) får fokus – på alla sidor (`web/js/router.js`). Bevisat
+  med pilar och Enter i Chrome 1920×1080 (`test/web-smafel.test.js`, faller utan rättelsen).
 - **Windows-appens inbyggda spelare frågar *Tittar du fortfarande?*.** Förut startade nästa avsnitt i mpv hur länge som
   helst: webben räknade inte de automatiska starterna där och såg inga tangenter eller musrörelser i spelarens fönster.
   Nu räknas nästa avsnitt som startar av sig självt (när avsnittet tar slut, och när kortets nedräkning under
