@@ -68,9 +68,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 ## Idéer
 
 
-- Markera som färdig/ej påbörjad medan boken castas (Chromecast, `web/js/player/cast.js` `report`): mottagaren sparar
-  positionen var 15:e s och vid paus, så valet ångras som det gjorde i musikfältet. Kontrollera först och stoppa castningen
-  utan slutsparning när `C.cur` är samma bok/avsnitt (som `stopSpoken` i `web/js/audio.js`).
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
@@ -78,22 +75,8 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 
 **Från kvalitetsgranskningen av 1.5.2 och 1.5.3 i webben 2026-11-30 (Chrome 153, testserver, sv/en, 1280×800 och 390×844, `?tv=1`)**
-- Poddavsnittets kort i Fortsätt lyssna klipper just tiden kvar: *Testpodden · 40 m…* i både 1280 och 390 (`.s` 151 px
-  i en ruta på 125/108 px), och skärmläsarens namn (`aria-label`) saknar tiden kvar helt. Bokkorten visar ingen tid kvar.
-  `listenCard` i `web/js/ui/cards.js`.
-- Sluttiden efter midnatt säger inte att det är i morgon: 23:30 med 1 h 2 min kvar ger *slutar 00:32*. Klockslagen
-  stämmer över sommartid/vintertid (25 okt 01:30 → 02:32, 02:30 CEST → 02:32 CET, 29 mars 01:30 → 03:32) och följer
-  klockan (+2 min efter två minuter). En film på 20 s visar *Slutar 23:30 om du börjar nu* när klockan är 23:30.
-  `whenText` i `web/js/views/item.js`.
 - Musiken i paus: *Föregående*, tidslinjens pilar, Home och End behåller pausen (tiden står still 2,5 s), men *Nästa*
   startar uppspelningen (knappen blir *Pausa*, 0:00 → 0:03). Beslut: ska Nästa också behålla pausen? `web/js/audio.js`.
-- *Spela på…* från en titelsida: en enhet som "spelar" blir en undermeny med *Spela här i stället* och *Visa
-  fjärrkontrollen*, också när det bara är en pausad, återställd ljudbok (*Pausad: Testboken*). "här" läses som telefonen
-  man håller i. Förslag: *Spela {titel} där*. `web/js/player/remote.js` rad 211.
-- Boksidan i TV-läge: fokus hamnar på författarlänken, inte *▶ Lyssna* (`#bp` saknar `data-tvfocus`,
-  `web/js/views/books.js`). Inte nytt i 1.5.x.
-- CHANGELOG 1.5.3 har tre rader kvar från en sammanslagning (rad 72–74, *"lyssnar vidare). Alla tre går att ångra. Bara
-  den egna profilen …"*) som upprepar punkten om Fortsätt lyssna mitt i nästa punkt.
 - Kontrollerat utan fel: kortmenyn i Fortsätt lyssna (texter på svenska och engelska, Esc ger fokus tillbaka till ⋮,
   Ta bort flyttar fokus till nästa kort, Ångra ger tillbaka kort och serverläge); speltid och *kvar* på titelsida,
   kort och Fortsätt titta (*1 h 2 min kvar*); seriesidan räknar *2 säsonger · 5 avsnitt* utan specialavsnittet;

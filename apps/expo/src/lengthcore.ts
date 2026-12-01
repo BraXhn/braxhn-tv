@@ -30,11 +30,19 @@ export function clock(ms: number): string {
   const d = new Date(ms);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
-/** Raden under fakta för en film eller ett avsnitt: "38 min kvar · slutar 21:47" eller "Slutar 23:40 om du börjar nu" */
+/** Sluttiden (ms) som klockslag, med "i morgon" när den är efter midnatt: "21:47", "i morgon 00:32" (som webbens
+ *  endClock i web/js/core.js). Dagarna räknas i kalendern, så det stämmer även över sommartid/vintertid. */
+export function endClock(ms: number, now = Date.now()): string {
+  const a = new Date(now), b = new Date(ms);
+  const days = Math.round((+new Date(b.getFullYear(), b.getMonth(), b.getDate()) - +new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+  return days === 1 ? t('i morgon {time}', { time: clock(ms) }) : clock(ms);
+}
+/** Raden under fakta för en film eller ett avsnitt: "38 min kvar · slutar 21:47" eller "Slutar 23:40 om du börjar nu"
+ *  (efter midnatt "slutar i morgon 00:32") */
 export function whenLine(it: LengthLike, now = Date.now()): string {
   const left = leftOf(it), len = lenOf(it);
-  if (left) return `${t('{v} kvar', { v: fmtDur(left) })} · ${t('slutar {time}', { time: clock(now + left * 1000) })}`;
-  return len && !it.watched ? t('Slutar {time} om du börjar nu', { time: clock(now + len * 1000) }) : '';
+  if (left) return `${t('{v} kvar', { v: fmtDur(left) })} · ${t('slutar {time}', { time: endClock(now + left * 1000, now) })}`;
+  return len && !it.watched ? t('Slutar {time} om du börjar nu', { time: endClock(now + len * 1000, now) }) : '';
 }
 /** Seriens fakta: ["3 säsonger", "24 avsnitt", "ca 45 min per avsnitt"] – specialavsnitt bara när serien inte har annat */
 export function showFacts(it: LengthLike): string[] {

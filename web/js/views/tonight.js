@@ -389,7 +389,7 @@ function matched(body) {
     <p class="muted small">${t('<b>Spela på TV:n</b> skickar titeln till en annan webbläsare i hushållet (Spela på…). <b>Titta tillsammans</b> startar samma film för alla som är med, var och en på sin skärm.')}</p>
     <div class="row"><a class="btn ghost" href="#/tonight">${t('Nytt kvällsval')}</a></div></section>`;
   if ($('#tplay')) $('#tplay').onclick = (e) => startPlay(e.currentTarget, m.play.id, m.play.position || 0);
-  if ($('#tcast')) $('#tcast').onclick = (e) => openRemotePicker(e.currentTarget, { item: m.play.id, position: m.play.position || 0 });
+  if ($('#tcast')) $('#tcast').onclick = (e) => openRemotePicker(e.currentTarget, { item: m.play.id, title: it.title, position: m.play.position || 0 });
   matchedParty();
 }
 function matchedParty() {

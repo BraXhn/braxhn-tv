@@ -295,6 +295,14 @@ export const fmtDur = (s) => { if (!s) return ''; const m = Math.max(1, Math.rou
 export const lenOf = (it) => it?.runtime || it?.duration || 0;
 /** Tid kvar (s) av en påbörjad film eller ett påbörjat avsnitt, annars 0 */
 export const leftOf = (it) => { const l = lenOf(it), p = it && !it.watched ? resumeAt(it.position, l) : 0; return p > 0 && l > p ? l - p : 0; };
+const clockOf = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+/** Sluttiden (ms) som klockslag hh:mm (24 timmar på båda språken), med "i morgon" när den är efter midnatt:
+ *  "21:47", "i morgon 00:32". Dagarna räknas i kalendern, så det stämmer även över sommartid/vintertid. */
+export function endClock(ms, now = Date.now()) {
+  const a = new Date(now), b = new Date(ms);
+  const days = Math.round((new Date(b.getFullYear(), b.getMonth(), b.getDate()) - new Date(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+  return days === 1 ? t('i morgon {time}', { time: clockOf(b) }) : clockOf(b);
+}
 export const fmtSize = (b) => b > 1e9 ? fmtNum(b / 1e9, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' GB' : fmtNum(b / 1e6, { maximumFractionDigits: 0 }) + ' MB';
 /** Betyg med en decimal på valt språk (7,4 på svenska, 7.4 på engelska) */
 export const fmtRating = (r) => fmtNum(+r || 0, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
