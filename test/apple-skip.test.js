@@ -112,7 +112,7 @@ test('nedräkningen "Hoppar över intro… 3" med Avbryt: 3 s som webben, vänta
   const tick = body(player, 'private func tick(');
   assert.match(tick, /let plan = SkipCore\.plan\(recap: recap, intro: intro, credits: credits, auto: pb\?\.autoSkip, t: t, hasNext: item\?\.nextId != nil, done: skipDone\)/);
   assert.match(tick, /let skip = plan\.map \{ SkipKind\.title\(\$0\.kind\) \}/);
-  assert.match(tick, /if plan\?\.kind != shownSkip \{\s*shownSkip = plan\?\.kind\s*stopSkipCountdown\(\)\s*(?:\/\/.*\s*)*if let p = plan, NextCore\.autoSkips\(auto: p\.auto, toNext: p\.to == nil, still: stillDue\) \{ startSkipCountdown\(p\) \}\s*\}/);
+  assert.match(tick, /if plan\?\.kind != shownSkip \{\s*shownSkip = plan\?\.kind\s*stopSkipCountdown\(\)\s*(?:\/\/.*\s*)*if let p = plan, NextCore\.autoSkips\(auto: p\.auto, toNext: p\.to == nil, still: stillDue \|\| SleepCore\.stopsNext\(sleep\)\) \{ startSkipCountdown\(p\) \}\s*\}/);
   const start = body(player, 'fileprivate func startSkipCountdown(');
   assert.match(start, /var cd = SkipCore\.Countdown\(\)/);
   assert.match(start, /Task\.sleep\(nanoseconds: 1_000_000_000\)/);

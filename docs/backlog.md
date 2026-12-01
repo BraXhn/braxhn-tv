@@ -31,9 +31,11 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   finns sedan 2026-11-30 i webben (`stillWatchingDue` i `web/js/player/autoskip.js`), Expo-appen (`skipcore.ts`),
   Android-appen (`SkipCore.kt`, `StillWatch` i `PlayerScreen.kt`) och iPhone/iPad/Apple TV-appen (`NextCore.swift`,
   `Player.swift`); alla provar regeln mot webbens fall. Sovtimer för video: Expo-appen klar 2026-12-01
-  (`apps/expo/src/sleepcore.ts`, `test/expo-sleep.test.js`, samma val och nedtoning som webben). Kvar: sovtimer för
-  video i iPhone/Apple TV-appen (`apps/apple/Shared/Player.swift`) och Android-appen
-  (`apps/automotive/.../PlayerScreen.kt`), och
+  (`apps/expo/src/sleepcore.ts`, `test/expo-sleep.test.js`, samma val och nedtoning som webben), iPhone/iPad/Apple
+  TV-appen klar 2026-12-01 (`apps/apple/Shared/SleepCore.swift`, `Player.swift`; `Tests/SleepCoreTests.swift` kör
+  fallen i `test/fixtures/sleep.json`, som `test/apple-sleep.test.js` räknar fram med webben och Expo-appen – inte
+  kompilerat här, `apple.yml` måste köras). Kvar: sovtimer för video i Android-appen
+  (`apps/automotive/.../PlayerScreen.kt`, kan provas mot samma fixtur), och
   Windows-appens inbyggda spelare (mpv, `native-next` i `web/js/player/native.js`) frågar inte – webben ser inte
   tangenterna i mpv-fönstret, så appen måste skicka aktivitet. Inget av det är provat på riktiga enheter.
 - **Varför:** barnen somnar med iPaden och vuxna framför TV:n; då spelas avsnitt efter avsnitt hela natten, framsteget

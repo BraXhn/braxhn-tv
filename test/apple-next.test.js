@@ -38,7 +38,7 @@ test('slutet av avsnittet läser kontots val (felet: nästa avsnitt startade all
   const ended = body(player, 'private func ended()');
   assert.ok(!/if let next = item\?\.nextId \{ load\(itemId: next/.test(ended), 'ended() startar inte längre nästa avsnitt utan att fråga');
   // known: pb != nil – en nedladdad titel har ingen /playback, och då är valet inte känt
-  assert.match(ended, /switch NextCore\.end\(pb\?\.autoNext, hasNext: item\?\.nextId != nil, known: pb != nil, still: stillDue\)/);
+  assert.match(ended, /switch NextCore\.end\(pb\?\.autoNext, hasNext: item\?\.nextId != nil, known: pb != nil, still: stillDue, sleep: SleepCore\.stopsNext\(sleep\)\)/);
   assert.match(ended, /case \.close: onFinished\?\(\)/, 'inget nästa avsnitt: spelaren stängs');
   assert.match(ended, /case \.next: playNext\(auto: true\)/, '0 s: direkt');
   assert.match(ended, /case \.card\(let seconds, let auto\): showNext\(seconds, auto: auto\)/);
@@ -56,7 +56,7 @@ test('samma regler som webbens nextPlan och onEnded: av = kortet utan nedräknin
   assert.match(core, /static let longest = 60\b/);
   // Som Android-appens SkipCore.atEnd: stäng bara utan nästa avsnitt; valet av eller inte känt = kortet utan nedräkning
   const end = body(core, 'static func end(');
-  assert.match(end, /static func end\(_ n: AutoNext\?, hasNext: Bool, known: Bool = true, still: Bool = false\) -> End/);
+  assert.match(end, /static func end\(_ n: AutoNext\?, hasNext: Bool, known: Bool = true, still: Bool = false, sleep: Bool = false\) -> End \{\s*if sleep \{ return \.sleep \}/, 'sovtimern först (test/apple-sleep.test.js)');
   assert.match(end, /guard let p = plan\(n, hasNext: hasNext\) else \{ return \.close \}/);
   assert.match(end, /guard known, p\.auto else \{ return \.card\(seconds: 0, auto: false\) \}/);
   assert.match(end, /if still \{ return \.still \}\s*return p\.seconds == 0 \? \.next : \.card\(seconds: p\.seconds, auto: true\)/);
@@ -147,7 +147,7 @@ test('kortet: nedräkning varje sekund med Spela nu och Avbryt, utan nedräkning
 
 test('förvärmning av nästa avsnitt: när eftertexterna börjar och under nedräkningen, med samma fråga som uppspelningen', () => {
   const tick = body(player, 'private func tick(');
-  assert.match(tick, /if NextCore\.warmsNext\(skip: skip, nextKind: SkipKind\.next\) \{ warmNext\(\) \}/);
+  assert.match(tick, /if NextCore\.warmsNext\(skip: skip, nextKind: SkipKind\.next\), !SleepCore\.stopsNext\(sleep\) \{ warmNext\(\) \}/, 'inte när sovtimern stoppar vid slutet');
   // Eftertexterna den första minuten och bara med ett nästa avsnitt: SkipCore.plan (test/apple-skip.test.js)
   assert.match(tick, /SkipCore\.plan\(recap: recap, intro: intro, credits: credits, auto: pb\?\.autoSkip, t: t, hasNext: item\?\.nextId != nil, done: skipDone\)/);
   assert.match(read('apps', 'apple', 'Shared', 'SkipCore.swift'), /if let c = credits, c != 0, hasNext, t >= c, t < c \+ 60 \{ return mk\(\.credits, nil\) \}/, 'eftertexterna: den första minuten');

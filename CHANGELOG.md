@@ -1,6 +1,19 @@
 # Ändringar
 
 ## Ej utgiven
+- **Sovtimer i iPhone-, iPad- och Apple TV-appens videospelare.** Samma val som webbspelaren och Expo-appen: 15, 30,
+  45 eller 60 minuter, *när avsnittet (filmen) tar slut*, eller av – på iPhone och iPad under månen i spelarens
+  överkant, på Apple TV i menyn *Sovtimer* i spelarens menyrad (svep nedåt), där rubriken säger hur länge det är kvar.
+  De sista tio sekunderna tonas ljudet ner och bilden mörknar, sista minuten syns *Sovtimern pausar om … s*, sedan
+  pausas filmen 0,3 s före slutet och positionen skickas till servern direkt (Fortsätt titta börjar där). Timern följer
+  med till nästa avsnitt. *När avsnittet tar slut* stoppar i stället för nästa avsnitt: eftertexternas nedräkning
+  startar inte, nästa avsnitt förvärms inte och *Tittar du fortfarande?* behöver inte fråga; en film stannar i slutet i
+  stället för att spelaren stängs. Går en minuttimer ut medan kortet i slutet räknar ner, stannar nedräkningen och
+  kortet står kvar med *Spela nu* och *Stäng*. Timerns egen paus räknas inte som att någon rört spelaren. Musikens
+  sovtimer påverkas inte. Svenska och engelska, samma text som webben. Reglerna är `apps/apple/Shared/SleepCore.swift`;
+  `test/fixtures/sleep.json` (540 fall för tiden kvar, 194 steg, 32 slut m.m.) räknas fram med webbens `sleep.js` och
+  Expo-appens `sleepcore.ts` och kontrolleras mot båda i `test/apple-sleep.test.js` och mot appen i
+  `apps/apple/Tests/SleepCoreTests.swift` (XCTest i `apple.yml`). Inte kompilerat eller provat på en riktig enhet här.
 - **Skärmtid: midnatt som sluttid stoppar inte längre allt.** Gav extra tid en sluttid vid midnatt (till exempel
   23:00 med en timme extra) skickade servern sluttiden `00:00`, och webbens *Nedladdat* och apparna läste det som
   dygnets början: utan nät stoppades all uppspelning resten av dagen. Samma sak för en veckodag med regeln *till 00:00*

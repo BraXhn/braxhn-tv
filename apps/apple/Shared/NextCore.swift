@@ -119,11 +119,16 @@ enum NextCore {
         /// Nästa avsnitt skulle ha startat av sig självt, men kortet frågar "Tittar du fortfarande?" med Fortsätt titta
         /// och Stäng (stillWatchingDue)
         case still
+        /// Sovtimern "när avsnittet/filmen tar slut" (SleepCore.stopsNext): spelaren stannar i slutet, inget kort, ingen
+        /// fråga och inget nästa avsnitt – även en film stannar i stället för att spelaren stängs
+        case sleep
     }
 
     /// Som webbens onEnded och Android-appens SkipCore.atEnd. known = false: valet är inte känt (nedladdad titel utan
-    /// /playback). still = stillWatchingDue: frågan i stället för nedräkningen eller starten direkt.
-    static func end(_ n: AutoNext?, hasNext: Bool, known: Bool = true, still: Bool = false) -> End {
+    /// /playback). still = stillWatchingDue: frågan i stället för nedräkningen eller starten direkt. sleep =
+    /// SleepCore.stopsNext: sovtimern går först (som Expo-appens endAction).
+    static func end(_ n: AutoNext?, hasNext: Bool, known: Bool = true, still: Bool = false, sleep: Bool = false) -> End {
+        if sleep { return .sleep }
         guard let p = plan(n, hasNext: hasNext) else { return .close }
         guard known, p.auto else { return .card(seconds: 0, auto: false) }
         if still { return .still }

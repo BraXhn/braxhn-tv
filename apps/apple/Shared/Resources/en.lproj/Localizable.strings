@@ -350,3 +350,16 @@
 "%d säsonger" = "%d seasons";
 "1 avsnitt" = "1 episode";
 "ca %@ per avsnitt" = "about %@ per episode";
+/* Sovtimern i videospelaren (Player.swift, SleepCore.swift): samma engelska som webben (web/i18n/en.js) */
+"%d minuter" = "%d minutes";
+"När avsnittet tar slut" = "When the episode ends";
+"När filmen tar slut" = "When the movie ends";
+"Pausar när avsnittet tar slut" = "Pauses when the episode ends";
+"Pausar när filmen tar slut" = "Pauses when the movie ends";
+"Pausar om %d minuter" = "Pauses in %d minutes";
+"Sovtimer, %d minuter kvar" = "Sleep timer, %d minutes left";
+"Sovtimer, pausar vid slutet" = "Sleep timer, pauses at the end";
+"Sovtimern pausade uppspelningen" = "The sleep timer paused playback";
+"Sovtimern pausar om %d s" = "The sleep timer pauses in %d s";
+"Sovtimern är avstängd" = "The sleep timer is off";
+"Stäng av sovtimern" = "Turn off the sleep timer";

@@ -97,10 +97,10 @@ test('spelaren räknar automatiska starter: nedräkningen, 0 s och eftertexterna
 
 test('spelaren frågar i stället för nästa avsnitt, och eftertexterna hoppar inte då', () => {
   const ended = body(player, 'private func ended()');
-  assert.match(ended, /known: pb != nil, still: stillDue\)/);
+  assert.match(ended, /known: pb != nil, still: stillDue, sleep: SleepCore\.stopsNext\(sleep\)\)/);
   assert.match(ended, /case \.still: showStill\(\)/);
   assert.match(player, /fileprivate var stillDue: Bool \{ NextCore\.stillWatchingDue\(pb\?\.autoNext, streak\) \}/);
-  assert.match(body(player, 'private func tick('), /if let p = plan, NextCore\.autoSkips\(auto: p\.auto, toNext: p\.to == nil, still: stillDue\) \{ startSkipCountdown\(p\) \}/);
+  assert.match(body(player, 'private func tick('), /if let p = plan, NextCore\.autoSkips\(auto: p\.auto, toNext: p\.to == nil, still: stillDue \|\| SleepCore\.stopsNext\(sleep\)\) \{ startSkipCountdown\(p\) \}/);
   const still = body(player, 'fileprivate func showStill()');
   assert.match(still, /nextAuto = false\s*stillAsk = true\s*nextIn = 0/, 'kortet utan nedräkning');
   assert.ok(!/warmNext|playNext|load\(/.test(still), 'inget startar eller förvärms av sig självt');

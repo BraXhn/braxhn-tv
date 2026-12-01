@@ -87,6 +87,16 @@ final class PlayerController: ObservableObject {
     /// Kontots val att hoppa över av sig själv (SkipCore): "Hoppar över intro… 3" medan nedräkningen går, med Avbryt.
     /// nil = ingen nedräkning
     @Published private(set) var skipNotice: String?
+    /// Sovtimern (SleepCore, som webben och Expo-appen). Följer med till nästa avsnitt i samma spelare; en ny spelare
+    /// börjar utan timer. sleepLabel = knappens text (nil = av), sleepCountdown = sekunderna som syns sista minuten,
+    /// sleepDim = hur mörk bilden är under nedtoningen (0–0,75), sleepNote = ett kort besked som VoiceOver läser upp.
+    @Published private(set) var sleep = SleepCore.off
+    @Published private(set) var sleepLabel: SleepCore.Label?
+    @Published private(set) var sleepCountdown: Int?
+    @Published private(set) var sleepDim = 0.0
+    @Published private(set) var sleepNote: String? {
+        didSet { if let n = sleepNote, n != oldValue { UIAccessibility.post(notification: .announcement, argument: n) } }
+    }
 
     private let model: AppModel
     private var item: MediaItem?
@@ -168,6 +178,10 @@ final class PlayerController: ObservableObject {
     private var lastSeen: SeekCore.Sample?
     /// Avsnittet har spelat klart (spelarens egen paus i slutet räknas inte som aktivitet)
     private var atEnd = false
+    /// Sovtimerns mätning var 0,25 s medan den är på, volymen före nedtoningen och beskedet som försvinner efter 4 s
+    private var sleepTask: Task<Void, Never>?
+    private var sleepBase: Float?
+    private var sleepNoteTask: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -211,6 +225,8 @@ final class PlayerController: ObservableObject {
         generation += 1
         let gen = generation
         AudioFocus.willPlay(.video)
+        // Sovtimern följer med till nästa avsnitt (en minuttimer räknar vidare från samma klockslag)
+        carrySleep()
         let stopping = stopReporting()
         // Tiden kvar direkt: appens senast kända status och tiden som räknats utan nät (iPhone/iPad sparar serverns
         // svar, OfflineScreen); serverns svar tar över efter tio sekunder. Apple TV sparar inget: förra avsnittets står kvar.
@@ -607,10 +623,12 @@ final class PlayerController: ObservableObject {
             stopSkipCountdown()
             // Eftertexterna när "Tittar du fortfarande?" är på tur: bara knappen, avsnittet spelar klart och frågan
             // kommer i slutet (som webben)
-            if let p = plan, NextCore.autoSkips(auto: p.auto, toNext: p.to == nil, still: stillDue) { startSkipCountdown(p) }
+            // Samma sak när sovtimern väntar på slutet: avsnittet spelar klart och spelaren stannar där
+            if let p = plan, NextCore.autoSkips(auto: p.auto, toNext: p.to == nil, still: stillDue || SleepCore.stopsNext(sleep)) { startSkipCountdown(p) }
         }
-        // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu, som webben
-        if NextCore.warmsNext(skip: skip, nextKind: SkipKind.next) { warmNext() }
+        // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu, som webben – inte när sovtimern stoppar
+        // vid slutet
+        if NextCore.warmsNext(skip: skip, nextKind: SkipKind.next), !SleepCore.stopsNext(sleep) { warmNext() }
         // Tittarstatus var 10:e sekund
         if reporting, Date().timeIntervalSince(lastReport) > 10, t > 1, let id = currentId {
             lastReport = Date()
@@ -652,13 +670,15 @@ final class PlayerController: ObservableObject {
     /// Avsnittet är slut: kontots val Spela nästa avsnitt automatiskt (autoNext i /playback, NextCore.end). Inget
     /// nästa avsnitt: spelaren stängs. På och 0 s: nästa direkt. På: kortet "Nästa avsnitt om N s". Av, eller inte känt
     /// (nedladdad titel, ingen /playback): kortet "Nästa avsnitt" utan nedräkning. Har nästa avsnitt startat av sig
-    /// självt för många gånger i rad (eller rörde ingen något på länge): kortet "Tittar du fortfarande?".
+    /// självt för många gånger i rad (eller rörde ingen något på länge): kortet "Tittar du fortfarande?". Sovtimern
+    /// "när avsnittet tar slut" går först: spelaren stannar i slutet (pausen kommer oftast redan 0,3 s före).
     private func ended() {
         guard !closed, nextIn == nil else { return }
         atEnd = true
         stopSkipCountdown()
         stopReporting()
-        switch NextCore.end(pb?.autoNext, hasNext: item?.nextId != nil, known: pb != nil, still: stillDue) {
+        switch NextCore.end(pb?.autoNext, hasNext: item?.nextId != nil, known: pb != nil, still: stillDue, sleep: SleepCore.stopsNext(sleep)) {
+        case .sleep: sleepStopped(note: true)
         case .close: onFinished?()
         case .next: playNext(auto: true)
         case .card(let seconds, let auto): showNext(seconds, auto: auto)
@@ -704,6 +724,10 @@ final class PlayerController: ObservableObject {
         nextTask = nil
         skipTask?.cancel()
         skipTask = nil
+        sleepTask?.cancel()
+        sleepTask = nil
+        sleepNoteTask?.cancel()
+        sleepNoteTask = nil
         onFinished = nil
         stopReporting()
         clearPrerollObservers()
@@ -775,6 +799,16 @@ struct PlayerVC: UIViewControllerRepresentable {
                 UIAction(title: L("Tydligare dialog"), state: ctrl.dialog ? .on : .off) { _ in ctrl.toggleDialog() }
             ]))
         }
+        // Sovtimern (SleepCore): rubriken säger hur länge det är kvar, "när … tar slut" är markerat när det gäller
+        var sleepItems: [UIMenuElement] = SleepCore.minutes.map { m -> UIMenuElement in
+            UIAction(title: String(format: L("%d minuter"), m)) { _ in ctrl.setSleep(.minutes(m)) }
+        }
+        sleepItems.append(UIAction(title: ctrl.sleepIsEpisode ? L("När avsnittet tar slut") : L("När filmen tar slut"),
+                                   state: SleepCore.stopsNext(ctrl.sleep) ? .on : .off) { _ in ctrl.setSleep(.end) })
+        if SleepCore.on(ctrl.sleep) {
+            sleepItems.append(UIAction(title: L("Stäng av sovtimern"), image: UIImage(systemName: "xmark"), attributes: .destructive) { _ in ctrl.setSleep(.off) })
+        }
+        menus.append(UIMenu(title: ctrl.sleepTitle, image: UIImage(systemName: SleepCore.on(ctrl.sleep) ? "moon.zzz.fill" : "moon.zzz"), children: sleepItems))
         vc.transportBarCustomMenuItems = menus
         #endif
     }
@@ -839,6 +873,10 @@ struct PlayerContent: View {
                 PlayerVC(player: ctrl.player, skipTitle: ctrl.skipTitle, onSkip: { ctrl.skip() }, ctrl: ctrl)
                     .ignoresSafeArea()
             }
+            // Sovtimern: bilden mörknar de sista tio sekunderna (ljudet tonas ner i PlayerController.sleepStep)
+            if ctrl.sleepDim > 0 {
+                Color.black.opacity(ctrl.sleepDim).ignoresSafeArea().allowsHitTesting(false)
+            }
             // Undertexter ritas av appen (fungerar för alla lägen, även direktuppspelning)
             VStack {
                 Spacer()
@@ -865,6 +903,15 @@ struct PlayerContent: View {
                         leftPill(ScreenLeftCore.texts(l, compact: sizeClass == .compact, tr: L).pill, low: l.warn)
                     }
                     Text(ctrl.status).font(.caption2).foregroundStyle(.secondary)
+                    // Sovtimern (månen): 15–60 minuter, när avsnittet/filmen tar slut, eller av (SleepCore)
+                    Menu { SleepChoices(ctrl: ctrl) } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: SleepCore.on(ctrl.sleep) ? "moon.zzz.fill" : "moon.zzz").font(.title3)
+                            if let s = ctrl.sleepShort { Text(s).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1) }
+                        }
+                        .padding(10).background(.ultraThinMaterial, in: Capsule())
+                    }
+                    .accessibilityLabel(ctrl.sleepTitle)
                     if ctrl.audioTracks.count > 1 || !ctrl.subtitleTracks.isEmpty || !ctrl.chapters.isEmpty || ctrl.canComfort {
                         Menu {
                             if ctrl.audioTracks.count > 1 {
@@ -972,6 +1019,18 @@ struct PlayerContent: View {
                 }
                 .allowsHitTesting(false)
             }
+            // Sovtimern: nedräkningen sista minuten (syns även när reglagen är dolda) och korta besked
+            if let text = sleepText, ctrl.error == nil, ctrl.stopNotice == nil {
+                VStack {
+                    Text(text)
+                        .font(.headline).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .background(Color.black.opacity(0.7), in: Capsule())
+                        .padding(.top, warnTop + (ctrl.screenLeft?.warn == true ? 52 : 0))
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+            }
             // Avsnittet är slut: nästa avsnitt om N s, med Spela nu och Avbryt, eller "Tittar du fortfarande?" (NextCore)
             if let n = ctrl.nextIn, ctrl.error == nil, ctrl.stopNotice == nil {
                 NextCard(seconds: n, auto: ctrl.nextAuto, still: ctrl.stillAsk, episode: ctrl.upNext, play: { ctrl.playNext() }, cancel: { ctrl.cancelNext() })
@@ -1014,6 +1073,12 @@ struct PlayerContent: View {
     }
 
     static func fmt(_ s: Double) -> String { formatTime(s) }
+
+    /// Sovtimerns rad: nedräkningen sista minuten, annars beskedet (nil = inget)
+    private var sleepText: String? {
+        if let n = ctrl.sleepCountdown { return String(format: L("Sovtimern pausar om %d s"), n) }
+        return ctrl.sleepNote
+    }
 
     /// Varningens färg (som Android-appens LowTime och webbens .low)
     static let lowTime = Color(red: 1, green: 0.78, blue: 0.35)
@@ -1681,5 +1746,162 @@ extension PlayerController {
     fileprivate func stopReplaced(_ id: Int, _ url: String) {
         guard let pid = SeekCore.pidOf(url) else { return }
         Task { [model] in _ = try? await model.post("/api/stream/\(id)/stop?pid=\(pid)&replaced=1") }
+    }
+}
+
+// MARK: - Sovtimern (SleepCore)
+
+extension PlayerController {
+    /// Valet i spelaren (månen): minuter, när avsnittet/filmen tar slut, eller av. Valet är ett tryck (aktivitet).
+    func setSleep(_ c: SleepCore.Choice) {
+        noteActivity()
+        restoreSleepVolume()
+        applySleep(SleepCore.set(c, now: SleepCore.now()))
+        // Eftertexternas nedräkning till nästa avsnitt gäller inte längre
+        if SleepCore.stopsNext(sleep), skipTitle == SkipKind.next, skipNotice != nil { stopSkipCountdown() }
+        switch c {
+        case .off: showSleepNote(L("Sovtimern är avstängd"))
+        case .end: showSleepNote(sleepIsEpisode ? L("Pausar när avsnittet tar slut") : L("Pausar när filmen tar slut"))
+        case .minutes(let m): showSleepNote(String(format: L("Pausar om %d minuter"), m))
+        }
+    }
+
+    /// Avsnitt eller film (texterna i valet, som webben)
+    var sleepIsEpisode: Bool { item?.isEpisode ?? false }
+
+    /// Knappens namn för skärmläsaren och menyns rubrik på Apple TV, som webben
+    var sleepTitle: String {
+        switch sleepLabel {
+        case .minutes(let m): return String(format: L("Sovtimer, %d minuter kvar"), m)
+        case .end: return L("Sovtimer, pausar vid slutet")
+        case nil: return L("Sovtimer")
+        }
+    }
+
+    /// Knappens korta text: "12 min", "slut" eller inget (av)
+    var sleepShort: String? {
+        switch sleepLabel {
+        case .minutes(let m): return String(format: L("%d min"), m)
+        case .end: return L("slut")
+        case nil: return nil
+        }
+    }
+
+    /// Ny titel i samma spelare (nästa avsnitt): timern följer med, en minuttimer som gått ut stängs av
+    fileprivate func carrySleep() {
+        let s = SleepCore.carry(sleep, now: SleepCore.now())
+        if s != sleep { restoreSleepVolume(); applySleep(s) }
+    }
+
+    /// Nytt läge: mätningen var 0,25 s startar (eller stoppas) och knappen visar det
+    private func applySleep(_ s: SleepCore.State) {
+        sleep = s
+        sleepTask?.cancel()
+        sleepTask = nil
+        guard SleepCore.on(s), !closed else {
+            sleepLabel = nil
+            sleepCountdown = nil
+            sleepDim = 0
+            return
+        }
+        sleepStep()
+        sleepTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, let self, !self.closed, SleepCore.on(self.sleep) else { return }
+                self.sleepStep()
+            }
+        }
+    }
+
+    /// Ett steg: nedtoning av ljud och bild, nedräkningen sista minuten och pausen (SleepCore.tick). Pausad: nedtoningen
+    /// väntar, men minuttimern går ändå.
+    private func sleepStep() {
+        let t = player.currentTime().seconds
+        let d = player.currentItem?.duration.seconds ?? .nan
+        // Längden: serverns (en omkodning växer medan den spelar), annars spelarens. Trailers i bio-läget: inte filmen
+        let dur = prerollTitle != nil ? 0 : duration > 0 ? duration : (d.isFinite ? d : 0)
+        let k = SleepCore.tick(sleep, now: SleepCore.now(), pos: t, dur: dur, rate: Double(player.rate), paused: player.rate == 0)
+        if k.fade < 1 {
+            if sleepBase == nil { sleepBase = player.volume }
+            player.volume = max(0, min(1, (sleepBase ?? 1) * Float(k.fade)))
+        } else {
+            restoreSleepVolume()
+        }
+        if k.stop { sleepExpired(); return }
+        let dim = SleepCore.dim(k.fade)
+        if sleepLabel != k.label { sleepLabel = k.label }
+        if sleepCountdown != k.countdown { sleepCountdown = k.countdown }
+        if sleepDim != dim { sleepDim = dim }
+    }
+
+    /// Tiden är ute (eller 0,3 s kvar av avsnittet med "när avsnittet tar slut"): pausa och spara positionen, stoppa
+    /// nedräkningen till nästa avsnitt (eftertexternas och kortets – annars startar nästa avsnitt fast man somnat) och
+    /// stäng av timern. Pausen är appens egen (markSelf): den räknas inte som att någon rört spelaren, så räkningen till
+    /// "Tittar du fortfarande?" börjar inte om.
+    private func sleepExpired() {
+        let was = player.rate != 0
+        let counting = nextIn != nil && nextAuto
+        if was {
+            markSelf()
+            player.pause()
+            saveSleepPosition()
+        }
+        stopSkipCountdown()
+        if counting {
+            nextTask?.cancel()
+            nextTask = nil
+            nextAuto = false
+        }
+        sleepStopped(note: was || counting)
+    }
+
+    /// Timern stängs av (note: "Sovtimern pausade uppspelningen")
+    fileprivate func sleepStopped(note: Bool) {
+        restoreSleepVolume()
+        applySleep(SleepCore.off)
+        if note { showSleepNote(L("Sovtimern pausade uppspelningen")) }
+    }
+
+    /// Positionen till servern direkt efter pausen (Fortsätt titta börjar där), inte först när spelaren stängs
+    private func saveSleepPosition() {
+        guard reporting, let id = currentId else { return }
+        let t = player.currentTime().seconds
+        guard t.isFinite, t > 1 else { return }
+        lastReport = Date()
+        model.reportProgress(id: id, position: t, duration: duration)
+    }
+
+    /// Volymen tillbaka efter nedtoningen
+    private func restoreSleepVolume() {
+        guard let b = sleepBase else { return }
+        sleepBase = nil
+        player.volume = b
+    }
+
+    /// Ett kort besked i fyra sekunder (som webbens toast)
+    private func showSleepNote(_ text: String) {
+        sleepNote = text
+        sleepNoteTask?.cancel()
+        sleepNoteTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard !Task.isCancelled, let self, self.sleepNote == text else { return }
+            self.sleepNote = nil
+        }
+    }
+}
+
+/// Sovtimerns val på iPhone/iPad (menyn under månen), som webbens ruta. Apple TV: menyn i spelarens menyrad (PlayerVC).
+struct SleepChoices: View {
+    @ObservedObject var ctrl: PlayerController
+
+    var body: some View {
+        ForEach(SleepCore.minutes, id: \.self) { m in
+            Button(String(format: L("%d minuter"), m)) { ctrl.setSleep(.minutes(m)) }
+        }
+        Button(ctrl.sleepIsEpisode ? L("När avsnittet tar slut") : L("När filmen tar slut")) { ctrl.setSleep(.end) }
+        if SleepCore.on(ctrl.sleep) {
+            Button(L("Stäng av sovtimern"), role: .destructive) { ctrl.setSleep(.off) }
+        }
     }
 }

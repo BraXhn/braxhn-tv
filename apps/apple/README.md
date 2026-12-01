@@ -36,6 +36,16 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   paus och spolning (inte appens egna spolningar eller spelarens paus i slutet) och när spelaren öppnas. Reglerna:
   `NextCore.stillWatchingDue` och `NextCore.Streak`, testade i `Tests/NextCoreTests.swift` (samma fall som webben)
   och `test/apple-still-watching.test.js`
+- sovtimer för video, som webben och Expo-appen: månen i spelarens överkant (iPhone/iPad) eller menyn *Sovtimer* i
+  spelarens menyrad (Apple TV, svep nedåt) ger 15, 30, 45 eller 60 minuter, *när avsnittet (filmen) tar slut*, eller
+  av. De sista tio sekunderna tonas ljudet ner och bilden mörknar, sista minuten syns *Sovtimern pausar om … s*, sedan
+  pausas filmen 0,3 s före slutet och positionen sparas (Fortsätt titta börjar där). Timern följer med till nästa
+  avsnitt i samma spelare. *När avsnittet tar slut* stoppar i stället för nästa avsnitt: eftertexterna hoppar inte,
+  nästa avsnitt förvärms inte och *Tittar du fortfarande?* behöver inte fråga. Går en minuttimer ut medan kortet i
+  slutet räknar ner stannar nedräkningen. Timerns egen paus räknas inte som att någon rört spelaren. Musikens och
+  talets sovtimer (`SleepTimer` i `Listening.swift`) är en egen och påverkas inte. Reglerna: `Shared/SleepCore.swift`,
+  testade i `Tests/SleepCoreTests.swift` mot `test/fixtures/sleep.json` (samma fall som webben och Expo-appen,
+  `test/apple-sleep.test.js`)
 - skärmtiden kvar i spelaren, som webben, Android- och Expo-appen: för en profil med skärmtid och en gräns i dag visar
   iPhone och iPad *12 min kvar idag* i spelarens överkant (*⏱ 12 min kvar* på en smal skärm), Apple TV när filmen är
   pausad, och de sista fem minuterna syns *Skärmtiden tar slut om 4 min* hela tiden. VoiceOver läser upp varningen när
@@ -232,8 +242,9 @@ Workflowet `.github/workflows/apple.yml` kompilerar båda målen på GitHubs mac
 
 Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärnorna; i dag musikens kö
 (`Shared/MusicQueueCore.swift`, testerna i `Tests/MusicQueueCoreTests.swift`), speltiden före start
-(`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`) och nästa avsnitt med *Tittar du fortfarande?*
-(`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`). Workflowet kör det i jobbet *Rena
+(`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`), nästa avsnitt med *Tittar du fortfarande?*
+(`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`) och videons sovtimer (`Shared/SleepCore.swift`,
+`Tests/SleepCoreTests.swift`, som läser `test/fixtures/sleep.json` i repot). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 
