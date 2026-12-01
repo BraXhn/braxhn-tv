@@ -33,10 +33,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - Låttexter: karaokeläget med ordtider finns bara i webben (servern skickar `words`, apparna läser dem inte).
 - Musik: spellistor går inte att ladda ner (ingen `/offline` för spellistor på servern).
 - iPhone-appen: en låt som misslyckas i nedladdningen tar bort hela albumet (`fileFailed`/`drop` i `OfflineAudio.swift`).
-- Server: säkerhetskopian kl. 03 (`VACUUM INTO` i `activity.js` `backupNow`) körs synkront och stoppar händelseslingan
-  medan den kopierar.
-- En servermodul som importeras utan `CONFIG_DIR` utanför `node --test` uppgraderar `/config` tyst (skyddet i
-  `server/db.js` gäller bara med `NODE_TEST_CONTEXT`).
 
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
@@ -246,6 +242,15 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   10 s, paus 0,3 s före slutet, följer med till nästa avsnitt, och nästa avsnitt startar inte när timern gått ut.
   Regeln i `Logik/SleepCore.cs`, xUnit-testet `SleepCoreTest` kör alla fall i `test/fixtures/sleep.json`
   (`test/windows-sleep.test.js`). Inte provat på en riktig Windows-dator (står under *Bara Anton kan göra*).
+- 2026-12-01: Säkerhetskopian kl. 03 och en stor WAL-fil stoppar inte längre händelseslingan (förut en rad under
+  *Idéer*), gren `team/server-backup-2026-12-01`. `backupNow` körs i en egen tråd med en egen anslutning
+  (`inWorker`/`db-worker.js`); `checkWal` stänger av de automatiska kontrollpunkterna över 8 MB och låter tråden föra
+  över (och korta) WAL-filen. Kopia 412 MB: 0,76 s stillastående → 2 ms; WAL 413 MB: 0,92 s → 0–1 ms; i testet
+  200 MB 447 ms → 6–12 ms och WAL 206 MB 344–564 ms → 6–48 ms, kopian klarar `integrity_check`
+  (`test/db-backup.test.js`).
+- 2026-12-01: En servermodul som importeras utan `CONFIG_DIR` utanför `node --test` rör inte längre `/config` (förut
+  en rad under *Idéer*), samma gren: bara `server/index.js` får `/config` utan att den anges (`server/configdir.js`),
+  annars stoppar `db.js`/`logs.js` innan något skrivs (`test/hygiene.test.js`).
 - 2026-12-01: En låst databas fryser inte längre servern (förut punkt 4 i *Näst på tur*), gren
   `team/server-las-2026-12-01`. Kort `busy_timeout` (100 ms) när servern svarar, och framsteg, lyssningar, skärmtid och
   statistik köas (`later` i `server/db.js`) och skrivs när låset släpper. Ett annat program höll skrivlåset i 4 s:
