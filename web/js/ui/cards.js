@@ -188,11 +188,12 @@ export function listenCard(x, i) {
   const pod = x.type === 'podcast', key = `${pod ? 'podcast' : 'book'}:${+x.id}`;
   LISTEN.set(key, x);
   const sub = pod ? x.podcastTitle || '' : x.author || '';
-  const left = pod && x.duration ? ` ${t('· {v} kvar', { v: fmtDur(Math.max(0, x.duration - x.position)) })}` : '';
+  // Poddavsnitt: tiden kvar på en egen rad – efter poddens namn kortades den av ("Testpodden · 40 m…" i 108–125 px kort)
+  const left = pod && x.duration ? t('{v} kvar', { v: fmtDur(Math.max(0, x.duration - x.position)) }) : '';
   const prog = x.duration && x.position ? `<div class="prog"><i style="width:${Math.min(100, x.position / x.duration * 100)}%"></i></div>` : '';
   return `<div class="card mcard lcard" data-listen="${key}"><a class="clink" href="${pod ? `#/podcast/${+x.podcast}` : `#/book/${+x.id}`}"${pod ? ` data-lpod="${+i}"` : ''}
-    aria-label="${esc(t('Fortsätt lyssna: {title}, {v}', { title: x.title || '', v: sub }))}">${pod ? podCover({ id: x.podcast, image: x.image }) : bookCover(x)}${prog}
-    <div class="t">${esc(x.title || '')}</div><div class="s">${esc(sub + left)}</div></a>
+    aria-label="${esc(t('Fortsätt lyssna: {title}, {v}', { title: x.title || '', v: [sub, left].filter(Boolean).join(', ') }))}">${pod ? podCover({ id: x.podcast, image: x.image }) : bookCover(x)}${prog}
+    ${textLines(x.title || '', sub, left)}</a>
     <div class="ov sq"><button type="button" class="cmenu" aria-haspopup="menu" aria-expanded="false" aria-label="${t('Fler åtgärder för {name}', { name: esc(x.title || '') })}" title="${t('Fler åtgärder')}"><span aria-hidden="true">⋮</span></button></div></div>`;
 }
 // ---------- e-böcker och serietidningar (startsidan, sökningen och views/ebooks.js) ----------

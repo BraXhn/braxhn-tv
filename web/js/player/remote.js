@@ -190,14 +190,19 @@ async function onCommand(c) {
 // ---------- styrande: välj enhet ----------
 const devLabel = (d) => d.mine ? d.name : `${d.name} (${d.user})`;
 const devHint = (d) => d.playing ? `${d.playing.paused ? t('Pausad') : t('Spelar')}: ${d.playing.title}` : '';
+/** Undermenyns val för en enhet som redan spelar: "Spela Alfa på Vardagsrummet i stället för Testboken" */
+export const insteadLabel = (d, title) => title
+  ? t('Spela {title} på {name} i stället för {v}', { title, name: d.name, v: d.playing?.title || '' })
+  : t('Spela på {name} i stället för {v}', { name: d.name, v: d.playing?.title || '' });
 // Medan menyn är öppen frågas servern igen, så att en TV eller dator som ansluter under tiden dyker upp (en nyss
 // öppnad flik ansluter först när sidan är ritad, och efter en omstart av servern tar det några sekunder)
 const SEARCH = 5000, POLL = 1500, POLL_MAX = 5 * 60e3;
 /**
  * "Spela på…": lista över hushållets anslutna webbläsare (uppdateras medan menyn är öppen).
  * @param {HTMLElement} anchor
- * @param {{ item?: number, position?: number, audio?: string, sub?: string, fromPlayer?: boolean }} [o]
- *   item = titeln som ska spelas där (utan: bara fjärrkontrollen); fromPlayer = stäng den egna spelaren efteråt
+ * @param {{ item?: number, title?: string, position?: number, audio?: string, sub?: string, fromPlayer?: boolean }} [o]
+ *   item = titeln som ska spelas där (utan: bara fjärrkontrollen), title = dess namn i menyn; fromPlayer = stäng den egna
+ *   spelaren efteråt
  */
 export async function openRemotePicker(anchor, o = {}) {
   if (!R.es) startRemote();
@@ -208,8 +213,10 @@ export async function openRemotePicker(anchor, o = {}) {
   const build = () => {
     const items = others.map(d => {
       const go = () => o.item ? sendPlay(d, o) : controlDevice(d);
+      // Spelar enheten redan något (också en pausad bok): säg vad som spelas där och vad det byts mot – "här" lästes
+      // som telefonen man håller i
       if (o.item && d.playing) return { label: devLabel(d), hint: devHint(d), icon: '📺', submenu: [
-        { label: t('Spela här i stället'), icon: '▶', onSelect: go }, { label: t('Visa fjärrkontrollen'), icon: '⏯', onSelect: () => controlDevice(d) }] };
+        { label: insteadLabel(d, o.title), icon: '▶', onSelect: go }, { label: t('Visa fjärrkontrollen'), icon: '⏯', onSelect: () => controlDevice(d) }] };
       return { label: devLabel(d), hint: devHint(d), icon: '📺', onSelect: go };
     });
     if (!items.length) items.push(Date.now() - t0 < SEARCH ? { label: t('Letar efter enheter …'), icon: '⋯', disabled: true }

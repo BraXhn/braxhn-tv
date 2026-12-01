@@ -1,6 +1,29 @@
 # Ändringar
 
 ## Ej utgiven
+- **Sovtimern stoppar nästa avsnitt även när tiden går ut på kortet i slutet.** Gick en minuttimer (15–60 minuter) ut
+  medan kortet i slutet av ett avsnitt räknade ner till nästa avsnitt, stängdes bara timern av och nästa avsnitt
+  startade ändå – utan timer. Nu stoppas nedräkningen (också eftertexternas), kortet står kvar med *Spela nu* och
+  *Stäng*, och meddelandet *Sovtimern pausade uppspelningen* visas, som Expo-appen gör. Sovtimerns ruta säger
+  *avsnittet pausas* för ett avsnitt i stället för alltid *filmen pausas* (svenska och engelska). `web/js/player/sleep.js`
+  (`onExpire`), `test/web-sleep-next.test.js` och `test/web-next-card.test.js` (Chrome), som faller före rättningen.
+- **Småfel i webben från granskningen 2026-11-30.**
+  - Poddavsnittets kort i Fortsätt lyssna klippte tiden kvar (*Testpodden · 40 m…* i både 1280 och 390 px). Nu står
+    *40 min kvar* på en egen rad under poddens namn, och skärmläsarens namn för kortet har tiden kvar.
+  - Sluttiden efter midnatt säger *i morgon*: 23:30 med 1 h 2 min kvar ger *slutar i morgon 00:32* (engelska *ends
+    tomorrow at 00:32*), och *Slutar i morgon 00:32 om du börjar nu*. Dagen räknas i kalendern, så det stämmer över
+    sommartid/vintertid och månads- och årsskiften. Samma regel i Expo-appen (`endClock` i `web/js/core.js` och
+    `apps/expo/src/lengthcore.ts`, jämförs fall för fall i `test/expo-length.test.js`).
+  - *Spela på…*: en enhet som redan spelar något (också en pausad, återställd ljudbok) hade undermenyn *Spela här i
+    stället*, och "här" lästes som telefonen man håller i. Nu står det vad som spelas och var: *Spela Alfa på
+    Vardagsrummet i stället för Mio min Mio*.
+  - Boksidan i TV-läge (`?tv=1`) ger fokus till *▶ Lyssna*/*▶ Fortsätt* i stället för författarlänken.
+  - Markeras en ljudbok eller ett poddavsnitt som färdigt eller ej påbörjat (eller tas bort ur Fortsätt lyssna) medan
+    det castas till Chromecast, stoppas castningen utan att spara, som `stopSpoken` gör med ljudspelaren. Förut sparade
+    mottagaren positionen igen inom 10 s eller vid paus och valet ångrades. Logiken provad i `test/web-cast-stop.test.js`,
+    inte mot en riktig Chromecast.
+  - CHANGELOG: tre upprepade rader från en sammanslagning under 1.5.3 är borttagna.
+  - `test/web-smafel.test.js` (Chrome, svenska och engelska, 1280×800 och 390×844) faller före rättningen.
 - **En titel vars fil saknas ger ett begripligt fel i stället för *Internt fel*.** Titelsidan för en film eller ett
   avsnitt utan sökväg gav 500 (`path.basename` på `null`), och uppspelningen, originalfilen och HLS-strömmarna likaså.
   Nu visas titelsidan (`file` är `null`), och uppspelning ger 404 med *Filen finns inte längre – kör en ny skanning av
@@ -124,9 +147,6 @@
   Seriernas median räknas i en fråga per lista och sparas en stund i minnet: hela biblioteket med 3 000 serier ×
   30 avsnitt tar 55 ms (46 ms före ändringen), första gången efter en skanning 170 ms. `test/runtime.test.js`,
   docs/api.md.
-  lyssnar vidare). Alla tre går att ångra. Bara den egna profilen påverkas. Servern gör jobbet, så apparnas hylla
-  Fortsätt lyssna följer också valen. Nya anrop `POST /api/audiobooks/book/:bid/watched` och `…/continue` (och samma för
-  `/api/podcasts/episodes/:eid`) med samma kroppar som filmernas, se docs/api.md. `test/listen-actions.test.js`.
 - **Android-appen (Google TV, bilen, telefonen): menyn i Fortsätt lyssna.** Varje ljudbok och poddavsnitt i hyllan
   har en knapp ⋮ under kortet (och långtryck på kortet) med *Markera som färdig*, *Markera som ej påbörjad* och *Ta bort
   från Fortsätt lyssna*. Kortet försvinner direkt, startsidan laddas om och en rad överst i hyllan säger vad som hände,

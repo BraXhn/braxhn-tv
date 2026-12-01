@@ -11,9 +11,13 @@ import { serverFxParams } from './comfort.js';
 import { M, spokenPos, stopAudio } from '../audio.js';
 import { audioLabel, subLabel } from '../ui/tracklabel.js';
 import '../ui/bars.js'; // Chromecast-fältet staplas med de andra fälten längst ner
+import { provide } from '../lazy.js';
+import * as self from './cast.js';
+provide('cast', self); // stopSpoken i lazy.js når modulen härifrån
 
 export let castReady = false;
-const C = { ctx: null, player: null, ctrl: null, cur: null, lastPos: 0, lastSent: 0, queued: new Set(), skipPlayed: null };
+// drop: bok/avsnitt ("book:12") som markerats som färdig/ej påbörjad medan det castades – följs inte igen förrän något laddas
+const C = { ctx: null, player: null, ctrl: null, cur: null, lastPos: 0, lastSent: 0, queued: new Set(), skipPlayed: null, drop: '' };
 const SEND_EVERY = 10000;
 const origin = () => status.publicUrl || location.origin;
 
@@ -62,8 +66,12 @@ const curOf = (mi) => mi?.customData?.bx === 1 ? { ...mi.customData, key: `${mi.
 /** Position i titeln: filens början i en ljudbok (offset) + ev. startpunkt i en omkodad ström (ss) + mottagarens tid */
 const pos = () => (C.cur?.offset || 0) + (C.cur?.ss || 0) + (C.player?.currentTime || 0);
 function mediaChanged() { adopt(curOf(C.player.mediaInfo)); }
+/** Titeln som mottagaren säger att den spelar, om den ska följas: inte boken/avsnittet som just stoppades (stopCastFor) –
+ *  mottagarens händelser kan komma efter stoppet och skulle annars börja spara positionen igen */
+export const followable = (state, next) => next && state.drop && state.drop === `${next.kind}:${next.id}` ? null : next;
 /** Byt titel som följs: spara den förra (sista kända positionen) och börja följa den nya */
 function adopt(next, at) {
+  next = followable(C, next);
   if (next?.key === C.cur?.key) { if (next) C.cur = next; return paint(); }
   if (C.cur) report(C.cur, C.lastPos, true);
   C.cur = next; C.lastPos = next ? at ?? pos() : 0; C.lastSent = Date.now();
@@ -144,7 +152,7 @@ export async function castItem(it, position, opts = {}) {
   const req = new chrome.cast.media.LoadRequest(m.info);
   req.currentTime = position || 0; req.autoplay = true;
   if (m.active.length) req.activeTrackIds = m.active;
-  C.queued.clear();
+  C.queued.clear(); C.drop = '';
   try {
     await sess.loadMedia(req);
     if (!opts.quiet) toast(t('Spelas på ') + sess.getCastDevice().friendlyName);
@@ -223,7 +231,7 @@ export async function castAudio() {
   if (!items.length) return;
   const req = new chrome.cast.media.LoadRequest(items[0]);
   req.currentTime = start; req.autoplay = true;
-  C.queued.clear();
+  C.queued.clear(); C.drop = '';
   try { await sess.loadMedia(req); } catch (e) { return toast(t('Kunde inte casta: ') + (e?.code || e)); }
   stopAudio(); // sparar ljudbokens/poddens position och stänger ljudspelaren här
   toast(t('Spelas på ') + sess.getCastDevice().friendlyName);
@@ -244,6 +252,25 @@ function seekTo(t) {
   C.player.currentTime = Math.min(local, C.player.duration || local);
   C.ctrl.seek();
   C.lastPos = pos(); report(C.cur, C.lastPos);
+}
+/**
+ * Boken eller poddavsnittet markeras som färdigt eller ej påbörjat (eller tas bort ur Fortsätt lyssna): castas det,
+ * stoppa mottagaren utan att spara – annars sparar nästa rapport (var 10:e s och vid paus) den gamla positionen och
+ * valet ångras. Som stopSpoken i audio.js gör med ljudspelaren här. true om något stoppades.
+ */
+export function stopCastFor(state, kind, id) {
+  const cur = state.cur;
+  if (!cur || cur.kind !== kind || +cur.id !== +id) return false;
+  state.drop = `${kind}:${+id}`;
+  state.cur = null; state.queued.clear(); // report() och finish() sparar då ingenting
+  try { state.ctrl?.stop(); } catch {}
+  try { state.ctx?.endCurrentSession(true); } catch {}
+  return true;
+}
+export function stopCastSpoken(kind, id) {
+  const r = stopCastFor(C, kind, id);
+  if (r) paint();
+  return r;
 }
 function stopCast() {
   if (C.cur) report(C.cur, C.lastPos = pos(), true);

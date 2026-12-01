@@ -126,6 +126,39 @@ test('kortet utan automatiskt nästa: namn och nummer, ingen nedräkning', { ski
   }
 });
 
+// Sovtimern (minuter) går ut medan kortet räknar ner: nedräkningen stoppas och nästa avsnitt startar inte
+// (web/js/player/sleep.js onExpire → sleepStopsCountdown i video.js). Förut startade nästa avsnitt ändå, utan timer.
+test('sovtimern går ut medan kortet räknar ner: nästa avsnitt startar inte', { skip }, async () => {
+  assert.equal((await srv.req('/api/me/playback-prefs', { method: 'PUT', body: { autoNext: true, nextCountdown: 4 } })).status, 200);
+  const { p, close } = await loginPage(browser, srv.base, null, { viewport: { width: 1280, height: 800 }, locale: 'sv-SE' });
+  const errors = [];
+  p.on('pageerror', e => errors.push(e.message));
+  try {
+    await installProbes(p);
+    await p.evaluate(([id, start]) => window.__L.play(id, start), [eps[0], LEN - 3]);
+    await p.waitForSelector('#player .next [data-go]', { timeout: 30000 });
+    assert.match(await p.evaluate(() => document.querySelector('#player .next').innerText), /Nästa avsnitt om \d+ s/);
+    // En minuttimer som går ut om en sekund (medan kortet räknar ner)
+    await p.evaluate(async () => { const m = await import('/m/js/player/sleep.js'); m.setSleep(15); m.SL.until = Date.now() + 1000; });
+    await p.waitForFunction(() => /Sovtimern pausade/.test(document.querySelector('#toast')?.innerText || ''), null, { timeout: 5000 });
+    await new Promise(r => setTimeout(r, 5000)); // längre än nedräkningens 4 s
+    assert.equal(await p.evaluate(() => window.__V.P?.it?.id), eps[0], 'nästa avsnitt startade inte');
+    const text = await p.evaluate(() => document.querySelector('#player .next')?.innerText || '');
+    assert.doesNotMatch(text, /Nästa avsnitt om/, 'ingen nedräkning kvar: ' + text);
+    assert.match(text, /Spela nu/, 'Spela nu finns kvar: ' + text);
+    // Sovtimerns ruta säger "avsnittet" för ett avsnitt (förut alltid "filmen")
+    await p.evaluate(async () => (await import('/m/js/player/sleep.js')).sleepDialog());
+    await p.waitForSelector('[data-sl]', { timeout: 10000 });
+    const dlg = await p.evaluate(() => document.querySelector('[data-sl]').closest('[role=dialog], dialog, .dialog')?.innerText || '');
+    assert.match(dlg, /Ljudet tonas ner och avsnittet pausas/, dlg);
+    assert.doesNotMatch(dlg, /filmen/, dlg);
+    assert.deepEqual(errors, []);
+  } finally {
+    await close();
+    await srv.req('/api/me/playback-prefs', { method: 'PUT', body: { autoNext: true, nextCountdown: 60 } });
+  }
+});
+
 // Knappen Nästa avsnitt när eftertexterna börjar säger också vilket avsnitt som kommer
 for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
   test(`knappen vid eftertexterna visar nästa avsnitt (${vp.width}×${vp.height})`, { skip }, async () => {

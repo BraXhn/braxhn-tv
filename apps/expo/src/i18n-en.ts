@@ -8,6 +8,7 @@ const EN: Record<string, string> = {
   "1 säsong": "1 season",
   "slutar {time}": "ends {time}",
   "Slutar {time} om du börjar nu": "Ends {time} if you start now",
+  "i morgon {time}": "tomorrow at {time}",
   "ca {v} per avsnitt": "about {v} per episode",
   "Sedd": "Watched",
   "Administratören": "The administrator",

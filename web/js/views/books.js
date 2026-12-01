@@ -1,7 +1,8 @@
 // Vyer: ljudböcker och poddar
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, coverImg, esc, fmtDate, fmtDur, fmtTime, hue, keyClick, later, libs, main, me, store, toast, views, toastErr, t } from '../core.js';
-import { M, bookSpoken, episodeSpoken, playSpoken, spokenPos, spokenSeek, stopSpoken } from '../audio.js';
+import { M, bookSpoken, episodeSpoken, playSpoken, spokenPos, spokenSeek } from '../audio.js';
+import { stopSpoken } from '../lazy.js'; // ljudspelaren här och Chromecast
 import { downloadBook, stateOf, supported as offlineOk } from '../offline.js';
 import { loadLibs, route } from '../router.js';
 import { emptyState, errorState, loadingState, noLib } from '../ui/states.js';
@@ -61,7 +62,7 @@ views.book = async (id) => {
     <div class="meta">${b.author ? `<a href="${filterHash(lid, 'forfattare', b.author)}">${esc(b.author)}</a>` : ''}${b.narrator ? `<span>${t('Uppläsare: {narrator}', { narrator: esc(b.narrator) })}</span>` : ''}${b.year ? `<span>${+b.year}</span>` : ''}<span>${fmtDur(b.duration)}</span>
       ${b.position > 30 ? `<span>${t('{left} kvar', { left: fmtDur(left) })}</span>` : ''}${b.finished ? t('<span>✓ Utläst</span>') : ''}${b.listened >= 60 ? `<span>${t('Du har lyssnat {v}', { v: fmtDur(b.listened) })}</span>` : ''}</div>
     ${b.series ? `<div class="meta"><span>${t('Serie: <a href="{v}">{v2}</a>', { v: filterHash(lid, 'serie', b.series), v2: esc(seriesLabel(b)) })}</span></div>` : ''}
-    <div class="row"><button class="primary" id="bp">${b.position > 30 ? t('▶ Fortsätt') : t('▶ Lyssna')}</button>${b.position > 30 || b.finished ? t('<button class="ghost" id="bstart">Börja om</button>') : ''}
+    <div class="row"><button class="primary" id="bp" data-tvfocus>${b.position > 30 ? t('▶ Fortsätt') : t('▶ Lyssna')}</button>${b.position > 30 || b.finished ? t('<button class="ghost" id="bstart">Börja om</button>') : ''}
       <button class="ghost" id="bmark">${t('🔖 Bokmärke')}</button>${b.finished ? t('<button class="ghost" id="bundone">Markera som oläst</button>') : t('<button class="ghost" id="bdone">Markera som utläst</button>')}${b.feedsAllowed ? `<button class="ghost" id="bfeed" aria-haspopup="dialog">${t('Lyssna i poddapp')}</button>` : ''}${me?.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="boff" title="${t('Spara i webbläsaren och lyssna utan nät')}">${stateOf('book', b.id) === 'done' ? t('✓ Sparad offline') : t('⤓ Spara offline')}</button>`}
       ${me?.is_admin ? t('<button class="ghost" id="bmatch">Fel bok?</button><button class="ghost" id="bedit">Redigera</button>') : ''}${me?.is_admin && b.tools ? `<button class="ghost" id="bchap" aria-haspopup="dialog">${t('Redigera kapitel')}</button>${b.tools.canMerge && !b.tools.state?.running ? `<button class="ghost" id="bmerge">${t('Slå ihop till M4B')}</button>` : ''}` : ''}</div>
     ${me?.is_admin ? toolsStatus(b) : ''}
@@ -83,7 +84,7 @@ views.book = async (id) => {
     await api(`/audiobooks/book/${b.id}/bookmarks`, { method: 'POST', body: { position: pos, note } }); route();
   });
   // Samma markering som kortmenyn i Fortsätt lyssna (räknas inte som lyssnad tid eller skärmtid)
-  // Spelas boken stängs spelaren först utan att spara – annars tar nästa sparning tillbaka valet (stopSpoken)
+  // Spelas (eller castas) boken stängs spelaren först utan att spara – annars tar nästa sparning tillbaka valet (stopSpoken)
   if ($('#bdone')) $('#bdone').onclick = act(async () => { stopSpoken('book', b.id); await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: true, uid: me?.id } }); route(); });
   if ($('#bundone')) $('#bundone').onclick = act(async () => { stopSpoken('book', b.id); await api(`/audiobooks/book/${b.id}/watched`, { method: 'POST', body: { watched: false, uid: me?.id } }); toast(t('Markerad som oläst')); route(); });
   if ($('#bfeed')) $('#bfeed').onclick = () => feedDialog({ book: b.id, title: b.title });

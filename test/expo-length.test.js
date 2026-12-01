@@ -4,6 +4,7 @@
 // Node 22.18+ läser TypeScript.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+process.env.TZ = 'Europe/Stockholm'; // som i Dockerfile – sommartid/vintertid i endClock-fallen
 
 const skip = process.features?.typescript ? false : 'Node utan TypeScript-stöd';
 let c, I, web;
@@ -45,10 +46,38 @@ test('whenLine: tid kvar och sluttid för en påbörjad titel, annars sluttid om
   assert.equal(c.whenLine({ runtime: 6720 }, now), 'Slutar 23:01 om du börjar nu');
   assert.equal(c.whenLine({ runtime: 6720, watched: true, position: 0 }, now), '', 'sedd: ingen sluttid');
   assert.equal(c.whenLine({}, now), '', 'okänd längd: inget');
-  assert.equal(c.whenLine({ runtime: 3 * 3600 }, at(23, 30)), 'Slutar 02:30 om du börjar nu', 'över midnatt');
+  assert.equal(c.whenLine({ runtime: 3 * 3600 }, at(23, 30)), 'Slutar i morgon 02:30 om du börjar nu', 'över midnatt');
+  assert.equal(c.whenLine({ runtime: 3720, position: 0 }, at(23, 30)), 'Slutar i morgon 00:32 om du börjar nu');
+  assert.equal(c.whenLine({ runtime: 6720, position: 6720 - 62 * 60 }, at(23, 30)), '1 h 2 min kvar · slutar i morgon 00:32');
+  assert.equal(c.whenLine({ runtime: 1800 }, at(23, 29)), 'Slutar 23:59 om du börjar nu', 'före midnatt: ingen dag');
   I.setLangChoice('en');
   assert.equal(c.whenLine({ runtime: 6720, position: 6720 - 38 * 60 }, now), '38 min left · ends 21:47');
   assert.equal(c.whenLine({ runtime: 6720 }, now), 'Ends 23:01 if you start now');
+  assert.equal(c.whenLine({ runtime: 6720, position: 6720 - 62 * 60 }, at(23, 30)), '1 h 2 min left · ends tomorrow at 00:32');
+  assert.equal(c.whenLine({ runtime: 3720 }, at(23, 30)), 'Ends tomorrow at 00:32 if you start now');
+});
+
+test('endClock: "i morgon" efter midnatt, i kalenderdagar – samma som webben, också över sommartid/vintertid', { skip }, (t) => {
+  t.after(() => I.setLangChoice(''));
+  I.setLangChoice('sv');
+  const d = (y, mo, da, h, mi) => new Date(y, mo - 1, da, h, mi).getTime();
+  const cases = [
+    [d(2026, 11, 30, 23, 30), 62 * 60, 'i morgon 00:32'],
+    [d(2026, 11, 30, 21, 9), 38 * 60, '21:47'],
+    [d(2026, 11, 30, 23, 30), 20, '23:30'],
+    [d(2026, 12, 31, 23, 50), 30 * 60, 'i morgon 00:20'],            // årsskifte
+    [d(2026, 2, 28, 23, 0), 2 * 3600, 'i morgon 01:00'],             // månadsskifte
+    [d(2026, 10, 25, 1, 30), 62 * 60, '02:32'],                      // vintertid samma natt: ingen ny dag
+    [d(2026, 10, 24, 23, 30), 4 * 3600, 'i morgon 02:30'],           // över midnatt och vintertid (25 h-dygnet)
+    [d(2026, 3, 28, 23, 30), 3 * 3600, 'i morgon 03:30'],            // över midnatt och sommartid (23 h-dygnet)
+    [d(2026, 3, 29, 1, 30), 62 * 60, '03:32'],
+  ];
+  for (const [now, s, want] of cases) {
+    assert.equal(c.endClock(now + s * 1000, now), want, `${new Date(now).toString()} + ${s} s`);
+    assert.equal(web.endClock(now + s * 1000, now), want, `webben: ${new Date(now).toString()} + ${s} s`);
+  }
+  I.setLangChoice('en');
+  assert.equal(c.endClock(cases[0][0] + cases[0][1] * 1000, cases[0][0]), 'tomorrow at 00:32');
 });
 
 test('showFacts och episodeLine: säsonger, avsnitt och ungefärlig längd – specialavsnitt räknas inte', { skip }, (t) => {

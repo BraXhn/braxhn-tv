@@ -177,7 +177,7 @@ export async function play(id, start = 0, opts = {}) {
   const v = q('#vid');
   applySubStyle(el);
   bindControls(cur, v);
-  attachSleep(cur, v, sleepKeep);
+  attachSleep(cur, v, sleepKeep, sleepStopsCountdown);
   showScreenLeft(el, screenSt); // skärmtiden kvar (bara profiler med skärmtid); uppdateras med varje framstegsrapport
   initFilter(cur, v); // familjefiltret: tysta svordomar, hoppa över scener, markera scener under ⚙
   // "Det här har hänt": servern avgör om sammanfattningen erbjuds (första avsnittet i en ny säsong efter ett uppehåll)
@@ -242,7 +242,7 @@ export async function play(id, start = 0, opts = {}) {
   if (q('#pcast')) q('#pcast').onclick = () => castItem(it, v.currentTime);
   if (q('#pair')) q('#pair').onclick = () => v.webkitShowPlaybackTargetPicker();
   // Skicka till en annan inloggad webbläsare (samma position och spår); den egna spelaren stängs
-  q('#pdevs').onclick = (e) => { e.stopPropagation(); openRemotePicker(e.currentTarget, { item: it.id, position: v.currentTime, audio: cur.audio, sub: cur.sub, fromPlayer: true }); };
+  q('#pdevs').onclick = (e) => { e.stopPropagation(); openRemotePicker(e.currentTarget, { item: it.id, title: it.title, position: v.currentTime, audio: cur.audio, sub: cur.sub, fromPlayer: true }); };
   if (q('#pnext')) { q('#pnext').onclick = () => { sendProgress(true); goNext(it.nextId); }; warmOnPoint(q('#pnext'), cur); }
   // Ögonblick: klipp att spara och dela (player/moments.js laddas först när knappen används)
   q('#pmoment').onclick = () => need('player/moments.js').then(m => { if (P === cur) m.openMoment(cur, v); }).catch(toastErr);
@@ -847,12 +847,26 @@ function onEnded() {
     if (P !== cur) return clearInterval(tm);
     warmNext(cur); // lång nedräkning: förvärmningen hålls vid liv
     n--; $('.cd', box).textContent = n;
-    if (n <= 0) { clearInterval(tm); goNext(it.nextId, { auto: true }); }
+    if (n <= 0) { clearInterval(tm); cur.nextTimer = null; goNext(it.nextId, { auto: true }); }
   }, 1000) : null;
   $('[data-go]', box).onclick = () => { clearInterval(tm); goNext(it.nextId); };
-  $('[data-stay]', box).onclick = () => { clearInterval(tm); box.remove(); };
+  $('[data-stay]', box).onclick = () => { clearInterval(tm); cur.nextTimer = null; box.remove(); };
 }
 
+/** Sovtimern (minuter) gick ut medan kortet i slutet räknar ner: nästa avsnitt startar inte, kortet står kvar utan
+ *  nedräkning (Spela nu och Stäng). Eftertexternas nedräkning stoppas också. true om något stoppades. */
+function sleepStopsCountdown(cur) {
+  if (!cur) return false;
+  const counting = !!cur.nextTimer || !!cur.skipTimer;
+  clearInterval(cur.nextTimer); cur.nextTimer = null;
+  stopSkipCountdown(cur);
+  const box = $('.next:not(.still)', cur.el);
+  if (box && counting) {
+    const b = $('b', box); if (b) b.textContent = t('Nästa avsnitt');
+    const stay = $('[data-stay]', box); if (stay) stay.textContent = t('Stäng');
+  }
+  return counting;
+}
 /**
  * "Tittar du fortfarande?" i stället för nästa avsnitt (onEnded): inget startar av sig självt. Fortsätt titta startar
  * nästa avsnitt (klicket nollställer räkningen), Stäng tar bort kortet och lämnar spelaren i slutet.

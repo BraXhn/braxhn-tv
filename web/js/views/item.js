@@ -1,6 +1,6 @@
 // Vyer: film-, avsnitts- och seriesidor med trailers, extramaterial, eget betyg, temamusik, metadataverktyg, undertextsökning och följ-knapp
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, tmdbImg, fmtDur, fmtRating, fmtSize, fmtTime, heroUrl, imgSrc, main, me, onLeave, resLabel, resumeAt, store, sxe, toast, toastErr, views, t, tn, lenOf, leftOf } from '../core.js';
+import { $, $$, act, api, esc, tmdbImg, fmtDur, fmtRating, fmtSize, fmtTime, heroUrl, imgSrc, main, me, onLeave, resLabel, resumeAt, store, sxe, toast, toastErr, views, t, tn, lenOf, leftOf, endClock } from '../core.js';
 import { capsQuery } from '../player/caps.js';
 import { curPlayer, liveOpen, loadPlayer, need, openRemotePicker, startPlay } from '../lazy.js';
 import { route } from '../router.js';
@@ -35,13 +35,12 @@ export async function fillWatch() {
   if (html && el.isConnected) el.innerHTML = `<h3 style="font-size:.9375rem;margin:14px 0 6px">${t('Finns även på')}</h3>${html}`;
 }
 
-// Klockslag hh:mm (24 timmar på båda språken, som resten av webben visar tider)
-const clock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-/** Raden under fakta för en film eller ett avsnitt: "38 min kvar · slutar 21:47", eller "Slutar 23:40 om du börjar nu" */
+/** Raden under fakta för en film eller ett avsnitt: "38 min kvar · slutar 21:47", eller "Slutar 23:40 om du börjar nu"
+ *  (efter midnatt "slutar i morgon 00:32", endClock i core.js) */
 function whenText(it) {
-  const left = leftOf(it), len = lenOf(it);
-  if (left) return `${t('{v} kvar', { v: fmtDur(left) })} · ${t('slutar {time}', { time: clock(Date.now() + left * 1000) })}`;
-  return len && !it.watched ? t('Slutar {time} om du börjar nu', { time: clock(Date.now() + len * 1000) }) : '';
+  const left = leftOf(it), len = lenOf(it), now = Date.now();
+  if (left) return `${t('{v} kvar', { v: fmtDur(left) })} · ${t('slutar {time}', { time: endClock(now + left * 1000, now) })}`;
+  return len && !it.watched ? t('Slutar {time} om du börjar nu', { time: endClock(now + len * 1000, now) }) : '';
 }
 /** Sluttiden följer klockan medan sidan är öppen (räknas om varje halvminut, slutar när man lämnar vyn) */
 function tickWhen(it) {
@@ -127,7 +126,7 @@ views.item = async (id, season) => {
   main.insertAdjacentHTML('beforeend', shelf(t('Liknande'), it.similar));
   if ($('#markers')) $('#markers').onclick = () => editMarkers(it);
   $$('[data-play]').forEach(b => b.onclick = () => startPlay(b, it.id, +b.dataset.play, verSel ? { version: verSel } : {}));
-  $('#playon').onclick = (e) => openRemotePicker(e.currentTarget, { item: it.id, position: resume ? it.position : 0 });
+  $('#playon').onclick = (e) => openRemotePicker(e.currentTarget, { item: it.id, title: it.title, position: resume ? it.position : 0 });
   $('#seen').onclick = act(async () => { await api(`/items/${it.id}/watched`, { method: 'POST', body: { watched: !it.watched } }); route(); });
   curateHelp();
   if ($('#refresh')) {

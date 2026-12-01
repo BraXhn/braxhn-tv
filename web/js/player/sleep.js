@@ -11,8 +11,9 @@ import { need } from '../lazy.js';
 export const SLEEP_FADE = 10;
 export const SLEEP_MINUTES = [15, 30, 45, 60];
 // until: klockslag (ms) för pausen, end: pausa när filmen/avsnittet tar slut, cur/v: spelaren timern hör till,
-// base: volym och ljusstyrka före nedtoningen (återställs efter pausen)
-export const SL = { until: 0, end: false, timer: null, cur: null, v: null, base: null, label: '' };
+// base: volym och ljusstyrka före nedtoningen (återställs efter pausen), onExpire: spelarens egen åtgärd när timern går
+// ut (video.js: stoppa kortets nedräkning till nästa avsnitt – svarar true om den stoppade något)
+export const SL = { until: 0, end: false, timer: null, cur: null, v: null, base: null, label: '', onExpire: null };
 
 /**
  * Sekunder kvar till pausen. now (ms), pos/dur (sekunder i filmen), rate = uppspelningshastighet.
@@ -29,8 +30,8 @@ export const sleepStopsNext = () => SL.end;
 export const sleepOn = () => !!(SL.until || SL.end);
 
 /** Ny spelare (play i video.js): knappen och timern kopplas till den. carry = timern från förra avsnittet. */
-export function attachSleep(cur, v, carry = null) {
-  SL.cur = cur; SL.v = v; SL.base = null;
+export function attachSleep(cur, v, carry = null, onExpire = null) {
+  SL.cur = cur; SL.v = v; SL.base = null; SL.onExpire = onExpire;
   if (carry && (carry.until > Date.now() || carry.end)) start(carry.end ? 'end' : null, carry.until);
   const b = $('#psleep', cur.el); if (b) b.onclick = (e) => { e.stopPropagation(); sleepDialog(); };
   label();
@@ -38,7 +39,7 @@ export function attachSleep(cur, v, carry = null) {
 /** Det som följer med till nästa spelare (läses innan den gamla stängs) */
 export const sleepCarry = () => sleepOn() ? { until: SL.until, end: SL.end } : null;
 /** Spelaren stängs: timern stängs av (play() för nästa avsnitt tar med den med sleepCarry) */
-export function sleepClosed() { setSleep(0); SL.cur = null; SL.v = null; }
+export function sleepClosed() { setSleep(0); SL.cur = null; SL.v = null; SL.onExpire = null; }
 
 function start(mode, until) {
   clearInterval(SL.timer); SL.timer = null;
@@ -74,10 +75,13 @@ function tick() {
   } else if (SL.base && l >= SLEEP_FADE) restore();
   if (l <= 0.3) {
     // Pausen skickar positionen till servern (video.js: pause → sendProgress), så Fortsätt titta pekar hit
-    const was = !v.paused;
+    // Filmen/avsnittet är redan slut och kortet räknar ner till nästa avsnitt: nedräkningen stoppas, annars startar
+    // nästa avsnitt (utan timer) fast man somnat
+    const was = !v.paused, cur = SL.cur, fn = SL.onExpire;
     if (was) v.pause();
     setSleep(0);
-    if (was) toast(t('Sovtimern pausade uppspelningen'));
+    const stopped = !!fn?.(cur);
+    if (was || stopped) toast(t('Sovtimern pausade uppspelningen'));
     return;
   }
   label(l);
@@ -108,7 +112,7 @@ export async function sleepDialog() {
   const what = cur.it?.kind === 'episode' ? t('avsnittet') : t('filmen');
   const { openDialog } = await need('ui/dialog.js');
   if (SL.cur !== cur) return;
-  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${t('Ljudet tonas ner och filmen pausas – Fortsätt titta börjar där.')}</p>
+  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${t('Ljudet tonas ner och {what} pausas – Fortsätt titta börjar där.', { what })}</p>
     <div class="plpick">${SLEEP_MINUTES.map(m => `<button class="ghost" data-sl="${m}">${t('{m} minuter', { m })}</button>`).join('')}
     <button class="ghost" data-sl="end">${t('När {what} tar slut', { what })}</button>${sleepOn() ? `<button class="ghost" data-sl="0">${t('Stäng av sovtimern')}</button>` : ''}</div>` });
   const d = h.el;

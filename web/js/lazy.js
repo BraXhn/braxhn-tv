@@ -49,7 +49,7 @@ export function idle(fn) { if (drawn) whenIdle(fn); else waiting.push(fn); }
 export function pageDrawn() { if (drawn) return; drawn = true; for (const fn of waiting.splice(0)) whenIdle(fn); }
 
 // ---------- spelaren ----------
-const mods = {}; // anmälda spelarmoduler: video, audio, live, remote
+const mods = {}; // anmälda spelarmoduler: video, audio, live, remote, cast
 /** Anropas av spelarmodulerna när de laddats (namnrymden, så att let-exporter som P följer med) */
 export const provide = (name, ns) => { mods[name] = ns; };
 export const loadPlayer = () => need('player/video.js');
@@ -57,8 +57,9 @@ export const loadPlayer = () => need('player/video.js');
 export const curPlayer = () => mods.video?.P ?? null;
 export function closeAllPlayers() { mods.video?.closeAllPlayers(); }
 export function stopAudio() { mods.audio?.stopAudio(); }
-/** Stänger ljudspelaren utan att spara om den spelar boken/avsnittet (stopSpoken i audio.js) */
-export const stopSpoken = (kind, id) => !!mods.audio?.stopSpoken(kind, id);
+/** Stänger ljudspelaren utan att spara om den spelar boken/avsnittet (stopSpoken i audio.js), och stoppar Chromecast
+ *  om den castas (stopCastSpoken i player/cast.js) – annars tar nästa sparning tillbaka positionen */
+export const stopSpoken = (kind, id) => { const a = !!mods.audio?.stopSpoken(kind, id), c = !!mods.cast?.stopCastSpoken(kind, id); return a || c; };
 /** Stoppar film och ljud och väntar in deras sista sparning (högst ms) – före ett profilbyte, så att den inte går med
  *  nästa profils kaka och nekas (409) */
 export const stopPlayersSaved = (ms = 3000) => Promise.race([
