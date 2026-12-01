@@ -35,6 +35,17 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Filer:** `apps/apple/Shared/Music.swift`, `Views.swift`, `apps/apple/Tests/`, `test/contracts/apps.json`.
 - **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
   kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
+### 1. Blanda en serie i apparna
+
+- **Vad:** webben har *🔀 Blanda* för serier och säsonger sedan 1.5.2, men ingen app skickar `?shuffle=` eller
+  `shuffle: true` i framsteget (kontrollerat i koden: inget i `apps/`). Servern och regeln finns redan
+  (`server/serieshuffle.js`, `docs/api.md`).
+- **Varför:** barnen tittar på Google TV, Apple TV och iPaden, och blandade avsnitt av en favoritserie är bland det
+  vanligaste de vill. Plex och Jellyfin har Blanda för serier i sina TV-appar.
+- **Filer:** Android-appen (`MainActivity.kt`, `PlayerScreen.kt`), `apps/apple/Shared/Views.swift` och `Player.swift`,
+  `apps/expo/src/`; `test/contracts/apps.json`.
+- **Klart när:** seriesidan i varje app har *Blanda* (hela serien och säsongen), nästa avsnitt följer den blandade
+  ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
 
 ### 2. Ladda ner spellistor
 
@@ -287,6 +298,15 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   och *Blanda säsongen* på seriesidan i Expo-, iPhone/iPad/Apple TV- och Android-appen, nästa avsnitt med
   `?shuffle=<nyckel>` och framsteget med `shuffle: true`. Rena kärnor `shufflecore.ts`, `ShuffleCore.swift` (XCTest)
   och `ShuffleCore.kt` (JVM), anropen i `test/contracts/apps.json`. Inte provat på en riktig enhet.
+- 2026-12-01: Musiken i iPhone-, iPad- och Apple TV-appen: sök, artister, spellistor och låtradio (förut punkt 2), gren
+  `team/ios-musik-vyer-2026-12-01`. Sökfält i musikfliken (artister, album, låtar), *Artister* och artistsidan
+  (populära låtar, album, *Låtradio*), *Spellistor* (öppna, spela, blanda, ny, ta bort låt med svep eller menyn, ta bort
+  listan) och låtens meny (*Starta låtradio*, *Lägg till i spellista*). Låtradion fylls på som webbens (20 låtar när tre
+  återstår, history 30, exclude 1000, inga dubbletter), även en radio från webben. Kärnan `MusicBrowseCore.swift` med
+  XCTest (`MusicBrowseCoreTests`), `test/apple-music-browse.test.js`, tio iOS-anrop i kontraktet (`test/api-contract.test.js`
+  grönt). **Inte provat:** kompilering och XCTest (ingen Xcode här – kör `apple.yml`), riktig iPhone/iPad/Apple TV.
+  Kvar: byta namn på en spellista och flytta låtar i den (webben kan), Apple TV:s sökfält och snabbmenyer är inte
+  provade med fjärrkontrollen.
 - 2026-12-01: Windows-appens sovtimer i den inbyggda spelaren (mpv) gör som webben och de andra apparna (förut en rad
   under *Idéer*), gren `team/windows-sovtimer-2026-12-01`: nedräkning sista minuten, nedtoning av ljud och bild sista
   10 s, paus 0,3 s före slutet, följer med till nästa avsnitt, och nästa avsnitt startar inte när timern gått ut.

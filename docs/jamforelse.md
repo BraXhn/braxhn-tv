@@ -57,8 +57,8 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
    detta provat av många användare.
 4. **Musik i apparna.** Expo-appen, iPhone/iPad-appen och bilen (Android Auto) spelar musik och laddar ner album.
    Låttexter (synkade, med markerad rad) finns i Expo-appen och iPhone/iPad/Apple TV-appen, inte i Android-appen.
-   iPhone-appens musik saknar sökning, artistsidor, egna spellistor och att starta låtradio; Expo-appen har dem
-   (*Kontrollerat i koden*, inget provat på en riktig enhet). Plexamp är klart bättre i telefonen; Symfonium och
+   Sökning, artistsidor, egna spellistor och låtradio finns i Expo-appen och (sedan *Ej utgiven*) i iPhone/iPad/Apple
+   TV-appen (*Kontrollerat i koden*, inget provat på en riktig enhet; iPhone-appen inte kompilerad här). Plexamp är klart bättre i telefonen; Symfonium och
    Amperfy via Subsonic-API:t är i dag det bästa sättet att lyssna i mobilen, även offline och i CarPlay (Amperfy).
    *Blanda* för serier finns i webben och alla apparna (Google TV, Apple TV, iPhone/iPad och Expo), som i Plex och
    Jellyfin (*Kontrollerat i koden*, inte provat på en riktig enhet).

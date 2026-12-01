@@ -27,12 +27,15 @@ struct MTrack: Decodable, Identifiable, Hashable {
     /// Jämn ljudnivå: dB mot -18 LUFS och toppvärde (saknas på äldre servrar)
     let gain: Double?
     let peak: Double?
+    /// Låtens artist (artistsidan från låtens meny); saknas i nedladdade album
+    var artistId: Int? = nil
 }
 
 struct MAlbumDetail: Decodable {
     let id: Int
     let title: String
     let artist: String?
+    let artistId: Int?
     let year: Int?
     let cover: Bool
     let trackList: [MTrack]
@@ -145,6 +148,11 @@ final class MusicPlayer: ObservableObject {
     /// Upprepning och låtradio från webben följer med när appen sparar kön
     private var repeating = false
     private var radio: MusicRadio?
+    /// Låtradion fylls på (extendRadio): en påfyllning i taget, ökas när en ny kö startar, och efter ett fel eller ett
+    /// svar utan nya låtar väntar nästa försök (Unix-sekunder)
+    private var radioLoading = false
+    private var radioGen = 0
+    private var radioRetry: Double = 0
     /// Hämtad kö som inte laddats än: Spela börjar här
     private var restoredPos: Double?
     /// Anropen till /api/me/queue går i tur och ordning (✕ efter en sparning som är på väg tar bort kön)
@@ -174,19 +182,61 @@ final class MusicPlayer: ObservableObject {
         }
     }
 
-    func play(_ tracks: [MTrack], at i: Int, model: AppModel) {
+    /// Spelar låtarna från plats i. radio = kön är en låtradio (startRadio) och fylls på medan den spelar.
+    func play(_ tracks: [MTrack], at i: Int, model: AppModel, radio: MusicRadio? = nil) {
         self.model = model
         SpokenPlayer.shared.stop()
         queue = tracks
         owner = model.user?.id
         touched = true
         repeating = false
-        radio = nil
+        self.radio = radio
+        newRadio()
         restoredPos = nil
         failures = 0
         error = nil
         localPlay = UUID().uuidString
         Task { await load(i) }
+    }
+
+    /// Startar en låtradio från en låt, ett album eller en artist (POST /api/music/radio, som webben och Expo-appen):
+    /// kön blir radions låtar och fylls på medan den spelar (extendRadio). Inga låtar eller inget svar: felet kastas
+    /// till vyn, och det som spelas fortsätter.
+    func startRadio(_ seed: MusicRadio.Seed, name: String, model: AppModel) async throws {
+        guard let body = MusicRadioFill.startBody(seed) else { return }
+        let data = try await model.post("/api/music/radio", body)
+        guard let r = try? JSONDecoder().decode(MRadioReply.self, from: data) else {
+            throw APIError(message: L("Servern svarade med något som appen inte förstår. Uppdatera appen eller servern."))
+        }
+        guard !r.trackList.isEmpty else { throw APIError(message: L("Hittade inga låtar till radion. Ljudanalysen kan behöva mer tid.")) }
+        play(r.trackList, at: 0, model: model, radio: MusicRadio(seed: seed, name: r.name ?? name))
+    }
+
+    /// En ny kö: en påfyllning som är på väg gäller inte längre
+    private func newRadio() {
+        radioGen += 1
+        radioLoading = false
+        radioRetry = 0
+    }
+
+    /// Låtradion: 20 låtar till när tre återstår (MusicRadioFill), utan sådana som redan finns i kön – som webben och
+    /// Expo-appen. Gäller också en radio som startats i webben (kön hämtas med radion, restore). Efter ett fel eller ett
+    /// svar utan nya låtar väntar nästa försök en halv minut (annars en fråga i sekunden).
+    private func extendRadio() {
+        let now = Date().timeIntervalSince1970
+        guard let model, let r = radio, !radioLoading, now >= radioRetry, MusicRadioFill.due(count: queue.count, index: index),
+              let body = MusicRadioFill.moreBody(r.seed, ids: queue.map(\.id), index: index) else { return }
+        radioLoading = true
+        let gen = radioGen
+        Task {
+            defer { if self.radioGen == gen { self.radioLoading = false } }
+            var reply: MRadioReply?
+            if let data = try? await model.post("/api/music/radio", body) { reply = try? JSONDecoder().decode(MRadioReply.self, from: data) }
+            guard self.radio == r, self.radioGen == gen else { return }
+            let before = self.queue.count
+            if let reply { self.queue = MusicRadioFill.appending(self.queue, reply.trackList, id: \.id) }
+            if self.queue.count > before { self.touched = true } else { self.radioRetry = Date().timeIntervalSince1970 + 30 }
+        }
     }
 
     /// Spårets adress (mediatoken per spår) med formaten enheten spelar själv. Nedladdad: filen, utan nät och utan token.
@@ -405,6 +455,7 @@ final class MusicPlayer: ObservableObject {
         // Meddelandet om en låt som hoppades över försvinner när nästa har spelat en stund
         if error != nil, failures == 0, player.currentTime().seconds > 5 { error = nil }
         countLocal()
+        extendRadio()
         preloadIfDue()
         if touched, MusicQueueSync.due(last: lastSave, now: Date().timeIntervalSince1970) { saveQueue() }
     }
@@ -517,6 +568,8 @@ final class MusicPlayer: ObservableObject {
         player.removeAllItems()
         currentItem = nil
         queue = []
+        radio = nil
+        newRadio()
         playing = false
         currentLocal = false
         error = nil
@@ -565,6 +618,7 @@ final class MusicPlayer: ObservableObject {
         touched = false
         repeating = q.repeat ?? false
         radio = q.radio
+        newRadio()
         restoredPos = MusicQueueSync.restorePos(q.pos, duration: tracks[i].duration)
         playing = false
         error = nil
@@ -620,12 +674,15 @@ func coverView(_ model: AppModel, albumId: Int?, has: Bool, size: CGFloat) -> so
     .clipShape(RoundedRectangle(cornerRadius: 8))
 }
 
+/// Musikfliken: startsidan, sökfältet (artister, album och låtar), Spellistor och Artister (MusicBrowse.swift)
 struct MusicView: View {
     @EnvironmentObject var model: AppModel
+    @StateObject private var actions = TrackActions()
     @State private var libs: [Library] = []
     @State private var home: MHome?
     @State private var albums: [MAlbum] = []
     @State private var error: String?
+    @State private var query = ""
 
     private var size: CGFloat {
         #if os(tvOS)
@@ -640,28 +697,55 @@ struct MusicView: View {
             VStack(alignment: .leading, spacing: 24) {
                 if let e = error { Text(e).foregroundStyle(.secondary) }
                 if libs.isEmpty && error == nil { Text("Inget musikbibliotek ännu – lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding() }
-                if let h = home {
-                    if !h.recentlyPlayed.isEmpty { albumRow(L("Spelat nyligen"), h.recentlyPlayed) }
-                    if let s = h.smart, !s.isEmpty, let lib = libs.first { smartRow(s, lib: lib.id) }
-                    if !h.recentAlbums.isEmpty { albumRow(L("Nytt"), h.recentAlbums) }
-                    if !h.favorites.isEmpty {
-                        HStack { Text("Favoriter").font(.title3.bold()); Spacer()
-                            Button { MusicPlayer.shared.play(h.favorites.shuffled(), at: 0, model: model) } label: { Label("Blanda", systemImage: "shuffle") }.buttonStyle(.bordered)
-                        }.padding(.horizontal)
-                    }
-                }
-                if !albums.isEmpty {
-                    Text("Alla album").font(.title3.bold()).padding(.horizontal)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: 16)], spacing: 20) {
-                        ForEach(albums) { a in albumLink(a) }
-                    }.padding(.horizontal)
+                if let q = MusicSearchText.query(query), let lib = libs.first {
+                    MusicSearchResults(lib: lib.id, query: q, size: size)
+                } else {
+                    content
                 }
             }
             .padding(.vertical)
         }
         .navigationTitle("Musik")
+        .searchable(text: $query, prompt: "Artister, album och låtar")
         .navigationDestination(for: MAlbum.self) { AlbumView(album: $0) }
+        .navigationDestination(for: MArtistLink.self) { ArtistView(artist: $0) }
+        .navigationDestination(for: MPlaylist.self) { PlaylistView(playlist: $0) }
+        .navigationDestination(for: MusicPage.self) { page in
+            switch page {
+            case .artists(let lib): ArtistsView(lib: lib)
+            case .playlists: PlaylistsView()
+            }
+        }
+        .trackActions(actions)
         .task { await load() }
+    }
+
+    /// Startsidan: Spellistor och Artister, Spelat nyligen, smarta listor, Nytt, Favoriter och alla album
+    @ViewBuilder private var content: some View {
+        if let lib = libs.first {
+            HStack(spacing: 12) {
+                NavigationLink(value: MusicPage.playlists) { Label("Spellistor", systemImage: "music.note.list") }
+                NavigationLink(value: MusicPage.artists(lib: lib.id)) { Label("Artister", systemImage: "music.mic") }
+            }
+            .buttonStyle(.bordered)
+            .padding(.horizontal)
+        }
+        if let h = home {
+            if !h.recentlyPlayed.isEmpty { albumRow(L("Spelat nyligen"), h.recentlyPlayed) }
+            if let s = h.smart, !s.isEmpty, let lib = libs.first { smartRow(s, lib: lib.id) }
+            if !h.recentAlbums.isEmpty { albumRow(L("Nytt"), h.recentAlbums) }
+            if !h.favorites.isEmpty {
+                HStack { Text("Favoriter").font(.title3.bold()); Spacer()
+                    Button { MusicPlayer.shared.play(h.favorites.shuffled(), at: 0, model: model) } label: { Label("Blanda", systemImage: "shuffle") }.buttonStyle(.bordered)
+                }.padding(.horizontal)
+            }
+        }
+        if !albums.isEmpty {
+            Text("Alla album").font(.title3.bold()).padding(.horizontal)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: 16)], spacing: 20) {
+                ForEach(albums) { a in albumLink(a) }
+            }.padding(.horizontal)
+        }
     }
 
     private func albumRow(_ title: String, _ list: [MAlbum]) -> some View {
@@ -737,6 +821,7 @@ struct MusicView: View {
 struct AlbumView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var mp = MusicPlayer.shared
+    @StateObject private var actions = TrackActions()
     let album: MAlbum
     @State private var detail: MAlbumDetail?
 
@@ -751,24 +836,29 @@ struct AlbumView: View {
                         Button { if let d = detail { mp.play(d.trackList, at: 0, model: model) } } label: { Label("Spela", systemImage: "play.fill") }.buttonStyle(.borderedProminent)
                         Button { if let d = detail { mp.play(d.trackList.shuffled(), at: 0, model: model) } } label: { Label("Blanda", systemImage: "shuffle") }.buttonStyle(.bordered)
                     }
+                    HStack {
+                        // Låtradio från albumet och hela albumet till en spellista (som webbens knappar)
+                        Button { startRadio(.init(albumId: album.id), name: album.title, model: model) } label: { Label("Låtradio", systemImage: "dot.radiowaves.left.and.right") }.buttonStyle(.bordered)
+                        Button { actions.addToPlaylist(detail?.trackList.map(\.id) ?? []) } label: { Label("Spellista", systemImage: "text.badge.plus") }.buttonStyle(.bordered)
+                    }
                     #if os(iOS)
                     // Ladda ner albumet (OfflineAudio.swift): spelas sedan från filerna, även utan nät
                     if model.user?.canDownload != false { AudioDownloadButton(kind: AudioKind.album, id: album.id, episode: nil) }
                     #endif
                 }
             }
-            ForEach(Array((detail?.trackList ?? []).enumerated()), id: \.element.id) { i, t in
-                Button { if let d = detail { mp.play(d.trackList, at: i, model: model) } } label: {
-                    HStack {
-                        Text(t.track.map(String.init) ?? "\(i + 1)").foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
-                        Text(t.title).foregroundStyle(mp.current?.id == t.id ? accent : .primary)
-                        Spacer()
-                        Text(formatTime(t.duration ?? 0)).foregroundStyle(.secondary).font(.caption)
-                    }
-                }
+            // Artistsidan (MusicBrowse.swift)
+            if let id = album.artistId ?? detail?.artistId, let name = album.artist ?? detail?.artist {
+                NavigationLink(value: MArtistLink(id: id, name: name)) { Label(name, systemImage: "music.mic") }
+            }
+            // Låten: tryck spelar albumet från låten, låtens meny har låtradio och spellistor (MusicTrackRow)
+            let tracks = detail?.trackList ?? []
+            ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
+                MusicTrackRow(tracks: tracks, index: i, number: t.track.map(String.init) ?? "\(i + 1)")
             }
         }
         .navigationTitle(album.title)
+        .trackActions(actions)
         .task { detail = try? await model.get("/api/music/albums/\(album.id)") }
     }
 }

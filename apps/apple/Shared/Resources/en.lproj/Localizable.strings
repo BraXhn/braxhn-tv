@@ -380,3 +380,27 @@
 "Ingen kontakt med servern – bara nedladdade låtar spelas utan nät." = "No contact with the server – only downloaded songs play offline.";
 "Blanda säsongen" = "Shuffle season";
 "Det gick inte att blanda avsnitten. Försök igen." = "The episodes could not be shuffled. Try again.";
+
+/* Musiken: sök, artister, spellistor och låtradio (MusicBrowse.swift, MusicView och AlbumView i Music.swift) */
+"Artister, album och låtar" = "Artists, albums and songs";
+"Artister" = "Artists";
+"Album" = "Albums";
+"Låtar" = "Songs";
+"%lld album" = "%lld albums";
+"Spellistor" = "Playlists";
+"Spellista" = "Playlist";
+"Ny spellista" = "New playlist";
+"Namn" = "Name";
+"Skapa" = "Create";
+"Skapa och lägg till" = "Create and add";
+"Inga spellistor ännu. Skapa en här, eller lägg till en låt från låtens meny." = "No playlists yet. Create one here, or add a song from the song's menu.";
+"Spellistan är tom. Lägg till låtar från låtens meny." = "The playlist is empty. Add songs from the song's menu.";
+"Ta bort spellistan?" = "Delete the playlist?";
+"Lägg till i spellista" = "Add to playlist";
+"Ta bort ur spellistan" = "Remove from playlist";
+"Mer om låten" = "More for this song";
+"Spela populära" = "Play popular";
+"Populärt" = "Popular";
+"Låtradio" = "Song radio";
+"Starta låtradio" = "Start song radio";
+"Hittade inga låtar till radion. Ljudanalysen kan behöva mer tid." = "Found no songs for the radio. The audio analysis may need more time.";
