@@ -660,6 +660,13 @@ addCol('items', 'segment', 'TEXT');
 // Speltid från TMDB i minuter (filmens runtime, seriens vanliga avsnittslängd, avsnittets runtime) – visas före start när
 // filens längd (duration, ffprobe) saknas. Fylls i nästa gång metadata hämtas (shape i http/context.js: runtime/episodeRuntime).
 addCol('items', 'tmdb_runtime', 'INTEGER');
+// Filen saknas sedan (Unix-sekunder): skanningen hittade den inte. Raden står kvar dold (listor, sök) med framsteg, sedd,
+// Min lista och betyg, och tar tillbaka allt när filen kommer tillbaka. Tas bort efter missing_keep_days (förval 30) eller
+// när administratören väljer det (Hälsokontroll). NULL = filen finns. Delindex: bara de saknade (räkning, rensning).
+addCol('items', 'missing_since', 'INTEGER');
+db.exec('CREATE INDEX IF NOT EXISTS items_missing ON items(library_id, missing_since) WHERE missing_since IS NOT NULL');
+/** Villkoret "filen finns" för titeln i (ageFilter i http/context.js lägger till det i alla listfrågor) */
+export const NOT_MISSING = ' AND i.missing_since IS NULL';
 {
   const F = ['title', 'sort_title', 'original_title', 'year', 'released', 'premiered', 'overview', 'genres', 'studio', 'cert', 'age', 'rating', 'tagline', 'season', 'episode'];
   const set = F.map(f => `${f}=CASE WHEN json_type(NEW.locked,'$.${f}') IS NULL THEN ${f} ELSE json_extract(NEW.locked,'$.${f}') END`).join(', ');

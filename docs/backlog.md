@@ -73,26 +73,7 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Klart när:** spelvyn i Expo- och iPhone-appen visar texten med markerad rad som följer låten, och *Ingen låttext*
   när den saknas.
 
-### 4. Sedd och framsteg försvinner när en del av biblioteket är borta en stund
-
-- **Vad:** raderingsskyddet (`deletionBlocked` i `server/util.js`) stoppar bara när mappen inte går att läsa, är tom
-  eller när *mer än* hälften av filerna saknas. Saknas färre tas titlarna bort direkt vid nästa skanning, och
-  `progress` (sedd, position) följer med genom `ON DELETE CASCADE`. När filerna kommer tillbaka blir de nya titlar.
-  Uppmätt 2026-12-01 (testserver, filmbibliotek med 2000 filer): 980 mappar flyttades bort → skanningen tog bort 980
-  titlar utan någon varning (`warnings: []`, 1020 kvar); mapparna tillbaka → 2000 igen, men *Film 1990* som var
-  markerad som sedd fick nytt id (2821 → 3780) och `watched: false`. 1000 av 2000 (exakt hälften) togs också bort.
-  Hela biblioteket borta, tom monteringspunkt och omstart utan disk skyddas däremot (inget togs bort, id och
-  framsteg kvar). `adoptRenamed` i `server/scanner.js` hjälper bara när en annan fil med samma titel finns samtidigt.
-- **Varför:** en disk i arrayen som inte monterats, en nätverksresurs som tappar en undermapp eller en serie som Sonarr
-  flyttar mellan diskar räcker för att familjen tappar vad de sett och var de slutade – utan att något syns. Plex och
-  Jellyfin låter saknade filer stå kvar som *otillgängliga* tills administratören tömmer papperskorgen.
-- **Filer:** `server/scanner.js` (`missing`, borttagningen efter `removable`), `server/libpaths.js` (`removable`),
-  `server/util.js` (`deletionBlocked`), `server/db.js` (tabellen `progress`, ev. ett fält som `missing_since`).
-- **Klart när:** en titel vars fil saknas står kvar som otillgänglig (eller tas bort först efter t.ex. 7 dagar eller
-  när admin bekräftar) och får tillbaka samma id, sedd och position när filen kommer tillbaka; ett test flyttar bort en
-  del av mapparna, skannar, flyttar tillbaka och jämför sedd/position, och skanningen visar en varning med antalet.
-
-### 5. Låst databas fryser hela servern i 3 s per skrivning
+### 4. Låst databas fryser hela servern i 3 s per skrivning
 
 - **Vad:** `PRAGMA busy_timeout=3000` (`server/db.js`) väntar synkront (`node:sqlite` är synkront), så varje skrivning
   medan ett annat program håller skrivlåset stoppar händelseslingan i 3 s innan den svarar 503. Uppmätt 2026-12-01:
@@ -110,6 +91,10 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Idéer
 
+- Musik, ljudböcker och e-böcker tas fortfarande bort direkt när filerna saknas (kontrollerat 2026-12-01): spellistor,
+  favoriter, lyssningar och betyg (`server/music.js`, CASCADE från `tracks`), bokens position och bokmärken
+  (`server/audiobooks.js` `book_progress`) och läsposition (`server/ebooks.js` `ebook_progress`) följer med. Samma
+  lösning som för film och serier (`missing_since`, dold, samma id när filen kommer tillbaka) behövs där.
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
@@ -318,6 +303,10 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-12-01: Sedd och framsteg försvinner inte när en del av biblioteket är borta en stund (förut punkt 4 i *Näst på
+  tur*), gren `team/sedd-kvar-2026-12-01`. Saknade filmer/avsnitt får `items.missing_since`, döljs och får tillbaka samma
+  id när filen finns igen (även flyttad), tas bort efter 30 dagar eller med *Ta bort dem nu* i Hälsokontrollen
+  (`test/scan-missing.test.js`).
 - 2026-11-30: *Ångra* med fjärrkontrollen (förut punkt 3 i *Näst på tur*), gren `team/angra-tv-2026-11-30`. I TV-läge
   får kortmenyns *Ångra* fokus när meddelandet visas (`toast(…, { focus: true })` i `web/js/core.js`, `undoToast` i
   `web/js/ui/cardmenu.js`); en pil, Bakåt eller tiden (10 s) lämnar det och fokus går till kortet bredvid. `toast`

@@ -7,13 +7,15 @@
 //   PUT  /api/admin/health/lang                – { item, track, lang } rätta språkmärkningen (lang '' = ta bort rättelsen)
 //   POST /api/admin/health/diagnostics         – skapa diagnostikpaketet för supporten ({ names }) → innehållet och id
 //   GET  /api/admin/health/diagnostics/:id     – ladda ner just det paketet (tar.gz)
+//   POST /api/admin/health/gone/purge          – ta bort titlarna vars fil saknas nu (annars efter missing_keep_days)
+//   PUT  /api/admin/health/gone/settings       – { keepDays } hur länge en titel vars fil saknas står kvar (1–3650 dagar)
 import path from 'node:path';
 import { route, admin } from '../http/router.js';
 import { ctx } from '../http/context.js';
 import { send, fail, readJson } from '../util.js';
 import { all, get, run, now, setSetting } from '../db.js';
 import { audit } from '../auth.js';
-import { tvdbOf, unreadableFiles } from '../scanner.js';
+import { tvdbOf, unreadableFiles, missingTitles, purgeMissing, missingKeepDays } from '../scanner.js';
 import * as arr from '../arr.js';
 import * as health from '../health.js';
 import * as libfilter from '../libfilter.js';
@@ -38,10 +40,28 @@ route('GET', '/api/admin/health', admin, (c) => {
   const files = get('SELECT COUNT(*) AS n, MAX(checked) AS last FROM health_files');
   // Filer som skanningen inte kunde läsa (ffprobe) – visas för sig, de har ingen rad i biblioteket att länka till
   const unreadable = unreadableFiles().map(r => ({ file: path.basename(r.path), dir: path.dirname(r.path), library: r.library, error: r.error, tries: r.tries, at: r.at, skipped: r.skipped }));
-  send(c.res, 200, { issues, unreadable, overrides: health.overrides(), kinds: health.KINDS,
+  // Titlar vars fil saknas (skanningen hittade inte filen): dolda med framsteg och sedd kvar, tas bort efter keepDays
+  const g = missingTitles();
+  const gone = { count: g.count, keepDays: g.keepDays, items: g.items.map(r => ({ id: r.id, kind: r.kind, title: r.title, year: r.year, season: r.season, episode: r.episode,
+    show: r.show_title, library: r.library, libraryId: r.library_id, since: r.missing_since, until: r.missing_since + g.keepDays * 86400,
+    link: r.kind === 'episode' ? r.parent_id : r.id, file: r.path ? path.basename(r.path) : null, dir: r.path ? path.dirname(r.path) : null })) };
+  send(c.res, 200, { issues, unreadable, gone, overrides: health.overrides(), kinds: health.KINDS,
     status: { enabled: health.enabled(), running: health.running(), progress: health.progress(), last: health.lastPass(), files: files.n, checked: files.last },
     settings: { enabled: health.enabled(), samples: health.samples(), maxMbps: health.maxMbps() },
     arr: { movie: arr.configured('movie'), show: arr.configured('show') } });
+});
+
+route('POST', '/api/admin/health/gone/purge', admin, (c) => {
+  const n = purgeMissing();
+  if (n) audit('library_purge_missing', { ...ctx(c), detail: `${n} titlar vars fil saknades` });
+  send(c.res, 200, { removed: n });
+});
+route('PUT', '/api/admin/health/gone/settings', admin, async (c) => {
+  const b = await readJson(c.req);
+  const n = Math.round(+b?.keepDays);
+  if (!(n >= 1 && n <= 3650)) return fail(c.res, 400, 'Ange antal dagar: 1–3650');
+  setSetting('missing_keep_days', String(n));
+  send(c.res, 200, { keepDays: missingKeepDays() });
 });
 
 route('POST', '/api/admin/health/run', admin, async (c) => {

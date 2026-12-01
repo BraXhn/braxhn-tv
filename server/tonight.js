@@ -327,8 +327,8 @@ function playFor(uid, id) {
   // Under 2 min sett räknas inte som påbörjat (server/resume.js): börjar om från början
   if (it.kind !== 'show') return { id: it.id, position: get(`SELECT p.position FROM progress p JOIN items i ON i.id=p.item_id WHERE p.user_id=? AND p.item_id=? AND p.watched=0 AND ${startedSql()}`, uid, it.id)?.position || 0 };
   const e = get(`SELECT e.id, CASE WHEN ${startedSql('p.position', 'e.duration')} THEN p.position ELSE 0 END AS pos FROM items e LEFT JOIN progress p ON p.item_id=e.id AND p.user_id=?
-    WHERE e.parent_id=? AND e.version_of IS NULL AND COALESCE(p.watched, 0)=0 ORDER BY ${startedSql('p.position', 'e.duration')} DESC, e.season, e.episode LIMIT 1`, uid, id)
-    || get('SELECT id, 0 AS pos FROM items WHERE parent_id=? AND version_of IS NULL ORDER BY season, episode LIMIT 1', id);
+    WHERE e.parent_id=? AND e.version_of IS NULL AND e.missing_since IS NULL AND COALESCE(p.watched, 0)=0 ORDER BY ${startedSql('p.position', 'e.duration')} DESC, e.season, e.episode LIMIT 1`, uid, id)
+    || get('SELECT id, 0 AS pos FROM items WHERE parent_id=? AND version_of IS NULL AND missing_since IS NULL ORDER BY season, episode LIMIT 1', id);
   return e ? { id: e.id, position: e.pos || 0 } : null;
 }
 /** Läget för en deltagare. Visar aldrig vem som röstat vad – bara hur långt var och en kommit. */

@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { db, get, all, run, tx, now, getSetting, setSetting, IMAGES, dbProblem, DB_TEXT } from './db.js';
 import * as jobs from './jobs.js';
-import { deletionBlocked, lowPriority, fsReason } from './util.js';
+import { deletionBlocked, lowPriority, fsReason, underFailed } from './util.js';
 import { rootsOf, listRoots, removable, relOf, listWarnings } from './libpaths.js';
 import * as localMeta from './localmeta.js';
 import { AGE } from './nfo.js';
@@ -353,16 +353,10 @@ function backfillSrcNames(lib) {
  *  raden blir en version, så att promoteVersions flyttar metadata och framsteg). Avsnitt: samma serie, säsong och
  *  riktiga avsnittsnummer i filnamnet (onumrerade avsnitt matchas aldrig – numret är bara namnordningen). */
 function adoptRenamed(lib, missing, known) {
+  const adopted = new Set();
   const fresh = all('SELECT id, path, size, version_of FROM items WHERE library_id=? AND path IS NOT NULL', lib.id).filter(r => !known.has(r.path));
-  if (!fresh.length) return;
-  const keyOf = (row) => {
-    const file = row.path;
-    // Hemvideor heter ofta likadant (IMG_0001.MOV i flera mappar): flyttad fil känns igen på storleken
-    if (lib.type === 'movie' && lib.home_video) return row.size ? `size:${row.size}` : null;
-    if (lib.type === 'movie') return versionKey(parseMovie(file));
-    const p = parseEpisode(rel(lib, file));
-    return p && p.episode != null ? `${showKey(p.show, p.year).toLowerCase()}\u0000${p.season}\u0000${p.episode}` : null;
-  };
+  if (!fresh.length) return adopted;
+  const keyOf = (row) => titleKey(lib, row);
   const byKey = new Map();
   for (const r of fresh) {
     if (r.version_of != null) continue;
@@ -376,7 +370,39 @@ function adoptRenamed(lib, missing, known) {
     byKey.delete(k);
     if (lib.type === 'movie') run('UPDATE items SET version_of=? WHERE id=?', old.id, nu.id);
     else mergeInto(old.id, nu.id);
+    adopted.add(old.id);
   }
+  return adopted;
+}
+/** Samma titel i biblioteket: filmer titel+år, hemvideor storleken, avsnitt serie+säsong+riktigt avsnittsnummer (annars null) */
+function titleKey(lib, row) {
+  const file = row.path;
+  // Hemvideor heter ofta likadant (IMG_0001.MOV i flera mappar): flyttad fil känns igen på storleken
+  if (lib.type === 'movie' && lib.home_video) return row.size ? `size:${row.size}` : null;
+  if (lib.type === 'movie') return versionKey(parseMovie(file));
+  const p = parseEpisode(rel(lib, file));
+  return p && p.episode != null ? `${showKey(p.show, p.year).toLowerCase()}\u0000${p.season}\u0000${p.episode}` : null;
+}
+// Dagar som en titel vars fil saknas står kvar (dold, med framsteg och sedd) innan skanningen tar bort den
+export const missingKeepDays = () => Math.max(1, Math.min(3650, Math.round(+getSetting('missing_keep_days', '30')) || 30));
+/**
+ * Rader vars fil inte finns på sin sökväg (flyttad, eller disken borta en stund). En ny fil med samma storlek och samma
+ * filnamn eller titel (titleKey) är samma fil på ny plats: den tar över raden, så att id, sedd, framsteg och Min lista
+ * följer med. Filer under en mapp som inte gick att läsa räknas inte som flyttade (de finns troligen kvar där).
+ */
+function awayIndex(lib, known, found, failed) {
+  const inList = new Set(found), bySize = new Map();
+  for (const r of known.values()) {
+    if (!(r.size > 0) || inList.has(r.path) || underFailed(r.path, failed)) continue;
+    const a = bySize.get(r.size); a ? a.push(r) : bySize.set(r.size, [r]);
+  }
+  return (f, size) => {
+    const list = bySize.get(size);
+    if (!list) return null;
+    const name = path.basename(f).normalize('NFC').toLowerCase(), key = titleKey(lib, { path: f, size });
+    const i = list.findIndex(r => (path.basename(r.path).normalize('NFC').toLowerCase() === name || (key && titleKey(lib, r) === key)) && !fs.existsSync(r.path));
+    return i < 0 ? null : list.splice(i, 1)[0];
+  };
 }
 
 // En gång per bibliotek: avsnitt utan nummer i filnamnet som skannats innan numret märktes som gissat.
@@ -395,6 +421,14 @@ function markGuessedEpisodes(lib) {
     }
   });
   setSetting(`ep_guess_v1_${lib.id}`, '1');
+}
+
+/** Serier: saknad när inget av avsnitten finns (alla har missing_since), annars inte */
+function markShows(lib) {
+  const has = `EXISTS(SELECT 1 FROM items e WHERE e.parent_id=items.id AND e.missing_since IS NULL)`;
+  run(`UPDATE items SET missing_since=NULL WHERE library_id=? AND kind='show' AND missing_since IS NOT NULL AND ${has}`, lib.id);
+  run(`UPDATE items SET missing_since=? WHERE library_id=? AND kind='show' AND missing_since IS NULL AND NOT ${has}
+    AND EXISTS(SELECT 1 FROM items e WHERE e.parent_id=items.id)`, now(), lib.id);
 }
 
 async function scanLibrary(lib) {
@@ -449,9 +483,10 @@ async function scanLibrary(lib) {
   }
   // En mapp av flera som inte går att läsa varnas för i raderingsskyddet nedan (titlarna där behålls)
   status.total = files.length;
-  const known = new Map(all(`SELECT id,path,size,mtime,episode,ep_guess,version_of FROM items WHERE library_id=? AND path IS NOT NULL`, lib.id).map(r => [r.path, r]));
+  const known = new Map(all(`SELECT id,path,size,mtime,episode,ep_guess,version_of,missing_since FROM items WHERE library_id=? AND path IS NOT NULL`, lib.id).map(r => [r.path, r]));
+  const movedFrom = awayIndex(lib, known, found, failed);
   if (lib.type === 'show') { backfillSrcNames(lib); await regroupShows(lib); reparseEpisodes(lib); }
-  const seen = new Set(), touched = new Set();
+  const seen = new Set(), touched = new Set(), present = new Set();
   const newEpisodes = []; // nyskapade avsnitt (för notiser till dem som följer serien)
   const newMovies = []; // nyskapade filmer (webhooken library.new)
   // Skrivningar samlas och skrivs i en transaktion (var 200:e fil eller varannan sekund). Transaktionen hålls
@@ -474,14 +509,26 @@ async function scanLibrary(lib) {
       if (pending.length >= 50 || Date.now() - flushed > 2000) flush();
       // Filen försvann eller gick inte att läsa efter listningen (NAS som tappats mitt i skanningen): raden behålls (seen)
       let st; try { st = await fs.promises.stat(f); } catch (e) { (statFail[e.code || 'fel'] ||= []).push(f); continue; }
-      const k = known.get(f), mtime = Math.floor(st.mtimeMs / 1000);
+      let k = known.get(f), moved = false;
+      const mtime = Math.floor(st.mtimeMs / 1000);
+      present.add(f);
+      // Samma fil på ny plats (flyttad mapp, annan disk): den gamla raden tar över sökvägen – samma id, sedd och framsteg
+      const was = !k && movedFrom(f, st.size);
+      if (was) {
+        known.delete(was.path);
+        k = { ...was, path: f, missing_since: null };
+        known.set(f, k); moved = true;
+        pending.push(() => run('UPDATE items SET path=?, missing_since=NULL WHERE id=?', f, was.id));
+        console.log(`[scan] ${lib.name}: flyttad fil känns igen: ${was.path} → ${f}`);
+      }
       // Huvudfilm på en Blu-ray som tidigare fick filnamnet ("00800") som titel: byt till skivans namn
       if (k && lib.type === 'movie' && discRoot(f)) {
         const p = parseMovie(f), raw = path.basename(f, path.extname(f));
         pending.push(() => run(`UPDATE items SET title=?, sort_title=?, year=?, meta_done=0 WHERE id=? AND title=? AND match_locked=0`,
           p.title, sortTitle(p.title), p.year, k.id, raw));
       }
-      if (k && k.size === st.size && k.mtime === mtime) continue;
+      // (en flyttad fil läses om: avsnitt kan ha bytt serie eller säsong, hemvideor mapp)
+      if (k && !moved && k.size === st.size && k.mtime === mtime) continue;
       // Tidigare misslyckad läsning av en oförändrad fil (trasig, "moov atom not found"): inte varje skanning
       if (probeSkip(f, st.size, mtime)) continue;
       // Medan någon tittar: en kort paus mellan filerna (nya titlar kommer ändå med, bara långsammare)
@@ -540,26 +587,45 @@ async function scanLibrary(lib) {
   }
   // Misslyckade läsningar av filer som inte längre finns glöms (en saknad disk: filen finns kvar på disken → raden kvar)
   for (const r of all('SELECT path FROM probe_fail WHERE library_id=?', lib.id)) if (!seen.has(r.path) && !fs.existsSync(r.path)) run('DELETE FROM probe_fail WHERE path=?', r.path);
-  // Ta bort försvunna filer och tomma serier – men aldrig om det ser ut som att disken saknas. Skyddet gäller
-  // varje mapp för sig: en saknad disk tar aldrig bort något, inte heller från bibliotekets andra mappar.
+  // Filer som finns igen (disken tillbaka, mappen flyttad tillbaka): raden syns igen med allt som hörde till den
+  const back = [...known.values()].filter(r => r.missing_since != null && present.has(r.path)).map(r => r.id);
+  if (back.length) {
+    tx(() => { for (const id of back) run('UPDATE items SET missing_since=NULL WHERE id=?', id); });
+    console.log(`[scan] ${lib.name}: ${back.length} ${back.length === 1 ? 'fil' : 'filer'} som saknades finns igen`);
+  }
+  // Försvunna filer – men aldrig om det ser ut som att disken saknas. Skyddet gäller varje mapp för sig: en saknad
+  // disk rör aldrig något, inte heller i bibliotekets andra mappar.
   const missing = removable({ name: lib.name, list, rows: [...known.values()], seen, found: files,
     allowMass: getSetting('scan_allow_mass_delete', '0') === '1', warn: scanWarning });
   if (missing.length) {
-    let moves = [];
+    let moves = [], drop = [], marked = 0;
+    const t0 = now(), limit = t0 - missingKeepDays() * 86400, gone = new Set(missing.map(r => r.id)), listed = new Set(found);
     tx(() => {
       // Omdöpt eller utbytt fil (t.ex. Sonarr/Radarr som byter 720p mot 1080p): den nya filen tar över framsteg och Min lista
-      adoptRenamed(lib, missing, known);
-      // Huvudfilen till en film med flera versioner försvann: en kvarvarande version tar över (med framsteg)
-      // (Avsnitt kan också ha versioner: samma avsnitt i två mappar som slagits ihop, mergeShows)
-      moves = promoteVersions(missing.map(r => r.id));
-      for (const r of missing) run('DELETE FROM items WHERE id=?', r.id);
+      const adopted = adoptRenamed(lib, missing, known);
+      // En version som finns kvar (ej saknad) tar över en saknad huvudrad (promoteVersions, med framsteg)
+      const hasVersion = (id) => all('SELECT id FROM items WHERE version_of=? AND missing_since IS NULL', id).some(v => !gone.has(v.id));
+      // Tas bort direkt: versioner (framsteget sitter på huvudraden), ersatta filer, filer som finns men inte längre är
+      // titlar (extramaterial, Blu-ray-klipp som inte är huvudfilmen) och rader som saknats för länge. Övriga står kvar
+      // som saknade (dolda) – sedd, framsteg, Min lista och betyg finns kvar när filen kommer tillbaka.
+      for (const r of missing) {
+        if (r.version_of != null || adopted.has(r.id) || listed.has(r.path) || hasVersion(r.id) || (r.missing_since != null && r.missing_since <= limit)) drop.push(r);
+        else { if (r.missing_since == null) run('UPDATE items SET missing_since=? WHERE id=?', t0, r.id); marked++; }
+      }
+      moves = promoteVersions(drop.map(r => r.id));
+      for (const r of drop) run('DELETE FROM items WHERE id=?', r.id);
       for (const s of all(`SELECT id FROM items WHERE library_id=? AND kind='show' AND NOT EXISTS(SELECT 1 FROM items e WHERE e.parent_id=items.id)`, lib.id)) {
-        run('DELETE FROM items WHERE id=?', s.id); missing.push(s);
+        run('DELETE FROM items WHERE id=?', s.id); drop.push(s);
       }
     });
     moveImages(moves);
-    for (const r of missing) removeImages(r.id);
+    for (const r of drop) removeImages(r.id);
+    if (marked) scanWarning(marked === 1
+      ? `${lib.name}: 1 fil hittades inte – titeln döljs men sedd, framsteg och Min lista sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
+      : `${lib.name}: ${marked} filer hittades inte – titlarna döljs men sedd, framsteg och Min lista sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
   }
+  // En serie vars alla avsnitt saknas döljs också (och syns igen när ett avsnitt finns)
+  if (lib.type === 'show') markShows(lib);
   // Filmfiler med samma titel och år blir versioner av samma film (inte hemvideor: "IMG_0001" i två mappar är olika klipp)
   if (!home) groupVersions(lib, parseMovie);
   // Samma serie i flera mappar (redan matchade, eller samma mappnamn med annan stavning) blir en serie
@@ -631,6 +697,36 @@ export function removeImages(id) {
   for (const t of ['poster', 'backdrop', 'thumb', 'logo']) { const f = localMeta.imageFile(id, t); fs.rm(f, { force: true }, () => {}); dropVariants(f); }
   // Lokala säsongsaffischer (localmeta.js)
   fs.rm(path.join(IMAGES, 'season', String(+id)), { recursive: true, force: true }, () => {});
+}
+
+/** Titlar vars fil saknas (missing_since), för administratörens Hälsokontroll: antal och de senaste */
+export function missingTitles(limit = 200) {
+  const rows = all(`SELECT i.id, i.kind, i.title, i.year, i.season, i.episode, i.path, i.missing_since, i.parent_id, s.title AS show_title, l.name AS library, l.id AS library_id
+    FROM items i JOIN libraries l ON l.id=i.library_id LEFT JOIN items s ON s.id=i.parent_id
+    WHERE i.missing_since IS NOT NULL AND i.kind IN ('movie','episode') AND l.type IN ('movie','show') ORDER BY i.missing_since DESC, i.id LIMIT ?`, limit);
+  const count = get(`SELECT COUNT(*) AS n FROM items i JOIN libraries l ON l.id=i.library_id WHERE i.missing_since IS NOT NULL AND i.kind IN ('movie','episode') AND l.type IN ('movie','show')`).n;
+  return { count, keepDays: missingKeepDays(), items: rows };
+}
+/**
+ * Administratören tar bort titlarna vars fil saknas nu (i stället för att vänta missingKeepDays). Framsteg, sedd och
+ * Min lista för dem försvinner. En version som finns tar över en saknad huvudrad. Ger antalet borttagna filer.
+ */
+export function purgeMissing() {
+  const rows = all(`SELECT i.id, i.library_id FROM items i JOIN libraries l ON l.id=i.library_id
+    WHERE i.missing_since IS NOT NULL AND i.kind IN ('movie','episode') AND l.type IN ('movie','show')`);
+  if (!rows.length) return 0;
+  const gone = rows.map(r => r.id), libs = new Set(rows.map(r => r.library_id));
+  let moves = [];
+  tx(() => {
+    moves = promoteVersions(gone);
+    for (const id of gone) run('DELETE FROM items WHERE id=?', id);
+    for (const lib of libs) for (const s of all(`SELECT id FROM items WHERE library_id=? AND kind='show' AND NOT EXISTS(SELECT 1 FROM items e WHERE e.parent_id=items.id)`, lib)) {
+      run('DELETE FROM items WHERE id=?', s.id); gone.push(s.id);
+    }
+  });
+  moveImages(moves);
+  for (const id of gone) removeImages(id);
+  return rows.length;
 }
 
 /**

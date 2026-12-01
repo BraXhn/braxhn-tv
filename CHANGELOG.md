@@ -1,6 +1,16 @@
 # Ändringar
 
 ## Ej utgiven
+- **Sedd och framsteg försvinner inte längre när filer är borta en stund.** Förut tog skanningen bort titlar direkt
+  när färre än hälften av filerna saknades (en disk som inte monterats, en mapp som flyttats), och sedd, position,
+  Min lista och betyg försvann med dem; när filerna kom tillbaka blev de nya titlar. Uppmätt: 980 av 2000 filmmappar
+  borta gav 980 borttagna titlar utan varning. Nu står titeln kvar dold (inte i biblioteket, sökningen, Fortsätt
+  titta eller Min lista) och får tillbaka samma id och allt som hörde till den när filen finns igen – på samma plats
+  eller flyttad till en annan mapp (samma storlek och filnamn eller titel). Skanningen säger hur många filer som inte
+  hittades, och *Hälsokontroll* visar *Titlar vars fil saknas* med *Ta bort dem nu* och hur många dagar de står kvar
+  (förval 30). Nytt: `items.missing_since` (migreras vid start), `POST /api/admin/health/gone/purge`,
+  `PUT /api/admin/health/gone/settings` och fältet `gone` i `GET /api/admin/health` (`test/scan-missing.test.js`).
+  Musik, ljudböcker och e-böcker tas fortfarande bort direkt.
 - **Skärmtid: midnatt som sluttid stoppar inte längre allt.** Gav extra tid en sluttid vid midnatt (till exempel
   23:00 med en timme extra) skickade servern sluttiden `00:00`, och webbens *Nedladdat* och apparna läste det som
   dygnets början: utan nät stoppades all uppspelning resten av dagen. Samma sak för en veckodag med regeln *till 00:00*
