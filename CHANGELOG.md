@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.4 – 2026-12-01
 - **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade
   tvärt när tiden var ute. Nu gör den som webbspelaren och de andra apparna: sista minuten står *Sovtimern pausar om
   N s* i spelarraden (och som text på bilden när raderna är dolda), de sista 10 sekunderna tonas mpv:s volym ner och
