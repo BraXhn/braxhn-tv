@@ -10,7 +10,7 @@ import path from 'node:path';
 process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-native-'));
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const st = await import('../server/stream.js');
-const { NATIVE_CAPS, inWindowsApp, nativePlan, nativeQuery, progressBody, skipMessage } = await import('../web/js/player/nativeplan.js');
+const { NATIVE_CAPS, inWindowsApp, nativeNext, nativePlan, nativeQuery, progressBody, skipMessage } = await import('../web/js/player/nativeplan.js');
 
 const WIN_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0 BraXhnTV-Windows/1.4.0';
 const webview = { chrome: { webview: { postMessage() {} } } };
@@ -130,4 +130,46 @@ test('webbspelaren spelar: appen får veta varför (native-skip) – omkodning u
   assert.equal(e.mode, ''); assert.equal(e.bw, 0); assert.deepEqual(e.reasons, ['nätverksfel']);
   // mpv säger att den buffrar själv (servern: buf=1)
   assert.equal(new URLSearchParams(nativeQuery({})).get('buf'), '1');
+});
+
+test('nästa avsnitt från mpv: automatiska starter räknas, och "Tittar du fortfarande?" i stället när det är dags', () => {
+  const now = Date.parse('2026-12-01T23:00:00Z'), fresh = { count: 0, since: now - 60e3 };
+  const an = { enabled: true, countdown: 8, stillWatching: 3, stillWatchingMinutes: 150 };
+  // Slutet i mpv med kontots "spela nästa automatiskt": en automatisk start
+  assert.deepEqual(nativeNext('ended', { nextId: 7, autoNext: an, still: fresh, now }), { act: 'next', auto: true });
+  // Appens nedräkning på kortet (auto) räknas; knappen eller tangenten N (utan auto, och äldre appar) gör det inte
+  assert.deepEqual(nativeNext('next', { nextId: 7, autoNext: an, auto: true, still: fresh, now }), { act: 'next', auto: true });
+  assert.deepEqual(nativeNext('next', { nextId: 7, autoNext: an, still: { count: 9, since: 1 }, now }), { act: 'next', auto: false });
+  // Tre automatiska i rad, eller 150 minuter utan aktivitet: frågan i stället
+  assert.deepEqual(nativeNext('ended', { nextId: 7, autoNext: an, still: { count: 3, since: now - 60e3 }, now }), { act: 'ask', auto: false });
+  assert.deepEqual(nativeNext('next', { nextId: 7, autoNext: an, auto: true, still: { count: 3, since: now }, now }), { act: 'ask', auto: false });
+  assert.deepEqual(nativeNext('ended', { nextId: 7, autoNext: an, still: { count: 0, since: now - 150 * 60e3 }, now }), { act: 'ask', auto: false });
+  assert.equal(nativeNext('ended', { nextId: 7, autoNext: an, still: { count: 2, since: now - 149 * 60e3 }, now }).act, 'next');
+  // Valet Aldrig (0) och äldre server utan fältet: ingen fråga
+  assert.equal(nativeNext('ended', { nextId: 7, autoNext: { ...an, stillWatching: 0 }, still: { count: 50, since: 1 }, now }).act, 'next');
+  assert.equal(nativeNext('ended', { nextId: 7, autoNext: { enabled: true }, still: { count: 50, since: 1 }, now }).act, 'next');
+  // Utan "spela nästa automatiskt", eller utan nästa avsnitt: tillbaka till sidan
+  assert.deepEqual(nativeNext('ended', { nextId: 7, autoNext: { ...an, enabled: false }, still: fresh, now }), { act: 'back', auto: false });
+  assert.deepEqual(nativeNext('ended', { nextId: null, autoNext: an, still: fresh, now }), { act: 'back', auto: false });
+  assert.deepEqual(nativeNext('next', { autoNext: an, auto: true, still: fresh, now }), { act: 'back', auto: false });
+  // Ett tryck när frågan skulle ha kommit startar nästa avsnitt (det är aktivitet)
+  assert.equal(nativeNext('next', { nextId: 7, autoNext: an, still: { count: 3, since: 1 }, now }).act, 'next');
+});
+
+test('Windows-appen: aktivitet i mpv-fönstret och nedräkningens auto skickas till webben', () => {
+  const read = (f) => fs.readFileSync(new URL('../apps/windows/BraXhnTV/' + f, import.meta.url), 'utf8');
+  const sp = read('MainForm.Spelare.cs');
+  // Webben ser inte tangenter och mus i mpv:s fönster: appen skickar native-activity (högst var femte sekund per titel)
+  assert.match(sp, /t = "native-activity", id = player\.Request\.Id/);
+  assert.match(sp, /PlayerUi\.ActivityDue\(lastActivity, now\)/);
+  for (const f of ['bool PlayerKey(Keys keyData)', 'void DoAction(PlayerAction a)', 'void OnControlClick(string id, Point at)']) {
+    const i = sp.indexOf(f); assert.ok(i > 0, f);
+    assert.match(sp.slice(i, i + 200), /NoteActivity\(\);/, f + ' räknas som aktivitet');
+  }
+  const mouse = sp.slice(sp.indexOf('void OnPlayerMouse('), sp.indexOf('void BarTick()'));
+  assert.match(mouse, /mouseMoved = DateTime\.UtcNow;\s*NoteActivity\(\);/, 'musen räknas när den visar raderna');
+  // Nedräkningen på kortet startar nästa avsnitt av sig själv (auto), knappen och N gör det inte
+  assert.match(sp, /void Next\(bool auto = false\)[\s\S]{0,200}t = "native-next", id = player\.Request\.Id, pos = player\.Position, auto/);
+  assert.match(sp, /n\.PlayNow && !p\.Paused && !nextSent\) \{[^}]*Next\(auto: true\);/);
+  assert.match(read('Logik/PlayerUi.cs'), /public static bool ActivityDue\(DateTime\? last, DateTime now\)/);
 });

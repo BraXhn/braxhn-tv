@@ -197,10 +197,27 @@ sealed partial class MainForm
         PostNative(new { t = "native-progress", id = player.Request.Id, pos = player.Position, paused = player.Paused });
     }
 
-    void Next()
+    /// <summary>Nästa avsnitt. auto: nedräkningen på kortet startar det av sig själv – webben räknar det för
+    /// "Tittar du fortfarande?" och kan fråga i stället (äldre webb bryr sig inte om auto)</summary>
+    void Next(bool auto = false)
     {
         if (player?.Request.NextId == null) return;
-        PostNative(new { t = "native-next", id = player.Request.Id, pos = player.Position });
+        PostNative(new { t = "native-next", id = player.Request.Id, pos = player.Position, auto });
+    }
+
+    DateTime? lastActivity; // senaste native-activity för titeln som spelas
+
+    /// <summary>
+    /// Någon rörde tangentbordet, musen eller fjärrkontrollen i spelaren. Webben ser inget i mpv:s fönster, så den får
+    /// veta det (native-activity) – annars nollställs aldrig räkningen för "Tittar du fortfarande?".
+    /// </summary>
+    void NoteActivity()
+    {
+        if (player == null) return;
+        var now = DateTime.UtcNow;
+        if (!PlayerUi.ActivityDue(lastActivity, now)) return;
+        lastActivity = now;
+        PostNative(new { t = "native-activity", id = player.Request.Id });
     }
 
     /// <summary>Stänger spelaren (Tillbaka, q, Esc). notify: webben får veta var filmen var.</summary>
@@ -319,6 +336,7 @@ sealed partial class MainForm
         chrome.Next = null;
         sleepAfter = false; // sovtimern "när avsnittet är slut" gäller en titel; en tid gäller över nästa avsnitt
         extras = Spelarrad.Extras.None; trick = null; nextTitle = ""; nextDismissed = nextSent = false; autoSkipped.Clear();
+        lastActivity = null; // en ny titel: första aktiviteten skickas direkt
         prefs = Spelarrad.Prefs.Default with { AutoNext = req.AutoNext };
         ClearTrickSheets();
         mouseMoved = DateTime.UtcNow;
@@ -387,6 +405,7 @@ sealed partial class MainForm
         if (result != Spelarrad.MouseResult.Wakes) return;
         mouseAnchor = p;
         mouseMoved = DateTime.UtcNow;
+        NoteActivity();
         mouseLayer?.ShowCursor();
         if (!barsShown) BarTick();
     }
@@ -449,7 +468,7 @@ sealed partial class MainForm
         var n = Spelarrad.NextUpAt(pos, dur, extras.Credits, p.Request.NextId != null, prefs.AutoNext && !sleepAfter, prefs.Countdown, nextDismissed);
         chrome.Next = n.Show ? new NextCard(nextTitle, n.SecondsLeft, extras.Credits is > 0 && extras.Credits < dur ? prefs.Countdown : Spelarrad.NextUpTail, n.Auto) : null;
         if (n.Show) chrome.SkipText = null;
-        if (n.PlayNow && !p.Paused && !nextSent) { nextSent = true; Logg.Write("nästa avsnitt: nedräkningen klar"); Next(); }
+        if (n.PlayNow && !p.Paused && !nextSent) { nextSent = true; Logg.Write("nästa avsnitt: nedräkningen klar"); Next(auto: true); }
     }
 
     void RemoveBar()
@@ -551,6 +570,7 @@ sealed partial class MainForm
     bool PlayerKey(Keys keyData)
     {
         if (player == null) return false;
+        NoteActivity(); // varje tangent, också fjärrkontrollens och mediatangenterna
         var a = PlayerUi.ForKey((int)(keyData & Keys.KeyCode), keyData.HasFlag(Keys.Shift), keyData.HasFlag(Keys.Control), keyData.HasFlag(Keys.Alt));
         if (a == PlayerAction.None) return false;
         // En tangent visar raderna (pilar, paus, Enter); volym och liknande visas i bilden i stället
@@ -563,6 +583,7 @@ sealed partial class MainForm
     {
         var p = player;
         if (p == null) return;
+        NoteActivity(); // klick, dubbelklick och mushjulet på bilden
         switch (a)
         {
             case PlayerAction.TogglePause: p.TogglePause(); break;
@@ -633,6 +654,7 @@ sealed partial class MainForm
 
     void OnControlClick(string id, Point at)
     {
+        NoteActivity();
         switch (id)
         {
             case "back": ClosePlayer(); break;
@@ -665,6 +687,7 @@ sealed partial class MainForm
     // ---------- menyerna (mörka, som resten av spelaren) ----------
     void ShowMenu(ContextMenuStrip m, Point at, bool above = false)
     {
+        NoteActivity(); // högerklick och menytangenten
         openMenu?.Close();
         openMenu = m;
         m.Closed += (_, _) => { BeginInvoke(() => { m.Dispose(); if (openMenu == m) openMenu = null; }); };

@@ -94,7 +94,9 @@ export async function play(id, start = 0, opts = {}) {
   if (!partyId && !opts.noNative && inWindowsApp()) {
     const defA = it.audio.find(a => it.defaultAudio != null && a.index === it.defaultAudio) || it.audio.find(a => a.default) || it.audio[0];
     const ok = await playNative(it, { start, audio: defA ? defA.index : '', version: it.version, q: quality, sub: it.defaultSub || '',
-      cinema: it.kind === 'movie' && !(start > 0) && !opts.noCinema, onNext: (nextId) => play(nextId, 0, it.shuffle ? { shuffle: it.shuffle } : {}) });
+      cinema: it.kind === 'movie' && !(start > 0) && !opts.noCinema, still: AUTO, onActivity: noteActivity,
+      // auto: nästa avsnitt startade av sig självt i mpv – räknas för "Tittar du fortfarande?" som goNext
+      onNext: (nextId, auto) => { if (auto) AUTO.count++; return play(nextId, 0, it.shuffle ? { shuffle: it.shuffle } : {}); } });
     if (seq !== playSeq) { if (ok) stopNative(); return; }
     if (ok) { if (P) closePlayer(false); if (M.audio && !M.audio.paused) M.audio.pause(); return; }
   }

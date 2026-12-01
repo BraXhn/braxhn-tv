@@ -1,5 +1,6 @@
 // Windows-appens inbyggda spelare (mpv): när får den spela, och vad får den veta? Rena funktioner utan sidan –
 // testas i test/windows-native.test.js. Själva överlämningen sköts av player/native.js.
+import { stillWatchingDue } from './autoskip.js';
 
 /** Kör webbappen i Windows-appen? (user agent "… BraXhnTV-Windows/<version>" och WebView2:s meddelandekanal) */
 export function inWindowsApp(ua = globalThis.navigator?.userAgent || '', w = globalThis.window) {
@@ -81,3 +82,19 @@ export function skipMessage(it, pb, plan, bw = 0) {
 
 /** Framstegets kropp till POST /api/items/:id/progress (samma som webbspelaren skickar) */
 export const progressBody = (pos, dur) => JSON.stringify({ position: Math.max(0, +pos || 0), duration: +dur || 0 });
+
+/**
+ * mpv säger att nästa avsnitt kan starta – vad gör webben? { act, auto }:
+ *  act 'next' = starta nästa avsnitt, 'ask' = "Tittar du fortfarande?" i stället, 'back' = tillbaka till sidan.
+ *  auto = starten sker av sig själv och räknas för "Tittar du fortfarande?" (AUTO.count i video.js).
+ * kind: 'ended' (native-ended: filmen tog slut i mpv – automatiskt när kontot vill ha nästa avsnitt) eller 'next'
+ * (native-next: auto = appens nedräkning på kortet med nästa avsnitt, annars knappen eller tangenten N).
+ * autoNext = pb.autoNext från /playback, still = { count, since } (AUTO i video.js), now i ms.
+ */
+export function nativeNext(kind, { nextId = null, autoNext = null, auto = false, still = {}, now = Date.now() } = {}) {
+  if (!nextId) return { act: 'back', auto: false };
+  const self = kind === 'ended' ? !!autoNext?.enabled : !!auto;
+  if (kind === 'ended' && !self) return { act: 'back', auto: false };
+  if (self && stillWatchingDue({ autoNext }, still, now)) return { act: 'ask', auto: false };
+  return { act: 'next', auto: self };
+}

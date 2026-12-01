@@ -97,6 +97,16 @@ public static class PlayerUi
 
     public static readonly double[] Speeds = [0.75, 1, 1.25, 1.5, 2];
     public static readonly double[] SubScales = [0.75, 1, 1.25, 1.5, 2];
+    /// <summary>Sekunder mellan två native-activity till webben (en ny titel skickar direkt)</summary>
+    public const int ActivityEvery = 5;
+
+    /// <summary>
+    /// Ska aktiviteten (tangent, mus, fjärrkontroll i mpv:s fönster) skickas till webben nu? "Tittar du fortfarande?"
+    /// räknas av webben (web/js/player/video.js AUTO), som inte ser något i mpv:s fönster. last = senast skickad för
+    /// titeln (null = inget än). Högst en gång var ActivityEvery sekund, så att musen inte översvämmar webben.
+    /// </summary>
+    public static bool ActivityDue(DateTime? last, DateTime now) => last is not DateTime l || now < l || (now - l).TotalSeconds >= ActivityEvery;
+
     /// <summary>Sovtimerns val i minuter (0 = av, -1 = när avsnittet/filmen är slut)</summary>
     public static readonly int[] SleepMinutes = [0, 15, 30, 45, 60, 90, -1];
 

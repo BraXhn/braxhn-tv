@@ -1,6 +1,18 @@
 # Ändringar
 
 ## Ej utgiven
+- **Windows-appens inbyggda spelare frågar *Tittar du fortfarande?*.** Förut startade nästa avsnitt i mpv hur länge som
+  helst: webben räknade inte de automatiska starterna där och såg inga tangenter eller musrörelser i spelarens fönster.
+  Nu räknas nästa avsnitt som startar av sig självt (när avsnittet tar slut, och när kortets nedräkning under
+  eftertexterna startar det – appen skickar `auto` med `native-next`), och appen skickar `native-activity` till webben
+  när någon trycker en tangent, rör musen, klickar eller öppnar en meny i spelaren (högst var femte sekund). När
+  frågan ska komma enligt kontots val startar nästa avsnitt inte: spelaren stängs och frågan visas på sidan med
+  *Fortsätt titta* (fokus) och *Stäng*. Regeln är webbens (`nativeNext` i `web/js/player/nativeplan.js`, med
+  `stillWatchingDue`). Sovtimern i den inbyggda spelaren är appens egen och fanns redan (pausar efter 15–90 minuter,
+  *när avsnittet är slut* går tillbaka till sidan). Bevisat i Chrome med en låtsad app
+  (`test/windows-native-still.test.js`: före ändringen startade det tredje automatiska avsnittet och räkningen stod på
+  0), `test/windows-native.test.js` och xUnit-testet `PlayerUiTest` (körs i `windows.yml`). C#-delen är inte
+  kompilerad eller provad på en riktig Windows-dator här.
 - **Sovtimer i iPhone-, iPad- och Apple TV-appens videospelare.** Samma val som webbspelaren och Expo-appen: 15, 30,
   45 eller 60 minuter, *när avsnittet (filmen) tar slut*, eller av – på iPhone och iPad under månen i spelarens
   överkant, på Apple TV i menyn *Sovtimer* i spelarens menyrad (svep nedåt), där rubriken säger hur länge det är kvar.

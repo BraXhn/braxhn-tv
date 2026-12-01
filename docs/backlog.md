@@ -34,14 +34,13 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   (`apps/expo/src/sleepcore.ts`, `test/expo-sleep.test.js`, samma val och nedtoning som webben), iPhone/iPad/Apple
   TV-appen klar 2026-12-01 (`apps/apple/Shared/SleepCore.swift`, `Player.swift`; `Tests/SleepCoreTests.swift` kör
   fallen i `test/fixtures/sleep.json`, som `test/apple-sleep.test.js` räknar fram med webben och Expo-appen – inte
-  kompilerat här, `apple.yml` måste köras). Kvar: sovtimer för video i Android-appen
-  (`apps/automotive/.../PlayerScreen.kt`, kan provas mot samma fixtur), och
-  (`apps/expo/src/sleepcore.ts`, `test/expo-sleep.test.js`, samma val och nedtoning som webben), Android-appen klar
-  2026-12-01 (`SleepCore.kt` i `PlayerScreen.kt`, JVM-test `SleepCoreTest.kt` med `test/fixtures/sleep.json` som
-  `test/android-sleep.test.js` jämför med webben och Expo-appen). Kvar: sovtimer för video i iPhone/Apple TV-appen
-  (`apps/apple/Shared/Player.swift`), och
-  Windows-appens inbyggda spelare (mpv, `native-next` i `web/js/player/native.js`) frågar inte – webben ser inte
-  tangenterna i mpv-fönstret, så appen måste skicka aktivitet. Inget av det är provat på riktiga enheter.
+  kompilerat här, `apple.yml` måste köras), Android-appen klar 2026-12-01 (`SleepCore.kt` i `PlayerScreen.kt`, JVM-test
+  `SleepCoreTest.kt` med `test/fixtures/sleep.json` som `test/android-sleep.test.js` jämför med webben och
+  Expo-appen). Windows-appens inbyggda spelare (mpv) klar 2026-12-01: appen skickar `native-activity` (tangenter,
+  mus, fjärrkontroll i spelaren) och `auto` med `native-next`, webben räknar och frågar (`nativeNext` i
+  `web/js/player/nativeplan.js`, `test/windows-native-still.test.js`); sovtimern där är appens egen och fanns redan
+  (utan nedtoning). Kvar: kör `windows.yml` (C#-delen är inte kompilerad här) och prova på riktiga enheter; inget av
+  det ovan är provat där.
 - **Varför:** barnen somnar med iPaden och vuxna framför TV:n; då spelas avsnitt efter avsnitt hela natten, framsteget
   hamnar långt fram och skärmtiden räknas.
 - **Filer:** apparnas spelare ovan, `apps/windows/BraXhnTV/MainForm.Spelare.cs`, `web/js/player/native.js`.

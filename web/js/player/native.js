@@ -2,15 +2,20 @@
 // och lämnar över. Medan mpv spelar sköter webben det som rör servern – framsteg (Fortsätt titta, historik, skärmtid),
 // stopp och nästa avsnitt – från appens meddelanden. Kan appen inte spela (av, mpv saknas, fel) spelar webbspelaren
 // som vanligt. Utanför Windows-appen gör modulen ingenting.
-import { api, postProgress, status, t, toast, toastErr } from '../core.js';
+// "Tittar du fortfarande?": appen skickar native-activity när någon rör tangentbord, mus eller fjärrkontroll i mpv:s
+// fönster (webben ser dem inte), och nästa avsnitt som startar av sig självt räknas som i webbspelaren (nativeNext).
+import { api, esc, postProgress, status, t, toast, toastErr } from '../core.js';
+import { openDialog } from '../ui/dialog.js';
 import { lastBandwidth, measureBandwidth, saveData } from './caps.js';
 import { screenBadge, timeUp } from '../screentime.js';
 import { route } from '../router.js';
-import { inWindowsApp, nativePlan, nativeQuery, progressBody, skipMessage } from './nativeplan.js';
+import { inWindowsApp, nativeNext, nativePlan, nativeQuery, progressBody, skipMessage } from './nativeplan.js';
 
 /** pid i strömlänken (just den här uppspelningen), eller '' */
 const pidIn = (url) => { try { return new URL(url || '', location.origin).searchParams.get('pid') || ''; } catch { return ''; } };
 let N = null;          // { id, it, nextId, autoNext, onNext } – det mpv spelar just nu
+let still = null;      // { count, since } – AUTO i video.js ("Tittar du fortfarande?")
+let activity = null;   // noteActivity i video.js
 let waiters = [];      // svar från appen som väntas på: { type, resolve }
 let listening = false;
 
@@ -41,11 +46,13 @@ export const nativePlaying = () => !!N;
 /**
  * Försök spela i Windows-appens inbyggda spelare. true = den spelar (eller uppspelningen nekades av skärmtiden),
  * false = webbspelaren ska spela som vanligt.
- * o: { start, audio, version, q, cinema, sub, onNext(nextId) }
+ * o: { start, audio, version, q, cinema, sub, onNext(nextId, auto), still: { count, since }, onActivity() }
  */
 export async function playNative(it, o = {}) {
   if (!inWindowsApp()) return false;
   listen();
+  if (o.still) still = o.still;
+  if (o.onActivity) activity = o.onActivity;
   // Är den inbyggda spelaren på och finns mpv? (appen svarar direkt; inget svar = äldre app eller annat fel)
   send({ t: 'native-check' });
   const ready = await reply('native-ready', 1500);
@@ -72,7 +79,7 @@ export async function playNative(it, o = {}) {
     if (!r) send({ t: 'native-stop', id: it.id });
     return false;
   }
-  N = { id: it.id, it, pid: pidIn(pb.url), duration: plan.msg.duration, nextId: plan.msg.nextId, autoNext: plan.msg.autoNext, onNext: o.onNext, lastPos: o.start || 0 };
+  N = { id: it.id, it, pid: pidIn(pb.url), duration: plan.msg.duration, nextId: plan.msg.nextId, autoNext: plan.msg.autoNext, autoNextInfo: pb.autoNext || null, onNext: o.onNext, lastPos: o.start || 0 };
   return true;
 }
 
@@ -104,20 +111,51 @@ function finish(pos) {
   fetch(`/api/stream/${cur.id}/stop${cur.pid ? '?pid=' + cur.pid : ''}`, { method: 'POST', keepalive: true }).catch(() => {});
 }
 
+/** Aktivitet i mpv:s fönster nollställer räkningen. Äldre appar skickar den inte. */
+function onActivity() { activity?.(); }
+
+/**
+ * Nästa avsnitt från mpv (native-ended eller native-next): starta det, eller fråga "Tittar du fortfarande?" när det
+ * skulle ha startat av sig självt för många gånger i rad – då stängs mpv och frågan visas på sidan.
+ */
+function toNext(kind, m) {
+  const { it, nextId, autoNextInfo, autoNext, onNext } = N;
+  const pos = +m.pos || 0;
+  finish(pos);
+  // Äldre server utan autoNext i /playback: autoNext (bara enabled) som förut
+  const r = nativeNext(kind, { nextId: onNext ? nextId : null, autoNext: autoNextInfo || { enabled: autoNext }, auto: !!m.auto, still: still || {} });
+  if (r.act === 'next') { onNext(nextId, r.auto); return; }
+  send({ t: 'native-stop', id: m.id });
+  route();
+  if (r.act === 'ask') askStill(it, nextId, onNext);
+}
+
+/** "Tittar du fortfarande?" på sidan: Fortsätt titta startar nästa avsnitt (och nollställer räkningen), Stäng stänger */
+function askStill(it, nextId, onNext) {
+  const ne = it?.nextEpisode;
+  const num = ne && ne.season != null && ne.episode != null ? t('S{season} · A{episode}', { season: ne.season, episode: ne.episode }) : '';
+  const what = ne ? [num, ne.title].filter(Boolean).join(' – ') : '';
+  const d = openDialog({
+    title: t('Tittar du fortfarande?'),
+    body: `<p>${esc(t('Nästa avsnitt startar inte förrän du svarar.'))}</p>${what ? `<p class="muted">${esc(what)}</p>` : ''}`,
+    actions: [
+      { label: t('Fortsätt titta'), kind: 'primary', onClick: () => { onActivity(); onNext(nextId, false); } },
+      { label: t('Stäng'), kind: 'ghost', onClick: () => { onActivity(); } }
+    ]
+  });
+  d.$('.dlg-actions .primary')?.focus(); // som webbspelarens kort: Fortsätt titta har fokus
+}
+
 function onHost(m) {
+  if (m.t === 'native-activity') { if (N && m.id === N.id) onActivity(); return; }
   if (!N || m.id !== N.id) return;
   const pos = +m.pos || 0;
   switch (m.t) {
     case 'native-progress': N.lastPos = pos; sendProgress(pos); break;
-    case 'native-ended': {
-      // Filmen eller avsnittet tog slut: nästa avsnitt direkt om kontot vill det, annars tillbaka till sidan
-      const { nextId, autoNext, onNext } = N;
-      finish(pos);
-      if (nextId && autoNext && onNext) onNext(nextId);
-      else { send({ t: 'native-stop', id: m.id }); route(); }
-      break;
-    }
-    case 'native-next': { const { nextId, onNext } = N; finish(pos); if (nextId && onNext) onNext(nextId); break; }
+    // Filmen eller avsnittet tog slut: nästa avsnitt om kontot vill det (eller frågan), annars tillbaka till sidan
+    case 'native-ended': toNext('ended', m); break;
+    // auto: appens nedräkning på kortet med nästa avsnitt (äldre appar skickar inte auto – räknas som ett tryck)
+    case 'native-next': toNext('next', m); break;
     // replaced: en annan titel startades i den inbyggda spelaren – sidan ritas inte om
     case 'native-closed': finish(pos); if (!m.replaced) route(); break;
     case 'native-failed': {

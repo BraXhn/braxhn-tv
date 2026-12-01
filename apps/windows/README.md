@@ -102,6 +102,18 @@ upp och längst ner, så att bilden syns hela tiden.
   kortet ner (kontots nedräkning, 8 s som standard) från eftertexternas början och startar nästa avsnitt; utan
   eftertexter startar det när avsnittet tar slut, som förut. Utan automatiken räknar kortet inte ner. *Avbryt* låter
   eftertexterna gå klart och går sedan tillbaka till sidan. Sovtimern *när avsnittet är slut* stoppar nedräkningen.
+- **Tittar du fortfarande?** Kontots val (Mitt konto → Uppspelning, förval 3 avsnitt i rad eller 150 minuter utan
+  aktivitet) gäller också här. Webben räknar: nästa avsnitt som startar av sig självt i appen (när avsnittet tar slut,
+  eller när kortets nedräkning startar det) räknas, och varje tangent (också fjärrkontrollens och mediatangenterna),
+  musrörelse, klick, mushjul och meny i spelaren börjar om räkningen – appen skickar `native-activity` till webben,
+  högst var femte sekund, eftersom webben inte ser något i spelarens fönster. När frågan ska komma startar nästa
+  avsnitt inte: spelaren stängs och webbens fråga *Tittar du fortfarande?* visas på sidan med *Fortsätt titta*
+  (startar nästa avsnitt, fokus) och *Stäng*. Kom frågan medan kortet räknade ner under eftertexterna stängs spelaren
+  där, eftertexterna spelas inte klart. Äldre appar skickar varken aktivitet eller nedräkningens `auto`: där räknas
+  bara avsnitt som tar slut, och frågan kommer efter 150 minuter även om någon använt fjärrkontrollen.
+- **Sovtimern** är spelarens egen (kugghjulet, eller tiden kvar bredvid det): 15–90 minuter pausar filmen, *när avsnittet är slut*
+  går tillbaka till sidan i stället för att starta nästa avsnitt. Webbspelarens sovtimer följer inte med in i den
+  inbyggda spelaren. Till skillnad från webbspelaren tonas ljudet inte ner före pausen.
 - Raderna tonas bort efter 3 sekunder utan aktivitet (inte under paus eller när en meny är öppen) och muspekaren göms,
   i helskärm och i fönster. **Bara musrörelser inom spelaren räknas:** pekaren ska vara över appens fönster (inte ett
   annat fönster som ligger över bilden) och flyttas mer än några bildpunkter (skalat med skärmen). Rörelser någon

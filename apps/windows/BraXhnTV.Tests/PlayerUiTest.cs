@@ -108,4 +108,16 @@ public class PlayerUiTest
         Assert.Equal("1,25×", PlayerUi.Factor(1.25, CultureInfo.GetCultureInfo("sv-SE")));
         Assert.Contains(-1, PlayerUi.SleepMinutes);
     }
+
+    [Fact]
+    public void Aktivitet_till_webben_hogst_var_femte_sekund()
+    {
+        var t0 = new DateTime(2026, 12, 1, 22, 0, 0, DateTimeKind.Utc);
+        Assert.True(PlayerUi.ActivityDue(null, t0), "en ny titel: direkt");
+        Assert.False(PlayerUi.ActivityDue(t0, t0.AddSeconds(1)));
+        Assert.False(PlayerUi.ActivityDue(t0, t0.AddSeconds(4.9)));
+        Assert.True(PlayerUi.ActivityDue(t0, t0.AddSeconds(PlayerUi.ActivityEvery)));
+        Assert.True(PlayerUi.ActivityDue(t0, t0.AddMinutes(30)));
+        Assert.True(PlayerUi.ActivityDue(t0, t0.AddSeconds(-3)), "klockan ställdes bakåt: skicka ändå");
+    }
 }
