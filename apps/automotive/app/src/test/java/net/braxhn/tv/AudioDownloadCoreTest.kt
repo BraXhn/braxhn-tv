@@ -23,7 +23,7 @@ class AudioDownloadCoreTest {
         val r = plan.record
         assertEquals("b12", r.key)
         assertEquals(ProgressQueue.BOOK, r.kind)
-        assertEquals(listOf(AudioFile(101, 0.0, 3600.0, "b12.0.audio"), AudioFile(102, 3600.0, 3600.0, "b12.1.audio")), r.files)
+        assertEquals(listOf(AudioFile(101, 0.0, 3600.0, "b12.0.audio", done = false), AudioFile(102, 3600.0, 3600.0, "b12.1.audio", done = false)), r.files)
         assertEquals(listOf("/api/audiobooks/files/101/stream?a=mp3&t=x", "/api/audiobooks/files/102/stream?a=mp3&t=x"), plan.urls)
         assertEquals(7200.0, r.duration, 0.0)
         assertTrue(r.art)
@@ -40,7 +40,7 @@ class AudioDownloadCoreTest {
         val p = AudioPlan.episode(12, "Avsnitt 1", "Podden", 3, 1800.0, "/api/podcasts/episodes/12/stream?t=x")
         // Samma tal som boken ovan men en annan nyckel: filerna krockar inte
         assertEquals("p12", p.record.key)
-        assertEquals(listOf(AudioFile(12, 0.0, 1800.0, "p12.0.audio")), p.record.files)
+        assertEquals(listOf(AudioFile(12, 0.0, 1800.0, "p12.0.audio", done = false)), p.record.files)
         assertEquals(listOf("/api/podcasts/episodes/12/stream?t=x"), p.urls)
         assertEquals("/api/podcasts/episodes/12", AudioAccess.checkPath(p.record))
         assertEquals("/api/audiobooks/book/12", AudioAccess.checkPath(AudioPlan.book(json.decodeFromString<OfflineBook>(offline))!!.record))

@@ -31,7 +31,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - byte av ljudspår och undertexter under uppspelning, kapitel. Titelsidan väljer ljudspåret efter profilens språk (`defaultAudio` i titelns svar, som webben), inte filens förvalda spår; väljer man inget eget låter appen servern välja, så att förvärmningen och uppspelningen får samma ström (`StartCore.titleAudio`/`playAudio`)
 - **snabb spolning i omkodade filmer**: spolar du utanför det som är laddat startar spelaren om strömmen där du spolade till, med korta stycken där, så att bilden kommer på ungefär en sekund i stället för 3–4 (se nedan)
 - musik, **ljudböcker och poddar i bilens mediaspelare** (får användas under körning)
-- offline-nedladdning av filmer, avsnitt, ljudböcker och poddavsnitt
+- offline-nedladdning av filmer, avsnitt, ljudböcker, poddavsnitt och **musikalbum** (se *Nedladdat och utan nät*)
 - **byt profil** i hushållet (PIN eller huvudkontots lösenord när servern kräver det)
 - **Min lista** på titelsidan och som hylla på startsidan
 - startsidans hyllor i den ordning du valt i webben (*Anpassa startsidan*), även *Fortsätt lyssna* (spelas i ljudspelaren), *Kommer snart*, *Eftersom du såg …*, egna samlingar m.fl.
@@ -43,7 +43,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - Android Auto (ljud) och Google TV:s *Fortsätt titta*, se ovan
 - **feedback och felrapporter** under *Inställningar* med *Mina ärenden* (se *Feedback* nedan)
 - **på Google TV: bitström till förstärkaren** (Dolby Digital, Dolby Digital Plus/Atmos, DTS/DTS-HD, Dolby TrueHD spelas orört när förstärkaren tar emot formatet), **HDR10/HDR10+/HLG/Dolby Vision** direkt när TV:n klarar det och **automatisk bildfrekvensväxling** (*Inställningar → Bild och ljud på TV:n*: Av / Bara bildfrekvens / Bildfrekvens och upplösning)
-- i bilens mediaspelare och Android Auto: flikarna Musik, Ljudböcker och Poddar (och *Nedladdat* med nedladdade ljudböcker och poddavsnitt, även utan nät), **Stationer** (låtradio och stationer från serverns ljudanalys), *Radio: artist* överst på varje artistsida, sökning i musik, ljudböcker och poddar och **röststyrning** ("Hey Google, spela … på BraXhn TV" spelar bästa träffen: låten med sitt album, ett album, en ljudbok eller poddens senaste avsnitt)
+- i bilens mediaspelare och Android Auto: flikarna Musik, Ljudböcker och Poddar (och *Nedladdat* med nedladdade ljudböcker, poddavsnitt och album, även utan nät), **Stationer** (låtradio och stationer från serverns ljudanalys), *Radio: artist* överst på varje artistsida, sökning i musik, ljudböcker och poddar och **röststyrning** ("Hey Google, spela … på BraXhn TV" spelar bästa träffen: låten med sitt album, ett album, en ljudbok eller poddens senaste avsnitt)
 
 Appen frågar enheten vilka format den avkodar själv, och servern väljer sedan direkt, remux eller omkodning. Spelaren väntar upp till 60 s på servern, så en omkodning med grafikkort som tar några sekunder att komma igång startas inte om.
 
@@ -91,6 +91,7 @@ knapp *Markera sedd/osedd* finns kvar. I bilen spärrar bilen appen när den rul
 Nedladdade filmer och avsnitt spelas från filen under *Inställningar → Nedladdat för offline*, även helt utan nät.
 Ljudböcker och poddavsnitt laddas ner med *Ladda ner* under kortet i *Fortsätt lyssna* på startsidan, eller med knappen
 *Ladda ner* bredvid sovtimern när boken eller avsnittet spelas i bilens mediaspelare, Android Auto eller aviseringen.
+Musik laddas ner per album med *Ladda ner albumet* på samma plats när en låt ur albumet spelas (se *Musik* nedan).
 
 - **Per profil:** det nedladdade gäller den server och profil som laddade ner det (en mapp per server och profil), som
   i Expo-appen. En barnprofil på samma telefon ser inte vad en vuxen laddat ner, och tvärtom – inte heller en
@@ -120,6 +121,34 @@ Ljudböcker och poddavsnitt laddas ner med *Ladda ner* under kortet i *Fortsätt
   läggs den i samma kö och skickas med tidpunkten (`at`) senare, för böcker och poddar som för filmer. Utan rätten att
   ladda ner visas ingen knapp, och servern svarar 403 för böcker; appen kontrollerar rätten även för poddar (deras
   play-adress gör det inte).
+- **Musik:** när en låt spelas står *Ladda ner albumet* bredvid sovtimern i bilens mediaspelare, Android Auto och
+  aviseringen på telefonen och Google TV (bara med rätten att ladda ner; knappen visar förloppet och sedan *Albumet
+  är nedladdat*). Knappen sitter där för att appens egna vyer inte har någon musik – album finns bara i
+  mediaspelarens bläddring – och knappen vid det som spelas redan används för böcker och poddar och fungerar i alla
+  mediaspelare. Knappar på en mapp i bläddringen (Android Autos *custom browse actions*) finns inte i alla bilar och
+  har inte provats. Albumet hämtas med `GET /api/music/albums/:aid/offline` (en mediatoken per låt, servern kodar om format som
+  enheten inte spelar direkt) till profilens mapp, en fil per låt, med omslaget bredvid. Nedladdade album står i
+  mappen *Nedladdat* (samma mapp-id som under *Album*, så albumet fungerar likadant med och utan nät) och under
+  *Inställningar → Nedladdat för offline* med *Spela* (hela albumet från första låten) och *Ta bort*.
+  - **Samma kö:** en nedladdad låt spelas från filen var den än står i kön (album, spellista, favoriter, sökning) –
+    också medan resten av albumet laddas ner: varje låt kan spelas så fort den är hämtad.
+  - **Utan nät:** albumet byggs från det som finns på enheten, och när en låt inte går att hämta (servern svarar inte)
+    går kön till nästa nedladdade låt; med upprepning börjar den om från början. Finns ingen visas *Ingen kontakt med
+    servern – bara nedladdade låtar spelas utan nät.* Ett svar från servern (t.ex. skärmtiden) eller en trasig fil
+    hoppas inte över.
+  - **Lyssningar:** servern räknar en lyssning när en låt startar (`POST /api/music/tracks/:tid/played`). Svarar den
+    inte och låten spelas från en fil sparas lyssningen med starttiden och lämnas in med `POST /api/music/plays` när
+    servern svarar igen (samma kö som positionerna, högst 200 per anrop). Samma låt inom 30 s räknas en gång, högst
+    2000 sparas, och lyssningar äldre än 60 dagar skickas inte (servern hoppar över dem). En äldre server utan anropet
+    (404) får inga fler försök förrän appen startas om; lyssningarna finns kvar.
+  - **Skärmtid:** servern räknar musik medan strömmen hämtas, men ser inte när en fil spelas. Tiden en nedladdad låt
+    spelar räknas därför i appen som ljud (`audio: true`), var 15:e sekund och vid paus, och lämnas in med
+    `POST /api/screentime/offline` – med nät direkt, annars senare. Är tiden slut (enligt senaste statusen och det som
+    räknats i appen) pausas spelaren med samma besked som servern ger, och en nedladdad låt startar inte.
+  - **Filändelse:** filerna laddas ner som `a<album>.<n>.audio` och får rätt ändelse (`.mp3`, `.flac`, `.m4a`, `.opus`
+    …) efter filens första byte, i andra hand svarets Content-Type – som Expo-appen. Detsamma gäller nya nedladdningar
+    av ljudböcker och poddavsnitt; äldre nedladdningar behåller `.audio` (ExoPlayer känner igen formatet ändå).
+  - Spellistor går inte att ladda ner: servern har bara albumets `/offline`.
 - **Ett anrop åt gången:** utan nät tar varje försök upp till 15 s. Spelaren startar inget nytt framstegsanrop medan
   ett pågår (tiden räknas med i nästa), och ljudspelaren lägger positionen direkt i kön då.
 - **Skärmtid med nät:** som vanlig uppspelning – servern räknar tiden och kan säga stopp, även för en nedladdad fil.
@@ -151,8 +180,9 @@ Det här **kan inte** upprätthållas utan nät:
 Logiken ligger i `OfflineCore.kt` (ingen Android, testad på JVM i `OfflineCoreTest.kt`: kön med filmer, ljudböcker och
 poddar, `at`, ordning, ny dag, sommartid och vintertid, fönster över midnatt, en post med `audio: true` från en
 nedladdad bok), `DownloadCore.kt` (vem som ser vad, flytten från 0.7.0, borttagning vid 403/404, förlopp och fel per
-profil, testad i `DownloadCoreTest.kt`) och `AudioDownloadCore.kt` (bokens filer och `offset`, var uppspelningen börjar,
-tiden som spelats, testad i `AudioDownloadCoreTest.kt`), lagringen och anropen i `OfflineSync.kt`, `Offline.kt` och
+profil, testad i `DownloadCoreTest.kt`), `AudioDownloadCore.kt` (bokens filer och `offset`, albumets låtar, var
+uppspelningen börjar, tiden som spelats, testad i `AudioDownloadCoreTest.kt`) och `MusicOfflineCore.kt` (låtens fil även
+under nedladdning, nästa nedladdade låt utan nät, lyssningarna, filändelsen, testad i `MusicOfflineCoreTest.kt`), lagringen och anropen i `OfflineSync.kt`, `Offline.kt` och
 `OfflineAudio.kt`. Samma regler som Expo-appen (`apps/expo/src/offlinecore.ts`, `offline.ts`, `music.ts`).
 
 Spelarna läser filerna med Media3:s `DefaultDataSource` (filer och http). Förut fick de bara en http-källa, som inte

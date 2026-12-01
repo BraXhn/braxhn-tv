@@ -720,15 +720,21 @@ fun DownloadsList(push: (Screen) -> Unit) {
                 TextButton(onClick = { Downloads.remove(r.id) }) { Text(tr(R.string.remove)) }
             }
         }
-        // Ljudböcker och poddavsnitt: spelas i ljudspelaren (och bilens mediaspelare) från filerna, även utan nät
+        // Ljudböcker, poddavsnitt och album: spelas i ljudspelaren (och bilens mediaspelare) från filerna, även utan nät
         audio.forEach { r ->
+            val album = r.kind == MusicKind.ALBUM
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(r.title, fontWeight = FontWeight.SemiBold)
-                    Text(listOfNotNull(r.author ?: tr(if (r.kind == ProgressQueue.BOOK) R.string.audiobook else R.string.podcast), "${r.size / 1_000_000} MB").joinToString(" · "),
+                    val what = tr(when (r.kind) { ProgressQueue.BOOK -> R.string.audiobook; MusicKind.ALBUM -> R.string.music_album; else -> R.string.podcast })
+                    Text(listOfNotNull(if (album) what else null, r.author ?: if (album) null else what, "${r.size / 1_000_000} MB").joinToString(" · "),
                         color = Color.Gray, fontSize = 13.sp)
                 }
-                TextButton(onClick = { scope.launch { AudioRemote.play(context, ListenEntry(if (r.kind == ProgressQueue.BOOK) "book" else "podcast", r.id, r.title)) } }) { Text(tr(R.string.play)) }
+                // Ett album spelas från första låten, med hela albumet i kön
+                TextButton(onClick = { scope.launch {
+                    if (album) AudioRemote.playAlbum(context, r)
+                    else AudioRemote.play(context, ListenEntry(if (r.kind == ProgressQueue.BOOK) "book" else "podcast", r.id, r.title))
+                } }) { Text(tr(R.string.play)) }
                 TextButton(onClick = { AudioDownloads.remove(r) }) { Text(tr(R.string.remove)) }
             }
         }

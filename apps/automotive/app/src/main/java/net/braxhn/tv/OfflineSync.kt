@@ -15,10 +15,10 @@ import java.time.ZonedDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Uppspelning när servern inte svarar (reglerna i OfflineCore.kt): positioner som väntar på att skickas och skärmtiden
- * som räknas i appen (en post per uppspelning). Båda sparas per server och profil. Köerna skickas när nätet kommer
- * tillbaka, när appen öppnas och efter ett lyckat framstegsanrop: positionerna i ordning med at, skärmtiden med
- * POST /api/screentime/offline.
+ * Uppspelning när servern inte svarar (reglerna i OfflineCore.kt och MusicOfflineCore.kt): positioner som väntar på att
+ * skickas, lyssningar på nedladdad musik och skärmtiden som räknas i appen (en post per uppspelning). Alla sparas per
+ * server och profil. Köerna skickas när nätet kommer tillbaka, när appen öppnas och efter ett lyckat framstegsanrop:
+ * positionerna i ordning med at, lyssningarna med POST /api/music/plays, skärmtiden med POST /api/screentime/offline.
  */
 object OfflineSync {
     @Serializable private data class PendingJson(val id: Int, val pos: Long, val dur: Double = 0.0, val at: Long, val k: String = ProgressQueue.ITEM)
@@ -36,6 +36,8 @@ object OfflineSync {
     private val screens = HashMap<String, ScreenJson?>()
     /** Servrar (server-profil) som saknar POST /api/screentime/offline (äldre version): inget nytt försök förrän appen startas om */
     private val noOffline = HashSet<String>()
+    /** Servrar (server-profil) som saknar POST /api/music/plays (äldre version): lyssningarna sparas till appen startas om */
+    private val noPlays = HashSet<String>()
 
     fun init(c: Context) {
         ctx = c.applicationContext
@@ -95,7 +97,7 @@ object OfflineSync {
     /** Skickar väntande positioner i ordning (i bakgrunden; stannar vid första anropet utan svar) */
     fun flush() {
         val sc = scope() ?: return
-        if (synchronized(lock) { load(sc).isEmpty() && !screenWaiting(sc) } || !sending.compareAndSet(false, true)) return
+        if (synchronized(lock) { load(sc).isEmpty() && !screenWaiting(sc) && !listensWaiting(sc) } || !sending.compareAndSet(false, true)) return
         Api.appScope.launch {
             try { flushNow(sc) } finally { sending.set(false) }
         }
@@ -109,7 +111,7 @@ object OfflineSync {
     }
 
     private suspend fun flushNow(sc: String) {
-        if (flushPositions(sc)) flushScreen(sc)
+        if (flushPositions(sc)) { flushListens(sc); flushScreen(sc) }
     }
 
     /** true = hela kön skickades (servern svarade) */
@@ -124,6 +126,47 @@ object OfflineSync {
             if (!ProgressQueue.keepGoing(status)) return false
         }
         return true
+    }
+
+    // ---------- lyssningar på nedladdad musik ----------
+
+    private fun loadListens(sc: String): List<Listen> =
+        runCatching { Api.json.decodeFromString<List<Listen>>(prefs.getString("listens.$sc", "[]") ?: "[]") }.getOrDefault(emptyList())
+
+    private fun saveListens(sc: String, list: List<Listen>) {
+        if (list.isEmpty()) prefs.edit().remove("listens.$sc").apply()
+        else prefs.edit().putString("listens.$sc", Api.json.encodeToString(list)).apply()
+    }
+
+    private fun listensWaiting(sc: String) = sc !in noPlays && prefs.contains("listens.$sc")
+
+    /** En nedladdad låt startade utan kontakt med servern (atMs = när den startade): lämnas in senare */
+    fun queueListen(trackId: Int, atMs: Long) {
+        val sc = scope() ?: return
+        synchronized(lock) { saveListens(sc, Listens.add(loadListens(sc), trackId, atMs / 1000)) }
+    }
+
+    /** Lämnar in lyssningarna (högst Listens.SEND_MAX åt gången); stannar när servern inte svarar 2xx */
+    private suspend fun flushListens(sc: String) {
+        repeat(20) {
+            if (scope() != sc || sc in noPlays) return
+            val sent = synchronized(lock) {
+                val list = Listens.prune(loadListens(sc), System.currentTimeMillis() / 1000)
+                saveListens(sc, list)
+                Listens.batch(list)
+            }
+            if (sent.isEmpty()) return
+            val body = buildJsonObject {
+                put("plays", JsonArray(sent.map { l -> buildJsonObject { put("id", l.id); put("at", l.at) } }))
+            }
+            val status = try { Api.post("/api/music/plays", body); 200 }
+                catch (e: ApiException) { e.code }
+                catch (e: IOException) { 0 }
+            if (status == 404) synchronized(lock) { noPlays.add(sc) }
+            if (scope() != sc) return
+            synchronized(lock) { saveListens(sc, Listens.ack(loadListens(sc), sent, status)) }
+            if (status !in 200..299) return
+        }
     }
 
     // ---------- var en nedladdad titel ska börja ----------

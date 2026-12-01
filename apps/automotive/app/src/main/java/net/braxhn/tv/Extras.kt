@@ -502,6 +502,14 @@ object AudioRemote {
             android.os.Bundle().apply { putString("key", key) }).await() }
     }
 
+    /** Spelar ett nedladdat album från första låten (mediaId "t:<låt>:al-<album>", hela albumet köas) */
+    suspend fun playAlbum(ctx: Context, r: AudioRecord) {
+        val first = r.files.firstOrNull() ?: return
+        val msg = runCatching { play(ctx, "t:${first.id}:al-${r.id}") }
+            .fold({ ctx.getString(R.string.listen_playing, r.title) }, { ctx.getString(R.string.listen_failed, it.message ?: it.toString()) })
+        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+    }
+
     /** Spelar en post från Fortsätt lyssna och visar en kort bekräftelse (eller felet). */
     suspend fun play(ctx: Context, e: ListenEntry) {
         val msg = runCatching { play(ctx, if (e.type == "book") "b:${e.id}" else "pe:${e.id}") }

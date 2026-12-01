@@ -307,6 +307,12 @@
     <string name="car_downloaded">Nedladdat</string>
     <string name="dl_book_no_files">Boken har inga ljudfiler.</string>
     <string name="dl_not_allowed">Ditt konto får inte ladda ner.</string>
+    <string name="album_download">Ladda ner albumet</string>
+    <string name="album_downloading">Laddar ner albumet %1$d %%</string>
+    <string name="album_downloaded">Albumet är nedladdat</string>
+    <string name="music_album">Album</string>
+    <string name="dl_album_no_tracks">Albumet har inga låtar.</string>
+    <string name="music_offline_only_downloaded">Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.</string>
     <string name="downloads_removed_no_right">Nedladdningarna togs bort: kontot får inte ladda ner längre.</string>
     <string name="downloads_removed_access">Togs bort från Nedladdat: %1$s. Profilen får inte se dem längre, eller så finns de inte kvar på servern.</string>
     <string name="logout_confirm_title">Logga ut?</string>

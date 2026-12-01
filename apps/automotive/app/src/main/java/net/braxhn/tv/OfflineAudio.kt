@@ -20,10 +20,12 @@ import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Nedladdade ljudböcker och poddavsnitt (som filmerna i Offline.kt): per server och profil, i profilens mapp
- * (offline/<server>-<profil>/<key>.<n>.audio och <key>.jpg) och listan audio.<server>-<profil>. Böckerna hämtas med
- * GET /api/audiobooks/book/:id/offline (kräver rätten att ladda ner), poddavsnitten med play-adressen. Spelas i
- * MusicService.kt (även i bilens mediaspelare och Android Auto) utan nät. Reglerna står i AudioDownloadCore.kt.
+ * Nedladdade ljudböcker, poddavsnitt och album (som filmerna i Offline.kt): per server och profil, i profilens mapp
+ * (offline/<server>-<profil>/<key>.<n>.<ändelse> och <key>.jpg) och listan audio.<server>-<profil>. Böckerna hämtas med
+ * GET /api/audiobooks/book/:id/offline, albumen med GET /api/music/albums/:id/offline (båda kräver rätten att ladda
+ * ner), poddavsnitten med play-adressen. Varje fil får rätt ändelse när den är hämtad (AudioExt), och ett albums låtar
+ * spelas så fort de är hämtade, även medan resten laddas ner (localTrack). Spelas i MusicService.kt (även i bilens
+ * mediaspelare och Android Auto) utan nät. Reglerna står i AudioDownloadCore.kt och MusicOfflineCore.kt.
  */
 object AudioDownloads {
     private lateinit var ctx: Context
@@ -90,7 +92,7 @@ object AudioDownloads {
 
     // ---------- för spelaren (MusicService) ----------
 
-    /** Den nedladdade boken/avsnittet för profilen som är inloggad nu (alla filer finns), annars null */
+    /** Den nedladdade boken/avsnittet/albumet för profilen som är inloggad nu (alla filer finns), annars null */
     fun local(kind: String, id: Int): AudioRecord? {
         if (!::ctx.isInitialized) return null
         val sc = scope ?: return null
@@ -99,6 +101,26 @@ object AudioDownloads {
     }
 
     fun fileOf(f: AudioFile): File? = scope?.let { File(dir(it), f.name) }
+
+    /**
+     * Filen för en låt (för profilen som är inloggad nu): i ett nedladdat album eller en låt som redan är hämtad i ett
+     * album som laddas ner. null = låten finns inte på enheten (strömmas).
+     */
+    fun localTrack(trackId: Int): File? {
+        if (!::ctx.isInitialized) return null
+        val sc = scope ?: return null
+        val list = records.value + synchronized(lock) { pending.filter { it.scope == sc }.map { it.record } }
+        val (_, f) = MusicFiles.trackFile(list, trackId) ?: return null
+        return File(dir(sc), f.name).takeIf { it.exists() }
+    }
+
+    /** Albumet med sina låtar (klart, annars det som laddas ner just nu), för kön och bläddringen utan nät */
+    fun localAlbum(id: Int): AudioRecord? {
+        if (!::ctx.isInitialized) return null
+        val sc = scope ?: return null
+        local(MusicKind.ALBUM, id)?.let { return it }
+        return synchronized(lock) { pending.firstOrNull { it.scope == sc && it.record.kind == MusicKind.ALBUM && it.record.id == id }?.record }
+    }
 
     /** Bilden som sparades med nedladdningen (visas i bilens mediaspelare utan nät) */
     fun artBytes(r: AudioRecord): ByteArray? {
@@ -132,13 +154,14 @@ object AudioDownloads {
 
     fun startBook(id: Int) = start(ProgressQueue.BOOK, id)
     fun startEpisode(id: Int) = start(ProgressQueue.POD, id)
+    fun startAlbum(id: Int) = start(MusicKind.ALBUM, id)
 
     /** Startar en nedladdning i appens livslånga scope (fortsätter när man lämnar vyn eller bilen byter skärm) */
     fun start(kind: String, id: Int) {
         if (!::ctx.isInitialized || local(kind, id) != null) return
         val key = AudioKey.of(kind, id)
         val sc = scope ?: run { change { failures = failures + (tag(null, key) to str(R.string.dl_need_server)) }; return }
-        // Servern svarar 403 för böcker; poddarnas play-adress kontrollerar inte rätten, så appen gör det
+        // Servern svarar 403 för böcker och album; poddarnas play-adress kontrollerar inte rätten, så appen gör det
         if (!Session.canDownload.value) { change { failures = failures + (tag(sc, key) to str(R.string.dl_not_allowed)) }; return }
         launch(sc, key) { download(kind, id, sc) }
     }
@@ -163,6 +186,10 @@ object AudioDownloads {
         val plan = if (kind == ProgressQueue.BOOK) {
             val b: OfflineBook = Api.get("/api/audiobooks/book/$id/offline", mapOf("a" to AUDIO_CAPS))
             AudioPlan.book(b) ?: throw ApiException(str(R.string.dl_book_no_files))
+        } else if (kind == MusicKind.ALBUM) {
+            // En mediatoken per låt (ett dygn); format som enheten inte spelar direkt kodas om av servern
+            val a: OfflineAlbum = Api.get("/api/music/albums/$id/offline", mapOf("a" to AUDIO_CAPS))
+            AudioPlan.album(a) ?: throw ApiException(str(R.string.dl_album_no_tracks))
         } else {
             val e: PEp = Api.get("/api/podcasts/episodes/$id")
             val u: PlayUrl = Api.get("/api/podcasts/episodes/$id/play")
@@ -187,7 +214,11 @@ object AudioDownloads {
     /** Bilden (300 px) sparas som fil, så att bilens mediaspelare har den utan nät. Går det inte blir det utan bild. */
     private suspend fun saveArt(sc: String, r: AudioRecord) {
         val t = Api.imageToken.value ?: return
-        val path = if (r.kind == ProgressQueue.BOOK) "/api/audiobooks/cover/${r.id}" else "/api/podcasts/${r.podcast ?: return}/image"
+        val path = when (r.kind) {
+            ProgressQueue.BOOK -> "/api/audiobooks/cover/${r.id}"
+            MusicKind.ALBUM -> "/api/music/cover/${r.id}"
+            else -> "/api/podcasts/${r.podcast ?: return}/image"
+        }
         withContext(Dispatchers.IO) {
             runCatching {
                 val c = URL(Api.url(path, mapOf("w" to "300", "t" to t), Api.saved)).openConnection() as HttpURLConnection
@@ -202,8 +233,12 @@ object AudioDownloads {
         }
     }
 
-    /** Bevakar DownloadManager tills alla filer är klara. Avbryts eller misslyckas en tas alla bort. */
-    private suspend fun poll(p: Pending) {
+    /**
+     * Bevakar DownloadManager tills alla filer är klara. Varje fil som blir klar får rätt ändelse och markeras som hämtad
+     * (ett albums låtar spelas då redan). Avbryts eller misslyckas en tas alla bort.
+     */
+    private suspend fun poll(start: Pending) {
+        var p = start
         var completed = false
         val t = tag(p.scope, p.record.key)
         try {
@@ -211,11 +246,14 @@ object AudioDownloads {
                 delay(1500)
                 val parts = ArrayList<Pair<Long, Long>>()
                 var done = 0
-                for (dlId in p.dlIds) dm.query(DownloadManager.Query().setFilterById(dlId)).use { c ->
+                for ((i, dlId) in p.dlIds.withIndex()) dm.query(DownloadManager.Query().setFilterById(dlId)).use { c ->
                     if (c == null || !c.moveToFirst()) throw ApiException(str(R.string.dl_cancelled))
                     val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
                     if (status == DownloadManager.STATUS_FAILED) throw ApiException(str(R.string.dl_failed))
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) done++
+                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                        done++
+                        if (p.record.files.getOrNull(i)?.done == false) p = fileDone(p, i, c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE)))
+                    }
                     parts += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)) to
                         c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
                 }
@@ -231,11 +269,29 @@ object AudioDownloads {
         }
     }
 
+    /**
+     * Fil i är hämtad: rätt ändelse efter filens början (och svarets Content-Type), och markerad som klar i den väntande
+     * posten, som sparas – efter en omstart av appen hittas den under sitt nya namn. Går namnbytet inte behålls .audio.
+     */
+    private fun fileDone(p: Pending, i: Int, mime: String?): Pending {
+        val d = dir(p.scope)
+        val f = p.record.files[i]
+        val src = File(d, f.name)
+        val head = runCatching { src.inputStream().use { s -> ByteArray(64).let { b -> b.copyOf(s.read(b).coerceAtLeast(0)) } } }.getOrNull()
+        val name = AudioExt.rename(f.name, AudioExt.of(head, mime))
+        val renamed = name != f.name && runCatching { File(d, name).delete(); src.renameTo(File(d, name)) }.getOrDefault(false)
+        val files = p.record.files.toMutableList().also { it[i] = f.copy(name = if (renamed) name else f.name, done = true) }
+        val next = p.copy(record = p.record.copy(files = files))
+        synchronized(lock) { pending = pending.map { if (it.dlIds == p.dlIds) next else it }; savePending() }
+        return next
+    }
+
     private fun finished(p: Pending) {
         synchronized(lock) {
             val d = dir(p.scope)
             val size = p.record.files.sumOf { File(d, it.name).length() }
-            saveList(p.scope, loadList(p.scope).filter { it.key != p.record.key } + p.record.copy(size = size))
+            val r = p.record.copy(size = size, files = p.record.files.map { it.copy(done = true) })
+            saveList(p.scope, loadList(p.scope).filter { it.key != p.record.key } + r)
         }
         open()
     }
@@ -315,6 +371,6 @@ object AudioDownloads {
         } finally { checking.set(false) }
     }
 
-    /** Ljudformat som bilen och telefonen spelar direkt (samma som strömmarna i MusicService) */
+    /** Ljudformat som bilen och telefonen spelar direkt (samma som strömmarna i MusicService; annat kodas om av servern) */
     const val AUDIO_CAPS = "mp3,aac,flac,opus,vorbis"
 }
