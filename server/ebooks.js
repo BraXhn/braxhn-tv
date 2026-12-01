@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { db, get, all, run, tx, now, getSetting, IMAGES, CACHE } from './db.js';
+import { db, get, all, run, later, tx, now, getSetting, IMAGES, CACHE } from './db.js';
 import { rootsOf, listRoots, removable, relOf, listWarnings } from './libpaths.js';
 import { scanWarning, missingKeepDays } from './scanner.js';
 import { permsOf } from './perms.js';
@@ -313,8 +313,8 @@ export function saveProgress(uid, id, { locator, percent, finished, at } = {}) {
   let pc = Math.max(0, Math.min(100, +percent || 0));
   const done = finished === true || (finished !== false && pc >= 99.5) ? 1 : 0;
   if (done) pc = 100;
-  run(`INSERT INTO ebook_progress(user_id,ebook_id,locator,percent,finished,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,ebook_id) DO UPDATE SET
-    locator=COALESCE(excluded.locator, locator), percent=excluded.percent, finished=excluded.finished, updated=excluded.updated`, uid, id, cleanLocator(locator), pc, done, at || now());
+  later(`INSERT INTO ebook_progress(user_id,ebook_id,locator,percent,finished,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,ebook_id) DO UPDATE SET
+    locator=COALESCE(excluded.locator, locator), percent=excluded.percent, finished=excluded.finished, updated=excluded.updated`, [uid, id, cleanLocator(locator), pc, done, at || now()]);
   return { finished: !!done, percent: pc };
 }
 export const resetProgress = (uid, id) => run('DELETE FROM ebook_progress WHERE user_id=? AND ebook_id=?', uid, id);

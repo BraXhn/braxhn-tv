@@ -2,7 +2,7 @@
 // detaljer (hämtas från leverantören första gången), avsnitt och var man var. Leverantörerna anger sällan någon
 // åldersgräns: barnprofiler ser bara kategorier som administratören gett en åldersgräns inom profilens (eller allt
 // oklassat om allow_unrated är på) – vuxenkategorier (namnet) får 18 automatiskt.
-import { all, get, run, now, getSetting } from '../db.js';
+import { all, get, run, later, now, getSetting } from '../db.js';
 import { ranked } from '../search.js';
 import { parseQuery } from '../searchkey.js';
 import { ageOk } from './channels.js';
@@ -110,9 +110,9 @@ export function playable(u, kind, id) {
 export function saveProgress(u, kind, id, position, duration) {
   position = Math.max(0, +position || 0); duration = +duration > 0 ? +duration : null;
   const watched = isWatched(position, duration) ? 1 : 0;
-  run(`INSERT INTO iptv_vod_progress(user_id, kind, ref_id, position, duration, watched, updated) VALUES(?,?,?,?,?,?,?)
+  later(`INSERT INTO iptv_vod_progress(user_id, kind, ref_id, position, duration, watched, updated) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(user_id, kind, ref_id) DO UPDATE SET position=excluded.position, duration=COALESCE(excluded.duration, duration), watched=excluded.watched, updated=excluded.updated`,
-  u.id, kind, id, watched ? 0 : position, duration, watched, now());
+  [u.id, kind, id, watched ? 0 : position, duration, watched, now()]);
 }
 /** Bildadress för omslag/bakgrund/avsnittsbild (bara för det profilen får se) */
 export function imageUrl(u, kind, id) {

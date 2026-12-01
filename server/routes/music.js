@@ -1,7 +1,7 @@
 // Musik: album, artister, spår, spellistor, smarta listor, låttexter och lyssningsinställningar.
 import fs from 'node:fs';
 import path from 'node:path';
-import { get, run, now, all, tx } from '../db.js';
+import { get, run, later, now, all, tx } from '../db.js';
 import { fail, send, clientIp, readJson, streamFile, MIME } from '../util.js';
 import { createSession, audit } from '../auth.js';
 import * as music from '../music.js';
@@ -186,7 +186,7 @@ route('GET', '/api/music/tracks/:tid/play', user, (c) => {
 });
 route('POST', '/api/music/tracks/:tid/played', user, (c) => {
   const t = trackRow(c); if (!t) return;
-  run('INSERT INTO track_plays(user_id,track_id,ts) VALUES(?,?,?)', c.user.id, t.id, now());
+  later('INSERT INTO track_plays(user_id,track_id,ts) VALUES(?,?,?)', [c.user.id, t.id, now()]); // låst databas: sparas när låset släpps
   // Webben och apparna anropar detta när ett spår startar: "spelas nu" + väntande lyssning för ListenBrainz/Last.fm
   scrobble.played(c.user, t.id).catch(() => {});
   send(c.res, 200, { ok: true });
@@ -206,7 +206,7 @@ route('POST', '/api/music/plays', user, async (c) => {
     if (!(id > 0) || !(ts > at - 60 * 86400) || !trackOk(c.user.id, id)) continue;
     const when = Math.min(at, ts);
     if (get('SELECT 1 FROM track_plays WHERE user_id=? AND track_id=? AND ts=?', c.user.id, id, when)) continue;
-    run('INSERT INTO track_plays(user_id,track_id,ts) VALUES(?,?,?)', c.user.id, id, when);
+    later('INSERT INTO track_plays(user_id,track_id,ts) VALUES(?,?,?)', [c.user.id, id, when]);
     scrobble.listened(c.user, id, when, at);
     added++;
   }

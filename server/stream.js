@@ -1459,6 +1459,13 @@ function noteProgress(s, p, out) {
     g.speed = g.speed == null ? inst : g.speed * 0.7 + inst * 0.3;
   }
   g.at = now; g.out = out;
+  // Försprånget prövas också här (ffmpeg rapporterar varje sekund), inte bara när ett segment begärs: försvann spelaren
+  // direkt efter starten kodade ffmpeg annars i full fart tills städningen stoppade den efter 60 s (uppmätt: 84
+  // segment, 107 MB). Bara paus – den fortsätter som förut när spelaren begär nästa segment (throttle). Förvärmningen
+  // har sin egen gräns (WARM_AHEAD i warm), och en förstartad ström som ingen begärt något från än räknas från starten.
+  // Aldrig medan en begäran väntar på ett segment (samma invariant som awaitSegment), och ett begärt segment före
+  // körningens start (en gammal begäran efter en spolning) räknas från starten.
+  if (!s.paused && !s.warm && !s.waiting) aheadPause(s, Math.max(s.reqN ?? s.start, s.start));
 }
 // Tiden från start till första kodade bilden. Grafikkortet startar normalt på under en sekund; flera sekunder i varje
 // körning (sett: ~10 s med NVENC) betyder att drivrutinen initieras på nytt varje gång (NVIDIA utan persistence mode)
@@ -1484,12 +1491,19 @@ function trimBehind(s, n) {
   for (let k = Math.max(0, (s.trimmed ?? -1) + 1); k <= upto; k++) fs.rmSync(segFile(s, k), { force: true });
   s.trimmed = upto;
 }
+const aheadMax = (s) => s.d.mode === 'transcode' ? AHEAD_TRANSCODE : AHEAD;
+/** Pausa ffmpeg (SIGSTOP) om den ligger mer än gränsen före segment n. Ger försprånget. */
+function aheadPause(s, n) {
+  if (!s.proc || !Number.isInteger(n)) return null;
+  const ahead = highestFile(s) - n;
+  if (!s.paused && ahead > aheadMax(s)) { s.proc.kill('SIGSTOP'); s.paused = true; }
+  return ahead;
+}
 function throttle(s, n) {
   trimBehind(s, n);
   if (!s.proc) return;
-  const ahead = highestFile(s) - n, max = s.d.mode === 'transcode' ? AHEAD_TRANSCODE : AHEAD;
-  if (!s.paused && ahead > max) { s.proc.kill('SIGSTOP'); s.paused = true; }
-  else if (s.paused && ahead < (s.d.mode === 'transcode' ? RESUME_TRANSCODE : max / 2)) resume(s);
+  const ahead = aheadPause(s, n);
+  if (s.paused && ahead < (s.d.mode === 'transcode' ? RESUME_TRANSCODE : aheadMax(s) / 2)) resume(s);
 }
 function stopProc(s) {
   s.paused = false;

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { db, get, all, run, tx, now, getSetting, IMAGES, searchKeys } from './db.js';
+import { db, get, all, run, later, tx, now, getSetting, IMAGES, searchKeys } from './db.js';
 import { ranked } from './search.js';
 import { probe, AUDIO, makeCover } from './music.js';
 import { underFailed, syncAt } from './util.js';
@@ -288,9 +288,9 @@ export function saveProgress(uid, id, position, speed, at = null) {
   const pos = Math.max(0, Math.min(+position || 0, b.duration || 1e9));
   if (!at) countListening(uid, id, pos, speed);
   const finished = b.duration && b.duration - pos < Math.min(30, b.duration * 0.02) ? 1 : 0;
-  run(`INSERT INTO book_progress(user_id,book_id,position,finished,speed,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,book_id) DO UPDATE SET
+  later(`INSERT INTO book_progress(user_id,book_id,position,finished,speed,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,book_id) DO UPDATE SET
     position=excluded.position, finished=excluded.finished, speed=COALESCE(excluded.speed, speed), updated=excluded.updated,
-    hidden=CASE WHEN excluded.updated >= hidden THEN NULL ELSE hidden END`, uid, id, finished ? 0 : pos, finished, speed ? Math.max(0.5, Math.min(3, +speed)) : null, at || now());
+    hidden=CASE WHEN excluded.updated >= hidden THEN NULL ELSE hidden END`, [uid, id, finished ? 0 : pos, finished, speed ? Math.max(0.5, Math.min(3, +speed)) : null, at || now()]);
   return { finished: !!finished };
 }
 /** Profilens läge för boken före en ändring från kortmenyn (för Ångra) */
@@ -339,7 +339,7 @@ export function countListening(uid, id, pos, speed) {
   if (!(delta > 0) || elapsed <= 0 || elapsed > 900 || delta > elapsed * 3.2 + 1) return 0;
   const sec = Math.min(delta / sp, elapsed + 1);
   const d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  run(`INSERT INTO book_listen(user_id,book_id,day,seconds) VALUES(?,?,?,?) ON CONFLICT(user_id,book_id,day) DO UPDATE SET seconds=seconds+excluded.seconds`, uid, id, day, sec);
+  later(`INSERT INTO book_listen(user_id,book_id,day,seconds) VALUES(?,?,?,?) ON CONFLICT(user_id,book_id,day) DO UPDATE SET seconds=seconds+excluded.seconds`, [uid, id, day, sec]);
   return sec;
 }
 /** Statistik för en profil: totalt, per dag (senaste 30 dagarna), per bok (mest lyssnade först) och utlästa böcker */

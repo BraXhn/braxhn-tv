@@ -82,22 +82,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Varför:** Plexamp visar synkade texter; barnen sjunger med i köket och i baksätet.
 - **Klart när:** provat på en iPhone och en Android-telefon med Expo-appen; då tas punkten bort.
 
-### 4. Låst databas fryser hela servern i 3 s per skrivning
-
-- **Vad:** `PRAGMA busy_timeout=3000` (`server/db.js`) väntar synkront (`node:sqlite` är synkront), så varje skrivning
-  medan ett annat program håller skrivlåset stoppar händelseslingan i 3 s innan den svarar 503. Uppmätt 2026-12-01:
-  ett Python-skript höll `BEGIN IMMEDIATE` i 8 s; två framsteg (`POST /api/items/:id/progress`) fick 503 efter 3011 ms
-  vardera och `/api/health` väntade upp till 4444 ms (loggen: *händelseslingan stod still 3004 ms*). Under tiden
-  levereras inga segment till någon. Med flera spelare som skickar framsteg var 10:e sekund står servern still nästan
-  hela tiden låset hålls. Servern har bara en egen anslutning, så låset kommer alltid utifrån (sqlite3 i terminalen,
-  ett säkerhetskopieringsverktyg som läser med skrivlås, en andra container mot samma `/config`) – kontrollera först
-  hur vanligt det är hos användarna.
-- **Varför:** en säkerhetskopia mitt i en film ger hack för alla som tittar, och felet syns som *strömmar kan hacka*
-  utan att någon förstår varför.
-- **Filer:** `server/db.js` (`busy_timeout`, `noteDbError`), `server/loopmon.js`.
-- **Klart när:** en låst databas ger högst ett kort stopp (t.ex. kort `busy_timeout` och försök igen asynkront, eller
-  att framsteg köas och skrivs när låset släpper), mätt med samma skript: `/api/health` under 200 ms medan låset hålls.
-
 ## Idéer
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
@@ -107,10 +91,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 
 **Från granskningen av servern i dygnet-runt-drift 2026-12-01 (testserver, ffmpeg 6.1, 4 kärnor, 2000 + 3 filmer)**
-- Försprångsgränsen för omkodning (`throttle` i `server/stream.js`, 15 segment) prövas bara när ett segment begärs.
-  Försvinner klienten direkt efter starten (efter tre segment, utan stopp) kodade ffmpeg i full fart tills städningen:
-  70 s, 84 segment och 107 MB (1080p → 720p). I jämn takt (30 s buffert) var ffmpeg redan pausad när klienten
-  försvann, i 3 av 3 försök, och stoppades efter 60–68 s. Pröva gränsen även i `noteProgress`.
 - En skanning som tar bort ~1000 titlar på en gång stoppar händelseslingan 294–323 ms (loggen, *pågående: analysis*).
 - Efter SIGTERM ligger stoppade sessioner kvar som `*.gone-*` i omkodningsmappen (2 mappar, 12,5 MB) tills nästa
   start, eftersom `process.exit` kommer före den asynkrona raderingen. Efter SIGKILL av servern lever ffmpeg vidare
@@ -306,6 +286,16 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ej utgiven
+- 2026-12-01: En låst databas fryser inte längre servern (förut punkt 4 i *Näst på tur*), gren
+  `team/server-las-2026-12-01`. Kort `busy_timeout` (100 ms) när servern svarar, och framsteg, lyssningar, skärmtid och
+  statistik köas (`later` i `server/db.js`) och skrivs när låset släpper. Ett annat program höll skrivlåset i 4 s:
+  `/api/health` från en annan process max 3023 → 62 ms, framsteg 503 efter 3038 ms → 200 på 3–68 ms och sparat
+  efteråt, händelseslingan max 3024 → 43 ms; en vanlig skrivning ger 503 efter 106 ms i stället för att vänta
+  (`test/db-locked.test.js`).
+- 2026-12-01: Omkodningen pausas efter en spelare som försvann direkt efter starten (förut en rad under *Idéer*), samma
+  gren: försprånget prövas varje sekund (`noteProgress` i `server/stream.js`). Två segment, sedan inget: förut inte
+  pausad efter 15 s (45 segment före, 30,6 MB och växande), nu pausad vid 17 segment före (10,9 MB), stoppad av
+  städningen som vanligt; jämn uppspelning pausas och fortsätter som förut (`test/stream-idle.test.js`).
 
 - 2026-12-01: Sedd och framsteg försvinner inte när en del av biblioteket är borta en stund (förut punkt 4 i *Näst på
   tur*), gren `team/sedd-kvar-2026-12-01`. Saknade filmer/avsnitt får `items.missing_since`, döljs och får tillbaka samma

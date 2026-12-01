@@ -42,7 +42,7 @@ try {
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { srv.close(); process.exit(0); });
 }
 if (mods) {
-  const [{ handle }, { scan }, { CONFIG, db }, { purgeIdle }, { scheduleRenewal }, { shutdown: liveShutdown }, { shutdown: dvrShutdown }, { logStart }, { VERSION }] = mods;
+  const [{ handle }, { scan }, { CONFIG, db, flushWrites }, { purgeIdle }, { scheduleRenewal }, { shutdown: liveShutdown }, { shutdown: dvrShutdown }, { logStart }, { VERSION }] = mods;
   logStart({ version: VERSION, config: CONFIG }).catch(e => console.warn('[start] startloggen:', e.message));
   const app = (req, res) => handle(req, res).catch(e => { console.error(e); try { res.writeHead(500); res.end(); } catch {} });
 
@@ -104,6 +104,8 @@ if (mods) {
     try { liveShutdown(); await dvrShutdown(5000); } catch {}
     // Stoppa omkodningar och stäng databasen ordentligt (WAL skrivs in i huvudfilen)
     try { purgeIdle(-1); } catch {}
+    // Framsteg och statistik som väntar på att ett annat program släpper databasen (db.js, later): högst 2 s till
+    try { flushWrites(2000); } catch {}
     try { db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); } catch {}
     try { db.close(); } catch {}
     console.log(`[stopp] klart på ${Date.now() - t0} ms`);

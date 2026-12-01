@@ -4,7 +4,7 @@
 //   http/context.js  – hjälpfunktioner som flera routefiler delar
 //   routes/*.js      – alla /api-routes, grupperade per område
 // server/index.js startar http/https-servrarna med handle().
-import { getSetting, refreshKeys } from './db.js';
+import { getSetting, refreshKeys, servingMode } from './db.js';
 import { hooks, scan, status as scanStatus } from './scanner.js';
 import * as st from './stream.js';
 import { detectMarkers } from './intro.js';
@@ -74,6 +74,9 @@ import './routes/local.js'; // hemma via den publika adressen: adresserna på he
 import { handle } from './http/router.js';
 import * as relay from './relay.js';
 export { handle };
+// Alla moduler är laddade (migreringar och tabeller klara): från och med nu väntar en skrivning bara kort på en låst
+// databas, och framsteg och statistik köas i stället (db.js, later)
+servingMode();
 
 // BraXhn Relay: hemservern ansluter utgående till reläet när den är parad (server/relay.js). Förfrågningarna genom
 // tunneln går till samma handle() men räknas alltid som utanför hemmet.

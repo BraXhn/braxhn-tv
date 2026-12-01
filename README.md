@@ -556,6 +556,7 @@ Bra att veta:
 | `PODCAST_DIR` | /config/podcasts | Var nedladdade poddavsnitt sparas |
 | `NOTIFY_KIND` / `NOTIFY_URL` / `NOTIFY_TOKEN` / `NOTIFY_USER` | – | Notiser (kan även sättas i webbgränssnittet) |
 | `UPDATE_CHECK` | 1 | 0 = leta inte efter nya versioner. På: ett anrop till GitHubs API (senaste utgåvan) högst en gång per dygn, inget om servern skickas |
+| `DB_BUSY_MS` | 100 | Hur länge en ändring väntar (ms) när ett annat program håller databasen låst, innan den svarar *försök igen*. Framsteg, lyssningar och skärmtid väntar inte: de sparas när låset släpper. Servern står still under väntan, så håll värdet lågt (högst 3000) |
 | `DB_UPGRADE_BACKUPS` | 3 | Antal säkerhetskopior av databasen från före uppgraderingar som behålls i `/config/backups` |
 | `ALLOW_DOWNGRADE` | 0 | 1 = starta även mot en databas från en nyare version (nedgradering, på egen risk) |
 | `HISTORY_DAYS` | 365 | Hur många dagar tittarhistoriken sparas (0 = för alltid; kan även sättas under Tittarstatistik) |

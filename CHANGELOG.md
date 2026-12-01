@@ -1,6 +1,20 @@
 # Ändringar
 
 ## Ej utgiven
+- **En låst databas fryser inte längre servern.** När ett annat program höll databasen låst (sqlite3 i terminalen, ett
+  säkerhetskopieringsverktyg, en andra container mot samma `/config`) väntade varje skrivning 3 s med hela servern
+  stilla: inga segment till någon, och hälsokontrollen svarade inte. Nu väntar en skrivning högst 100 ms
+  (`DB_BUSY_MS`), och framsteg, lyssningar, skärmtid och statistik ställs i kö och sparas i samma ordning när låset
+  släpper – spelarna får svar direkt. Andra ändringar (inställningar, markera som sedd) svarar *Databasen är låst av ett
+  annat program – försök igen om en stund* direkt i stället för efter 3 s. Uppmätt med låset hållet 4 s från en annan
+  process: hälsokontrollen max 3023 → 62 ms, framsteg 503 efter 3038 ms → 200 på högst 68 ms (sparat när låset
+  släppte), händelseslingan stod still högst 43 ms i stället för 3024 ms. Serverns egna säkerhetskopior läser bara och
+  låser inte databasen för skrivning.
+- **Omkodningen stannar efter en spelare som försvann direkt efter starten.** Gränsen för hur långt ffmpeg får ligga
+  före (15 segment) prövades bara när ett segment begärdes, så om spelaren försvann efter de första segmenten kodade
+  ffmpeg i full fart tills städningen stoppade den efter en minut (uppmätt förut: 84 segment, 107 MB). Nu prövas
+  gränsen varje sekund: i testet pausades ffmpeg vid 17 segment före (10,9 MB) i stället för att efter 15 s ligga 45
+  segment före (30,6 MB) och fortsätta. Vanlig uppspelning, förvärmning och snabbstart fungerar som förut.
 - **Sovtimer i iPhone-, iPad- och Apple TV-appens videospelare.** Samma val som webbspelaren och Expo-appen: 15, 30,
   45 eller 60 minuter, *när avsnittet (filmen) tar slut*, eller av – på iPhone och iPad under månen i spelarens
   överkant, på Apple TV i menyn *Sovtimer* i spelarens menyrad (svep nedåt), där rubriken säger hur länge det är kvar.

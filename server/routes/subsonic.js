@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { route, user, subsonic as sub, isTrusted, remoteDenied, has2fa } from '../http/router.js';
-import { get, all, run, now, tx, getSetting } from '../db.js';
+import { get, all, run, later, now, tx, getSetting } from '../db.js';
 import { send, fail, clientIp, readJson, streamFile, isHttps, isPrivate } from '../util.js';
 import { audit, checkPw, ipBlocked, noteFail, verifyTotp } from '../auth.js';
 import { ctx, householdRoot, libOk, libFilter, canDownload } from '../http/context.js';
@@ -542,7 +542,7 @@ api('scrobble', (c, P) => {
     const ms = parseInt(times[i]);
     const ts = Number.isFinite(ms) && ms > 0 ? Math.min(at, Math.floor(ms / 1000)) : at;
     // En app som skickar om sin kö (offline) räknas inte två gånger
-    if (!get('SELECT 1 FROM track_plays WHERE user_id=? AND track_id=? AND ts=?', c.user.id, r.id, ts)) run('INSERT INTO track_plays(user_id,track_id,ts) VALUES(?,?,?)', c.user.id, r.id, ts);
+    if (!get('SELECT 1 FROM track_plays WHERE user_id=? AND track_id=? AND ts=?', c.user.id, r.id, ts)) later('INSERT INTO track_plays(user_id,track_id,ts) VALUES(?,?,?)', [c.user.id, r.id, ts]);
     scrobble.listened(c.user, r.id, ts, at);
   });
   return {};
