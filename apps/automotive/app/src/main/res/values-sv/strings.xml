@@ -217,6 +217,22 @@
     <string name="player_still_watching">Tittar du fortfarande?</string>
     <string name="player_still_wait">Nästa avsnitt startar inte förrän du svarar.</string>
     <string name="player_keep_watching">Fortsätt titta</string>
+    <!-- Sovtimern i videospelaren (SleepCore, PlayerScreen), samma texter som webben -->
+    <string name="player_sleep_minutes_left">Sovtimer, %1$d minuter kvar</string>
+    <string name="player_sleep_at_end">Sovtimer, pausar vid slutet</string>
+    <string name="player_sleep_label_min">%1$d min</string>
+    <string name="player_sleep_label_end">slut</string>
+    <string name="player_sleep_info">Ljudet tonas ner och %1$s pausas – Fortsätt titta börjar där.</string>
+    <string name="player_sleep_minutes">%1$d minuter</string>
+    <string name="player_sleep_when_end">När %1$s tar slut</string>
+    <string name="player_sleep_turn_off">Stäng av sovtimern</string>
+    <string name="player_sleep_episode">avsnittet</string>
+    <string name="player_sleep_movie">filmen</string>
+    <string name="player_sleep_pauses_in">Pausar om %1$d minuter</string>
+    <string name="player_sleep_pauses_at_end">Pausar när %1$s tar slut</string>
+    <string name="player_sleep_off">Sovtimern är avstängd</string>
+    <string name="player_sleep_countdown">Sovtimern pausar om %1$d s</string>
+    <string name="player_sleep_paused">Sovtimern pausade uppspelningen</string>
     <string name="player_next_sxe">S%1$d · A%2$d</string>
     <string name="player_next_special">Specialavsnitt · %1$d</string>
     <string name="player_skipped_scene">Hoppade över: %1$s</string>

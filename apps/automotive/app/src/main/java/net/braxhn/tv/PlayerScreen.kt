@@ -28,6 +28,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +103,14 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
     var prerollLabel by remember(req) { mutableStateOf<String?>(null) }
     var offline by remember(req) { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
+    // Sovtimern (SleepCore): följer med till nästa avsnitt (samma spelare, därför inte nyckel req). sleepPick = valet
+    // visas, sleepView = knappens text, nedräkningen och hur mörk bilden är, sleepNote = kort besked,
+    // sleepBase = volymen före nedtoningen (-1 = ingen nedtoning)
+    var sleep by remember { mutableStateOf(SleepCore.OFF) }
+    var sleepPick by remember { mutableStateOf(false) }
+    var sleepView by remember { mutableStateOf(SleepView.IDLE) }
+    var sleepNote by remember { mutableStateOf<String?>(null) }
+    val sleepBase = remember { floatArrayOf(-1f) }
     val activity = remember { context.findActivity() }
     val pipOk = remember { Pip.supported(context) }
     val inPip by Pip.active.collectAsState()
@@ -312,6 +322,8 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
     LaunchedEffect(req) {
         // Nytt avsnitt i samma spelare: en omstart vid spolning i det förra gäller inte
         settleJob?.cancel(); restartGen[0]++; pendingSeek[0] = -1; firstFrame[0] = false
+        // Sovtimern följer med (en minuttimer räknar vidare från samma klockslag, en som gått ut följer inte med)
+        sleep = SleepCore.carry(sleep, System.currentTimeMillis())
         // Tiden kvar direkt (senast kända status och tid räknad utan nät); serverns svar tar över efter tio sekunder
         screenLeft = ScreenLeftCore.ofGate(OfflineSync.gateNow())
         // Nedladdad fil: spela lokalt (fungerar utan nät)
@@ -384,10 +396,11 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             if (pipOk) Pip.aspect = Pip.ratio((vs.width * vs.pixelWidthHeightRatio).toInt(), vs.height)
             // Delen som spelas (inte under trailers, inte när kortet i slutet visas). En ny del (eller ett ändrat
             // auto) startar nedräkningen när kontot valt att hoppa över den, annars visas bara knappen. Eftertexterna
-            // när "Tittar du fortfarande?" ska fråga: bara knappen, avsnittet spelar klart och frågan kommer i slutet.
+            // när "Tittar du fortfarande?" ska fråga, eller sovtimern väntar på slutet: bara knappen, avsnittet spelar
+            // klart och frågan (eller pausen) kommer i slutet.
             val np = if (idx >= mainIndex && endCard == null) SkipCore.plan(p?.marks, t, item?.nextId != null, skipDone) else null
             if (np?.kind != plan?.kind || np?.auto != plan?.auto)
-                skipCd = if (np != null && np.auto && !(np.kind == SkipCore.Kind.CREDITS && StillWatch.due(p))) np.kind to SkipCore.SKIP_DELAY else null
+                skipCd = if (np != null && np.auto && !(np.kind == SkipCore.Kind.CREDITS && StillWatch.due(p)) && !(np.kind == SkipCore.Kind.CREDITS && SleepCore.stopsNext(sleep))) np.kind to SkipCore.SKIP_DELAY else null
             plan = np
             skip = when {
                 idx < mainIndex -> "pre"
@@ -396,8 +409,9 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                 np?.kind == SkipCore.Kind.CREDITS -> "next"
                 else -> null
             }
-            // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu, som webben
-            if (SkipCore.warmsNext(np) && !offline) warmNext()
+            // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu, som webben – inte när sovtimern
+            // stoppar vid slutet
+            if (SkipCore.warmsNext(np) && !offline && !SleepCore.stopsNext(sleep)) warmNext()
             // Familjefiltret i läget "hoppa över scener": planen från /playback (servern tystar svordomarna själv)
             val f = p?.filter
             if (f != null && f.mode == "skip" && idx >= mainIndex && player.isPlaying) {
@@ -470,10 +484,12 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                     // Kontots val (autoNext i /playback): på = kortet med nedräkningen (0 s = direkt), av = kortet utan
                     // nedräkning. I bilen inget kort (SkipCore.atEnd). Utan /playback (nedladdad titel) är valet okänt: kortet utan nedräkning.
                     // Har nästa avsnitt startat av sig självt för många gånger i rad (eller rörde ingen något på länge)
-                    // frågar kortet "Tittar du fortfarande?" i stället (stillWatching i autoNext).
+                    // frågar kortet "Tittar du fortfarande?" i stället (stillWatching i autoNext). Sovtimern "när avsnittet
+                    // tar slut" först (SleepCore.atEnd): spelaren stannar här, ingen fråga och inget nästa avsnitt.
                     val an = pb?.autoNext
-                    val end = SkipCore.atEnd(SkipCore.next(an != null, an?.enabled, an?.countdown?.content, item?.nextId != null, known = pb != null), car, still = StillWatch.due(pb))
+                    val end = SleepCore.atEnd(sleep, SkipCore.next(an != null, an?.enabled, an?.countdown?.content, item?.nextId != null, known = pb != null), car, still = StillWatch.due(pb))
                     when (end.action) {
+                        SkipCore.EndAction.SLEEP -> { sleep = SleepCore.OFF; sleepNote = context.getString(R.string.player_sleep_paused) }
                         SkipCore.EndAction.CLOSE -> onClose()
                         SkipCore.EndAction.PLAY_NEXT -> playNext(auto = true)
                         SkipCore.EndAction.CARD -> { if (!offline) warmNext(); endStill = false; endAuto = end.auto; endCard = end.seconds }
@@ -537,6 +553,60 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             if (n - 1 > 0) endCard = n - 1 else { playNext(auto = true); break }
         }
     }
+    // ---------- sovtimern ----------
+    /** Volymen tillbaka efter nedtoningen */
+    fun restoreVolume() { if (sleepBase[0] >= 0f) { player.volume = sleepBase[0]; sleepBase[0] = -1f } }
+    // Var 0,25 s medan timern är på: nedtoning (ljud och bild), nedräkningen sista minuten och pausen. Pausen går direkt
+    // till ExoPlayer (inte SeekingPlayer), så den räknas inte som aktivitet för "Tittar du fortfarande?". Går timern ut
+    // medan kortet i slutet räknar ner stannar nedräkningen (nästa avsnitt startar inte), och eftertexternas avbryts.
+    LaunchedEffect(sleep) {
+        val s = sleep
+        if (!SleepCore.on(s)) { restoreVolume(); sleepView = SleepView.IDLE; return@LaunchedEffect }
+        while (true) {
+            val main = player.currentMediaItemIndex >= mainIndex
+            val pos = (if (pendingSeek[0] >= 0) pendingSeek[0] else player.currentPosition) / 1000.0
+            // Filmens längd som i report(); under trailers/förfilm är slutet inte känt än
+            val dur = if (!main) 0.0 else pb?.duration ?: item?.duration ?: player.duration.takeIf { d -> d > 0 }?.let { d -> d / 1000.0 } ?: 0.0
+            val k = SleepCore.tick(s, System.currentTimeMillis(), pos, dur, player.playbackParameters.speed.toDouble(), paused = !player.isPlaying)
+            if (k.fade < 1.0) {
+                if (sleepBase[0] < 0f) sleepBase[0] = player.volume
+                player.volume = (sleepBase[0] * k.fade).toFloat().coerceIn(0f, 1f)
+            } else restoreVolume()
+            if (k.stop) {
+                // Spelade (eller buffrade) den? I slutet står playWhenReady kvar, men där finns inget att pausa
+                val was = player.playWhenReady && player.playbackState != Player.STATE_ENDED && player.playbackState != Player.STATE_IDLE
+                val counting = endCard != null && endAuto
+                if (was) player.pause()
+                restoreVolume()
+                skipCd = null
+                if (counting) endAuto = false
+                sleepView = SleepView.IDLE
+                if (was || counting) sleepNote = context.getString(R.string.player_sleep_paused)
+                // Positionen till servern direkt, så att Fortsätt titta pekar hit
+                if (was) report()
+                sleep = SleepCore.OFF
+                break
+            }
+            val v = SleepView(k.label, k.countdown, Math.round((1 - k.fade) * 75) / 100f)
+            if (v != sleepView) sleepView = v
+            delay(250)
+        }
+    }
+    LaunchedEffect(sleepNote) { if (sleepNote != null) { delay(4000); sleepNote = null } }
+    /** Valet i sovtimerns ruta: minuter, SleepCore.END eller 0 (av) */
+    fun chooseSleep(v: Int) {
+        val s = SleepCore.set(v, System.currentTimeMillis())
+        sleep = s; sleepPick = false
+        // Eftertexternas nedräkning till nästa avsnitt gäller inte längre
+        if (s.end && skipCd?.first == SkipCore.Kind.CREDITS) skipCd = null
+        val what = context.getString(if (item?.isEpisode == true) R.string.player_sleep_episode else R.string.player_sleep_movie)
+        sleepNote = when {
+            !SleepCore.on(s) -> context.getString(R.string.player_sleep_off)
+            s.end -> context.getString(R.string.player_sleep_pauses_at_end, what)
+            else -> context.getString(R.string.player_sleep_pauses_in, v)
+        }
+    }
+
     // Skärmläget tillbaka till det vanliga när spelaren stängs
     // Uppkopplingen mätt på riktiga segment: färskare än provet, och nästa start (nästa avsnitt, spolning) använder den
     DisposableEffect(Unit) {
@@ -604,6 +674,8 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { ctx -> PlayerView(ctx).apply { this.player = viewPlayer; setShowSubtitleButton(true); keepScreenOn = true } },
             update = { v -> v.useController = !inPip }, modifier = Modifier.fillMaxSize())
+        // Sovtimerns nedtoning: bilden mörknar de sista tio sekunderna (rör inga tryck)
+        if (sleepView.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = sleepView.dim)))
         // Bild-i-bild: bara videon, inga knappar
         if (!inPip) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -625,6 +697,21 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             }
             Text(prerollLabel ?: modeNote ?: note ?: listOfNotNull(status.takeIf { x -> x.isNotEmpty() }, extraStatus).joinToString(" · "), color = Color.LightGray, fontSize = 12.sp)
             val p = pb
+            Spacer(Modifier.width(8.dp))
+            // Sovtimern (månen): minuter kvar eller "slut" bredvid när den är på
+            val lab: Int? = sleepView.label
+            val sleepDesc = when {
+                lab == null -> tr(R.string.sleep_timer)
+                lab == SleepCore.END -> tr(R.string.player_sleep_at_end)
+                else -> tr(R.string.player_sleep_minutes_left, lab)
+            }
+            Row(Modifier.height(56.dp).focusRing(RoundedCornerShape(28.dp)).background(if (lab != null) Color.White.copy(alpha = 0.3f) else Color.Black.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(28.dp)).clickable { sleepPick = true }.semantics(mergeDescendants = true) { contentDescription = sleepDesc }
+                .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(if (lab != null) R.drawable.ic_sleep_on else R.drawable.ic_sleep), null, tint = Color.White, modifier = Modifier.size(26.dp))
+                if (lab != null) Text(" " + (if (lab == SleepCore.END) tr(R.string.player_sleep_label_end) else tr(R.string.player_sleep_label_min, lab)),
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
             Spacer(Modifier.width(8.dp))
             IconButton(onClick = { menu = "speed" }, modifier = Modifier.size(56.dp).focusRing(RoundedCornerShape(28.dp)).background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(28.dp))) {
                 Icon(Icons.Filled.Speed, tr(R.string.player_speed), tint = Color.White, modifier = Modifier.size(28.dp))
@@ -657,6 +744,27 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 84.dp).background(LowTime, RoundedCornerShape(18.dp))
                     .padding(horizontal = 16.dp, vertical = 8.dp)
                     .semantics { if (announce) liveRegion = LiveRegionMode.Polite })
+        }
+        // Sovtimern: nedräkningen sista minuten (syns även när kontrollerna är dolda) och korta besked
+        val sleepText = sleepView.countdown?.let { n -> tr(R.string.player_sleep_countdown, n) } ?: sleepNote
+        if (sleepText != null && stopped == null && error == null) {
+            Text(sleepText, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = if (warnLeft != null && warnShow?.banner == true && stopped == null) 130.dp else 84.dp)
+                    .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite })
+        }
+        if (sleepPick) {
+            val what = tr(if (item?.isEpisode == true) R.string.player_sleep_episode else R.string.player_sleep_movie)
+            AlertDialog(onDismissRequest = { sleepPick = false }, confirmButton = { TextButton(onClick = { sleepPick = false }) { Text(tr(R.string.close)) } },
+                title = { Text(tr(R.string.sleep_timer)) },
+                text = {
+                    LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                        this.item { Text(tr(R.string.player_sleep_info, what), fontSize = 15.sp, modifier = Modifier.padding(bottom = 6.dp)) }
+                        items(SleepCore.MINUTES) { m -> ActionRow(tr(R.string.player_sleep_minutes, m)) { chooseSleep(m) } }
+                        this.item { ActionRow(tr(R.string.player_sleep_when_end, what)) { chooseSleep(SleepCore.END) } }
+                        if (SleepCore.on(sleep)) this.item { ActionRow(tr(R.string.player_sleep_turn_off)) { chooseSleep(0) } }
+                    }
+                })
         }
         if (menu != null) {
             val p = pb
@@ -829,6 +937,19 @@ private fun CheckRow(label: String, checked: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked = checked, onCheckedChange = { onClick() })
         Spacer(Modifier.width(8.dp))
+        Text(label, fontSize = 17.sp)
+    }
+}
+
+/** Sovtimerns knapp och markeringar: label = minuter kvar, SleepCore.END eller null (av), dim = hur mörk bilden är (0–0,75) */
+private data class SleepView(val label: Int?, val countdown: Int?, val dim: Float) {
+    companion object { val IDLE = SleepView(null, null, 0f) }
+}
+
+/** En rad i sovtimerns val (gör något direkt, inget val att markera) */
+@Composable
+private fun ActionRow(label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().focusRing().clickable(onClick = onClick).padding(vertical = 14.dp, horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 17.sp)
     }
 }
