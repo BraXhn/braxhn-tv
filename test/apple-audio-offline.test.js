@@ -52,7 +52,7 @@ test('posten och filerna: samma regler som Android-appens AudioPlan (en fil per 
   // "b12" för bok 12, "p12" för avsnitt 12, "a12" för album 12: böckernas, poddarnas och albumens filer krockar inte
   // (albumen: test/apple-music-offline.test.js)
   assert.match(core, /\(kind == ProgressQueue\.book \? "b" : kind == AudioKind\.album \? "a" : "p"\) \+ String\(id\)/);
-  assert.match(kt, /\(if \(kind == ProgressQueue\.BOOK\) "b" else "p"\) \+ id/);
+  assert.match(kt, /\(when \(kind\) \{ ProgressQueue\.BOOK -> "b"; MusicKind\.ALBUM -> "a"; else -> "p" \}\) \+ id/);
   const b = block(core, 'struct AudioPlan');
   assert.match(b, /\.sorted \{ \(\$0\.offset \?\? 0\) < \(\$1\.offset \?\? 0\) \}/, 'i bokens ordning');
   assert.match(kt, /sortedBy \{ it\.offset \}/);
