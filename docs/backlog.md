@@ -24,21 +24,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. En låt som misslyckas tar bort hela det nedladdade albumet (iPhone och Android)
-
-- **Vad:** iPhone-appen: `fileFailed` i `apps/apple/Shared/OfflineAudio.swift` anropar `drop(p)`, som avbryter alla
-  låtar och raderar filerna som redan är klara. Android-appen: `poll` i `OfflineAudio.kt` gör samma sak när en fil får
-  `STATUS_FAILED` (*Avbryts eller misslyckas en tas alla bort*). Kontrollerat i koden, inte provat på enhet. Expo-appen:
-  kontrollera först.
-- **Varför:** albumen laddas ner inför bilresan, ofta på mobilnät eller ett glest wifi. Ett avbrott på låt 14 av 15 ger
-  i dag inget album alls och ett felmeddelande, och allt måste hämtas om.
-- **Filer:** `apps/apple/Shared/OfflineAudio.swift`, `apps/apple/Shared/MusicOfflineCore.swift`,
-  `apps/automotive/app/src/main/java/net/braxhn/tv/OfflineAudio.kt`, `MusicOfflineCore.kt`, `apps/expo/src/offline.ts`.
-- **Klart när:** en misslyckad låt provas igen några gånger, och går den ändå inte behålls albumet med de låtar som
-  finns (*12 av 13 låtar*, med *Försök igen*) – samma regel i alla tre appar, med test av kärnan. Ljudböcker kan
-  behålla regeln att allt eller inget sparas.
-
-### 2. Blanda en serie i apparna
+### 1. Blanda en serie i apparna
 
 - **Vad:** webben har *🔀 Blanda* för serier och säsonger sedan 1.5.2, men ingen app skickar `?shuffle=` eller
   `shuffle: true` i framsteget (kontrollerat i koden: inget i `apps/`). Servern och regeln finns redan
@@ -50,7 +36,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** seriesidan i varje app har *Blanda* (hela serien och säsongen), nästa avsnitt följer den blandade
   ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
 
-### 3. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
+### 2. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
 
 - **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
   smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
@@ -62,7 +48,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
   kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
 
-### 4. Ladda ner spellistor
+### 3. Ladda ner spellistor
 
 - **Vad:** det finns `GET /api/music/albums/:aid/offline` men ingen motsvarighet för spellistor (kontrollerat bland
   routerna i `server/routes/music.js`), så apparna och webbens *Spara offline* kan bara ladda ner hela album.
@@ -72,30 +58,6 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
   `web/js/views/downloads.js`, `docs/api.md`, `test/contracts/apps.json`.
 - **Klart när:** `GET /api/music/playlists/:pid/offline` finns (samma svar som albumets, med dolda låtar borttagna), en
   låt som finns i flera nedladdningar sparas en gång, och knappen finns i apparna och webben med test.
-
-### 5. Webbens nedladdade musik: lyssningar, låsskärm och sovtimer
-
-- **Vad:** *Nedladdat* i webben spelar ett album i en egen enkel spelare (`openPlayer`/`playAlbum` i
-  `web/js/views/downloads.js`: `<audio controls>` och en låtlista). Kontrollerat i Chrome 390×844 utan nät: albumet
-  spelar. Men lyssningarna lämnas aldrig in (`/api/music/plays` används inte i webben, apparna gör det), spelaren har
-  ingen `mediaSession` (nästa/föregående på telefonens låsskärm och i hörlurarna) och ingen sovtimer.
-- **Varför:** webbappen på telefonen är familjens sätt att lyssna offline på en Android-telefon utan appen; där syns
-  det tydligast att låsskärmen bara har spela/paus och att lyssningarna saknas i historiken och smarta listor.
-- **Filer:** `web/js/views/downloads.js`, `web/js/offline.js` (kön för lyssningar som skickas när nätet kommer
-  tillbaka), `web/sw.js`; förebild Expo-appens `addListen` i `apps/expo/src/offlinecore.ts`.
-- **Klart när:** lyssningar utan nät sparas och lämnas in när servern svarar (samma regler som apparna: 30 s, 60
-  dygn), låsskärmen har nästa/föregående, sovtimern finns, och det provas i `test/offline-web.test.js` i Chrome.
-
-### 6. TV-läge: fokus stannar i minispelaren efter en länk därifrån
-
-- **Vad:** med `?tv=1` och en ljudbok i minispelaren: pil ned till minispelarens länk (`#martist`, bokens författare)
-  och Enter öppnar `#/book/1`, men fokus står kvar på länken i minispelaren i stället för på *▶ Lyssna*. Kontrollerat
-  i Chrome 1920×1080 (en film från startsidan får däremot fokus på *Fortsätt från*). Kontrollera först om samma sak
-  gäller musikens länkar.
-- **Varför:** med fjärrkontroll ser det ut som att ingenting hände, och nästa Enter gör ingenting.
-- **Filer:** `web/js/router.js` (fokus efter `route()`), `web/js/ui/spatial.js`, `web/js/audio.js`.
-- **Klart när:** fokus hamnar på sidans första knapp efter en länk från minispelaren, provat med pilar och Enter i
-  `test/web-spatial.test.js`.
 
 ## Idéer
 **Från granskningen 2026-12-01 (backlogg; Chrome 153 mot testservern, sv, 1280×800, 390×844 och `?tv=1`)**
