@@ -24,8 +24,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Ladda ner spellistor
-### 2. Ladda ner spellistor i iPhone- och Android-appen
+### 1. Ladda ner spellistor i iPhone- och Android-appen
 
 - **Vad:** servern har `GET /api/music/playlists/:pid/offline` och `GET /api/music/:lib/smart/:sid/offline` (gren
   `team/spellista-offline-2026-12-01`), och webben (spellistan och den smarta listan) och Expo-appen (egna spellistor)
