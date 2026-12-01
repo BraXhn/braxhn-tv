@@ -180,17 +180,24 @@ export function DownloadBook({ id, cover }: { id: number; cover?: boolean }) {
 
 /** Ladda ner ett album (albumsidan): alla låtar, som sedan spelas från telefonen i musikspelaren */
 export function DownloadAlbum({ id }: { id: number }) {
+  return <DownloadMusic kind="album" id={id} label={t('Ladda ner albumet')} start={() => off.downloadAlbum(id)} />;
+}
+/** Ladda ner en egen spellista (spellistans sida): låtarna i listans ordning, spelas som albumet */
+export function DownloadPlaylist({ id }: { id: number }) {
+  return <DownloadMusic kind="playlist" id={id} label={t('Ladda ner spellistan')} start={() => off.downloadPlaylist(id)} />;
+}
+function DownloadMusic({ kind, id, label, start }: { kind: 'album' | 'playlist'; id: number; label: string; start: () => Promise<boolean> }) {
   const list = off.useDownloads();
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   if (!off.mayDownload() && !list.length) return null;
-  const e = list.find((x) => x.key === keyOf('album', id));
+  const e = list.find((x) => x.key === keyOf(kind, id));
   if (e) return <View style={[st.box, { paddingHorizontal: 14 }]}><Progress e={e} /><EntryActions e={e} /></View>;
   if (!off.mayDownload()) return null;
   return (
     <View style={[st.box, { paddingHorizontal: 14 }]}>
-      <Button icon="download-outline" label={busy ? t('Frågar servern…') : t('Ladda ner albumet')} disabled={busy}
-        onPress={async () => { setBusy(true); try { await off.downloadAlbum(id); setErr(''); } catch (x: any) { setErr(x?.message || t('Det gick inte att ladda ner')); } finally { setBusy(false); } }} />
+      <Button icon="download-outline" label={busy ? t('Frågar servern…') : label} disabled={busy}
+        onPress={async () => { setBusy(true); try { await start(); setErr(''); } catch (x: any) { setErr(x?.message || t('Det gick inte att ladda ner')); } finally { setBusy(false); } }} />
       {err ? <Text style={[st.small, { color: C.err }]}>{err}</Text> : null}
     </View>
   );

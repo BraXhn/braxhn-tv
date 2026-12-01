@@ -48,15 +48,30 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
   ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
 
 ### 2. Ladda ner spellistor
+### 2. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
 
-- **Vad:** det finns `GET /api/music/albums/:aid/offline` men ingen motsvarighet för spellistor (kontrollerat bland
-  routerna i `server/routes/music.js`), så apparna och webbens *Spara offline* kan bara ladda ner hela album.
+- **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
+  smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
+  `Views.swift`), artistsidor, egna spellistor (`/api/music/playlists` används inte) och att starta låtradio
+  (`POST /api/music/radio`; appen fortsätter bara en radio som startats i webben). Kontrollerat i koden.
+- **Varför:** iPhone är familjens vanligaste telefon. Nu när appen spelar, laddar ner och visar låttexter är det att
+  hitta musiken som fattas – det Plexamp är bra på. Expo-appen har spellistor, sökning och radio och kan vara förebild.
+- **Filer:** `apps/apple/Shared/Music.swift`, `Views.swift`, `apps/apple/Tests/`, `test/contracts/apps.json`.
+- **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
+  kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
+
+### 3. Ladda ner spellistor i iPhone- och Android-appen
+
+- **Vad:** servern har `GET /api/music/playlists/:pid/offline` och `GET /api/music/:lib/smart/:sid/offline` (gren
+  `team/spellista-offline-2026-12-01`), och webben (spellistan och den smarta listan) och Expo-appen (egna spellistor)
+  har knappen. iPhone- och Android-appens `MusicOfflineCore` laddar bara ner album (kontrollerat i koden), och
+  Expo-appen laddar inte ner smarta listor (deras id är text; `DlEntry.id` är ett tal).
 - **Varför:** inför en resa gör man en spellista; Plexamp och Spotify laddar ner spellistor. Det är det som saknas för
   att nedladdad musik ska räcka i bilen.
-- **Filer:** `server/routes/music.js`, apparnas `MusicOfflineCore` (iPhone, Android), `apps/expo/src/offlinecore.ts`,
-  `web/js/views/downloads.js`, `docs/api.md`, `test/contracts/apps.json`.
-- **Klart när:** `GET /api/music/playlists/:pid/offline` finns (samma svar som albumets, med dolda låtar borttagna), en
-  låt som finns i flera nedladdningar sparas en gång, och knappen finns i apparna och webben med test.
+- **Filer:** `apps/apple/Shared/MusicOfflineCore.swift`, `OfflineAudio.swift`, Android-appens `MusicOfflineCore.kt`,
+  `OfflineAudio.kt`, `test/contracts/apps.json`; för smarta listor i Expo `apps/expo/src/offlinecore.ts` (nyckel och id).
+- **Klart när:** spellistans sida i iPhone- och Android-appen har *Ladda ner*, en låt som redan finns i ett nedladdat
+  album kopieras i stället för att hämtas (som `sharedFile` i Expo-appen), och kontraktstestet provar anropet för båda.
 
 ## Idéer
 **Från granskningen 2026-12-01 (backlogg; Chrome 153 mot testservern, sv, 1280×800, 390×844 och `?tv=1`)**
@@ -307,6 +322,13 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   grönt). **Inte provat:** kompilering och XCTest (ingen Xcode här – kör `apple.yml`), riktig iPhone/iPad/Apple TV.
   Kvar: byta namn på en spellista och flytta låtar i den (webben kan), Apple TV:s sökfält och snabbmenyer är inte
   provade med fjärrkontrollen.
+- 2026-12-01: Ladda ner spellistor i servern, webben och Expo-appen (punkt 3 i *Näst på tur*, resten – iPhone och
+  Android – står kvar där), gren `team/spellista-offline-2026-12-01`. `GET /api/music/playlists/:pid/offline` och
+  `GET /api/music/:lib/smart/:sid/offline` (`ids=` för fortsättning) med albumets regler; *Spara offline* på spellistan
+  och den smarta listan i webben (nyckel `l<id>`/`s<lib>-<id>`, spelas i Nedladdats spelare), *Ladda ner spellistan* i
+  Expo-appen (nyckel `l<id>`). En låt som redan finns i en annan nedladdning kopieras på enheten i stället för att hämtas
+  (sparas alltså två gånger på disken men laddas ner en gång). `test/music-playlist-offline.test.js`,
+  `test/offline-web.test.js`, `test/expo-playlist-offline.test.js`.
 - 2026-12-01: Windows-appens sovtimer i den inbyggda spelaren (mpv) gör som webben och de andra apparna (förut en rad
   under *Idéer*), gren `team/windows-sovtimer-2026-12-01`: nedräkning sista minuten, nedtoning av ljud och bild sista
   10 s, paus 0,3 s före slutet, följer med till nästa avsnitt, och nästa avsnitt startar inte när timern gått ut.

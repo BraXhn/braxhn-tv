@@ -9,7 +9,7 @@ import { confirmDialog, openDialog, promptDialog } from '../ui/dialog.js';
 import { tabsHtml } from '../ui/tabs.js';
 import { bindStars, fmtStars, saveRating, starsHtml } from '../ui/rating.js';
 import { similarArtists, stationsHtml, trackMenu } from '../sonic.js';
-import { downloadAlbum, stateOf, supported as offlineOk } from '../offline.js';
+import { downloadAlbum, downloadList, stateOf, supported as offlineOk } from '../offline.js';
 import { bindVideoCards, videosShelf } from '../player/musicvideo.js';
 import { KIND_LABEL, albumGroups, artistArt, artistCard, bindBio, bioHtml, facts, heroBg, isAdmin, linksHtml, matchArtist, relatedHtml } from '../musicinfo.js';
 
@@ -179,7 +179,7 @@ views.playlist = async (id) => {
   const p = await api('/music/playlists/' + id);
   main.innerHTML = `<div class="mhero"><div class="cover big plcover">♫</div><div><div class="muted small">${t('SPELLISTA')}</div><h1>${esc(p.name)}</h1>
     <div class="meta"><span>${t('{trackListN} låtar · {v}', { trackListN: p.trackList.length, v: fmtDur(p.trackList.reduce((s, t) => s + (t.duration || 0), 0)) })}</span></div>
-    <div class="row"><button class="primary" id="pp" data-tvfocus>${t('▶ Spela')}</button><button class="ghost" id="sp">${t('⤨ Blanda')}</button><button class="ghost" id="rn">${t('Byt namn')}</button><button class="danger" id="dl">${t('Ta bort')}</button></div></div></div>
+    <div class="row"><button class="primary" id="pp" data-tvfocus>${t('▶ Spela')}</button><button class="ghost" id="sp">${t('⤨ Blanda')}</button>${offBtn('playlist', p.id, p.trackList.length)}<button class="ghost" id="rn">${t('Byt namn')}</button><button class="danger" id="dl">${t('Ta bort')}</button></div></div></div>
     <div id="pltracks">${trackRows(p.trackList, { showCover: true })}</div>`;
   bindTracks(p.trackList);
   // Ta bort enskilda låtar
@@ -188,9 +188,13 @@ views.playlist = async (id) => {
     r.lastElementChild.append(b); });
   $('#pp').onclick = () => playQueue(p.trackList, 0);
   $('#sp').onclick = () => playQueue(shuffle(p.trackList), 0);
+  if ($('#loff')) $('#loff').onclick = () => downloadList({ id: p.id });
   $('#rn').onclick = act(async () => { const n = (await promptDialog(t('Nytt namn'), { title: t('Byt namn på spellistan'), value: p.name, required: true, maxlength: 100, okLabel: t('Spara') }))?.trim(); if (n) { await api('/music/playlists/' + id, { method: 'PUT', body: { name: n } }); route(); } });
   $('#dl').onclick = act(async () => { if (await confirmDialog(t('Ta bort spellistan {name}?', { name: p.name }), { okLabel: t('Ta bort'), danger: true })) { await api('/music/playlists/' + id, { method: 'DELETE' }); history.back(); } });
 };
+/** Knappen "Spara offline" för en spellista eller smart lista (key: stateOf-argumenten), eller tom text */
+const offBtn = (kind, id, n) => me?.canDownload === false || !offlineOk() || !n ? ''
+  : `<button class="ghost" id="loff" title="${t('Spara i webbläsaren och lyssna utan nät')}">${stateOf(kind, id) === 'done' ? t('✓ Sparat offline') : t('⤓ Spara offline')}</button>`;
 const shuffle = (arr) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // ---------- smarta spellistor ----------
@@ -207,12 +211,14 @@ views.smart = async (lid, sid) => {
   const station = /^sonic-/.test(String(sid)); // stämningsstation eller låtradio från ljudanalysen
   main.innerHTML = `<div class="mhero"><div class="cover big plcover">${station ? '📻' : '✦'}</div><div><div class="muted small">${station ? 'STATION' : t('SMART LISTA')}</div><h1>${esc(smartName({ id: sid, name: p.name }))}</h1>
     <div class="meta"><span>${t('{trackListN} låtar · {v}', { trackListN: p.trackList.length, v: fmtDur(p.trackList.reduce((s, t) => s + (t.duration || 0), 0)) })}</span><span>${t('Uppdateras automatiskt')}</span>${p.custom && !p.mine ? `<span>${t('Delad av {v}', { v: esc(p.owner || t('någon')) })}</span>` : p.shared ? t('<span>Delad</span>') : ''}</div>
-    <div class="row"><button class="primary" id="pp" data-tvfocus>${t('▶ Spela')}</button><button class="ghost" id="sp">${t('⤨ Blanda')}</button><button class="ghost" id="ap">${t('+ Spellista')}</button>${p.custom && p.mine ? `${t('<a class="btn ghost" href="#/smartedit/{lid}/{listId}">Redigera regler</a>', { lid: +lid, listId: +p.listId })}` : ''}</div></div></div>
+    <div class="row"><button class="primary" id="pp" data-tvfocus>${t('▶ Spela')}</button><button class="ghost" id="sp">${t('⤨ Blanda')}</button><button class="ghost" id="ap">${t('+ Spellista')}</button>${offBtn('smart', { lib: lid, sid }, p.trackList.length)}${p.custom && p.mine ? `${t('<a class="btn ghost" href="#/smartedit/{lid}/{listId}">Redigera regler</a>', { lid: +lid, listId: +p.listId })}` : ''}</div></div></div>
     ${p.trackList.length ? trackRows(p.trackList, { showCover: true }) : emptyState({ compact: true, title: t('Listan är tom just nu'), text: p.custom ? t('Inga låtar matchar reglerna just nu.') : station ? t('Stationen fylls på när ljudanalysen hunnit längre.') : t('Den fylls på automatiskt när du lyssnar.') })}`;
   bindTracks(p.trackList);
   $('#pp').onclick = () => playQueue(p.trackList, 0);
   $('#sp').onclick = () => playQueue(shuffle(p.trackList), 0);
   $('#ap').onclick = act(() => addToPlaylist(p.trackList.map(t => t.id)));
+  // Den smarta listan sparas som den ser ut nu (den ändras sedan på servern, inte i Nedladdat)
+  if ($('#loff')) $('#loff').onclick = () => downloadList({ lib: lid, sid, title: smartName({ id: sid, name: p.name }) });
 };
 
 // ---------- smarta spellistor med egna regler (redigerare) ----------

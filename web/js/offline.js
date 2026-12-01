@@ -1,4 +1,4 @@
-// Offline i webbappen: filmer, avsnitt, album och ljudböcker sparas i webbläsaren och spelas utan kontakt med servern.
+// Offline i webbappen: filmer, avsnitt, album, spellistor och ljudböcker sparas i webbläsaren och spelas utan kontakt med servern.
 // Laddas vid behov (need('offline.js') i lazy.js, eller statiskt från de lata vyerna).
 //
 // Lagring: filerna ligger i Cache Storage ('braxhn-dl-v1' – service workern rensar bara sina egna 'braxhn-app-*')
@@ -10,7 +10,8 @@
 // tills de tas bort eller profilen loggar in igen.
 //
 // Servern bestämmer allt om behörighet: nedladdningsrätten (can_download), åldersgräns och bibliotek kontrolleras när
-// planen hämtas (/api/items/:id/offline, /api/music/albums/:id/offline, /api/audiobooks/book/:id/offline) och varje
+// planen hämtas (/api/items/:id/offline, /api/music/albums/:id/offline, /api/music/playlists/:id/offline,
+// /api/music/:lib/smart/:id/offline, /api/audiobooks/book/:id/offline) och varje
 // fil hämtas med en kortlivad mediatoken som bara gäller titeln (scope). Token sparas aldrig – en ny plan hämtas
 // varje gång en nedladdning startar eller fortsätter.
 //
@@ -36,6 +37,8 @@ const CACHE = 'braxhn-dl-v1';
 const CHUNK = 16 << 20;
 const ACTIVE = ['queued', 'preparing', 'downloading'];
 const VIDEO = ['movie', 'episode'];
+/** Musik: en fil per låt (album och spellistor, även smarta listor) */
+const MUSIC = ['album', 'playlist'];
 /** Händelser: 'change' (listan ändrades), 'progress' (detail: { key, got, size }), 'screenstop' (detail: meddelandet) */
 export const bus = new EventTarget();
 
@@ -65,7 +68,9 @@ function update(key, fn, uid = profileId()) {
   if (!e) return null;
   fn(e); write(uid, l); return e;
 }
-export const keyOf = (kind, id) => (VIDEO.includes(kind) ? 'v' : kind === 'album' ? 'a' : 'b') + (+id);
+export const keyOf = (kind, id) => (VIDEO.includes(kind) ? 'v' : kind === 'album' ? 'a' : kind === 'playlist' ? 'l' : 'b') + (+id);
+/** Nyckeln för en smart lista (id som 'top30', 'u12' eller 'sonic-…' i ett bibliotek) */
+export const smartKey = (lib, sid) => `s${+lib}-${String(sid).replace(/[^a-z0-9_-]/gi, '').slice(0, 40)}`;
 
 // ---------- Cache Storage ----------
 const chunkUrl = (uid, key, part, n) => `/__dl/${uid}/${key}/${part}/${n}`;
@@ -86,7 +91,7 @@ async function persist() { try { if (navigator.storage?.persist && !(await navig
 const QLABEL = { src: 'Original', orig: t('Full upplösning'), '1080': '1080p', '720': '720p', '480': '480p' };
 const QKBPS = { '1080': 6000, '720': 3000, '480': 1200 };
 const estimate = (q, dur) => QKBPS[q] && dur ? Math.round((QKBPS[q] + 160) * 1000 / 8 * dur) : 0;
-const posterOf = (kind, id, it = {}) => kind === 'album' ? `/api/music/cover/${id}?w=320` : kind === 'book' ? `/api/audiobooks/cover/${id}?w=320`
+const posterOf = (kind, id, it = {}) => kind === 'album' || kind === 'playlist' ? `/api/music/cover/${id}?w=320` : kind === 'book' ? `/api/audiobooks/cover/${id}?w=320`
   : kind === 'episode' && it.thumb ? `/api/image/${id}/thumb?w=480` : kind === 'episode' && it.show ? `/api/image/${it.show}/poster?w=320` : `/api/image/${id}/poster?w=320`;
 
 /** Lägger till en post i kön (eller låter den vara om den redan finns) och startar nedladdningen */
@@ -177,6 +182,26 @@ export async function downloadAlbum(id) {
     toast(t('{title} sparas offline – se Nedladdat', { title: a.title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
   } catch (e) { toastErr(e); }
 }
+/**
+ * "Spara offline" för en spellista ({ id }) eller en smart lista ({ lib, sid }): låtarna i listans ordning, som albumet.
+ * En smart lista sparas som den ser ut nu; när nedladdningen fortsätter hämtas länkar till samma låtar (ids=).
+ * En låt som redan finns i ett annat nedladdat album eller en annan lista hämtas inte igen (copyPart).
+ */
+export async function downloadList(l) {
+  try {
+    if (me?.canDownload === false) return toast(t('Ditt konto får inte ladda ner'), { error: true });
+    const smart = l.sid != null;
+    const key = smart ? smartKey(l.lib, l.sid) : keyOf('playlist', l.id); if (find(key)) return alreadyThere(find(key));
+    const plan = smart ? `/music/${+l.lib}/smart/${encodeURIComponent(l.sid)}/offline` : `/music/playlists/${+l.id}/offline`;
+    const a = await api(`${plan}?a=${audioCaps()}`, { bg: true });
+    if (!a.tracks?.length) return toast(t('Listan har inga låtar att spara'), { error: true });
+    const title = l.title || a.name;
+    await enqueue({ key, kind: 'playlist', id: a.id, plan, smart, title, sub: smart ? t('Smart lista') : t('Spellista'), duration: a.duration,
+      parts: a.tracks.map(t => ({ id: t.id, title: t.title, artist: t.artist, album: t.album || '', duration: t.duration, gain: t.gain ?? null, peak: t.peak ?? null })) },
+    a.tracks.find(t => t.cover) ? posterOf('playlist', a.tracks.find(t => t.cover).albumId) : null);
+    toast(t('{title} sparas offline – se Nedladdat', { title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
+  } catch (e) { toastErr(e); }
+}
 /** "Spara offline" för en ljudbok */
 export async function downloadBook(id) {
   try {
@@ -198,7 +223,7 @@ async function alreadyThere(e) {
   if (v === 'del') await removeEntry(e.key, true);
 }
 /** Finns titeln i Nedladdat? 'done' | 'active' | null */
-export function stateOf(kind, id) { const e = find(keyOf(kind, id)); return !e ? null : e.state === 'done' ? 'done' : 'active'; }
+export function stateOf(kind, id) { const e = find(kind === 'smart' ? smartKey(id.lib, id.sid) : keyOf(kind, id)); return !e ? null : e.state === 'done' ? 'done' : 'active'; }
 
 // ---------- pausa, fortsätt, ta bort ----------
 let cur = null; // { key, ctrl } – nedladdningen som pågår i den här fliken
@@ -280,12 +305,22 @@ async function work(uid, e) {
     const a = await api(`/music/albums/${e.id}/offline?a=${audioCaps()}`, { bg: true });
     const byId = new Map(a.tracks.map(t => [t.id, t]));
     files = e.parts.map(p => ({ url: byId.get(p.id)?.url, size: 0 }));
+  } else if (e.kind === 'playlist') {
+    // Låtarna som redan står i posten (en smart lista kan ha ändrats sedan); en låt som tagits bort ur listan, inte
+    // får ses längre eller saknas på servern hoppas över (gone) och de andra laddas ner
+    const ids = [...new Set(e.parts.filter(p => !p.done && !p.gone).map(p => p.id))];
+    const a = ids.length ? await api(`${e.plan}?a=${audioCaps()}${e.smart ? '&ids=' + ids.join(',') : ''}`, { bg: true }) : { tracks: [] };
+    const byId = new Map(a.tracks.map(t => [t.id, t]));
+    files = e.parts.map(p => ({ url: byId.get(p.id)?.url, size: 0, skip: p.done || p.gone || !byId.has(p.id) }));
+    const gone = e.parts.flatMap((p, i) => !p.done && !p.gone && !byId.has(p.id) ? [i] : []);
+    if (gone.length) update(e.key, x => { for (const i of gone) x.parts[i].gone = true; }, uid);
+    if (e.parts.every((p, i) => p.gone || gone.includes(i))) throw new Error(t('Ingen av listans låtar finns kvar på servern'));
   } else {
     const b = await api(`/audiobooks/book/${e.id}/offline?a=${audioCaps()}`, { bg: true });
     const byId = new Map(b.files.map(f => [f.id, f]));
     files = e.parts.map(p => ({ url: byId.get(p.id)?.url, size: 0 }));
   }
-  if (files.some(f => !f.url)) throw new Error(t('Innehållet har ändrats på servern – ta bort och ladda ned igen'));
+  if (files.some(f => !f.url && !f.skip)) throw new Error(t('Innehållet har ändrats på servern – ta bort och ladda ned igen'));
   const size = files.reduce((s, f) => s + f.size, 0);
   update(e.key, x => {
     if (!ACTIVE.includes(x.state)) return;
@@ -302,7 +337,11 @@ async function work(uid, e) {
   const ctrl = new AbortController();
   cur = { key: e.key, ctrl };
   try {
-    for (let i = 0; i < files.length; i++) await fetchPart(uid, e.key, i, files[i].url, ctrl.signal);
+    for (let i = 0; i < files.length; i++) {
+      if (files[i].skip) continue;
+      if (MUSIC.includes(e.kind) && await copyPart(uid, e.key, i)) continue;
+      await fetchPart(uid, e.key, i, files[i].url, ctrl.signal);
+    }
     // Undertexterna (små) sist – en undertext som inte går att läsa hoppas över
     const c = await openCache(), got = [];
     for (const s of subs) {
@@ -313,9 +352,34 @@ async function work(uid, e) {
         got.push({ id: s.id, lang: s.lang, label: s.label, forced: !!s.forced });
       } catch (err) { if (err.name === 'AbortError') throw err; }
     }
-    update(e.key, x => { x.subs = got; x.state = 'done'; x.done = Date.now(); x.size = x.parts.reduce((s, p) => s + (p.size || p.got || 0), 0); x.got = x.size; }, uid);
+    update(e.key, x => { x.subs = got; x.state = 'done'; x.done = Date.now(); x.size = x.parts.reduce((s, p) => s + (p.gone ? 0 : p.size || p.got || 0), 0); x.got = x.size; }, uid);
     return 'done';
   } finally { if (cur?.ctrl === ctrl) cur = null; }
+}
+/**
+ * En låt som redan är nedladdad i ett annat album eller en annan lista (eller tidigare i samma lista) kopieras ur
+ * webbläsarens cache i stället för att hämtas från servern igen. Bitarna kopieras – varje post har sina egna, så att
+ * en post kan tas bort utan att någon annan tappar låten. true = klart.
+ */
+async function copyPart(uid, key, i) {
+  const me0 = find(key, uid), p0 = me0?.parts?.[i];
+  if (!p0 || p0.done || !p0.id) return !!p0?.done;
+  for (const o of list(uid)) {
+    if (!MUSIC.includes(o.kind)) continue;
+    for (const [j, p] of (o.parts || []).entries()) {
+      if (p.id !== p0.id || !p.done || !(p.chunks > 0) || (o.key === key && j === i)) continue;
+      try {
+        const c = await openCache(), got = [];
+        for (let n = 0; n < p.chunks; n++) { const r = await c.match(chunkUrl(uid, o.key, j, n)); if (!r) break; got.push(r); }
+        if (got.length !== p.chunks) continue; // bitar saknas där: försök med en annan, annars hämtas låten
+        for (let n = 0; n < got.length; n++) await c.put(chunkUrl(uid, key, i, n), got[n]);
+      } catch (err) { if (err.name === 'QuotaExceededError') throw err; continue; }
+      const e = update(key, x => { Object.assign(x.parts[i], { got: p.size || p.got, chunks: p.chunks, size: p.size || p.got, mime: p.mime || '', done: true }); x.got = x.parts.reduce((s, q) => s + (q.got || 0), 0); }, uid);
+      if (!e) throw Object.assign(new Error(''), { name: 'AbortError' }); // borttagen under tiden
+      return true;
+    }
+  }
+  return false;
 }
 let lastTick = 0;
 async function fetchPart(uid, key, i, url, signal) {
@@ -391,7 +455,7 @@ let syncing = false, syncTimer = null;
 export function savePosition(key, pos, done = false) {
   const e = update(key, x => {
     x.position = done ? 0 : Math.max(0, Math.round(pos)); x.played = Date.now(); if (done) x.finished = true;
-    if (x.kind !== 'album') x.pending = { pos: done ? x.duration || pos : Math.max(0, Math.round(pos)), at: Math.floor(Date.now() / 1000) };
+    if (!MUSIC.includes(x.kind)) x.pending = { pos: done ? x.duration || pos : Math.max(0, Math.round(pos)), at: Math.floor(Date.now() / 1000) };
   });
   if (e?.pending && me) { clearTimeout(syncTimer); syncTimer = setTimeout(syncPositions, 2000); }
 }

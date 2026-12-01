@@ -2,7 +2,7 @@
 // utan servern. Startar appen utan kontakt med servern (app.js → offlineStart) visas den senast inloggade profilens
 // nedladdningar; i övrigt kräver vyn inloggning som alla andra.
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, esc, fmtDur, fmtSize, fmtTime, main, me, mediaKey, onLeave, resumeAt, routeGen, sxe, toast, views, t } from '../core.js';
+import { $, $$, esc, fmtDur, fmtSize, fmtTime, main, me, mediaKey, onLeave, resumeAt, routeGen, sxe, toast, tn, views, t } from '../core.js';
 import * as off from '../offline.js';
 import { audioSession, closeAllPlayers, pauseAudio } from '../lazy.js';
 import { attachSleep, setSleep, sleepClosed, sleepStopsNext } from '../player/sleep.js';
@@ -19,7 +19,7 @@ export function offlineStart() {
   else import('../router.js').then(m => m.route());
 }
 const posters = new Map(); // nyckel -> blob:-adress (släpps när vyn lämnas)
-const GROUPS = [['movie', t('Filmer')], ['episode', t('Serier')], ['album', t('Musik')], ['book', t('Ljudböcker')]];
+const GROUPS = [['movie', t('Filmer')], ['episode', t('Serier')], ['album', t('Musik')], ['playlist', t('Spellistor')], ['book', t('Ljudböcker')]];
 
 views.downloads = async () => {
   if (!me && !offlineMode) { location.hash = '#/login'; return; }
@@ -50,10 +50,13 @@ function progressText(e, got = e?.got || 0) {
   if (e.state === 'paused') return t('Pausad{v}', { v: got ? ' · ' + fmtSize(got) + (e.size ? ' av ' + fmtSize(e.size) : '') : '' });
   if (e.state === 'error') return e.error || t('Något gick fel');
   if (e.state === 'downloading') {
-    const parts = e.parts?.length > 1 ? ` ${t('· {v} av {partsN}', { v: e.parts.filter(p => p.done).length, partsN: e.parts.length })}` : '';
+    const all = (e.parts || []).filter(p => !p.gone);
+    const parts = all.length > 1 ? ` ${t('· {v} av {partsN}', { v: all.filter(p => p.done).length, partsN: all.length })}` : '';
     return t('Laddar ned · {got}{v}{parts}', { got: fmtSize(got), v: e.size ? ' av ' + fmtSize(e.size) : '', parts });
   }
-  return [e.size ? fmtSize(e.size) : '', e.q ? qLabel(e.q) : '', e.duration ? fmtDur(e.duration) : ''].filter(Boolean).join(' · ');
+  // Spellistor: antalet låtar, och hur många som inte gick att spara (borttagna ur listan eller borta från servern)
+  const n = e.kind === 'playlist' ? (e.parts || []).filter(p => p.done).length : 0, gone = e.kind === 'playlist' ? (e.parts || []).filter(p => p.gone).length : 0;
+  return [n ? tn(n, '{n} låt', '{n} låtar') : '', gone ? t('{n} saknas', { n: gone }) : '', e.size ? fmtSize(e.size) : '', e.q ? qLabel(e.q) : '', e.duration ? fmtDur(e.duration) : ''].filter(Boolean).join(' · ');
 }
 const qLabel = (q) => ({ src: 'original', orig: t('full upplösning'), '1080': '1080p', '720': '720p', '480': '480p' }[q] || q);
 const titleOf = (e) => e.kind === 'episode' ? `${e.season != null ? sxe(e) + ' · ' : ''}${e.title}` : e.title;
@@ -77,7 +80,7 @@ async function render(who) {
     return;
   }
   if (!l.length) {
-    main.innerHTML = head + emptyState({ icon: '⤓', title: t('Inget sparat offline ännu'), text: t('Välj ”Spara offline” på en film, ett avsnitt, ett album eller en ljudbok – den kan sedan spelas här utan nät.') });
+    main.innerHTML = head + emptyState({ icon: '⤓', title: t('Inget sparat offline ännu'), text: t('Välj ”Spara offline” på en film, ett avsnitt, ett album, en spellista eller en ljudbok – den kan sedan spelas här utan nät.') });
     bindHead();
     return;
   }
@@ -123,7 +126,7 @@ function row(e) {
   const sub = e.kind === 'episode' ? '' : e.sub;
   const frac = e.size ? (e.got || 0) / e.size : 0;
   return `<div class="dlrow${done ? '' : ' pending'}" data-dl="${esc(e.key)}">
-    <div class="dlart ${e.kind === 'album' || e.kind === 'book' ? 'sq' : e.kind === 'episode' ? 'land' : ''}"><img data-poster alt="" hidden></div>
+    <div class="dlart ${e.kind === 'album' || e.kind === 'playlist' || e.kind === 'book' ? 'sq' : e.kind === 'episode' ? 'land' : ''}"><img data-poster alt="" hidden></div>
     <div class="dlinfo"><b>${esc(tm)}</b>${sub ? `<div class="muted small">${esc(sub)}</div>` : ''}
       <div class="muted small" data-prog${e.state === 'error' ? ' role="alert"' : ''}>${esc(progressText(e))}${done ? esc(leftOf(e)) : ''}</div>
       ${active && e.state === 'downloading' ? `<progress max="1" value="${frac}" aria-label="${t('Nedladdat av {v}', { v: esc(tm) })}"></progress>` : ''}
@@ -138,7 +141,7 @@ function row(e) {
 
 // ---------- spelaren ----------
 // En egen, enkel spelare (webbläsarens kontroller): den behöver inget från servern. Video: film/avsnitt med sparade
-// undertexter; ljud: album (låtlista) och ljudböcker (filer i följd, kapitel, hastighet).
+// undertexter; ljud: album och spellistor (låtlista) och ljudböcker (filer i följd, kapitel, hastighet).
 // Inte musikfältets spelare (audio.js): den spelar strömmar från servern genom Web Audio-motorn, sparar kön på servern
 // (som här skulle skrivas över med låtar som bara finns i webbläsaren), anmäler /played, låttexter och låtradio, och
 // drar med sig hela spelarstacken – inget av det fungerar utan nät. I stället har spelaren här det som behövs:
@@ -368,9 +371,13 @@ async function playAlbum(p) {
   const cover = await off.posterUrl(e);
   if (cover) { p.urls.push(cover); const img = el.querySelector('#dlcover'); img.src = cover; img.hidden = false; }
   const list = el.querySelector('#dltracks');
-  list.innerHTML = e.parts.map((t, i) => `<li><button class="ghost small" data-t="${i}" aria-current="false">${t.track ? `<span class="muted">${+t.track}.</span> ` : ''}${esc(t.title)} <span class="muted">${fmtTime(t.duration || 0)}</span></button></li>`).join('');
+  // Spellistor: låtarna som sparades (gone = gick inte att spara), med artisten; album: spårnumret
+  const pl = e.kind === 'playlist', order = e.parts.flatMap((x, i) => x.gone || (pl && !x.done) ? [] : [i]);
+  if (!order.length) throw new Error(t('Inga låtar är sparade'));
+  list.innerHTML = order.map(i => { const x = e.parts[i]; return `<li><button class="ghost small" data-t="${i}" aria-current="false">${!pl && x.track ? `<span class="muted">${+x.track}.</span> ` : ''}${esc(x.title)}${pl && x.artist ? ` <span class="muted">· ${esc(x.artist)}</span>` : ''} <span class="muted">${fmtTime(x.duration || 0)}</span></button></li>`; }).join('');
+  const step = (d) => order[order.indexOf(p.part) + d];
   let urlNow = null, seq = 0;
-  const meta = (i) => ({ title: e.parts[i]?.title || '', artist: e.parts[i]?.artist || e.sub || '', album: e.title, cover });
+  const meta = (i) => ({ title: e.parts[i]?.title || '', artist: e.parts[i]?.artist || e.sub || '', album: pl ? e.parts[i]?.album || e.title : e.title, cover });
   const play = async (i) => {
     const my = ++seq;
     p.part = i; p.listened = false;
@@ -393,14 +400,14 @@ async function playAlbum(p) {
   const seek = (s) => { media.currentTime = Math.max(0, Math.min(s, (p.at().dur || s + 1) - 0.5)); };
   setSession(p, { play: () => media.play().catch(() => {}), pause: () => media.pause(), seekto: (d) => seek(d.seekTime),
     seekbackward: () => seek(media.currentTime - 10), seekforward: () => seek(media.currentTime + 10),
-    nexttrack: () => { if (p.part < e.parts.length - 1) play(p.part + 1); },
+    nexttrack: () => { if (step(1) != null) play(step(1)); },
     // Föregående: början av låten om den spelat mer än 3 s (eller är den första), annars låten före
-    previoustrack: () => { if (media.currentTime > 3 || p.part === 0) seek(0); else play(p.part - 1); } }, meta(0));
+    previoustrack: () => { if (media.currentTime > 3 || step(-1) == null) seek(0); else play(step(-1)); } }, meta(order[0]));
   list.querySelectorAll('[data-t]').forEach(b => b.onclick = () => play(+b.dataset.t));
   media.addEventListener('ended', () => {
     // Sovtimern "när låten tar slut": nästa låt startar inte
     if (sleepStopsNext()) { setSleep(0); toast(t('Sovtimern pausade uppspelningen')); return; }
-    if (p.part < e.parts.length - 1) play(p.part + 1);
+    if (step(1) != null) play(step(1));
   });
-  await play(0);
+  await play(order[0]);
 }

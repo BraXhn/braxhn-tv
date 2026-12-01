@@ -726,9 +726,20 @@ Bara tillägg – apparna påverkas inte.
   (inga bild- eller kommentarsspår) som WebVTT med samma kortlivade token som filen.
 - `GET /api/music/albums/:id/offline?a=<format>`: `{ id, title, artist, year, cover, duration, tracks: [{ id, title, track, disc,
   duration, artist, codec, gain, peak, url }] }` – en mediatoken per spår (scope −spårets id).
+- `GET /api/music/playlists/:id/offline?a=<format>` (tillägg): en egen spellista som albumets plan, `{ id, name, title, duration,
+  tracks: [...] }` med samma fält per låt plus `album`, `albumId`, `artistId` och `cover`. Låtarna står i listans ordning (en låt som
+  står två gånger kommer två gånger), högst 500; låtar i bibliotek som profilen inte får se och dolda låtar vars fil saknas
+  (`missing_since`) är borttagna. Bara ägarens listor (**404** annars). Musik har ingen åldersgräns.
+- `GET /api/music/:lib/smart/:sid/offline?a=<format>[&ids=1,2,3]` (tillägg): en smart lista (`top30`, `u<id>`, stationer …) som
+  den ser ut just nu, i samma form (`id` = listans id). Listan har en fast låtlista vid varje tillfälle men ändras med tiden
+  (lyssningar, nya låtar, slumpen varje timme), så när nedladdningen fortsätter skickar klienten `ids` = låtarna den redan
+  sparat: då kommer nya länkar till just de låtarna i den ordningen, så länge profilen får se dem och filen finns (högst 500,
+  okända och upprepade hoppas över). Okänd lista eller ett bibliotek profilen inte får se ger **404**.
+  Webben använder båda (*Spara offline* på spellistan och den smarta listan); Expo-appen laddar ner egna spellistor.
 - `GET /api/audiobooks/book/:id/offline?a=<format>`: som `/play` (`files[].url` med en token för boken, `chapters`, `position`, `speed`).
   Används också av Expo-appen och Android-appen (`OfflineAudio.kt`); Android laddar ner poddavsnitt med `/api/podcasts/episodes/:eid/play`.
-- Båda kräver rätten att ladda ner (**403** annars) och användarens bibliotek (**404**).
+- Alla kräver rätten att ladda ner (**403** annars) och användarens bibliotek (**404**). `/api/music/tracks/:tid/play` kontrollerar
+  inte rätten att ladda ner (den är till för uppspelning) – nedladdning ska gå genom planerna ovan.
 - `POST /api/music/plays` med `{ plays: [{ id, at }] }` (tillägg): lyssningar på nedladdad musik som spelades utan nät
   (Expo-appen), `at` = när låten startade (Unix-sekunder). Räknas som `/played` (historik, smarta listor, kön till
   ListenBrainz/Last.fm) men med sin egen tid och utan "spelas nu". Samma `id` och `at` igen räknas inte två gånger, ett

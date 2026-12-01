@@ -45,18 +45,34 @@ route('GET', '/api/music/albums/:aid', user, (c) => {
   // Tillägg: musikvideor till albumets låtar (videos, tom lista om inga)
   send(c.res, 200, { ...a, userRating: ratings.toStars(ratings.getOne(c.user.id, 'album', a.id)), type: k.kind, typeGuessed: k.guessed, info, videos: mvideo.albumVideos(a.id) });
 });
-// Offline i webbappen: albumets spår med kortlivade länkar (en mediatoken per spår, scope −spårets id).
-// Räknas som nedladdning (perms.js). a = ljudformat webbläsaren spelar – annat kodas om (då utan Range).
+// Offline (webben och apparna): albumets spår med kortlivade länkar (en mediatoken per spår, scope −spårets id).
+// Räknas som nedladdning (perms.js). a = ljudformat klienten spelar – annat kodas om (då utan Range).
+const offlineCaps = (c) => encodeURIComponent(String(c.q.get('a') || 'mp3,aac,flac').replace(/[^a-z0-9,]/g, '').slice(0, 60));
+/** Planens låtar: fälten som albumets, med en länk per låt. list = spellistor (album, albumId och cover per låt). */
+const offlineTracks = (c, tracks, list = false) => {
+  const caps = offlineCaps(c), ip = clientIp(c.req);
+  return tracks.map(t => ({ id: t.id, title: t.title, track: t.track, disc: t.disc, duration: t.duration, artist: t.artist, codec: t.codec, gain: t.gain, peak: t.peak,
+    albumGain: t.albumGain, albumPeak: t.albumPeak, gapless: t.gapless, ...(list ? { album: t.album, albumId: t.albumId, artistId: t.artistId, cover: t.cover } : {}),
+    url: `/api/music/tracks/${t.id}/stream?a=${caps}&t=${createSession(c.user.id, 'media', { from: c.user, item: -t.id, ip })}` }));
+};
 route('GET', '/api/music/albums/:aid/offline', user, (c) => {
   if (!canDownload(c.user.id)) return fail(c.res, 403, 'Ditt konto får inte ladda ner');
   const a = music.album(+c.p.aid, c.user.id);
   if (!a) return fail(c.res, 404, 'Finns inte');
-  const caps = encodeURIComponent(String(c.q.get('a') || 'mp3,aac,flac').replace(/[^a-z0-9,]/g, '').slice(0, 60));
-  const ip = clientIp(c.req);
-  send(c.res, 200, { id: a.id, title: a.title, artist: a.artist, artistId: a.artistId, year: a.year, cover: a.cover, duration: a.duration,
-    tracks: a.trackList.map(t => ({ id: t.id, title: t.title, track: t.track, disc: t.disc, duration: t.duration, artist: t.artist, codec: t.codec, gain: t.gain, peak: t.peak,
-      albumGain: t.albumGain, albumPeak: t.albumPeak, gapless: t.gapless,
-      url: `/api/music/tracks/${t.id}/stream?a=${caps}&t=${createSession(c.user.id, 'media', { from: c.user, item: -t.id, ip })}` })) });
+  send(c.res, 200, { id: a.id, title: a.title, artist: a.artist, artistId: a.artistId, year: a.year, cover: a.cover, duration: a.duration, tracks: offlineTracks(c, a.trackList) });
+});
+// Spellistor offline: samma regler och fält som albumet. Låtarna i listans ordning (samma låt kan stå två gånger),
+// bara de som profilen får se och vars fil finns (dolda låtar med missing_since hoppas över), högst OFFLINE_MAX.
+const OFFLINE_MAX = 500;
+const listPlan = (c, id, name, tracks) => {
+  const list = tracks.slice(0, OFFLINE_MAX);
+  return { id, name, title: name, duration: list.reduce((s, t) => s + (t.duration || 0), 0), tracks: offlineTracks(c, list, true) };
+};
+route('GET', '/api/music/playlists/:pid/offline', user, (c) => {
+  if (!canDownload(c.user.id)) return fail(c.res, 403, 'Ditt konto får inte ladda ner');
+  const p = music.playlist(+c.p.pid, c.user.id);
+  if (!p) return fail(c.res, 404, 'Finns inte');
+  send(c.res, 200, listPlan(c, p.id, p.name, p.trackList));
 });
 route('GET', '/api/music/artists/:arid', user, (c) => {
   const a = music.artist(+c.p.arid, c.user.id);
@@ -263,6 +279,18 @@ route('GET', '/api/music/:lib/smart/:sid', user, (c) => {
   const cl = /^u\d+$/.test(c.p.sid) ? smartl.getFor(+c.p.sid.slice(1), c.user.id) : null;
   send(c.res, 200, { id: c.p.sid, name: listen.smartName(c.p.sid, c.user.id), trackList,
     ...(cl ? { custom: true, listId: cl.id, mine: cl.mine, shared: cl.shared, owner: cl.mine ? null : cl.owner } : {}) });
+});
+// En smart lista offline: listan som den ser ut nu (den ändras med tiden – lyssningar, nya låtar, slumpen varje timme).
+// ids=1,2,3 = låtarna som redan sparats, när nedladdningen fortsätter med nya länkar: samma låtar även om listan ändrats,
+// så länge profilen får se dem och filen finns. Samma regler och fält som spellistans plan.
+route('GET', '/api/music/:lib/smart/:sid/offline', user, (c) => {
+  if (!canDownload(c.user.id)) return fail(c.res, 403, 'Ditt konto får inte ladda ner');
+  const l = musicLib(c); if (!l) return;
+  const name = listen.smartName(c.p.sid, c.user.id);
+  const ids = c.q.get('ids');
+  const tracks = !name ? null : ids != null ? music.tracksByIds(ids.split(','), c.user.id, OFFLINE_MAX) : listen.smartTracks(l.id, c.user.id, c.p.sid);
+  if (!tracks) return fail(c.res, 404, 'Listan finns inte');
+  send(c.res, 200, listPlan(c, c.p.sid, name, tracks));
 });
 // ---------- Smarta spellistor med egna regler (privata, kan delas med alla på servern) ----------
 // Fält och operatorer är vitlistade i server/smartlists.js; ogiltiga regler ger 400 med svensk text.
