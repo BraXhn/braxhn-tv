@@ -296,8 +296,9 @@ class MusicService : MediaLibraryService() {
             if (d == C.TIME_UNSET || d <= 0) return
             (d - p.currentPosition) / 1000.0 / p.playbackParameters.speed.coerceAtLeast(0.1f)
         }
-        setFade(if (left < SLEEP_FADE) (left / SLEEP_FADE).coerceIn(0.0, 1.0).toFloat() else 1f)
-        if (left <= 0.3) {
+        // Samma nedtoning och paus som videospelarens sovtimer (SleepCore)
+        setFade(SleepCore.fade(left).toFloat())
+        if (left <= SleepCore.STOP_AT) {
             p.pause() // sparar positionen via onIsPlayingChanged
             setSleep(0)
             return
@@ -796,7 +797,6 @@ class MusicService : MediaLibraryService() {
         /** Boken/avsnittet som ligger i spelaren (AudioKey.of, "b12"/"p7"), null = musik eller inget. Samma process som appen. */
         @Volatile var playingKey: String? = null
         private const val DOWNLOADED = "downloaded"
-        private const val SLEEP_FADE = 10.0
         private const val CACHE_TTL = 60_000L
         private const val LIBS_TTL = 12 * 60 * 60 * 1000L
     }

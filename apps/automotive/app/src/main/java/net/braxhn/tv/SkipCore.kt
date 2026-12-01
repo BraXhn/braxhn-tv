@@ -103,8 +103,11 @@ object SkipCore {
         return m.groupValues[1].toBigInteger().coerceIn(Int.MIN_VALUE.toBigInteger(), Int.MAX_VALUE.toBigInteger()).toInt()
     }
 
-    /** STILL = kortet "Tittar du fortfarande?" med Fortsätt titta och Stäng, inget startar av sig självt */
-    enum class EndAction { CLOSE, PLAY_NEXT, CARD, STILL }
+    /**
+     * STILL = kortet "Tittar du fortfarande?" med Fortsätt titta och Stäng, inget startar av sig självt. SLEEP =
+     * sovtimern väntade på slutet: spelaren stannar där (SleepCore.atEnd, aldrig från atEnd här).
+     */
+    enum class EndAction { CLOSE, PLAY_NEXT, CARD, STILL, SLEEP }
     /** auto = kortet räknar ner seconds sekunder och startar nästa avsnitt; annars står det kvar utan nedräkning */
     data class End(val action: EndAction, val seconds: Int = 0, val auto: Boolean = false)
 

@@ -61,6 +61,17 @@
   ljud i telefonen (servern räknar musik medan strömmen hämtas, en fil hämtas inte) och spelaren pausar när tiden är
   slut. Spellistor går inte att ladda ner än: servern har ingen väg för det. `test/expo-music-offline.test.js` och
   `test/scrobble.test.js`. Inte provat på en riktig telefon.
+- **Sovtimer i Android-appens videospelare (Google TV och bilen).** Månen i spelarens övre rad ger samma val som
+  webbspelaren och Expo-appen: 15, 30, 45 eller 60 minuter, *när avsnittet (filmen) tar slut*, eller av; knappen visar
+  minuterna kvar eller *slut*. De sista tio sekunderna tonas ljudet ner och bilden mörknar, sista minuten syns
+  *Sovtimern pausar om … s*, och 0,3 s före slutet pausas filmen (positionen skickas direkt, Fortsätt titta börjar
+  där). Timern följer med till nästa avsnitt. *När avsnittet tar slut* stoppar i stället för nästa avsnitt: eftertexternas
+  nedräkning startar inte, nästa avsnitt förvärms inte och *Tittar du fortfarande?* behöver inte fråga. Går en
+  minuttimer ut medan kortet i slutet räknar ner stannar nedräkningen. Timerns egen paus räknas inte som att någon
+  rört spelaren. Musikens sovtimer använder samma nedtoning. Svenska och engelska, samma text som webben. Reglerna är
+  `SleepCore.kt`; `SleepCoreTest.kt` (JVM, kört lokalt) läser `test/fixtures/sleep.json` (542 fall), som
+  `test/android-sleep.test.js` kontrollerar mot webbens `sleep.js` och Expo-appens `sleepcore.ts`. Själva spelaren
+  är inte provad på en riktig TV eller bil.
 - **Sovtimer i Expo-appens videospelare.** Månen i spelaren ger samma val som webbspelaren: 15, 30, 45 eller 60
   minuter, *när avsnittet (filmen) tar slut*, eller av. De sista tio sekunderna tonas ljudet ner och bilden mörknar,
   sista minuten syns *Sovtimern pausar om … s*, sedan pausas filmen och Fortsätt titta börjar där. Timern följer med

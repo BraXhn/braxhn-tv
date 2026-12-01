@@ -36,6 +36,10 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   fallen i `test/fixtures/sleep.json`, som `test/apple-sleep.test.js` räknar fram med webben och Expo-appen – inte
   kompilerat här, `apple.yml` måste köras). Kvar: sovtimer för video i Android-appen
   (`apps/automotive/.../PlayerScreen.kt`, kan provas mot samma fixtur), och
+  (`apps/expo/src/sleepcore.ts`, `test/expo-sleep.test.js`, samma val och nedtoning som webben), Android-appen klar
+  2026-12-01 (`SleepCore.kt` i `PlayerScreen.kt`, JVM-test `SleepCoreTest.kt` med `test/fixtures/sleep.json` som
+  `test/android-sleep.test.js` jämför med webben och Expo-appen). Kvar: sovtimer för video i iPhone/Apple TV-appen
+  (`apps/apple/Shared/Player.swift`), och
   Windows-appens inbyggda spelare (mpv, `native-next` i `web/js/player/native.js`) frågar inte – webben ser inte
   tangenterna i mpv-fönstret, så appen måste skicka aktivitet. Inget av det är provat på riktiga enheter.
 - **Varför:** barnen somnar med iPaden och vuxna framför TV:n; då spelas avsnitt efter avsnitt hela natten, framsteget

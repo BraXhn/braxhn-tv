@@ -219,6 +219,22 @@
     <string name="player_still_watching">Are you still watching?</string>
     <string name="player_still_wait">The next episode won\'t start until you answer.</string>
     <string name="player_keep_watching">Continue watching</string>
+    <!-- Sovtimern i videospelaren (SleepCore, PlayerScreen), samma texter som webben -->
+    <string name="player_sleep_minutes_left">Sleep timer, %1$d minutes left</string>
+    <string name="player_sleep_at_end">Sleep timer, pauses at the end</string>
+    <string name="player_sleep_label_min">%1$d min</string>
+    <string name="player_sleep_label_end">end</string>
+    <string name="player_sleep_info">The sound fades out and %1$s pauses – Continue watching starts there.</string>
+    <string name="player_sleep_minutes">%1$d minutes</string>
+    <string name="player_sleep_when_end">When %1$s ends</string>
+    <string name="player_sleep_turn_off">Turn off the sleep timer</string>
+    <string name="player_sleep_episode">the episode</string>
+    <string name="player_sleep_movie">the movie</string>
+    <string name="player_sleep_pauses_in">Pauses in %1$d minutes</string>
+    <string name="player_sleep_pauses_at_end">Pauses when %1$s ends</string>
+    <string name="player_sleep_off">The sleep timer is off</string>
+    <string name="player_sleep_countdown">The sleep timer pauses in %1$d s</string>
+    <string name="player_sleep_paused">The sleep timer paused playback</string>
     <string name="player_next_sxe">S%1$d · E%2$d</string>
     <string name="player_next_special">Special · %1$d</string>
     <string name="player_skipped_scene">Skipped: %1$s</string>
