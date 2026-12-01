@@ -86,7 +86,8 @@ test('fel: syns i minispelaren och nästa låt provas, högst tre i rad (felet: 
   assert.match(f, /case \.tryNext\(let n\):\s*error = L\("Låten gick inte att spela – provar nästa\."\)\s*Task \{ await load\(n\) \}/);
   assert.match(f, /case \.stop:[\s\S]*error = L\("Musiken stannade: låtarna gick inte att spela\. Kontrollera nätet och tryck på Spela igen\."\)/);
   // Både adressen som inte kunde hämtas och AVPlayers fel (status failed, strömmen bröts)
-  assert.match(fn(player, 'load'), /catch \{\s*guard gen == loadGen, !isCancellation\(error\) else \{ return \}\s*failed\(at: i\)/);
+  // (utan svar från servern hoppar kön i stället till nästa nedladdade låt: test/apple-music-offline.test.js)
+  assert.match(fn(player, 'load'), /catch \{\s*guard gen == loadGen, !isCancellation\(error\) else \{ return \}[\s\S]*?\n {12}failed\(at: i\)\n {12}return\n {8}\}/);
   const at = fn(player, 'attach');
   assert.match(at, /\.AVPlayerItemFailedToPlayToEndTime/);
   assert.match(at, /if st == \.failed \{ self\?\.itemFailed\(id, index: i\) \} else if st == \.readyToPlay \{ self\?\.failures = 0 \}/);

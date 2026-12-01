@@ -120,7 +120,7 @@
 "Avbrutna" = "Interrupted";
 "Fortsätt" = "Resume";
 "Pågår" = "In progress";
-"Inget nedladdat. Öppna en film, ett avsnitt eller en ljudbok och välj Ladda ner." = "Nothing downloaded. Open a movie, an episode or an audiobook and choose Download.";
+"Inget nedladdat. Öppna en film, ett avsnitt, en ljudbok eller ett album och välj Ladda ner." = "Nothing downloaded. Open a movie, an episode, an audiobook or an album and choose Download.";
 "Nedladdning går när servern har svarat en gång efter inloggningen. Försök igen om en stund." = "Downloading works once the server has answered after you signed in. Try again in a moment.";
 "Logga ut?" = "Sign out?";
 "Nedladdningarna togs bort eftersom profilen inte får ladda ner längre." = "The downloads were removed because this profile may no longer download.";
@@ -372,3 +372,7 @@
 "Kunde inte hämta låttexten. Kontrollera nätet och försök igen." = "Couldn't fetch the lyrics. Check the connection and try again.";
 "Spola hit" = "Skip to here";
 "Inget spelas just nu." = "Nothing is playing right now.";
+"Ladda ner albumet" = "Download album";
+"Albumet har inga låtar att ladda ner." = "The album has no songs to download.";
+"Ingen kontakt med servern – spelar nästa nedladdade låt." = "No contact with the server – playing the next downloaded song.";
+"Ingen kontakt med servern – bara nedladdade låtar spelas utan nät." = "No contact with the server – only downloaded songs play offline.";

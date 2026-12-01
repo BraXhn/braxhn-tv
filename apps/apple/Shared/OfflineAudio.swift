@@ -10,11 +10,14 @@ struct AudioPending: Codable {
     var id: String { scope + "|" + record.key }
 }
 
-/// Nedladdade ljudböcker och poddavsnitt (iPhone/iPad), som filmerna i Offline.swift: per server och profil, i
+/// Nedladdade ljudböcker, poddavsnitt och album (iPhone/iPad), som filmerna i Offline.swift: per server och profil, i
 /// profilens mapp (Downloads/<server>-<profil>/<key>.<n>.<ändelse> och <key>.jpg) med listan audio.json där. Böckerna
-/// hämtas med GET /api/audiobooks/book/:id/offline (kräver rätten att ladda ner), poddavsnitten med play-adressen.
-/// Filerna går i filmernas bakgrundssession (märkningen AudioTag) och spelas av SpokenPlayer (Listen.swift) utan nät.
-/// Reglerna står i AudioOfflineCore.swift; samma som Android-appens OfflineAudio.kt.
+/// hämtas med GET /api/audiobooks/book/:id/offline (kräver rätten att ladda ner), poddavsnitten med play-adressen och
+/// albumen med GET /api/music/albums/:id/offline (en fil per låt, kräver rätten att ladda ner). Filerna går i filmernas
+/// bakgrundssession (märkningen AudioTag) och spelas av SpokenPlayer (Listen.swift) respektive MusicPlayer (Music.swift)
+/// utan nät; en låt spelas från filen så fort den är klar, även medan resten av albumet laddas ner (localTrack).
+/// Reglerna står i AudioOfflineCore.swift och MusicOfflineCore.swift; samma som Android-appens OfflineAudio.kt och
+/// Expo-appens offline.ts.
 @MainActor
 final class AudioDownloads: ObservableObject {
     static let shared = AudioDownloads()
@@ -23,6 +26,9 @@ final class AudioDownloads: ObservableObject {
 
     /// Det som profilen som är inloggad nu har laddat ner (alla filer finns)
     @Published private(set) var records: [AudioRecord] = []
+    /// Ljudböckerna och poddavsnitten (Lyssna och Nedladdat) och albumen (Musik i Nedladdat)
+    var spoken: [AudioRecord] { records.filter { !$0.isAlbum } }
+    var albums: [AudioRecord] { records.filter { $0.isAlbum } }
     /// Profilens pågående nedladdningar (AudioKey → 0…1)
     @Published private(set) var active: [String: Double] = [:]
     @Published var lastError: String?
@@ -148,12 +154,46 @@ final class AudioDownloads: ObservableObject {
 
     func localPos(_ kind: String, _ id: Int) -> LocalPos? { scope.flatMap { loadPos($0)[AudioKey.of(kind, id)] } }
 
+    // MARK: För musikspelaren
+
+    /// Album som laddas ner just nu för profilen som är inloggad, med de låtar som redan är klara
+    func partialAlbums() -> [AudioRecord] {
+        guard let sc = scope else { return [] }
+        return pending.values.filter { $0.scope == sc && $0.record.isAlbum }
+            .sorted { $0.record.title < $1.record.title }
+            .map { MusicDownload.withNames($0.record, $0.names) }
+    }
+
+    /// Den nedladdade låten som fil på enheten (ett klart album, eller en klar låt i ett album som fortfarande laddas
+    /// ner), annars nil – musikspelaren spelar den i stället för strömmen, även utan nät och utan token
+    func localTrack(_ id: Int) -> URL? {
+        guard let sc = scope, let n = MusicLocal.fileName(albums + partialAlbums(), trackId: id) else { return nil }
+        let u = downloadFolder(sc).appendingPathComponent(n)
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
+    /// Omslaget som sparades med ett nedladdat album (även medan det laddas ner), annars nil
+    func albumArt(_ id: Int) -> URL? {
+        guard let sc = scope, isDownloaded(AudioKind.album, id) || active[AudioKey.of(AudioKind.album, id)] != nil else { return nil }
+        let u = downloadFolder(sc).appendingPathComponent(AudioKey.of(AudioKind.album, id) + ".jpg")
+        return FileManager.default.fileExists(atPath: u.path) ? u : nil
+    }
+
     // MARK: Ladda ner
 
     func downloadBook(_ id: Int, model: AppModel) {
         start(ProgressQueue.book, id, model) {
             let b: OfflineBook = try await model.get("/api/audiobooks/book/\(id)/offline", [URLQueryItem(name: "a", value: AudioDownloads.caps)])
             guard let plan = AudioPlan.book(b) else { throw APIError(message: L("Boken har inga ljudfiler att ladda ner.")) }
+            return plan
+        }
+    }
+
+    /// Ett album: en fil per låt, med adresserna (mediatoken per låt) ur GET /api/music/albums/:id/offline
+    func downloadAlbum(_ id: Int, model: AppModel) {
+        start(AudioKind.album, id, model) {
+            let a: OfflineAlbum = try await model.get("/api/music/albums/\(id)/offline", [URLQueryItem(name: "a", value: AudioDownloads.caps)])
+            guard let plan = MusicDownload.plan(a) else { throw APIError(message: L("Albumet har inga låtar att ladda ner.")) }
             return plan
         }
     }
@@ -167,7 +207,7 @@ final class AudioDownloads: ObservableObject {
 
     private func start(_ kind: String, _ id: Int, _ model: AppModel, plan: @escaping @Sendable () async throws -> AudioPlan) {
         guard let sc = scope else { lastError = L("Nedladdning går när servern har svarat en gång efter inloggningen. Försök igen om en stund."); return }
-        // Servern svarar 403 för böcker; poddarnas play-adress kontrollerar inte rätten, så appen gör det
+        // Servern svarar 403 för böcker och album; poddarnas play-adress kontrollerar inte rätten, så appen gör det
         guard model.user?.canDownload != false else { lastError = L("Ditt konto får inte ladda ner."); return }
         let key = AudioKey.of(kind, id)
         let pid = sc + "|" + key
@@ -203,7 +243,8 @@ final class AudioDownloads: ObservableObject {
     /// Bilden (300 px) sparas som fil, så att låsskärmen har den utan nät. Går det inte blir det utan bild.
     private func saveArt(_ r: AudioRecord, scope sc: String, model: AppModel) async {
         let path: String
-        if r.isBook { path = "/api/audiobooks/cover/\(r.id)" } else if let p = r.podcast { path = "/api/podcasts/\(p)/image" } else { return }
+        if r.isAlbum { path = "/api/music/cover/\(r.id)" }
+        else if r.isBook { path = "/api/audiobooks/cover/\(r.id)" } else if let p = r.podcast { path = "/api/podcasts/\(p)/image" } else { return }
         guard let t = model.imageToken, let url = model.url(path, [URLQueryItem(name: "w", value: "300"), URLQueryItem(name: "t", value: t)]),
               let res = try? await URLSession.shared.data(from: url),
               (res.1 as? HTTPURLResponse)?.statusCode == 200, res.0.count < 2_000_000 else { return }
@@ -221,7 +262,7 @@ final class AudioDownloads: ObservableObject {
     }
 
     /// En fil är klar och ligger i profilens mapp. När alla bokens filer är klara hamnar den i profilens lista. Väntar
-    /// ingen på filen (borttagen, utloggad) tas den bort.
+    /// ingen på filen (borttagen, utloggad) tas den bort. Ett albums låt går att spela direkt (namnet sparas i pending).
     func fileDone(_ tag: String, name: String, size: Int64) {
         guard let t = AudioTag.parse(tag) else { return }
         let pid = t.scope + "|" + t.key
@@ -348,7 +389,8 @@ final class AudioDownloads: ObservableObject {
             guard scope == sc else { return } // profilen byttes under tiden
             let status: Int
             do {
-                if r.isBook { let _: Book = try await model.get(AudioAccess.checkPath(r)) }
+                if r.isAlbum { let _: MAlbumDetail = try await model.get(AudioAccess.checkPath(r)) }
+                else if r.isBook { let _: Book = try await model.get(AudioAccess.checkPath(r)) }
                 else { let _: Episode = try await model.get(AudioAccess.checkPath(r)) }
                 status = 200
             } catch { status = (error as? APIError)?.status ?? 0 }
@@ -368,7 +410,7 @@ final class AudioDownloads: ObservableObject {
 // MARK: - Vyer (iPhone/iPad)
 
 #if os(iOS)
-/// Knappen på ljudbokens sida och i poddavsnittets meny: Ladda ner, förloppet eller Ta bort nedladdningen
+/// Knappen på ljudbokens sida, i poddavsnittets meny och på albumsidan: Ladda ner, förloppet eller Ta bort nedladdningen
 struct AudioDownloadButton: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var dl = AudioDownloads.shared
@@ -389,8 +431,12 @@ struct AudioDownloadButton: View {
             }
         } else {
             Button {
-                if let e = episode { dl.downloadEpisode(e, model: model) } else { dl.downloadBook(id, model: model) }
-            } label: { Label("Ladda ner", systemImage: "arrow.down.circle") }.buttonStyle(.bordered)
+                if kind == AudioKind.album { dl.downloadAlbum(id, model: model) }
+                else if let e = episode { dl.downloadEpisode(e, model: model) } else { dl.downloadBook(id, model: model) }
+            } label: {
+                if kind == AudioKind.album { Label("Ladda ner albumet", systemImage: "arrow.down.circle") }
+                else { Label("Ladda ner", systemImage: "arrow.down.circle") }
+            }.buttonStyle(.bordered)
         }
     }
 }

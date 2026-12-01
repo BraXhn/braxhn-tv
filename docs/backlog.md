@@ -59,15 +59,24 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   `POST /api/music/plays`, skärmtid som ljud, rätt filändelse (`MusicOfflineCore.kt`, `AudioPlan.album`, JVM-test
   `MusicOfflineCoreTest.kt`; inte byggt här – `android-automotive.yml` – och inte provat i en bil). Kvar: iPhone-appen
   har böcker och poddar (`OfflineAudio.swift`). Spellistor går inte att ladda ner i någon app: servern har bara `GET /api/music/albums/:aid/offline` (spår med egna mediatoken,
+  (`test/expo-music-offline.test.js`; inte provat på en riktig telefon). iPhone/iPad-appen klar 2026-12-01 med samma
+  regler (*Ladda ner albumet*, *Musik* i Nedladdat, filen i `MusicPlayer`s kö även för ett halvt nedladdat album, nästa
+  nedladdade låt utan nät, `POST /api/music/plays` via `PendingListens`, skärmtiden som ljud): `apps/apple/Shared/MusicOfflineCore.swift`
+  med XCTest i `Tests/MusicOfflineCoreTests.swift` och `test/apple-music-offline.test.js` – inte kompilerat här,
+  `apple.yml` måste köras, och inte provat på en riktig iPhone. Kvar: Android-appen har bara bok och podd
+  (`AudioDownloadCore.kt`, `OfflineAudio.kt`). Spellistor går
+  inte att ladda ner i någon app: servern har bara `GET /api/music/albums/:aid/offline` (spår med egna mediatoken,
   kräver rätten att ladda ner), ingen motsvarighet för spellistor – `/api/music/tracks/:tid/play` kontrollerar inte
   rätten att ladda ner.
 - **Varför:** musik i bilen och på resan utan nät är det Plexamp är mest omtyckt för; i dag måste familjen ta en
   Subsonic-app för det.
 - **Filer:** `apps/apple/Shared/OfflineAudio.swift`; förebilderna är Android-appens `MusicOfflineCore.kt` och Expo-appens
+- **Filer:** `apps/automotive/app/src/main/java/net/braxhn/tv/AudioDownloadCore.kt`, `OfflineAudio.kt`,
+  `MusicService.kt` (spela nedladdat); förebilden är Expo-appens
   `apps/expo/src/offlinecore.ts` (`albumEntry`, `trackFile`, `nextLocalIndex`, `addListen`) och `music.ts`.
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
-  med kärntest som `AudioDownloadCoreTest.kt`, och sedan i iPhone-appen. Lyssningar utan nät lämnas in med
-  `POST /api/music/plays`, som Expo-appen gör.
+  med kärntest som `AudioDownloadCoreTest.kt`. Lyssningar utan nät lämnas in med `POST /api/music/plays`, som Expo- och
+  iPhone-appen gör.
 
 ### 3. Låttexter i apparna
 

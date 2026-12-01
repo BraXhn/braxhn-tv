@@ -102,13 +102,17 @@ struct MQueueSpoken: Decodable {
 }
 
 /// Spelar musikkön med AVQueuePlayer: nästa låt läggs i spelarens kö innan låten slutar och startar utan paus.
-/// Reglerna (nästa låt, förladdningen, fel och kön på servern) står i MusicQueueCore.swift.
+/// Reglerna (nästa låt, förladdningen, fel och kön på servern) står i MusicQueueCore.swift. Nedladdade låtar (album i
+/// Nedladdat, OfflineAudio.swift) spelas från filen i samma kö: trackURL ger filen före strömmen. Svarar servern inte
+/// hoppar kön till nästa nedladdade låt, lyssningen sparas och lämnas in senare (PendingListens), och tiden en fil
+/// spelar räknas som ljud i skärmtiden (som nedladdade böcker). Reglerna: MusicOfflineCore.swift.
 @MainActor
 final class MusicPlayer: ObservableObject {
     static let shared = MusicPlayer()
     @Published private(set) var queue: [MTrack] = []
     @Published private(set) var index = 0
-    @Published private(set) var playing = false
+    /// Ändras playing räknas skärmtiden för en nedladdad låt (paus: det som är kvar räknas nu)
+    @Published private(set) var playing = false { didSet { if playing != oldValue { countLocal(flush: !playing) } } }
     /// Visas i minispelaren när en låt inte gick att spela (nil = inget fel)
     @Published private(set) var error: String?
 
@@ -145,6 +149,11 @@ final class MusicPlayer: ObservableObject {
     private var restoredPos: Double?
     /// Anropen till /api/me/queue går i tur och ordning (✕ efter en sparning som är på väg tar bort kön)
     private var sending: Task<Void, Never>?
+    /// Låten som spelas är en nedladdad fil (inte en ström): tiden räknas i appen för skärmtiden (LocalListenClock),
+    /// med ett eget id per kö i kön som lämnas in (PendingScreenTime)
+    private var currentLocal = false
+    private var localClock = LocalListenClock()
+    private var localPlay = UUID().uuidString
 
     private init() {
         player.allowsExternalPlayback = true
@@ -176,11 +185,13 @@ final class MusicPlayer: ObservableObject {
         restoredPos = nil
         failures = 0
         error = nil
+        localPlay = UUID().uuidString
         Task { await load(i) }
     }
 
-    /// Spårets adress (mediatoken per spår) med formaten enheten spelar själv
+    /// Spårets adress (mediatoken per spår) med formaten enheten spelar själv. Nedladdad: filen, utan nät och utan token.
     private func trackURL(_ id: Int, model: AppModel) async throws -> URL {
+        if let f = AudioDownloads.shared.localTrack(id) { return f }
         let p: PlayURL = try await model.get("/api/music/tracks/\(id)/play")
         guard let url = model.absolute(p.url + "&a=mp3,aac,flac,alac") else { throw APIError(message: L("Ogiltig serveradress")) }
         return url
@@ -197,10 +208,23 @@ final class MusicPlayer: ObservableObject {
         let url: URL
         do { url = try await trackURL(t.id, model: model) } catch {
             guard gen == loadGen, !isCancellation(error) else { return }
+            // Servern svarar inte: nästa nedladdade låt i kön spelas i stället (en blandad kö går vidare med det som
+            // finns på enheten), finns ingen stannar musiken med en förklaring
+            if (error as? APIError)?.status ?? 0 == 0 {
+                if let n = MusicLocal.nextIndex(queue.map(\.id), from: i, repeating: repeating, isLocal: { AudioDownloads.shared.localTrack($0) != nil }), n != i {
+                    self.error = L("Ingen kontakt med servern – spelar nästa nedladdade låt.")
+                    Task { await load(n) }
+                } else {
+                    halt(L("Ingen kontakt med servern – bara nedladdade låtar spelas utan nät."), clear: true)
+                }
+                return
+            }
             failed(at: i)
             return
         }
         guard gen == loadGen else { return }
+        // Nedladdad låt: skärmtiden räknas i appen (som böckerna), så den frågas först
+        if url.isFileURL, !(await localAllowed(gen)) { return }
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -216,7 +240,56 @@ final class MusicPlayer: ObservableObject {
         playing = true
         updateNowPlaying()
         saveQueue()
-        try? await model.post("/api/music/tracks/\(t.id)/played")
+        played(t.id)
+    }
+
+    /// Lyssningen räknas (historik, ListenBrainz/Last.fm) när en låt startar, som webben. En nedladdad låt utan svar från
+    /// servern: lyssningen sparas med starttiden och lämnas in med POST /api/music/plays när servern svarar.
+    private func played(_ id: Int) {
+        guard let model else { return }
+        let at = Date()
+        Task {
+            do {
+                try await model.post("/api/music/tracks/\(id)/played")
+                PendingListens.shared.flush(model)
+            } catch {
+                guard (error as? APIError)?.status ?? 0 == 0, !isCancellation(error), AudioDownloads.shared.localTrack(id) != nil else { return }
+                PendingListens.shared.add(model, id: id, at: at)
+            }
+        }
+    }
+
+    /// Får en nedladdad låt spela nu? Skärmtiden enligt senaste status och tiden som räknats i appen (gäller bara när
+    /// profilens regel gäller ljud); säger den nej frågas servern (en vuxen kan ha gett mer tid). Nej: musiken stannar
+    /// med samma besked som servern ger.
+    private func localAllowed(_ gen: Int, clear: Bool = true) async -> Bool {
+        guard let model else { return true }
+        var g = OfflineScreen.gateNow(model, audio: true)
+        if !g.allowed, await OfflineScreen.refresh(model) { g = OfflineScreen.gateNow(model, audio: true) }
+        guard gen == loadGen else { return false }
+        if !g.allowed { halt(OfflineScreen.message(g), clear: clear) }
+        return g.allowed
+    }
+
+    /// Musiken stannar med ett besked i minispelaren. clear = det som låg i spelaren tas bort, så att Spela laddar låten
+    /// på index igen (annars fortsätter Spela där den var)
+    private func halt(_ message: String, clear: Bool) {
+        dropPreload()
+        player.pause()
+        if clear { player.removeAllItems(); currentItem = nil; currentLocal = false }
+        playing = false
+        error = message
+        updateNowPlaying()
+    }
+
+    /// Räknar tiden som en nedladdad låt spelat (var 15:e sekund, och det som är kvar vid paus och stopp) som ljud i
+    /// skärmtiden: OfflineScreen.played sparar den för inlämning (POST /api/screentime/offline) och ger svaret om
+    /// musiken får fortsätta. Slut på tiden: pausar med skärmtidens besked.
+    private func countLocal(flush: Bool = false) {
+        guard let model, let s = localClock.step(on: playing && currentLocal, now: Date().timeIntervalSince1970, flush: flush) else { return }
+        let g = OfflineScreen.played(model, seconds: s, play: localPlay, audio: true)
+        PendingScreenTime.shared.flush(model)
+        if !g.allowed, playing, currentLocal { halt(OfflineScreen.message(g), clear: false) }
     }
 
     /// Låten som spelas: slutet, fel och spårets ljudnivå följer den
@@ -226,6 +299,7 @@ final class MusicPlayer: ObservableObject {
         if let f = failObserver { nc.removeObserver(f) }
         let id = ObjectIdentifier(item)
         currentItem = id
+        currentLocal = (item.asset as? AVURLAsset)?.url.isFileURL ?? false
         endObserver = nc.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.trackEnded() }
         }
@@ -323,13 +397,14 @@ final class MusicPlayer: ObservableObject {
         updateNowPlaying()
         touched = true
         saveQueue()
-        if play, let model { let id = p.id; Task { try? await model.post("/api/music/tracks/\(id)/played") } }
+        if play { played(p.id) }
     }
 
     private func tick() {
         guard playing, current != nil else { return }
         // Meddelandet om en låt som hoppades över försvinner när nästa har spelat en stund
         if error != nil, failures == 0, player.currentTime().seconds > 5 { error = nil }
+        countLocal()
         preloadIfDue()
         if touched, MusicQueueSync.due(last: lastSave, now: Date().timeIntervalSince1970) { saveQueue() }
     }
@@ -390,6 +465,16 @@ final class MusicPlayer: ObservableObject {
             Task { await load(index, at: at) }
             return
         }
+        // Nedladdad låt: skärmtiden först (som när den laddas)
+        if currentLocal {
+            let gen = loadGen
+            Task {
+                guard await localAllowed(gen, clear: false), gen == loadGen, player.currentItem != nil else { return }
+                AudioFocus.willPlay(.music)
+                player.play(); playing = true; updateNowPlaying()
+            }
+            return
+        }
         AudioFocus.willPlay(.music)
         player.play(); playing = true; updateNowPlaying()
     }
@@ -433,6 +518,7 @@ final class MusicPlayer: ObservableObject {
         currentItem = nil
         queue = []
         playing = false
+        currentLocal = false
         error = nil
         owner = nil
         touched = false
@@ -496,9 +582,9 @@ final class MusicPlayer: ObservableObject {
         ]
         if let d = t.duration { info[MPMediaItemPropertyPlaybackDuration] = d }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
-        // Omslag laddas i bakgrunden
-        if let a = t.albumId, t.cover, let model = model, let tok = model.imageToken,
-           let url = model.url("/api/music/cover/\(a)", [URLQueryItem(name: "t", value: tok)]) {
+        // Omslag laddas i bakgrunden (ett nedladdat album: bilden som sparades med det, även utan nät)
+        if let a = t.albumId, t.cover, let model = model,
+           let url = AudioDownloads.shared.albumArt(a) ?? model.imageToken.flatMap({ model.url("/api/music/cover/\(a)", [URLQueryItem(name: "t", value: $0)]) }) {
             Task.detached {
                 guard let res = try? await URLSession.shared.data(from: url), let img = UIImage(data: res.0) else { return }
                 let art = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
@@ -517,7 +603,10 @@ final class MusicPlayer: ObservableObject {
 @MainActor
 func coverView(_ model: AppModel, albumId: Int?, has: Bool, size: CGFloat) -> some View {
     let url: URL? = {
-        guard let a = albumId, has, let t = model.imageToken else { return nil }
+        guard let a = albumId, has else { return nil }
+        // Nedladdat album: omslaget som sparades med det (syns utan nät)
+        if let f = AudioDownloads.shared.albumArt(a) { return f }
+        guard let t = model.imageToken else { return nil }
         return model.url("/api/music/cover/\(a)", [URLQueryItem(name: "t", value: t)])
     }()
     let empty = ZStack { LinearGradient(colors: [.purple.opacity(0.5), .black], startPoint: .topLeading, endPoint: .bottomTrailing); Image(systemName: "music.note").font(.title) }
@@ -662,6 +751,10 @@ struct AlbumView: View {
                         Button { if let d = detail { mp.play(d.trackList, at: 0, model: model) } } label: { Label("Spela", systemImage: "play.fill") }.buttonStyle(.borderedProminent)
                         Button { if let d = detail { mp.play(d.trackList.shuffled(), at: 0, model: model) } } label: { Label("Blanda", systemImage: "shuffle") }.buttonStyle(.bordered)
                     }
+                    #if os(iOS)
+                    // Ladda ner albumet (OfflineAudio.swift): spelas sedan från filerna, även utan nät
+                    if model.user?.canDownload != false { AudioDownloadButton(kind: AudioKind.album, id: album.id, episode: nil) }
+                    #endif
                 }
             }
             ForEach(Array((detail?.trackList ?? []).enumerated()), id: \.element.id) { i, t in

@@ -1,23 +1,32 @@
 import Foundation
 
-// Nedladdade ljudböcker och poddavsnitt (iPhone/iPad), utan filer, nät eller SwiftUI: posten för det som laddats ner,
+// Nedladdade ljudböcker, poddavsnitt och album (iPhone/iPad), utan filer, nät eller SwiftUI: posten för det som laddats ner,
 // bakgrundsuppgifternas märkning, filens ändelse, var uppspelningen börjar och tiden som spelats
 // (skärmtiden utan nät). Samma regler som Android-appen (apps/automotive/.../AudioDownloadCore.kt) och Expo-appen
 // (apps/expo/src/offlinecore.ts bookEntry och bookFileAt, music.ts playLocalBook). Filerna och anropen sköter
-// OfflineAudio.swift, uppspelningen SpokenPlayer i Listen.swift. Swift kompileras inte här:
-// test/apple-audio-offline.test.js kontrollerar reglerna statiskt.
+// OfflineAudio.swift, uppspelningen SpokenPlayer i Listen.swift. Albumens egna regler (en fil per låt, kön utan nät,
+// lyssningar utan nät) står i MusicOfflineCore.swift. Swift kompileras inte här: test/apple-audio-offline.test.js
+// kontrollerar reglerna statiskt, och filen ingår i målet CoreTests (XCTest i apple.yml) eftersom musikens kärna bygger på den.
 
 /// En ljudfil i en nedladdning: offset = var i boken filen börjar (sekunder), name = filens namn i profilens mapp
-/// (Downloads/<server>-<profil>/<key>.<n>.<ändelse>; tom tills filen är hämtad)
+/// (Downloads/<server>-<profil>/<key>.<n>.<ändelse>; tom tills filen är hämtad). Ett albums fil är en låt: id = låtens
+/// id, och titel, artist, nummer, skiva och ljudnivå följer med så att kön kan spelas utan nät (saknas för böcker och poddar).
 struct AudioFile: Codable, Equatable, Hashable {
     let id: Int
     var offset: Double = 0
     var duration: Double = 0
     var name: String = ""
+    var title: String? = nil
+    var artist: String? = nil
+    var track: Int? = nil
+    var disc: Int? = nil
+    var gain: Double? = nil
+    var peak: Double? = nil
 }
 
-/// En nedladdad bok eller ett nedladdat poddavsnitt. kind = ProgressQueue.book eller .pod (samma slag som kön med
-/// positioner), podcast = poddens id (för bilden), art = bilden sparades som <key>.jpg
+/// En nedladdad bok, ett nedladdat poddavsnitt eller ett album. kind = ProgressQueue.book eller .pod (samma slag som kön
+/// med positioner) eller AudioKind.album, podcast = poddens id (för bilden), art = bilden sparades som <key>.jpg,
+/// author = albumets artist, year = albumets år
 struct AudioRecord: Codable, Equatable, Hashable {
     let kind: String
     let id: Int
@@ -28,15 +37,24 @@ struct AudioRecord: Codable, Equatable, Hashable {
     var files: [AudioFile] = []
     var size: Int64 = 0
     var art: Bool = false
+    var year: Int? = nil
 
     var key: String { AudioKey.of(kind, id) }
     var artName: String { key + ".jpg" }
     var isBook: Bool { kind == ProgressQueue.book }
+    var isAlbum: Bool { kind == AudioKind.album }
+}
+
+/// Albumets slag (böckerna och poddarna har ProgressQueue.book och .pod; musiken har ingen position)
+enum AudioKind {
+    static let album = "album"
 }
 
 enum AudioKey {
-    /// "b12" för bok 12, "p7" för poddavsnitt 7 – filmernas id och böckernas kan vara samma tal
-    static func of(_ kind: String, _ id: Int) -> String { (kind == ProgressQueue.book ? "b" : "p") + String(id) }
+    /// "b12" för bok 12, "p7" för poddavsnitt 7, "a3" för album 3 – filmernas, böckernas och albumens id kan vara samma tal
+    static func of(_ kind: String, _ id: Int) -> String {
+        (kind == ProgressQueue.book ? "b" : kind == AudioKind.album ? "a" : "p") + String(id)
+    }
 }
 
 /// GET /api/audiobooks/book/:id/offline (det som behövs): files[].url har en mediatoken för boken (24 timmar)
@@ -90,7 +108,7 @@ enum AudioTag {
         guard let s else { return nil }
         let p = s.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: false)
         guard p.count == 4, p[0] == "audio", let i = Int(p[2]), i >= 0, !p[3].isEmpty,
-              let k = p[1].first, k == "b" || k == "p", Int(p[1].dropFirst()) != nil else { return nil }
+              let k = p[1].first, k == "b" || k == "p" || k == "a", Int(p[1].dropFirst()) != nil else { return nil }
         return (String(p[1]), i, String(p[3]))
     }
 }
@@ -118,7 +136,8 @@ enum AudioExt {
 /// Kontrollen när servern svarar igen (DownloadAccess.verdict): 403/404 = profilen får inte ha den längre
 enum AudioAccess {
     static func checkPath(_ r: AudioRecord) -> String {
-        r.isBook ? "/api/audiobooks/book/\(r.id)" : "/api/podcasts/episodes/\(r.id)"
+        if r.isAlbum { return "/api/music/albums/\(r.id)" }
+        return r.isBook ? "/api/audiobooks/book/\(r.id)" : "/api/podcasts/episodes/\(r.id)"
     }
 }
 

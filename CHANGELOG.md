@@ -29,6 +29,24 @@
   `MusicOfflineCoreTest.kt`. De nya anropen finns i `test/contracts/apps.json` och provas av `test/api-contract.test.js`
   (även låtarnas nedladdningsadresser utan inloggning). Inte byggt med Android SDK här (`android-automotive.yml`) och
   inte provat i en bil eller på en enhet.
+- **iPhone- och iPad-appen laddar ner musik.** Albumsidan har *Ladda ner albumet* (bara för konton som får ladda ner),
+  och Nedladdat en ny del *Musik* med albumen: omslag, antal låtar och storlek, förloppet medan albumet laddas ner,
+  tryck för att spela och svep för att ta bort. Låtarna hämtas med `GET /api/music/albums/:id/offline` i bakgrunden, i
+  samma session och profilmapp som ljudböckerna (`a3.0.flac`, `a3.1.m4a`: ändelsen efter svarets typ, `AudioExt`), och
+  omslaget sparas. En nedladdad låt spelas från filen i den vanliga musikkön och förladdas som fil, var kön än startas
+  och även med nät – också medan resten av albumet laddas ner. Svarar servern inte hoppar kön till nästa nedladdade låt
+  (*Ingen kontakt med servern – spelar nästa nedladdade låt.*), och finns ingen stannar musiken med en förklaring i
+  stället för att prova tre låtar och ge upp. Lyssningar utan nät sparas med tiden låten startade och lämnas in med
+  `POST /api/music/plays` när servern svarar (samma ställen som positionerna, före *Logga ut*; äldre än 60 dygn skickas
+  inte, servern tar inte emot dem). Skärmtiden för nedladdad musik räknas som ljud i appen (var 15:e sekund och vid paus),
+  lämnas in med `POST /api/screentime/offline` och stoppar musiken med skärmtidens besked när tiden är slut, som för
+  nedladdade böcker; servern frågas först om en vuxen gett mer tid. Kontot får inte ladda ner längre, eller profilen får
+  inte se albumet (403/404): albumet tas bort som böckerna. Apple TV laddar inte ner. Reglerna i
+  `apps/apple/Shared/MusicOfflineCore.swift` (som Expo-appens `albumEntry`, `trackFile`, `nextLocalIndex` och
+  `addListen`) provas med XCTest i `Tests/MusicOfflineCoreTests.swift` (målet `CoreTests`, som nu också bygger
+  `AudioOfflineCore.swift`) och statiskt i `test/apple-music-offline.test.js`; kontraktstestet läser albumets
+  offline-svar, laddar ner låtarna med dess adresser och lämnar in en lyssning för iOS. Inte kompilerat eller provat på
+  en riktig enhet här.
 - **Sovtimer i iPhone-, iPad- och Apple TV-appens videospelare.** Samma val som webbspelaren och Expo-appen: 15, 30,
   45 eller 60 minuter, *när avsnittet (filmen) tar slut*, eller av – på iPhone och iPad under månen i spelarens
   överkant, på Apple TV i menyn *Sovtimer* i spelarens menyrad (svep nedåt), där rubriken säger hur länge det är kvar.

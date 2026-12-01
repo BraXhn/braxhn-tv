@@ -126,6 +126,7 @@ enum OfflineProfile {
         // En nedladdad bok som spelas slutar (positionen sparas först, och skickas med kön nedan)
         SpokenPlayer.shared.stopLocal(saving: true)
         await PendingPositions.shared.flushNow()
+        await PendingListens.shared.flushNow(model)
         await PendingScreenTime.shared.flushNow(model)
         #if os(iOS)
         AudioDownloads.shared.removeServer(model.server)
@@ -195,6 +196,8 @@ final class PendingPositions {
     /// Skickar kön i bakgrunden (om något väntar), och skärmtiden som spelats utan nät (PendingScreenTime)
     func flush() {
         if let m = model { PendingScreenTime.shared.flush(m) }
+        // Lyssningar på nedladdad musik som inte kom fram (PendingListens, MusicOffline.swift)
+        if let m = model { PendingListens.shared.flush(m) }
         guard !sending, let sc = scope, !load(sc).isEmpty else { return }
         Task { await flushNow() }
     }
@@ -969,11 +972,23 @@ struct DownloadsView: View {
                 }
             }
             // Ljudböcker och poddavsnitt (OfflineAudio.swift): spelas från enheten, även utan nät
-            if !audio.records.isEmpty {
+            if !audio.spoken.isEmpty {
                 Section("Ljudböcker och poddar") {
-                    ForEach(audio.records, id: \.key) { AudioDownloadRow(record: $0) }
+                    ForEach(audio.spoken, id: \.key) { AudioDownloadRow(record: $0) }
                         .onDelete { idx in
-                            let list = idx.compactMap { audio.records.indices.contains($0) ? audio.records[$0] : nil }
+                            let all = audio.spoken
+                            let list = idx.compactMap { all.indices.contains($0) ? all[$0] : nil }
+                            for r in list { audio.remove(r) }
+                        }
+                }
+            }
+            // Album (MusicOffline.swift): spelas i musikspelarens kö från filerna, även medan resten laddas ner
+            let albums = audio.albums + audio.partialAlbums()
+            if !albums.isEmpty {
+                Section("Musik") {
+                    ForEach(albums, id: \.key) { r in AlbumDownloadRow(record: r, progress: audio.isDownloaded(AudioKind.album, r.id) ? nil : audio.active[r.key] ?? 0) }
+                        .onDelete { idx in
+                            let list = idx.compactMap { albums.indices.contains($0) ? albums[$0] : nil }
                             for r in list { audio.remove(r) }
                         }
                 }
@@ -1009,7 +1024,7 @@ struct DownloadsView: View {
                 }
             }
             if dl.records.isEmpty && dl.active.isEmpty && audio.records.isEmpty && audio.active.isEmpty {
-                Text("Inget nedladdat. Öppna en film, ett avsnitt eller en ljudbok och välj Ladda ner.").foregroundStyle(.secondary)
+                Text("Inget nedladdat. Öppna en film, ett avsnitt, en ljudbok eller ett album och välj Ladda ner.").foregroundStyle(.secondary)
             }
             ForEach(dl.records) { r in
                 Button { play = PlayRequest(itemId: r.id, start: 0, audio: nil, subtitle: nil) } label: {
