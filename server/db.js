@@ -74,8 +74,9 @@ export const db = new DatabaseSync(DBFILE);
   }
 }
 // Låst databas (ett annat program – sqlite3, ett säkerhetskopieringsverktyg – skriver i filen): vänta en stund i stället
-// för att ge "database is locked" direkt. WAL-filen krymps tillbaka efter en kontrollpunkt (annars stannar den på sin
-// största storlek, se checkWal nedan).
+// för att ge "database is locked" direkt. Under starten (migreringarna, inget att svara på än) 3 s; när servern tar emot
+// förfrågningar (servingMode, anropas av app.js) bara DB_BUSY_MS, se "låst databas" längre ned. WAL-filen krymps
+// tillbaka efter en kontrollpunkt (annars stannar den på sin största storlek, se checkWal nedan).
 db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_size_limit=67108864');
 // Säkerhetskopia före uppgradering: ny programversion mot en befintlig databas (schemat ändras strax nedan).
 // Sparas i backups/ som före-uppgradering-<gammal version>-<tid>.db; de DB_UPGRADE_BACKUPS (standard 3) senaste behålls.
@@ -1034,17 +1035,114 @@ export function noteDbError(e) {
 const dbOk = () => { if (dbHealth.problem && dbHealth.problem !== 'corrupt') { console.log('[db] skrivningar fungerar igen'); dbHealth.problem = null; dbWarned = 0; } };
 export const get = (sql, ...p) => stmt(sql).get(...p);
 export const all = (sql, ...p) => stmt(sql).all(...p);
+
+// ---- låst databas: kort väntan, och skrivningar som kan vänta köas ----
+// node:sqlite är synkront, så busy_timeout väntar med händelseslingan stilla: med 3 s stod hela servern (segment,
+// hälsokontrollen) still 3 s för varje skrivning medan ett annat program höll skrivlåset. Läsningar påverkas inte (WAL).
+// Medan servern svarar på förfrågningar väntar en vanlig skrivning högst DB_BUSY_MS (100 ms) och ger sedan 503 med
+// DB_TEXT.busy. Skrivningar som kan vänta (framsteg, lyssningar, skärmtid, statistik, senast sedd) går genom later():
+// är databasen låst köas de och görs i samma ordning när låset släpper. Nya försök görs med timer (50 ms, sedan
+// längre upp till 0,5 s) och busy_timeout 0, så att ett försök aldrig väntar. En vanlig skrivning eller transaktion gör
+// kön först, så att en senare ändring inte skrivs över av en äldre köad.
+export const BUSY_MS = Math.max(0, Math.min(3000, parseInt(process.env.DB_BUSY_MS ?? '', 10) || 100));
+const QUEUE_MAX = 20000;
+let busyMs = 3000, serving = false;
+const setBusy = (ms) => { if (ms !== busyMs) { db.exec(`PRAGMA busy_timeout=${ms}`); busyMs = ms; } };
+/** Servern tar emot förfrågningar: kort väntan på en låst databas från och med nu (app.js) */
+export function servingMode() { serving = true; setBusy(BUSY_MS); }
+const queue = []; // { sql, p, done }
+let retryTimer = null, retryMs = 0, queuedSince = 0, queuedTotal = 0, dropped = 0;
+/** Antal köade skrivningar (väntar på att låset släpps) */
+export const pendingWrites = () => queue.length;
+const busyErr = (e) => dbProblem(e) === 'busy';
+function exec1(w) {
+  const r = stmt(w.sql).run(...w.p);
+  if (w.done) { try { w.done(r); } catch (e) { console.warn('[db] efter köad skrivning:', e.message); } }
+  return r;
+}
+/** Gör köade skrivningar i ordning. wait=false: utan väntan på låset. Ger felet om databasen fortfarande är låst. */
+let draining = false;
+function drain(wait) {
+  if (!queue.length || db.isTransaction || draining) return null;
+  const was = busyMs;
+  if (!wait) setBusy(0);
+  draining = true;
+  try {
+    while (queue.length) {
+      const w = queue.shift();
+      try { exec1(w); } // done kan själv köa en skrivning (later under draining): den hamnar sist och görs i samma varv
+      catch (e) {
+        if (busyErr(e)) { queue.unshift(w); noteDbError(e); return e; }
+        // Full disk, skrivskyddad fil eller en bugg: skrivningen kan inte göras senare heller – hoppa över den
+        noteDbError(e); console.warn('[db] en köad skrivning kunde inte sparas:', e.message);
+      }
+    }
+  } finally { draining = false; if (!wait) setBusy(was); }
+  console.log(`[db] databasen är inte låst längre – ${queuedTotal} väntande skrivningar sparades efter ${((Date.now() - queuedSince) / 1000).toFixed(1)} s${dropped ? ` (${dropped} äldsta hoppades över, kön var full)` : ''}`);
+  queuedTotal = 0; dropped = 0;
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  if (dbHealth.problem) dbOk();
+  return null;
+}
+function retry() {
+  retryTimer = null;
+  if (!drain(false)) return;
+  retryMs = Math.min(500, retryMs * 2);
+  retryTimer = setTimeout(retry, retryMs); retryTimer.unref?.();
+}
+function enqueue(w) {
+  if (draining) { queue.push(w); return; }
+  if (!queue.length) {
+    queuedSince = Date.now(); retryMs = 50;
+    console.warn('[db] databasen är låst av ett annat program – framsteg och statistik sparas när låset släpps');
+  }
+  queue.push(w); queuedTotal++;
+  if (queue.length > QUEUE_MAX) { queue.shift(); dropped++; }
+  if (!retryTimer) { retryTimer = setTimeout(retry, retryMs); retryTimer.unref?.(); }
+}
+/**
+ * Skrivning som kan vänta (framsteg, lyssningar, statistik): görs direkt om databasen inte är låst och ger då
+ * resultatet. Är den låst (ett annat program skriver) köas den utan att vänta och null returneras; done(resultat)
+ * anropas när den sparats. Full disk o.d. loggas (noteDbError) och ger null, som softRun. Vanliga fel kastas.
+ */
+export function later(sql, p = [], done = null) {
+  const w = { sql, p, done };
+  if (db.isTransaction || !serving) { // i en transaktion (har redan låset) eller under starten: som en vanlig skrivning
+    let r;
+    try { r = run(sql, ...p); } catch (e) { if (dbProblem(e)) return null; throw e; }
+    if (done) { try { done(r); } catch (e) { console.warn('[db] efter köad skrivning:', e.message); } }
+    return r;
+  }
+  if (draining || (queue.length && drain(false))) { enqueue(w); return null; }
+  const was = busyMs;
+  setBusy(0);
+  try { const r = exec1(w); if (dbHealth.problem) dbOk(); return r; }
+  catch (e) {
+    if (busyErr(e)) { noteDbError(e); enqueue(w); return null; }
+    if (dbProblem(e)) { noteDbError(e); return null; }
+    throw e;
+  } finally { setBusy(was); }
+}
+/** Försök spara köade skrivningar nu (avstängning): väntar högst ms på låset. Ger antalet som inte kunde sparas. */
+export function flushWrites(ms = 2000) {
+  if (!queue.length) return 0;
+  const was = busyMs;
+  setBusy(ms);
+  try { drain(true); } finally { setBusy(was); }
+  if (queue.length) console.warn(`[db] ${queue.length} väntande skrivningar kunde inte sparas – databasen är fortfarande låst`);
+  return queue.length;
+}
 export function run(sql, ...p) {
+  // Köade skrivningar först (ordningen), utan att vänta; är databasen låst blir det samma fel som skrivningen skulle få
+  if (queue.length) { const e = drain(false); if (e) throw e; }
   let r;
   try { r = stmt(sql).run(...p); } catch (e) { noteDbError(e); throw e; }
   if (dbHealth.problem) dbOk();
   return r;
 }
-/** Skrivning som inte får stoppa det den hör till (senast sedd, statistik): misslyckas den när disken är full loggas det
- *  (noteDbError) och null returneras. Vanliga fel (buggar) kastas som förut. */
-export function softRun(sql, ...p) {
-  try { return run(sql, ...p); } catch (e) { if (dbProblem(e)) return null; throw e; }
-}
+/** Skrivning som inte får stoppa det den hör till (senast sedd): misslyckas den när disken är full loggas det
+ *  (noteDbError) och null returneras; är databasen låst köas den (later). Vanliga fel (buggar) kastas som förut. */
+export const softRun = (sql, ...p) => later(sql, p);
 
 /**
  * Kör fn i en transaktion (BEGIN IMMEDIATE/COMMIT, ROLLBACK vid fel). Kapslade anrop – eller anrop
@@ -1059,6 +1157,7 @@ export function tx(fn) {
     catch (e) { try { db.exec(`ROLLBACK TO ${sp}; RELEASE ${sp}`); } catch {} throw e; }
     finally { txDepth--; }
   }
+  if (queue.length) { const e = drain(false); if (e) throw e; } // köade skrivningar först (se later)
   try { db.exec('BEGIN IMMEDIATE'); } catch (e) { noteDbError(e); throw e; }
   txDepth++;
   try { const r = fn(); db.exec('COMMIT'); return r; }

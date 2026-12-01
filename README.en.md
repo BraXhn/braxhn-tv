@@ -370,6 +370,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `PODCAST_DIR` | /config/podcasts | Where downloaded podcast episodes are saved |
 | `NOTIFY_KIND` / `NOTIFY_URL` / `NOTIFY_TOKEN` / `NOTIFY_USER` | – | Notifications (can also be set in the web UI) |
 | `UPDATE_CHECK` | 1 | 0 = don't check for new versions |
+| `DB_BUSY_MS` | 100 | How long a change waits (ms) when another program holds the database lock before answering *try again*. Progress, listens and screen time don't wait: they are saved when the lock is released. The server stands still while waiting, so keep it low (max 3000) |
 | `DB_UPGRADE_BACKUPS` | 3 | Number of database backups from before upgrades kept in `/config/backups` |
 | `ALLOW_DOWNGRADE` | 0 | 1 = start even against a database from a newer version (downgrade, at your own risk) |
 | `HISTORY_DAYS` | 365 | How many days viewing history is kept (0 = forever; can also be set under Viewing statistics) |

@@ -2,7 +2,7 @@
 // Min lista, samlingar, förhandsbilder, bilder, skådespelare, trailers och årssammanfattning.
 import fs from 'node:fs';
 import path from 'node:path';
-import { all, run, get, now, tx, getSetting, IMAGES } from '../db.js';
+import { all, run, later, get, now, tx, getSetting, IMAGES } from '../db.js';
 import { send, readJson, fail, streamFile, MIME, clientIp, syncAt } from '../util.js';
 import { audit, createSession } from '../auth.js';
 import { scan, removeImages, status as scanStatus, refreshItem, extractThumb, tmdbSearch, tmdb, hasTmdb, forgetFolder, parseMovie, matchQuery } from '../scanner.js';
@@ -374,10 +374,10 @@ route('POST', '/api/items/:id/progress', user, async (c) => {
   // när man kommit en bit in – att bara öppna titeln en kort stund lägger inte till den.
   if (wasWatched && !watched && pos < 60) pos = 0;
   // shuffle (tillägg): spelat i Blanda – sparas som shuffled och räknas inte i Fortsätt titta. Spelas avsnittet sedan
-  // vanligt nollställs det.
-  run(`INSERT INTO progress(user_id,item_id,position,duration,watched,updated,shuffled) VALUES(?,?,?,?,?,?,?)
+  // vanligt nollställs det. later: är databasen låst av ett annat program sparas framsteget när låset släpps (db.js)
+  later(`INSERT INTO progress(user_id,item_id,position,duration,watched,updated,shuffled) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(user_id,item_id) DO UPDATE SET position=excluded.position, duration=excluded.duration,
-    watched=MAX(watched,excluded.watched), updated=excluded.updated, shuffled=excluded.shuffled`, c.user.id, it.id, watched ? 0 : pos, dur, watched, at || now(), shuffle ? 1 : 0);
+    watched=MAX(watched,excluded.watched), updated=excluded.updated, shuffled=excluded.shuffled`, [c.user.id, it.id, watched ? 0 : pos, dur, watched, at || now(), shuffle ? 1 : 0]);
   if (watched && !wasWatched) trakt.scrobble(c.user.id, get('SELECT * FROM items WHERE id=?', it.id), 'stop', 100).catch(() => {});
   if (watched && !wasWatched && it.kind === 'episode') follows.autoFollow(c.user.id, it.id);
   // Smakprofilen påverkas bara när titeln blir sedd eller passerar 5 minuter

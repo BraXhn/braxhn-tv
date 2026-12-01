@@ -3,7 +3,7 @@
 // (väggklocka), inte per ström – två samtidiga strömmar ger alltså inte dubbel tid. Pausad uppspelning
 // (positionen står still) räknas inte. Dagen och klockslagen följer serverns lokala tid (TZ).
 // Tid som spelats utan nät lämnar apparna in i efterhand (addOffline, POST /api/screentime/offline).
-import { db, get, all, run } from './db.js';
+import { db, get, all, run, later } from './db.js';
 import { tr } from './i18n.js';
 import { localDate } from './util.js';
 import { useScreen } from './pace.js';
@@ -106,9 +106,10 @@ function usageOf(uid, day) {
   }
   return u;
 }
+// later: livstecken kommer även från strömmens segment – en låst databas får inte stoppa dem (räkningen finns i minnet)
 function saveUsage(uid, u) {
-  run(`INSERT INTO screen_usage(user_id,day,seconds,extra,offline) VALUES(?,?,?,?,?)
-    ON CONFLICT(user_id,day) DO UPDATE SET seconds=excluded.seconds, extra=excluded.extra, offline=excluded.offline`, uid, u.day, u.seconds, u.extra, u.offline);
+  later(`INSERT INTO screen_usage(user_id,day,seconds,extra,offline) VALUES(?,?,?,?,?)
+    ON CONFLICT(user_id,day) DO UPDATE SET seconds=excluded.seconds, extra=excluded.extra, offline=excluded.offline`, [uid, u.day, u.seconds, u.extra, u.offline]);
 }
 /** Ge extra tid för idag (minuter, kan vara negativt). Extra tid förlänger även dagens sluttid. */
 export function addExtra(uid, min, d = new Date()) {

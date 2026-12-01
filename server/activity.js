@@ -1,7 +1,7 @@
 // Aktiva uppspelningar ("Spelas nu"), uppspelningshistorik, säkerhetskopiering och filbevakning.
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, get, all, run, now, getSetting, CONFIG } from './db.js';
+import { db, get, all, run, later, now, getSetting, CONFIG } from './db.js';
 import { notify } from './notify.js';
 import * as webhooks from './webhooks.js';
 import * as offsite from './offsite.js';
@@ -50,7 +50,8 @@ function payload(s) {
 }
 const fire = (event, s) => { try { webhooks.emit(event, payload(s), { userId: s.userId }); } catch (e) { console.warn('[webhook]', e.message); } };
 function saveRow(s, at) {
-  try { run('UPDATE plays SET ended=?, pos_end=?, played=?, mode=?, quality=?, kbps=? WHERE id=?', at, s.position, Math.round(s.played), s.mode, s.quality || null, s.kbps || null, s.playId); } catch {}
+  if (!s.playId) return; // raden är köad (låst databas) – den här ändringen kommer med nästa
+  try { later('UPDATE plays SET ended=?, pos_end=?, played=?, mode=?, quality=?, kbps=? WHERE id=?', [at, s.position, Math.round(s.played), s.mode, s.quality || null, s.kbps || null, s.playId]); } catch {}
 }
 
 export function startPlay({ user, item, mode, quality, ip, remote, ua, reasons, start = 0, kbps = null }, at = now()) {
@@ -70,13 +71,17 @@ export function startPlay({ user, item, mode, quality, ip, remote, ua, reasons, 
   const device = deviceName(ua);
   // Historik: samma titel inom 30 minuter fortsätter på samma rad
   const recent = get('SELECT id, played FROM plays WHERE user_id=? AND item_id=? AND COALESCE(ended, ts) > ? ORDER BY ts DESC LIMIT 1', user.id, item.id, at - 1800);
-  let playId = recent?.id;
-  if (recent) run('UPDATE plays SET ended=?, mode=?, remote=?, device=?, ip=?, quality=?, kbps=? WHERE id=?', at, mode, remote ? 1 : 0, device, ip || null, quality || null, kbps || null, recent.id);
-  else playId = Number(run(`INSERT INTO plays(user_id,item_id,ts,ended,mode,remote,device,ip,quality,kbps,pos_start,pos_end,duration,title,kind,year,season,episode,show_id,show_title,library_id)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, user.id, item.id, at, at, mode, remote ? 1 : 0, device, ip || null, quality || null, kbps || null, start || 0, start || 0,
+  // later: historiken får inte stoppa uppspelningen när databasen är låst; raden får sitt id när den sparats
+  let playId = recent?.id, s = null;
+  if (recent) later('UPDATE plays SET ended=?, mode=?, remote=?, device=?, ip=?, quality=?, kbps=? WHERE id=?', [at, mode, remote ? 1 : 0, device, ip || null, quality || null, kbps || null, recent.id]);
+  else later(`INSERT INTO plays(user_id,item_id,ts,ended,mode,remote,device,ip,quality,kbps,pos_start,pos_end,duration,title,kind,year,season,episode,show_id,show_title,library_id)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [user.id, item.id, at, at, mode, remote ? 1 : 0, device, ip || null, quality || null, kbps || null, start || 0, start || 0,
     meta?.duration || null, meta?.title || null, meta?.kind || null, meta?.kind === 'episode' ? meta.show_year ?? null : meta?.year ?? null, meta?.season ?? null, meta?.episode ?? null,
-    meta?.show_id || null, meta?.show_title || null, meta?.library_id || null).lastInsertRowid);
-  const s = {
+    meta?.show_id || null, meta?.show_title || null, meta?.library_id || null], (r) => {
+    playId = Number(r.lastInsertRowid);
+    if (s) { s.playId = playId; saveRow(s, Math.max(s.last, s.started)); } // köad: det som hänt sedan dess
+  });
+  s = {
     key, userId: user.id, user: user.name, itemId: item.id, mode, quality, ip, remote: !!remote, device, reasons, kbps,
     started: at, last: at, lastProgress: 0, position: start || 0, paused: false, played: recent?.played || 0,
     playId, meta, scrobbled: !!(meta?.duration && start / meta.duration >= 0.9), stopTimer: null

@@ -8,7 +8,7 @@ import https from 'node:https';
 import net from 'node:net';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
-import { db, get, all, run, now, getSetting, CONFIG, IMAGES, searchKeys } from './db.js';
+import { db, get, all, run, later, now, getSetting, CONFIG, IMAGES, searchKeys } from './db.js';
 import { ranked } from './search.js';
 import { streamFile, syncAt } from './util.js';
 import * as jobs from './jobs.js';
@@ -357,9 +357,9 @@ export function saveProgress(uid, epId, position, played, at = null) {
   if (at) { const p = get('SELECT updated, played FROM podcast_progress WHERE user_id=? AND episode_id=?', uid, epId); if (p && p.updated >= at) return { played: !!p.played, stale: true }; }
   const pos = Math.max(0, +position || 0);
   const done = played != null ? (played ? 1 : 0) : (e.duration && e.duration - pos < 45 ? 1 : 0);
-  run(`INSERT INTO podcast_progress(user_id,episode_id,position,played,updated) VALUES(?,?,?,?,?) ON CONFLICT(user_id,episode_id) DO UPDATE SET
+  later(`INSERT INTO podcast_progress(user_id,episode_id,position,played,updated) VALUES(?,?,?,?,?) ON CONFLICT(user_id,episode_id) DO UPDATE SET
     position=excluded.position, played=${played != null ? 'excluded.played' : 'MAX(played, excluded.played)'}, updated=excluded.updated,
-    hidden=CASE WHEN excluded.updated >= hidden THEN NULL ELSE hidden END`, uid, epId, done ? 0 : pos, done, at || now());
+    hidden=CASE WHEN excluded.updated >= hidden THEN NULL ELSE hidden END`, [uid, epId, done ? 0 : pos, done, at || now()]);
   return { played: !!done };
 }
 const epProgressOf = (uid, epId) => {
