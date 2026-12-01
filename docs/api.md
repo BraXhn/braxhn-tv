@@ -639,6 +639,18 @@ administratören låst under *Redigera* har samma typ som förut (`genres` är e
 Redigeringen sker via admin-endpoints (`GET/PUT /api/items/:id/metadata`, `GET/POST/PUT/DELETE /api/items/:id/images/:type`)
 som apparna inte behöver.
 
+## Dold titel: `missing`
+
+`/api/items/:id` har `missing: { since, until }` (Unix-sekunder) när skanningen inte hittade filen (`items.missing_since`):
+`since` = skanningen som inte hittade den, `until` = när titeln tas bort om filen inte kommer tillbaka (`missing_keep_days`,
+förval 30 dagar). För en serie betyder det att alla avsnitt saknas. Saknas fältet finns filen. Titeln syns inte i listor,
+sökning eller Fortsätt titta, men öppnas från en gammal länk, ett bokmärke eller *Spela på…*. Visa då att filen saknas
+i stället för Spela och Ladda ner (webben: `goneBox` i `web/js/views/item.js`, Expo: `goneLine` i `apps/expo/src/lengthcore.ts`).
+Uppspelning och nedladdning ger 404 med `error` = *Filen hittades inte vid skanningen ÅÅÅÅ-MM-DD – anslut disken eller
+flytta tillbaka filen, så kommer titeln tillbaka*; en fil som försvunnit efter senaste skanningen ger *Filen finns inte
+längre – flytta tillbaka den, eller kör en ny skanning …* (`goneText` i `server/stream.js`). Är filen tillbaka före nästa
+skanning spelas titeln som vanligt. iOS- och Android-appen läser inte fältet än (`docs/backlog.md`).
+
 ## Speltid före start: `runtime` och `episodeRuntime`
 
 Två nya valfria fält på titlar, överallt där titlar skickas (`/api/items/:id` med `children`, `next`, `similar` och

@@ -269,6 +269,8 @@ export interface ItemDetail extends MediaItem {
   defaultAudio?: number | null; audio?: { index: number }[]; similar?: MediaItem[];
   /** Kortet i slutet (skipcore.ts nextCard; saknas hos äldre servrar) */
   nextEpisode?: NextEpisode | null;
+  /** Dold titel: filen saknas sedan since och titeln tas bort until (Unix-sekunder) – saknas när filen finns */
+  missing?: { since: number; until: number } | null;
 }
 export interface Library { id: number; name: string; type: string; count?: number }
 /** listening: Fortsätt lyssna (påbörjade ljudböcker och poddavsnitt, listencore.ts) – saknas från äldre servrar */

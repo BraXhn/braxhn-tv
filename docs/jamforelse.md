@@ -1,6 +1,6 @@
 # BraXhn TV jämfört med andra
 
-Så här står BraXhn TV sig i version 1.5.0 (november 2026), sett från en svensk barnfamilj som kör Unraid, har ett stort
+Så här står BraXhn TV sig i version 1.5.3 och det som står under *Ej utgiven* i CHANGELOG (1 december 2026), sett från en svensk barnfamilj som kör Unraid, har ett stort
 bibliotek med mycket svenska barnprogram och tittar på TV:n, iPaden, telefonen och i webbläsaren – ibland utanför
 hemmet. Jämförelsen bygger på koden, [CHANGELOG.md](../CHANGELOG.md) och avsnittet *Testat och otestat* i
 [README.md](../README.md), inte på marknadsföring. De andra: Plex Media Server med Plex Pass, Jellyfin 10.10, Emby
@@ -14,7 +14,7 @@ hur mycket de har provats.
 
 | Område | BraXhn TV | De andra |
 |---|---|---|
-| Barn och familj | Barnprofiler med svensk åldersgräns och PIN, **skärmtid** som servern upprätthåller (minuter, klockslag per veckodag, extra tid) och som Expo- och Android-appen följer även utan nät, **familjefilter** (svordomar tystas och textas om), **Föräldraöversikt** var som helst ifrån (vad barnen tittar på just nu, *Stoppa*, ge eller dra av tid) | Plex: Plex Home och åldersgräns, ingen skärmtid. Jellyfin och Emby: åtkomstschema och åldersgräns, ingen översikt, inget filter |
+| Barn och familj | Barnprofiler med svensk åldersgräns och PIN, **skärmtid** som servern upprätthåller (minuter, klockslag per veckodag, extra tid) och som apparna och webbens *Nedladdat* följer även utan nät, **familjefilter** (svordomar tystas och textas om), **Föräldraöversikt** var som helst ifrån (vad barnen tittar på just nu, *Stoppa*, ge eller dra av tid) | Plex: Plex Home och åldersgräns, ingen skärmtid. Jellyfin och Emby: åtkomstschema och åldersgräns, ingen översikt, inget filter |
 | Svenska titlar | Matchning provad mot svenska DVD-rippar, julkalendrar, dubbad barnfilm och tecknat, och serier som matchats fel rättar sig själva | Bra på engelska namn, sämre på svenska titlar utan år |
 | Titta tillsammans | Titta tillsammans, **Kvällsvalet** (hushållet röstar fram filmen), *Spela på…* mellan egna enheter | Plex: Watch Together i vissa appar. Jellyfin: SyncPlay. Emby: inget inbyggt |
 | Start och spolning | Omkodade filmer visar första bilden på 0,7–1,0 s och spolning långt fram på 0,9–1,1 s (Chrome, 1080p, 4 kärnor – uppmätt, se CHANGELOG 1.5.0). Strömmen förvärms när pekaren eller fokus hamnar på Spela, och **Snabbstart** lägger början av troliga titlar på cache-poolen medan arraydisken sover. Uppspelningsvakten i riktig Chrome stoppar en utgåva som hackar | Inget motsvarande till sovande Unraid-diskar hos de andra. Deras starttider är inte uppmätta här |
@@ -50,14 +50,17 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
 2. **Apparna är inte provade på riktiga enheter.** Spolning, nedladdning, hemadressen, feedback och engelska är byggda
    och kontrollerade mot serverns svar, men inte körda på en riktig iPhone, Android-telefon, Apple TV, Google TV eller i
    en bil. Plex och Jellyfin har år av användare bakom sina appar.
-3. **Nedladdning och offline i alla appar.** Android-appen och appen för iPhone och iPad laddar ner filmer, avsnitt,
-   ljudböcker och poddavsnitt per server och profil; Expo-appen också (poddavsnitt sedan 2026-11-30). Apple TV
-   laddar inte ner (*Kontrollerat i koden*, inget av det provat på en riktig enhet). Audiobookshelf, Plexamp och
-   Infuse har detta provat av många användare.
-4. **Musik i apparna.** Expo-appen och bilen spelar musik. Låttexter (synkade, med markerad rad) finns sedan 2026-12-01
-   i Expo-appen och iPhone/iPad/Apple TV-appen, inte i Android-appen (*Kontrollerat i koden*, inte provat på en riktig enhet).
-   Nästa/föregående låt på Expo-appens låsskärm finns i koden men är inte provat på en riktig telefon. Plexamp är klart bättre i telefonen; Symfonium och Amperfy
-   via Subsonic-API:t är i dag det bästa sättet att lyssna i mobilen, även offline och i CarPlay (Amperfy).
+3. **Nedladdning och offline i alla appar.** Android-appen, appen för iPhone och iPad och Expo-appen laddar ner
+   filmer, avsnitt, ljudböcker, poddavsnitt och (sedan 2026-12-01) musikalbum per server och profil. Spellistor går
+   inte att ladda ner, och i iPhone- och Android-appen tar en låt som misslyckas bort hela albumet. Apple TV laddar
+   inte ner (*Kontrollerat i koden*, inget av det provat på en riktig enhet). Audiobookshelf, Plexamp och Infuse har
+   detta provat av många användare.
+4. **Musik i apparna.** Expo-appen, iPhone/iPad-appen och bilen (Android Auto) spelar musik och laddar ner album.
+   Låttexter (synkade, med markerad rad) finns i Expo-appen och iPhone/iPad/Apple TV-appen, inte i Android-appen.
+   iPhone-appens musik saknar sökning, artistsidor, egna spellistor och att starta låtradio; Expo-appen har dem
+   (*Kontrollerat i koden*, inget provat på en riktig enhet). Plexamp är klart bättre i telefonen; Symfonium och
+   Amperfy via Subsonic-API:t är i dag det bästa sättet att lyssna i mobilen, även offline och i CarPlay (Amperfy).
+   *Blanda* för serier finns bara i webben – Plex och Jellyfin har det i TV-apparna.
 5. **CarPlay.** Android Auto finns, CarPlay kräver ett tillstånd från Apple och är inte byggt.
 6. **Bästa bild på Apple TV.** Infuse spelar nästan allt orört med Dolby Vision och TrueHD/Atmos. Apple TV-appen går
    via Apples spelare och servern, så en del filer remuxas eller kodas om. Infuse kan spela från BraXhn TV via DLNA (när
@@ -69,7 +72,9 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
 9. **Tilläggssystem** (Jellyfin). Medvetet bortvalt – inga beroenden, allt i en image.
 
 Det som stod här förut och nu finns: fjärråtkomst utan portöppning (BraXhn Relay), apparna (inte längre pausade),
-sovtimer i videospelaren (1.4.0) och Föräldraöversikten.
+sovtimer i videospelaren (1.4.0, i iPhone-, iPad- och Apple TV-appen sedan 2026-12-01), *Tittar du fortfarande?* i
+apparna och Föräldraöversikten. En disk som saknas en stund tar inte längre bort sedd, framsteg, spellistor eller
+bokposition: titlarna döljs (förval 30 dagar) och kommer tillbaka med samma id (2026-12-01).
 
 Små skillnader som inte är luckor: Plex Discover och den universella bevakningslistan motsvaras av *Strömmande* och
 Trakt; Tautulli motsvaras av *Tittarstatistik*; tittarhistoriken från Plex och Jellyfin kan importeras och synkas,

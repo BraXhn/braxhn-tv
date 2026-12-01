@@ -1,6 +1,6 @@
 // Vyer: film-, avsnitts- och seriesidor med trailers, extramaterial, eget betyg, temamusik, metadataverktyg, undertextsökning och följ-knapp
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, tmdbImg, fmtDur, fmtRating, fmtSize, fmtTime, heroUrl, imgSrc, main, me, onLeave, resLabel, resumeAt, store, sxe, toast, toastErr, views, t, tn, lenOf, leftOf, endClock } from '../core.js';
+import { $, $$, act, api, esc, tmdbImg, fmtDur, fmtRating, fmtSize, fmtTime, heroUrl, imgSrc, locale, main, me, onLeave, resLabel, resumeAt, store, sxe, toast, toastErr, views, t, tn, lenOf, leftOf, endClock } from '../core.js';
 import { capsQuery } from '../player/caps.js';
 import { curPlayer, liveOpen, loadPlayer, need, openRemotePicker, startPlay } from '../lazy.js';
 import { route } from '../router.js';
@@ -56,6 +56,19 @@ function showFacts(it) {
     it.episodeRuntime ? t('ca {v} per avsnitt', { v: fmtDur(it.episodeRuntime) }) : ''].filter(Boolean).join(' · ');
 }
 
+/** Dold titel (it.missing från /api/items/:id): skanningen hittade inte filen. Titeln öppnas ändå från en gammal länk,
+ *  ett bokmärke eller Spela på…, men kan inte spelas – rutan säger vad som hjälper och hur länge sedd och framsteg finns
+ *  kvar (until = när servern tar bort titeln). En ny skanning hjälper inte: filen måste komma tillbaka. */
+function goneBox(m) {
+  if (!m?.since) return '';
+  const day = new Date(m.since * 1000).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  const left = m.until ? Math.ceil((m.until * 1000 - Date.now()) / 86400e3) : null;
+  const keep = left == null ? '' : left > 0 ? tn(left, 'Titeln och det du sett finns kvar i 1 dag till.', 'Titeln och det du sett finns kvar i {n} dagar till.')
+    : t('Titeln tas bort vid nästa skanning om filen inte kommer tillbaka.');
+  return `<div class="gonebox" role="status"><span class="warn-badge">${t('Filen saknas')}</span>
+    <p>${esc(t('Filen hittades inte vid senaste skanningen {date} – anslut disken eller flytta tillbaka filen.', { date: day }))} ${esc(keep)}</p></div>`;
+}
+
 function heroHtml(it, extra = '') {
   // Hemvideor (taken): inspelningsdagen i stället för året
   const meta = [it.taken ? esc(fmtTaken(it.taken)) : it.year, it.kind === 'show' ? esc(showFacts(it)) : fmtDur(lenOf(it)),
@@ -67,7 +80,7 @@ function heroHtml(it, extra = '') {
   const bg = /^#[0-9a-f]{6}$/i.test(it.phBackdrop || '') ? `background-color:${it.phBackdrop};` : '';
   return `<div class="hero">${it.backdrop ? `<div class="bd" style="${bg}background-image:url(${heroUrl(`/api/image/${+it.id}/backdrop`)})"></div>` : ''}
     <div class="in"><div class="poster card">${art({ ...it, position: 0 }, false, innerWidth <= 700 ? 130 : 210)}</div>
-    <div>${it.logo ? `<h1 class="hlogo"><img src="/api/image/${+it.id}/logo" alt="${esc(it.title)}" decoding="async" data-fb="1"></h1>` : `<h1>${esc(it.title)}</h1>`}<div class="meta">${meta}</div>${it.kind !== 'show' && whenText(it) ? `<p class="when muted" id="when">${esc(whenText(it))}</p>` : ''}
+    <div>${it.logo ? `<h1 class="hlogo"><img src="/api/image/${+it.id}/logo" alt="${esc(it.title)}" decoding="async" data-fb="1"></h1>` : `<h1>${esc(it.title)}</h1>`}<div class="meta">${meta}</div>${it.kind !== 'show' && !it.missing && whenText(it) ? `<p class="when muted" id="when">${esc(whenText(it))}</p>` : ''}
     ${it.tagline ? `<p class="tagline">${esc(it.tagline)}</p>` : ''}${it.overview ? `<p class="overview">${esc(it.overview)}</p>` : ''}${extra}${it.kind !== 'episode' && !me.kid ? `<div class="watchprov" data-wid="${it.id}"></div>` : ''}</div></div></div>`;
 }
 
@@ -79,14 +92,16 @@ views.item = async (id, season) => {
   if (it.kind === 'show') return showView(it, season);
   const verSel = it.versions ? (it.versions.some(v => String(v.id) === String(chosen)) ? String(chosen) : '') : '';
   const resume = resumeAt(it.position, it.duration) > 0;
-  const actions = `<div class="row">
-    ${resume ? `<button class="primary" data-play="${it.position}" data-warm="${+it.id}:${+it.position || 0}:${it.kind === 'movie' ? 'm' : ''}" data-tvfocus>${t('▶ Fortsätt från {position}', { position: fmtTime(it.position) })}</button><button class="ghost" data-play="0" data-warm="${+it.id}:0:${it.kind === 'movie' ? 'm' : ''}">${t('Börja om')}</button>`
+  // Dold titel (filen saknas): ingen Spela, Spela på…, Spara offline eller Ladda ner – rutan säger varför (goneBox)
+  const gone = !!it.missing;
+  const actions = `${goneBox(it.missing)}<div class="row">
+    ${gone ? '' : resume ? `<button class="primary" data-play="${it.position}" data-warm="${+it.id}:${+it.position || 0}:${it.kind === 'movie' ? 'm' : ''}" data-tvfocus>${t('▶ Fortsätt från {position}', { position: fmtTime(it.position) })}</button><button class="ghost" data-play="0" data-warm="${+it.id}:0:${it.kind === 'movie' ? 'm' : ''}">${t('Börja om')}</button>`
       : `<button class="primary" data-play="0" data-warm="${+it.id}:0:${it.kind === 'movie' ? 'm' : ''}" data-tvfocus>${t('▶ Spela')}</button>`}
-    ${remoteButton('playon')}
+    ${gone ? '' : remoteButton('playon')}
     <button class="ghost" id="seen">${it.watched ? t('Markera som osedd') : t('Markera som sedd')}</button>
     <button class="ghost" id="wl">${it.inWatchlist ? t('✓ I Min lista') : t('+ Min lista')}</button>${it.kind === 'movie' ? t('<button class="ghost" id="addcol" aria-haspopup="dialog">+ Samling</button>') : ''}${trailerBtns(it)}
-    ${me.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="dloff" title="${t('Spara i webbläsaren och titta utan nät')}">${stateOf(it.kind, it.id) === 'done' ? t('✓ Sparad offline') : stateOf(it.kind, it.id) ? t('⤓ Sparas offline…') : t('⤓ Spara offline')}</button>`}
-    ${me.canDownload === false || me.canDownloadFile === false ? '' : `${t('<a class="btn ghost" href="/api/stream/{v}/download" download>Ladda ner</a>', { v: it.version || it.id })}`}
+    ${gone || me.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="dloff" title="${t('Spara i webbläsaren och titta utan nät')}">${stateOf(it.kind, it.id) === 'done' ? t('✓ Sparad offline') : stateOf(it.kind, it.id) ? t('⤓ Sparas offline…') : t('⤓ Spara offline')}</button>`}
+    ${gone || me.canDownload === false || me.canDownloadFile === false ? '' : `${t('<a class="btn ghost" href="/api/stream/{v}/download" download>Ladda ner</a>', { v: it.version || it.id })}`}
     ${me.curateHere || me.adminHere ? `<button class="ghost" id="refresh">${t('Uppdatera metadata')}</button>${it.taken ? '' : t('<button class="ghost" id="match">Fel titel?</button>')}<button class="ghost" id="edit">${t('Redigera')}</button>` : me.curateBlocked ? `<button class="ghost" id="curatehelp">${t('Uppdatera metadata')}</button>` : ''}</div>`;
   const back = it.kind === 'episode' ? `<p><a class="muted" href="#/item/${it.show}">← ${esc(it.showTitle)}</a> · ${sxe(it)}</p>` : '';
   const versions = it.versions ? `<div class="row" style="margin-top:10px"><label class="muted small" for="ver">Version</label>
@@ -107,7 +122,8 @@ views.item = async (id, season) => {
     $('#ver').value = verSel;
     $('#ver').onchange = (e) => { store.set('version.' + it.id, e.target.value); route(); };
   }
-  api(`/items/${it.id}/playback?${capsQuery(verSel ? { version: verSel } : {})}&info=1`).then(p => {
+  if (gone) $('#pbinfo').textContent = t('Filen saknas');
+  else api(`/items/${it.id}/playback?${capsQuery(verSel ? { version: verSel } : {})}&info=1`).then(p => {
     const m = { direct: t('Direktuppspelning'), remux: 'Remux', transcode: t('Omkodning') }[p.mode];
     if ($('#pbinfo')) $('#pbinfo').textContent = m + (p.reasons.length ? ' (' + p.reasons.join(', ') + ')' : '');
     // Visa vilken version servern valde automatiskt
@@ -126,7 +142,7 @@ views.item = async (id, season) => {
   main.insertAdjacentHTML('beforeend', shelf(t('Liknande'), it.similar));
   if ($('#markers')) $('#markers').onclick = () => editMarkers(it);
   $$('[data-play]').forEach(b => b.onclick = () => startPlay(b, it.id, +b.dataset.play, verSel ? { version: verSel } : {}));
-  $('#playon').onclick = (e) => openRemotePicker(e.currentTarget, { item: it.id, title: it.title, position: resume ? it.position : 0 });
+  if ($('#playon')) $('#playon').onclick = (e) => openRemotePicker(e.currentTarget, { item: it.id, title: it.title, position: resume ? it.position : 0 });
   $('#seen').onclick = act(async () => { await api(`/items/${it.id}/watched`, { method: 'POST', body: { watched: !it.watched } }); route(); });
   curateHelp();
   if ($('#refresh')) {
@@ -151,7 +167,7 @@ function showView(it, season) {
     <button class="ghost" id="follow" title="${t('Få besked när nya avsnitt kommer')}">${it.following ? t('🔔 Följer') : t('🔕 Följ')}</button>
     <select id="fsync" title="${t('Håll nästa osedda avsnitt nedladdade i appen')}" ${it.following ? '' : 'hidden'}>${[['', t('Appen: standard')], ['0', t('Appen: ladda inte ner')], ...[1, 2, 3, 5].map(n => [String(n), t('Appen: håll {n} nedladdade', { n })])].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     ${me.curateHere || me.adminHere ? `<button class="ghost" id="refresh">${t('Uppdatera metadata')}</button>${it.kind !== 'episode' ? t('<button class="ghost" id="match">Fel titel?</button>') : ''}<button class="ghost" id="edit">${t('Redigera')}</button>` : me.curateBlocked ? `<button class="ghost" id="curatehelp">${t('Uppdatera metadata')}</button>` : ''}</div>`;
-  main.innerHTML = heroHtml(it, actions + ratingHtml(it) + '<div id="missing" hidden></div>') + tabsHtml({ id: 'tabs', label: t('Säsonger'), panel: 'eps', current: cur,
+  main.innerHTML = heroHtml(it, goneBox(it.missing) + actions + ratingHtml(it) + '<div id="missing" hidden></div>') + tabsHtml({ id: 'tabs', label: t('Säsonger'), panel: 'eps', current: cur,
     items: seasons.map(s => ({ key: s, label: s === 0 ? t('Specialavsnitt') : t('Säsong ') + s })) }) + '<div id="eps" role="tabpanel"></div>';
   const renderEps = () => {
     const eps = it.children.filter(e => e.season === cur);

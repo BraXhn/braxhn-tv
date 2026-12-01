@@ -129,6 +129,41 @@ test('40 % av filerna borta: titlarna döljs men sedd, position, Min lista och b
   assert.equal(D.get('SELECT missing_since FROM items WHERE id=?', S.ids[film(3)]).missing_since, since);
 });
 
+// En dold titel kan öppnas från en gammal länk, ett bokmärke eller en app som inte hämtat om hemsidan. Förut såg den
+// spelbar ut, och uppspelningen sa "kör en ny skanning" – fast skanningen redan sett att filen saknas.
+test('dold titel: titelsidan säger att filen saknas, och uppspelning och nedladdning ger rätt råd', async () => {
+  const id = S.ids[film(3)], since = D.get('SELECT missing_since FROM items WHERE id=?', id).missing_since;
+  const it = (await req(`/api/items/${id}`)).data;
+  assert.deepEqual(it.missing, { since, until: since + 30 * 86400 }, 'missing: när filen saknades och när titeln tas bort');
+  assert.equal((await req(`/api/items/${S.ids[film(2)]}`)).data.missing, undefined, 'en titel som finns har inget missing');
+  assert.ok((await req(`/api/items/${S.ids[ep('Beta', 2)]}`)).data.missing?.since > 0, 'dolt avsnitt');
+  assert.ok((await req(`/api/items/${S.beta}`)).data.missing?.since > 0, 'serie där alla avsnitt saknas');
+  const day = new Date(since * 1000).toLocaleDateString('sv-SE');
+  for (const [p, opt] of [[`/api/items/${id}/playback`], [`/api/stream/${id}/download`], [`/api/stream/${id}/direct`],
+    [`/api/items/${id}/offline`, { method: 'POST', body: { q: '720' } }], [`/api/items/${id}/offline?q=src`]]) {
+    const r = await req(p, opt);
+    assert.equal(r.status, 404, p);
+    assert.match(r.data.error, new RegExp(`hittades inte vid skanningen ${day}.*anslut disken eller flytta tillbaka filen`), p);
+    assert.doesNotMatch(r.data.error, /ny skanning/, `${p}: en ny skanning hjälper inte`);
+  }
+  // Engelska (appar med engelskt språk): samma text översatt, datumet kvar
+  const en = await fetch(B + `/api/items/${id}/playback`, { headers: { ...LAN, authorization: `Bearer ${tok}`, 'accept-language': 'en' } });
+  assert.match((await en.json()).error, new RegExp(`not found in the scan on ${day}.*connect the disk`));
+});
+
+// Smart nedladdning: ett dolt avsnitt räknades som ett av de N nästa och föll sedan bort – appen fick ett för lite
+test('smart nedladdning hoppar över ett dolt avsnitt och tar nästa i stället', async () => {
+  const follows = await import('../server/follows.js');
+  D.run('INSERT INTO follows(user_id,show_id,active,auto,added,sync) VALUES(?,?,1,0,?,3)', S.uid, S.alfa, D.now());
+  D.run('UPDATE items SET missing_since=? WHERE id=?', D.now(), S.ids[ep('Alfa', 2)]);
+  try {
+    assert.deepEqual(follows.syncPlan(S.uid).ids, [1, 3, 4].map(e => S.ids[ep('Alfa', e)]));
+  } finally {
+    D.run('UPDATE items SET missing_since=NULL WHERE id=?', S.ids[ep('Alfa', 2)]);
+    D.run('DELETE FROM follows WHERE user_id=? AND show_id=?', S.uid, S.alfa);
+  }
+});
+
 test('filerna tillbaka: samma id, och allt syns igen som förut', async () => {
   for (const rel of gone) back(rel);
   await quiet(() => scanner.scan(S.films)); await quiet(() => scanner.scan(S.shows));

@@ -559,10 +559,16 @@ function guessCharenc(file) {
 }
 
 // Filen till en film eller ett avsnitt finns inte (längre): raden saknar sökväg, eller filen är borttagen från disken
-// men raden finns kvar till nästa skanning (http/context.js fileGone, routes/playback.js)
-export const FILE_GONE = 'Filen finns inte längre – kör en ny skanning av biblioteket';
+// efter senaste skanningen (http/context.js fileGone, routes/playback.js). Flyttad eller omdöpt: en ny skanning hittar
+// den och flyttar titeln dit med sedd och framsteg (scanner.js adoptRenamed).
+export const FILE_GONE = 'Filen finns inte längre – flytta tillbaka den, eller kör en ny skanning av biblioteket om den har flyttats eller bytt namn';
+// Dold titel (items.missing_since): skanningen har redan sett att filen saknas, så en ny skanning hjälper inte – filen
+// måste komma tillbaka. {date} = dagen då skanningen inte hittade den (ÅÅÅÅ-MM-DD, samma på svenska och engelska).
+export const FILE_MISSING = 'Filen hittades inte vid skanningen {date} – anslut disken eller flytta tillbaka filen, så kommer titeln tillbaka';
+/** Beskedet när filen till titeln it inte finns: dold titel (missing_since) eller fil som försvunnit efter skanningen */
+export const goneText = (it) => it?.missing_since ? FILE_MISSING.replace('{date}', new Date(it.missing_since * 1000).toLocaleDateString('sv-SE')) : FILE_GONE;
 // ffmpeg dog direkt flera gånger: oftast en trasig fil, men filen kan också ha tagits bort mitt i uppspelningen
-const ffmpegFailed = (res, it) => it.path && fs.existsSync(it.path) ? fail(res, 500, 'ffmpeg misslyckades – se serverloggen') : fail(res, 404, FILE_GONE);
+const ffmpegFailed = (res, it) => it.path && fs.existsSync(it.path) ? fail(res, 500, 'ffmpeg misslyckades – se serverloggen') : fail(res, 404, goneText(it));
 
 // ---------------- direktuppspelning ----------------
 // Snabbstart (server/prestart.js, kopplas in av app.js): direct serverar början/slutet ur startcachen medan
@@ -572,12 +578,12 @@ export const fastStart = { direct: null, input: null, seekable: null };
 export function serveDirect(req, res, it, through = null) {
   const type = MIME[path.extname(it.path).toLowerCase()] || 'application/octet-stream';
   if (fastStart.direct?.(req, res, it, type, through)) return;
-  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, FILE_GONE); }
+  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, goneText(it)); }
   streamFile(req, res, it.path, st.size, { 'Content-Type': type, 'Cache-Control': 'no-store' }, { through });
 }
 
 export function serveDownload(req, res, it) {
-  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, FILE_GONE); }
+  let st; try { st = fs.statSync(it.path); } catch { return fail(res, 404, goneText(it)); }
   streamFile(req, res, it.path, st.size, { 'Content-Type': 'application/octet-stream',
     'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(path.basename(it.path))}` }, { ranges: false });
 }

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { all, run, later, get, now, tx, getSetting, IMAGES } from '../db.js';
 import { send, readJson, fail, streamFile, MIME, clientIp, syncAt } from '../util.js';
 import { audit, createSession } from '../auth.js';
-import { scan, removeImages, status as scanStatus, refreshItem, extractThumb, tmdbSearch, tmdb, hasTmdb, forgetFolder, parseMovie, matchQuery } from '../scanner.js';
+import { scan, removeImages, status as scanStatus, missingKeepDays, refreshItem, extractThumb, tmdbSearch, tmdb, hasTmdb, forgetFolder, parseMovie, matchQuery } from '../scanner.js';
 import { titleHints } from '../match.js';
 import { rootsOf, setRoots, nested, MAX_ROOTS, relOf, libraryView } from '../libpaths.js';
 import { imageFile, seasonPosters, hasLocal } from '../localmeta.js';
@@ -294,6 +294,10 @@ route('GET', '/api/items/:id', user, (c) => {
   if (it.tagline) out.tagline = it.tagline;
   if (it.logo) out.logo = true;
   if (it.original_title) out.originalTitle = it.original_title;
+  // Dold titel (nytt fält, bara när filen saknas): skanningen hittade inte filen (items.missing_since, scanner.js). Den
+  // öppnas ändå från en gammal länk, ett bokmärke eller en app – webben och apparna visar då att filen saknas i stället
+  // för Spela. since = när skanningen inte hittade den, until = när titeln tas bort (Unix-sekunder; serie = alla avsnitt saknas).
+  if (it.missing_since) out.missing = { since: it.missing_since, until: it.missing_since + missingKeepDays() * 86400 };
   out.inWatchlist = !!get('SELECT 1 FROM watchlist WHERE user_id=? AND item_id=?', uid, it.kind === 'episode' ? it.parent_id : it.id);
   Object.assign(out, titleExtras(c.user, it)); // rollista och trailers
   if (it.collection_id) {

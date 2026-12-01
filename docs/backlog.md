@@ -16,7 +16,7 @@ Teamets arbetslista. Här står vad som pågår, vad som står näst på tur och
 Underlag: [jamforelse.md](jamforelse.md), [funktioner.md](funktioner.md), [testat.md](testat.md),
 [CHANGELOG.md](../CHANGELOG.md) och avsnittet *Testat och otestat* i [README.md](../README.md).
 
-Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiven* i CHANGELOG).
+Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiven* i CHANGELOG).
 
 ## Pågår
 
@@ -24,9 +24,95 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-*(tom – nästa granskning fyller på)*
+### 1. En låt som misslyckas tar bort hela det nedladdade albumet (iPhone och Android)
+
+- **Vad:** iPhone-appen: `fileFailed` i `apps/apple/Shared/OfflineAudio.swift` anropar `drop(p)`, som avbryter alla
+  låtar och raderar filerna som redan är klara. Android-appen: `poll` i `OfflineAudio.kt` gör samma sak när en fil får
+  `STATUS_FAILED` (*Avbryts eller misslyckas en tas alla bort*). Kontrollerat i koden, inte provat på enhet. Expo-appen:
+  kontrollera först.
+- **Varför:** albumen laddas ner inför bilresan, ofta på mobilnät eller ett glest wifi. Ett avbrott på låt 14 av 15 ger
+  i dag inget album alls och ett felmeddelande, och allt måste hämtas om.
+- **Filer:** `apps/apple/Shared/OfflineAudio.swift`, `apps/apple/Shared/MusicOfflineCore.swift`,
+  `apps/automotive/app/src/main/java/net/braxhn/tv/OfflineAudio.kt`, `MusicOfflineCore.kt`, `apps/expo/src/offline.ts`.
+- **Klart när:** en misslyckad låt provas igen några gånger, och går den ändå inte behålls albumet med de låtar som
+  finns (*12 av 13 låtar*, med *Försök igen*) – samma regel i alla tre appar, med test av kärnan. Ljudböcker kan
+  behålla regeln att allt eller inget sparas.
+
+### 2. Blanda en serie i apparna
+
+- **Vad:** webben har *🔀 Blanda* för serier och säsonger sedan 1.5.2, men ingen app skickar `?shuffle=` eller
+  `shuffle: true` i framsteget (kontrollerat i koden: inget i `apps/`). Servern och regeln finns redan
+  (`server/serieshuffle.js`, `docs/api.md`).
+- **Varför:** barnen tittar på Google TV, Apple TV och iPaden, och blandade avsnitt av en favoritserie är bland det
+  vanligaste de vill. Plex och Jellyfin har Blanda för serier i sina TV-appar.
+- **Filer:** Android-appen (`MainActivity.kt`, `PlayerScreen.kt`), `apps/apple/Shared/Views.swift` och `Player.swift`,
+  `apps/expo/src/`; `test/contracts/apps.json`.
+- **Klart när:** seriesidan i varje app har *Blanda* (hela serien och säsongen), nästa avsnitt följer den blandade
+  ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
+
+### 3. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
+
+- **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
+  smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
+  `Views.swift`), artistsidor, egna spellistor (`/api/music/playlists` används inte) och att starta låtradio
+  (`POST /api/music/radio`; appen fortsätter bara en radio som startats i webben). Kontrollerat i koden.
+- **Varför:** iPhone är familjens vanligaste telefon. Nu när appen spelar, laddar ner och visar låttexter är det att
+  hitta musiken som fattas – det Plexamp är bra på. Expo-appen har spellistor, sökning och radio och kan vara förebild.
+- **Filer:** `apps/apple/Shared/Music.swift`, `Views.swift`, `apps/apple/Tests/`, `test/contracts/apps.json`.
+- **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
+  kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
+
+### 4. Ladda ner spellistor
+
+- **Vad:** det finns `GET /api/music/albums/:aid/offline` men ingen motsvarighet för spellistor (kontrollerat bland
+  routerna i `server/routes/music.js`), så apparna och webbens *Spara offline* kan bara ladda ner hela album.
+- **Varför:** inför en resa gör man en spellista; Plexamp och Spotify laddar ner spellistor. Det är det som saknas för
+  att nedladdad musik ska räcka i bilen.
+- **Filer:** `server/routes/music.js`, apparnas `MusicOfflineCore` (iPhone, Android), `apps/expo/src/offlinecore.ts`,
+  `web/js/views/downloads.js`, `docs/api.md`, `test/contracts/apps.json`.
+- **Klart när:** `GET /api/music/playlists/:pid/offline` finns (samma svar som albumets, med dolda låtar borttagna), en
+  låt som finns i flera nedladdningar sparas en gång, och knappen finns i apparna och webben med test.
+
+### 5. Webbens nedladdade musik: lyssningar, låsskärm och sovtimer
+
+- **Vad:** *Nedladdat* i webben spelar ett album i en egen enkel spelare (`openPlayer`/`playAlbum` i
+  `web/js/views/downloads.js`: `<audio controls>` och en låtlista). Kontrollerat i Chrome 390×844 utan nät: albumet
+  spelar. Men lyssningarna lämnas aldrig in (`/api/music/plays` används inte i webben, apparna gör det), spelaren har
+  ingen `mediaSession` (nästa/föregående på telefonens låsskärm och i hörlurarna) och ingen sovtimer.
+- **Varför:** webbappen på telefonen är familjens sätt att lyssna offline på en Android-telefon utan appen; där syns
+  det tydligast att låsskärmen bara har spela/paus och att lyssningarna saknas i historiken och smarta listor.
+- **Filer:** `web/js/views/downloads.js`, `web/js/offline.js` (kön för lyssningar som skickas när nätet kommer
+  tillbaka), `web/sw.js`; förebild Expo-appens `addListen` i `apps/expo/src/offlinecore.ts`.
+- **Klart när:** lyssningar utan nät sparas och lämnas in när servern svarar (samma regler som apparna: 30 s, 60
+  dygn), låsskärmen har nästa/föregående, sovtimern finns, och det provas i `test/offline-web.test.js` i Chrome.
+
+### 6. TV-läge: fokus stannar i minispelaren efter en länk därifrån
+
+- **Vad:** med `?tv=1` och en ljudbok i minispelaren: pil ned till minispelarens länk (`#martist`, bokens författare)
+  och Enter öppnar `#/book/1`, men fokus står kvar på länken i minispelaren i stället för på *▶ Lyssna*. Kontrollerat
+  i Chrome 1920×1080 (en film från startsidan får däremot fokus på *Fortsätt från*). Kontrollera först om samma sak
+  gäller musikens länkar.
+- **Varför:** med fjärrkontroll ser det ut som att ingenting hände, och nästa Enter gör ingenting.
+- **Filer:** `web/js/router.js` (fokus efter `route()`), `web/js/ui/spatial.js`, `web/js/audio.js`.
+- **Klart när:** fokus hamnar på sidans första knapp efter en länk från minispelaren, provat med pilar och Enter i
+  `test/web-spatial.test.js`.
 
 ## Idéer
+**Från granskningen 2026-12-01 (backlogg; Chrome 153 mot testservern, sv, 1280×800, 390×844 och `?tv=1`)**
+- Borttaget ur listan ovan som redan gjort: menyn i Fortsätt titta i Android-appen (`WatchMenuCore.kt`, 1.5.3) och
+  apparnas kort *Nästa avsnitt* med avsnittets namn (`NextCardCore.kt`, `NextCore.swift`).
+- Kontrollerat utan fel: ett dolt avsnitt försvinner ur seriesidan, sökningen och Fortsätt titta, som i stället visar
+  nästa avsnitt (S01E03); automatisk uppspelning i TV-läge går S01E01 → S01E03 → S02E01; en dold film syns inte i
+  hemmet, sökningen eller biblioteket; en dold låt försvinner ur albumet (*2 låtar*), och efter omladdning hoppar kön
+  över den. Låttexten (egen .lrc) markerar rätt rad i 390×844, musikens och videons sovtimer har sina val, och
+  videospelarens knappar ryms i 390 px. Inga konsolfel utöver Cast-skriptet över http och `trickplay` 404.
+- iPhone-, iPad-, Apple TV- och Android-appens titelsida för en dold titel (filen saknas): servern skickar
+  `missing: { since, until }` i `GET /api/items/:id` (`docs/api.md`), men apparna visar Spela och Ladda ner som förut
+  och får felet först vid start (nu med rätt råd). Webben och Expo-appen visar raden (`goneBox`, `goneLine`); samma rad i
+  `DetailView.swift` och `MainActivity.kt`, och fältet i `test/contracts/apps.json` när apparna läser det.
+- Android-appen har inga låttexter (inget `lyrics` i `apps/automotive`); Expo-appen och iPhone-appen har dem. Musiken
+  bläddras i bilens och aviseringens mediaspelare (`MusicService.kt`); kontrollera först om telefonen har en egen
+  musikvy, annars är det Expo-appen eller Symfonium som gäller där.
 **Från arbetspasset 2026-12-01 (sett men inte gjort)**
 - Prova på riktiga enheter: sovtimer för video och *Tittar du fortfarande?* i alla appar (TV-fjärrkontroller, bilen),
   nedladdad musik (iPhone, Android i bilen, Expo), låttexter (Expo, iPhone). Står under *Bara Anton kan göra*.
@@ -113,9 +199,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 **Från arbetspasset 2026-11-30 eftermiddag (sett men inte gjort)**
 - `episodes` på serier räknar specialavsnitt, medan `seasons` nu inte gör det; `watchedEpisodes` och sedd/osedd räknas på
   samma avsnitt, så en ändring påverkar när en serie räknas som sedd – beslut behövs (`server/http/context.js`).
-- Android-appen har ingen meny för filmer och avsnitt i Fortsätt titta – bara *Markera sedd/osedd* på titelsidan
-  (iOS-appen har den nu, se CHANGELOG). `ListenMenuCore.kt` kan utökas med `/api/items/:id/watched` och `/continue` som
-  `ListenMenuCore.swift` (`kind: .item`).
 - Speltid: webben visar sluttid även före start (*Slutar 23:40 om du börjar nu*), apparna bara när titeln är påbörjad
   (`RuntimeCore.swift`/`RuntimeCore.kt` `info`). Fråga Anton om apparna ska göra som webben.
 - `episodes` i titellistorna räknar specialavsnitten med (som `watchedEpisodes` och `watched`), men seriesidorna räknar
@@ -132,7 +215,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   20:e sekund (`server/sonic.js` `index()`), så nyss analyserade låtar saknas en stund.
 - Startsidan: en barnprofil som bara får se en series specialavsnitt får inget förslag (`/api/home`, kontrollen av
   vanliga säsonger tar inte hänsyn till åldersgränsen), men seriesidan föreslår specialavsnittet.
-- Apparna kan få Blanda en serie genom att skicka `?shuffle=` och `shuffle: true` i framsteget (`docs/api.md`).
 
 **Från arbetspasset 2026-11-29 kväll (sett men inte gjort)**
 - "Spela på…": servern kunde skicka en händelse när en enhet ansluter eller kopplar ner (`server/remote.js`), så att
@@ -142,8 +224,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   `checkScreen` i `web/js/offline.js` har ingen tidsgräns när servern inte svarar.
 - Ljudbokens feed-omslag (`/api/feeds/:token/cover/:file` i `server/routes/books.js`) strömmar utan felkontroll:
   försvinner filen avbryts svaret efter `200` i stället för 404.
-- Apparna: knappen *Nästa avsnitt* vid eftertexterna säger troligen inte vilket avsnitt (webben gör det nu) –
-  kontrollera först i `apps/`.
 
 **Från genomgången 2026-11-29 (backlogg, sett i koden men inte gjort)**
 - "Spela på…": en utloggad enhet försvinner redan direkt när inloggningen tas bort med `endSessions` (SSE-anslutningen
@@ -258,6 +338,18 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 - 2026-12-01: En servermodul som importeras utan `CONFIG_DIR` utanför `node --test` rör inte längre `/config` (förut
   en rad under *Idéer*), samma gren: bara `server/index.js` får `/config` utan att den anges (`server/configdir.js`),
   annars stoppar `db.js`/`logs.js` innan något skrivs (`test/hygiene.test.js`).
+
+- 2026-12-01: En dold titel (filen saknas) ser inte längre spelbar ut (förut punkt 1 i *Näst på tur*), gren
+  `team/dold-titel-2026-12-01`. `GET /api/items/:id` har `missing: { since, until }`; webbens och Expo-appens titelsida
+  visar *Filen hittades inte vid senaste skanningen … – anslut disken eller flytta tillbaka filen. Titeln och det du sett
+  finns kvar i X dagar till.* i stället för Spela, Spela på…, Spara offline och Ladda ner; uppspelning, nedladdning och
+  offline ger samma råd (`goneText` i `server/stream.js`), och en fil som försvunnit efter skanningen får *flytta tillbaka
+  den, eller kör en ny skanning om den har flyttats eller bytt namn* (`test/scan-missing.test.js`, Chrome 1280×800 och
+  390×844). Två rader från *Idéer*: Smart nedladdning räknar inte dolda avsnitt (`syncPlan` i `follows.js`). Den ensamma
+  ljudboken vars mapp saknas döljs fortfarande inte, med flit: skyddet *inga ljudböcker hittades* (`deletionBlocked` i
+  `audiobooks.js`, samma som för filmer i `util.js`) gäller en tom eller omonterad biblioteksmapp, och att dölja allt där
+  skulle efter `missing_keep_days` ta bort hela biblioteket med position och bokmärken. Ett bättre besked i spelaren
+  hjälper inte heller: webbens ljudspelare visar inte serverns feltext för en ljudfil.
 - 2026-12-01: En låst databas fryser inte längre servern (förut punkt 4 i *Näst på tur*), gren
   `team/server-las-2026-12-01`. Kort `busy_timeout` (100 ms) när servern svarar, och framsteg, lyssningar, skärmtid och
   statistik köas (`later` i `server/db.js`) och skrivs när låset släpper. Ett annat program höll skrivlåset i 4 s:

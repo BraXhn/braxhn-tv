@@ -452,5 +452,11 @@ const EN: Record<string, string> = {
   "Text från LRCLIB": "Lyrics from LRCLIB",
   "Kunde inte hämta låttexten. Kontrollera nätet och försök igen.": "Couldn't fetch the lyrics. Check the connection and try again.",
   "Spola hit": "Skip to here",
+  // screens/Item.tsx och lengthcore.ts goneLine: dold titel (filen saknas)
+  "Filen saknas": "The file is missing",
+  "Filen hittades inte vid senaste skanningen {date} – anslut disken eller flytta tillbaka filen.": "The file was not found in the latest scan on {date} – connect the disk or move the file back.",
+  "Titeln och det du sett finns kvar i 1 dag till.": "The title and what you have watched are kept for 1 more day.",
+  "Titeln och det du sett finns kvar i {n} dagar till.": "The title and what you have watched are kept for {n} more days.",
+  "Titeln tas bort vid nästa skanning om filen inte kommer tillbaka.": "The title is removed at the next scan if the file does not come back.",
 };
 export default EN;

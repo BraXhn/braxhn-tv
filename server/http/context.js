@@ -334,14 +334,16 @@ function present(p, ms = 1000) {
     fs.promises.stat(p).then(() => true, e => e.code !== 'ENOENT' && e.code !== 'ENOTDIR').then(ok => { clearTimeout(t); resolve(ok); });
   });
 }
-/** Varför filen till titeln inte kan spelas (FILE_GONE/FOLDER_GONE), eller null när den finns */
+/** Varför filen till titeln inte kan spelas (FILE_GONE/FOLDER_GONE, eller FILE_MISSING för en dold titel), eller null
+ *  när den finns. En dold titel vars fil är tillbaka (disken ansluten igen, före nästa skanning) spelas som vanligt. */
 export async function fileGone(it) {
-  if (!it?.path) return FILE_GONE;
+  if (!it?.path) return st.goneText(it);
   // Startcachen har titeln: uppspelningen kan börja ur den medan disken sover (prestart.js), så frågan till disken väntar
   if (pre.cached(it)) return null;
   if (await present(it.path)) return null;
   const lib = get('SELECT * FROM libraries WHERE id=?', it.library_id);
   const root = lib && rootOf(rootsOf(lib), it.path);
+  if (it.missing_since) return st.goneText(it);
   return root && !(await present(root)) ? FOLDER_GONE : FILE_GONE;
 }
 // Strömmar som läser originalfilen: en rad utan sökväg ger 404 i stället för ett internt fel
@@ -353,7 +355,7 @@ export const mediaItem = (c) => {
   if (!allowedFor(c.user.id, it)) { fail(c.res, 403, 'Inte tillgänglig i den här profilen'); return null; }
   if (c.req.url.includes('/api/stream/')) {
     const p = c.req.url.split('?')[0];
-    if (!it.path && NEEDS_FILE.test(p)) { fail(c.res, 404, FILE_GONE); return null; }
+    if (!it.path && NEEDS_FILE.test(p)) { fail(c.res, 404, st.goneText(it)); return null; }
     // Nedladdning (originalfilen och offline-filen) kräver rättigheten (perms.js)
     if (/\/(offline-file|download)$/.test(p) && !canDownload(c.user.id)) { fail(c.res, 403, 'Ditt konto får inte ladda ner'); return null; }
     // Kvalitetstak utanför hemmet per användare: strömmar över taket nekas även om klienten ber om dem direkt

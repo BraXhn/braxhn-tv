@@ -17,7 +17,7 @@ const MEDIA = path.join(ROOT, 'media'), CONFIG = path.join(ROOT, 'config');
 const PORT = await freePort();
 const B = `http://127.0.0.1:${PORT}`;
 const PW = 'Testlösen-2026!';
-const GONE = 'Filen finns inte längre – kör en ny skanning av biblioteket';
+const GONE = 'Filen finns inte längre – flytta tillbaka den, eller kör en ny skanning av biblioteket om den har flyttats eller bytt namn';
 const FOLDER = 'Mappen med filen går inte att nå just nu – kontrollera att disken är ansluten och försök igen';
 let srv, token = '';
 const S = {};

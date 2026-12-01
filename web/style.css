@@ -962,6 +962,9 @@ a.calrow:hover,a.calrow:focus-visible{background:var(--bg2)}
 .calday a.calrow:hover,.calday a.calrow:focus-visible{background:var(--bg)}
 .art .calwhen{left:0;right:auto;border-radius:0 0 4px 0;font-size:.6875rem;font-weight:700}
 .missing{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+/* Dold titel: filen saknas (views/item.js goneBox) */
+.gonebox{margin:12px 0;padding:10px 14px;border:1px solid rgba(255,200,87,.35);background:rgba(255,200,87,.08);border-radius:var(--r);max-width:62ch}
+.gonebox p{margin:6px 0 0;line-height:1.45}
 .cals{font-size:.8125rem}
 /* Inloggning med kod (TV) och godkännande */
 .auth.qc-login{max-width:460px;text-align:center}
