@@ -98,7 +98,8 @@ enum DownloadMigration {
 
 // MARK: - Positioner som väntar på nätet
 
-/// Position som inte kom fram till servern: skickas med at (Unix-sekunder) när nätet är tillbaka
+/// Position som inte kom fram till servern: skickas med at (Unix-sekunder) när nätet är tillbaka.
+/// shuffle: avsnittet spelades i Blanda (skickas som shuffle: true; saknas i köer sparade av äldre versioner = nej)
 struct PendingProgress: Codable, Equatable {
     let id: Int
     let position: Int64
@@ -106,6 +107,7 @@ struct PendingProgress: Codable, Equatable {
     let at: Int64
     let kind: String
     var speed: Double? = nil
+    var shuffle: Bool? = nil
 }
 
 enum ProgressQueue {
@@ -119,11 +121,13 @@ enum ProgressQueue {
 
     /// En post per titel (och slag), den senaste gäller. Kön står i den ordning positionerna sparades. now = när
     /// positionen gällde: ett anrop som startade före en position som redan sparats ersätter inte den nyare.
+    /// shuffle: spelat i Blanda (bara filmer och avsnitt, kind == item).
     static func record(_ list: [PendingProgress], id: Int, position: Double, duration: Double, kind: String,
-                       speed: Double? = nil, now: Date) -> [PendingProgress] {
+                       speed: Double? = nil, shuffle: Bool = false, now: Date) -> [PendingProgress] {
         let at = Int64(now.timeIntervalSince1970)
         let p = PendingProgress(id: id, position: Int64(Swift.max(0, position.isFinite ? position : 0).rounded()),
-                                duration: duration > 0 && duration.isFinite ? duration : 0, at: at, kind: kind, speed: speed)
+                                duration: duration > 0 && duration.isFinite ? duration : 0, at: at, kind: kind, speed: speed,
+                                shuffle: shuffle && kind == item ? true : nil)
         if let old = list.first(where: { $0.id == id && $0.kind == kind }), old.at > p.at { return prune(list, now: now) }
         return prune(list.filter { $0.id != id || $0.kind != kind } + [p], now: now)
     }
@@ -148,6 +152,7 @@ enum ProgressQueue {
         var b: [String: Any] = ["position": p.position, "at": p.at]
         if p.kind == item, p.duration > 0 { b["duration"] = p.duration }
         if p.kind == book, let s = p.speed, s > 0 { b["speed"] = s }
+        if p.kind == item, p.shuffle == true { b["shuffle"] = true } // Blanda: rubbar inte Fortsätt titta
         return b
     }
 

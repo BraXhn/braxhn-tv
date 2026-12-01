@@ -16,8 +16,9 @@ export interface DlFile {
 }
 export interface DlSub { name: string; lang: string | null; label: string; forced: boolean }
 /** Position som sparats utan kontakt med servern: skickas med at (Unix-sekunder) när nätet är tillbaka.
- *  played = poddavsnittet lyssnades till slut (skickas som played: true). */
-export interface Pending { pos: number; at: number; dur?: number; speed?: number; played?: boolean }
+ *  played = poddavsnittet lyssnades till slut (skickas som played: true). shuffle = avsnittet spelades i Blanda
+ *  (skickas som shuffle: true, så att Fortsätt titta inte rubbas – shufflecore.ts progressBody). */
+export interface Pending { pos: number; at: number; dur?: number; speed?: number; played?: boolean; shuffle?: boolean }
 export interface Chapter { start: number; end?: number; title: string }
 export interface DlEntry {
   key: string; kind: Kind; id: number; title: string; sub: string;
@@ -285,26 +286,26 @@ export function nearEnd(e: { kind: Kind | string; duration: number }, pos: numbe
   if (e.kind === 'book') return d - pos < Math.min(30, d * 0.02);
   return false;
 }
-/** Sparar positionen i posten. sent = servern har redan fått den (inget väntar). done = slutet nått. */
-export function recordPosition(e: DlEntry, pos: number, o: { now?: number; done?: boolean; sent?: boolean; speed?: number } = {}): DlEntry {
+/** Sparar positionen i posten. sent = servern har redan fått den (inget väntar). done = slutet nått. shuffle = spelat i Blanda. */
+export function recordPosition(e: DlEntry, pos: number, o: { now?: number; done?: boolean; sent?: boolean; speed?: number; shuffle?: boolean } = {}): DlEntry {
   const now = o.now ?? Date.now(), p = Math.max(0, Math.round(pos || 0));
   if (!o.done && nearEnd(e, p)) o = { ...o, done: true }; // utläst/lyssnat: börjar om nästa gång
   const out: DlEntry = { ...e, position: o.done ? 0 : p, played: now, ...(o.speed ? { speed: o.speed } : {}) };
   if (o.done) out.finished = now;
   else if (p > 0) delete out.finished; // lyssnar/tittar igen: börjar där, inte om från början
   if (o.sent) out.pending = null;
-  else out.pending = { pos: o.done ? e.duration || p : p, at: Math.floor(now / 1000), ...(e.duration ? { dur: e.duration } : {}), ...(e.kind === 'book' ? { speed: o.speed || e.speed || 1 } : {}), ...(e.kind === 'podcast' && o.done ? { played: true } : {}) };
+  else out.pending = { pos: o.done ? e.duration || p : p, at: Math.floor(now / 1000), ...(e.duration ? { dur: e.duration } : {}), ...(e.kind === 'book' ? { speed: o.speed || e.speed || 1 } : {}), ...(e.kind === 'podcast' && o.done ? { played: true } : {}), ...(o.shuffle && isVideo(e) ? { shuffle: true } : {}) };
   return out;
 }
 /** Anropet som skickar en väntande position (servern behåller ett senare framsteg från en annan enhet) */
-export function progressRequest(e: DlEntry): { path: string; body: Record<string, number> } | null {
+export function progressRequest(e: DlEntry): { path: string; body: Record<string, number | boolean> } | null {
   const p = e.pending;
   if (!p) return null;
   if (e.kind === 'book') return { path: `/api/audiobooks/book/${e.id}/progress`, body: { position: p.pos, speed: p.speed || 1, at: p.at } };
   // Poddavsnittet: servern räknar det som lyssnat när under 45 s är kvar, eller när played skickas (slutet nått)
   if (e.kind === 'podcast') return { path: `/api/podcasts/episodes/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.played ? { played: 1 } : {}) } };
   if (e.kind === 'album') return null; // musik har ingen position – lyssningarna lämnas in för sig (listenRequest)
-  return { path: `/api/items/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.dur ? { duration: p.dur } : {}) } };
+  return { path: `/api/items/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.dur ? { duration: p.dur } : {}), ...(p.shuffle ? { shuffle: true } : {}) } };
 }
 /** Efter att positionen skickats: klart (eller titeln finns inte/får inte ses längre) tar bort den – om ingen ny har sparats under tiden */
 export function ackSent(e: DlEntry, sent: Pending, status: number): DlEntry {

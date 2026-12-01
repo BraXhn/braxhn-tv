@@ -64,15 +64,9 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
   bläddras i bilens och aviseringens mediaspelare (`MusicService.kt`); kontrollera först om telefonen har en egen
   musikvy, annars är det Expo-appen eller Symfonium som gäller där.
 **Från arbetspasset 2026-12-01 (sett men inte gjort)**
-- Blanda: spelas ett avsnitt som redan setts eller påbörjats i vanlig ordning i en blandning skriver framsteget över
-  markeringen (`shuffled=excluded.shuffled` i `POST /api/items/:id/progress`, `server/routes/library.js`). Uppmätt i
-  `test/serieshuffle.test.js`-servern: S1E1 sett, sedan hela serien blandad och spelad halvvägs → serien försvinner ur
-  *Fortsätt titta* (S1E1 räknas inte längre som sett i vanlig ordning), och ett vanligt påbörjat avsnitt som spelas i
-  Blanda försvinner också. Gäller webben och apparna. Kontrollera först vad som ska gälla (behåll `shuffled=0` och
-  den vanliga positionen när raden redan var vanlig?).
-- Blanda i apparna: en position som köas utan nät (Expo `savePosition`, iOS `PendingPositions`, Android
-  `OfflineSync.savePosition`) skickas senare utan `shuffle: true`, så ett blandat avsnitt kan hamna i Fortsätt titta
-  när nätet kommer tillbaka.
+- Blanda i Expo-appen: tittar man på ett nedladdat avsnitt i Blanda utan nät tar *nästa* det som står näst bland de
+  nedladdade i vanlig ordning (`off.nextLocalEpisode` i `screens/Player.tsx`), och det spelas sedan utan nyckel. Ska
+  blandningen följa med utan nät (ordningen kan räknas i appen ur nyckeln, `server/shufflecore.js`)?
 - Prova Blanda på riktiga enheter (Google TV med fjärrkontrollen, Apple TV, iPhone, Expo): knapparna, nästa avsnitt
   genom en hel säsong och att Fortsätt titta står kvar.
 - Prova på riktiga enheter: sovtimer för video och *Tittar du fortfarande?* i alla appar (TV-fjärrkontroller, bilen),
@@ -285,6 +279,10 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ej utgiven
+- 2026-12-01: Blanda rubbar inte det man sett eller påbörjat i vanlig ordning (förut två punkter under *Idéer*), gren
+  `team/blanda-framsteg-2026-12-01`: en vanlig rad i `progress` blir aldrig blandad och Blanda flyttar inte dess
+  position, och apparnas kö utan nät bär `shuffle: true`. `test/serieshuffle.test.js` (föll före), Expo-, iOS- och
+  Android-kärnorna med test.
 - 2026-12-01: Blanda en serie i apparna (förut punkt 1 i *Näst på tur*), gren `team/blanda-appar-2026-12-01`: *Blanda*
   och *Blanda säsongen* på seriesidan i Expo-, iPhone/iPad/Apple TV- och Android-appen, nästa avsnitt med
   `?shuffle=<nyckel>` och framsteget med `shuffle: true`. Rena kärnor `shufflecore.ts`, `ShuffleCore.swift` (XCTest)

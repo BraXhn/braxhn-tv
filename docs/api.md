@@ -627,6 +627,8 @@ servern utan räknas fram ur en blandnyckel som klienten skickar med.
   Avsnitt utanför profilens åldersgräns eller bibliotek kommer aldrig med.
 - `POST /api/items/:id/progress` tar `shuffle: true` (valfritt): framsteget sparas som vanligt (sedd räknas), men räknas
   inte i *Fortsätt titta* i `/api/home` eller i seriens `next`. Ett vanligt framsteg för avsnittet tar bort markeringen.
+  Har avsnittet redan setts eller påbörjats i vanlig ordning ändrar `shuffle: true` inte raden (positionen och tiden står
+  kvar); ses avsnittet klart blir det sett som vanligt. Positioner som köats utan nät skickas med `at` och `shuffle: true`.
 - `GET /api/libraries/:id/shuffle` och `GET /api/custom-collections/:cid/shuffle` har `shuffle` när titeln är en serie
   (inte med `filter=unwatched`/`inprogress`). Äldre appar som inte läser fältet fungerar som förut (nästa i ordning).
 - Webben skickar nyckeln vidare till nästa avsnitt (`goNext` i `web/js/player/video.js`) och till Chromecasts kö.

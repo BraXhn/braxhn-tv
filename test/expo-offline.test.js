@@ -85,6 +85,22 @@ test('poddavsnitt: positionen utan nät skickas med at, slutet som lyssnat', { s
   assert.equal(c.recordPosition(e, 2950, { now }).finished, undefined, '50 s kvar: inte lyssnat');
 });
 
+// Blanda (shufflecore.ts queuedShuffle): en position från ett avsnitt i en blandning skickas senare med shuffle: true,
+// så att servern inte lägger det slumpade avsnittet i Fortsätt titta. Förut föll flaggan bort i kön.
+test('avsnitt i Blanda: den köade positionen skickas med shuffle', { skip }, () => {
+  const now = Date.UTC(2026, 11, 1, 18, 0, 0);
+  const e = { ...c.videoEntry(ep(3), '720', now), state: 'done' };
+  const mixed = c.recordPosition(e, 300, { now, shuffle: true });
+  assert.equal(mixed.pending.shuffle, true);
+  assert.deepEqual(c.progressRequest(mixed), { path: '/api/items/103/progress', body: { position: 300, at: now / 1000, duration: 1500, shuffle: true } });
+  const plain = c.recordPosition(e, 300, { now });
+  assert.deepEqual(c.progressRequest(plain).body, { position: 300, at: now / 1000, duration: 1500 }, 'vanlig ordning: inget shuffle-fält');
+  assert.equal(c.recordPosition(mixed, 400, { now: now + 1000 }).pending.shuffle, undefined, 'senaste positionen avgör');
+  assert.equal(c.recordPosition(e, 1500, { now, shuffle: true, done: true }).pending.shuffle, true, 'sett klart i Blanda');
+  assert.equal(c.ackSent(mixed, mixed.pending, 200).pending, null, 'skickad: borta');
+  assert.equal(c.recordPosition(c.podEpisodeEntry(pod), 10, { now, shuffle: true }).pending.shuffle, undefined, 'bara film och avsnitt');
+});
+
 test('nedladdat tal: var det börjar (vald plats, serverns position, telefonens)', { skip }, () => {
   const e = { ...c.podEpisodeEntry(pod), state: 'done' };
   assert.equal(c.spokenStartAt(e, null), 600, 'utan nät: telefonens position');

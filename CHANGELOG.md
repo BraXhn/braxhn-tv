@@ -1,6 +1,19 @@
 # Ändringar
 
 ## Ej utgiven
+- **Blanda rubbar inte längre det man sett eller påbörjat i vanlig ordning.** Kom ett avsnitt som redan setts eller
+  påbörjats i en blandning skrev framsteget över den vanliga markeringen: S1E1 sett, sedan serien blandad och S1E1
+  spelad halvvägs – och serien försvann ur *Fortsätt titta* (seriesidans *Fortsätt* gick tillbaka till början). Nu
+  står en vanlig rad kvar: Blanda ändrar inte positionen eller tiden (en blandad uppspelning börjar från början och
+  skulle annars dra tillbaka platsen man kommit till, eller lägga serien först i raden), men ses avsnittet klart i Blanda
+  räknas det som sett. Avsnitt man bara tittat in i (under 2 minuter) eller inte sett räknas som förut. Gäller webben och
+  alla appar (`POST /api/items/:id/progress`). Dessutom skickas en position som sparats utan nät under Blanda nu med
+  `shuffle: true` när nätet är tillbaka (Expo `savePosition`, iPhone/iPad `PendingPositions`, Android
+  `OfflineSync.savePosition`); förut kom den fram som vanlig och kunde lägga det slumpade avsnittet i *Fortsätt titta*.
+  Utan svar från servern gäller nyckeln spelaren startades med. Test: `test/serieshuffle.test.js` (föll före rättningen),
+  `test/expo-offline.test.js`, `test/expo-shuffle.test.js`, XCTest `ShuffleCoreTests`, JVM `ShuffleCoreTest.kt` (kört
+  fristående här: 6 av 6, `OfflineCoreTest` 27 av 27), `test/apple-shuffle.test.js`, `test/android-shuffle.test.js`.
+  Swift är inte byggt här.
 - **Blanda en serie i apparna (Expo, iPhone/iPad/Apple TV och Android/Google TV).** Webben har haft *🔀 Blanda* för
   serier sedan 1.5.2, men apparna skickade aldrig blandnyckeln. Nu har seriesidan i varje app *Blanda* (hela serien,
   när den har mer än ett avsnitt) och *Blanda säsongen* (när serien har flera säsonger och säsongen mer än ett avsnitt),

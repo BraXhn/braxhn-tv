@@ -23,7 +23,7 @@ test('ren kärna: ShuffleCore.swift använder bara Foundation och provas i CoreT
   assert.deepEqual([...core.matchAll(/^import (\w+)/gm)].map((m) => m[1]), ['Foundation']);
   assert.match(read('apps', 'apple', 'project.yml'), /CoreTests:[\s\S]*- path: Shared\/ShuffleCore\.swift/);
   const tests = read('apps', 'apple', 'Tests', 'ShuffleCoreTests.swift');
-  for (const n of ['testKnapparnaSomWebben', 'testAdresserna', 'testStarten', 'testBaraNarServernFoljdeNyckeln', 'testFramsteget']) assert.match(tests, new RegExp(`func ${n}\\(`));
+  for (const n of ['testKnapparnaSomWebben', 'testAdresserna', 'testStarten', 'testBaraNarServernFoljdeNyckeln', 'testFramsteget', 'testSpelarenUtanSvar', 'testKoadPositionBarBlanda']) assert.match(tests, new RegExp(`func ${n}\\(`));
   // Samma regler som Expo-appen: knapparna som webben, nyckeln bara när servern följde den, längsta nyckel 64
   assert.match(core, /Buttons\(show: all\.count > 1, season: inSeason > 1 && Set\(all\)\.count > 1\)/);
   assert.match(core, /kind == "episode" && isKey\(shuffle\)/);
@@ -45,7 +45,9 @@ test('spelaren: titeln med ?shuffle=, nästa avsnitt i samma spelare, shuffle: t
   assert.match(player, /model\.get\("\/api\/items\/\\\(itemId\)", ShuffleCore\.itemQuery\(shuffle\)\)/, 'nedladdad titel');
   assert.match(player, /let iq = ShuffleCore\.itemQuery\(shuffle\)[^\n]*\n\s*let itemTask = Task \{ \[model\] \(\) async throws -> MediaItem in try await model\.get\("\/api\/items\/\\\(itemId\)", iq\) \}/);
   assert.ok(!/model\.get\("\/api\/items\/\\\(itemId\)"\)/.test(player), 'ingen hämtning av titeln utan nyckeln');
-  assert.match(player, /private var shuffled: Bool \{ ShuffleCore\.active\(kind: item\?\.kind, shuffle: item\?\.shuffle\) \}/);
+  // Utan svar från servern (nedladdat utan nät) gäller nyckeln spelaren startades med (ShuffleCore.playing)
+  assert.match(player, /private var shuffled: Bool \{ ShuffleCore\.playing\(kind: item\?\.kind, shuffle: item\?\.shuffle, key: shuffle\) \}/);
+  assert.match(core, /kind != nil \? active\(kind: kind, shuffle: shuffle\) : isKey\(key\)/);
   const calls = [...player.matchAll(/model\.reportProgress\(([^)]*)/g)].map((m) => m[1]);
   assert.equal(calls.length, 4);
   for (const c of calls) assert.match(c, /shuffle: shuffled/, c);
@@ -55,6 +57,12 @@ test('spelaren: titeln med ?shuffle=, nästa avsnitt i samma spelare, shuffle: t
   assert.match(model, /func reportProgress\(id: Int, position: Double, duration: Double, shuffle: Bool = false,/);
   assert.match(model, /duration: duration, shuffle: shuffle, noAnswer: noAnswer\)/);
   assert.match(offline, /ShuffleCore\.mark\(&body, shuffled: shuffle && kind == ProgressQueue\.item\)/);
+  // Kom framsteget inte fram sparas flaggan i kön och skickas med senare (förut föll den bort)
+  assert.match(offline, /speed: kind == ProgressQueue\.book \? speed : nil, shuffle: shuffle, now: started\)\)/);
+  const oc = shared('OfflineCore.swift');
+  assert.match(oc, /var shuffle: Bool\? = nil\n\}/, 'PendingProgress.shuffle: valfritt, äldre köer läses');
+  assert.match(oc, /shuffle: shuffle && kind == item \? true : nil\)/);
+  assert.match(oc, /if p\.kind == item, p\.shuffle == true \{ b\["shuffle"\] = true \}/);
   assert.match(shared('Models.swift'), /let prevId: Int\?\n(?:\s*\/\/\/[^\n]*\n)*\s*let shuffle: String\?/);
 });
 

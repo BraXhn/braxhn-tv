@@ -72,6 +72,19 @@ test('framsteget: shuffle: true bara i en blandning', { skip }, () => {
   assert.ok(!('shuffle' in c.progressBody(1, 2, false)), 'inget shuffle-fält alls utan blandning');
 });
 
+// Nedladdat avsnitt utan nät: positionen sparas i telefonen och skickas senare med at. Förut kom den fram utan
+// shuffle: true, och ett slumpat avsnitt rubbade då Fortsätt titta ändå (köns del provas i test/expo-offline.test.js).
+test('köad position utan nät bär med sig Blanda', { skip }, () => {
+  assert.equal(c.queuedShuffle(null, '42.1'), true, 'inget svar från servern: nyckeln spelaren startades med');
+  assert.equal(c.queuedShuffle(null, null), false);
+  assert.equal(c.queuedShuffle(null, ''), false);
+  assert.equal(c.queuedShuffle({ kind: 'episode', shuffle: '42.1' }, '42.1'), true);
+  assert.equal(c.queuedShuffle({ kind: 'episode' }, '42.1'), false, 'servern svarade utan nyckel (ogiltig, äldre server): vanlig ordning');
+  // Spelaren sparar flaggan i båda vägarna utan nät
+  const player = read('apps', 'expo', 'src', 'screens', 'Player.tsx');
+  assert.equal((player.match(/off\.savePosition\('movie', id, secs, \{ done[^}]*shuffle: queuedShuffle\(itemRef\.current, shuffleKey\)/g) || []).length, 2);
+});
+
 test('seriesidan och spelaren använder kärnan', () => {
   const item = read('apps', 'expo', 'src', 'screens', 'Item.tsx');
   const player = read('apps', 'expo', 'src', 'screens', 'Player.tsx');

@@ -66,6 +66,13 @@ enum ShuffleCore {
         kind == "episode" && isKey(shuffle)
     }
 
+    /// Framsteget i spelaren: har servern svarat på titeln gäller active. Utan svar (nedladdat avsnitt utan nät, titeln
+    /// kunde inte hämtas) gäller nyckeln spelaren startades med – annars skickas positionen senare utan flaggan och ett
+    /// slumpat avsnitt rubbar Fortsätt titta. Som Expo-appens queuedShuffle.
+    static func playing(kind: String?, shuffle: String?, key: String?) -> Bool {
+        kind != nil ? active(kind: kind, shuffle: shuffle) : isKey(key)
+    }
+
     /// Framstegets kropp: shuffle: true bara i en blandning (servern räknar det då inte i Fortsätt titta)
     static func mark(_ body: inout [String: Any], shuffled: Bool) {
         if shuffled { body["shuffle"] = true }

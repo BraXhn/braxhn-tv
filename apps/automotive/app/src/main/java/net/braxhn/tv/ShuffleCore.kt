@@ -50,6 +50,13 @@ object ShuffleCore {
      */
     fun active(kind: String?, shuffle: String?) = kind == "episode" && isKey(shuffle)
 
+    /**
+     * Framsteget i spelaren: har servern svarat på titeln gäller active. Utan svar (nedladdat avsnitt utan nät) gäller
+     * nyckeln spelaren startades med – annars sparas positionen utan flaggan och ett slumpat avsnitt rubbar Fortsätt
+     * titta när den skickas senare. Som Expo-appens queuedShuffle och iPhone-appens ShuffleCore.playing.
+     */
+    fun playing(kind: String?, shuffle: String?, key: String?) = if (kind != null) active(kind, shuffle) else isKey(key)
+
     /** Nyckeln att ge nästa avsnitt: den servern följde, annars ingen (vanlig ordning) */
     fun carry(kind: String?, shuffle: String?): String? = if (active(kind, shuffle)) shuffle else null
 

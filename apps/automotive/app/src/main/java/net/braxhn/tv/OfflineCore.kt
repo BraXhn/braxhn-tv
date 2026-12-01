@@ -19,8 +19,10 @@ import kotlin.math.roundToLong
 /**
  * Position som sparats utan kontakt med servern. at = när den sparades (Unix-sekunder), skickas med till servern.
  * kind: ProgressQueue.ITEM (film, avsnitt), BOOK (ljudbok, position i hela boken) eller POD (poddavsnitt).
+ * shuffle: avsnittet spelades i Blanda (skickas som shuffle: true, så att Fortsätt titta inte rubbas).
  */
-data class PendingProgress(val id: Int, val position: Long, val duration: Double, val at: Long, val kind: String = ProgressQueue.ITEM)
+data class PendingProgress(val id: Int, val position: Long, val duration: Double, val at: Long, val kind: String = ProgressQueue.ITEM,
+                           val shuffle: Boolean = false)
 
 object ProgressQueue {
     const val ITEM = "item"
@@ -34,10 +36,11 @@ object ProgressQueue {
     /**
      * Sparar positionen i kön: en post per titel (och slag), den senaste gäller. Kön står i den ordning positionerna
      * sparades och skickas i den ordningen. nowMs = när positionen gällde: ett anrop som startade före en position som
-     * redan sparats (och sedan inte kom fram) ersätter inte den nyare.
+     * redan sparats (och sedan inte kom fram) ersätter inte den nyare. shuffle = spelat i Blanda (bara ITEM).
      */
-    fun record(list: List<PendingProgress>, id: Int, position: Double, duration: Double, nowMs: Long, kind: String = ITEM): List<PendingProgress> {
-        val p = PendingProgress(id, max(0.0, position).roundToLong(), if (duration > 0) duration else 0.0, nowMs / 1000, kind)
+    fun record(list: List<PendingProgress>, id: Int, position: Double, duration: Double, nowMs: Long, kind: String = ITEM,
+               shuffle: Boolean = false): List<PendingProgress> {
+        val p = PendingProgress(id, max(0.0, position).roundToLong(), if (duration > 0) duration else 0.0, nowMs / 1000, kind, shuffle && kind == ITEM)
         val old = list.firstOrNull { it.id == id && it.kind == kind }
         if (old != null && old.at > p.at) return prune(list, nowMs)
         return prune(list.filter { it.id != id || it.kind != kind } + p, nowMs)
@@ -55,11 +58,13 @@ object ProgressQueue {
 
     /**
      * Kroppen i POST …/progress. Servern behåller ett senare framsteg från en annan enhet (at) för filmer, avsnitt,
-     * ljudböcker och poddavsnitt.
+     * ljudböcker och poddavsnitt. shuffle: true för ett avsnitt från Blanda (förut föll flaggan bort i kön).
      */
-    fun body(p: PendingProgress): Map<String, Number> =
-        if (p.kind == ITEM && p.duration > 0) mapOf("position" to p.position, "duration" to p.duration, "at" to p.at)
-        else mapOf("position" to p.position, "at" to p.at)
+    fun body(p: PendingProgress): Map<String, Any> {
+        val b = if (p.kind == ITEM && p.duration > 0) mapOf<String, Any>("position" to p.position, "duration" to p.duration, "at" to p.at)
+            else mapOf<String, Any>("position" to p.position, "at" to p.at)
+        return if (p.kind == ITEM && p.shuffle) b + ("shuffle" to true) else b
+    }
 
     /** Klart med posten: servern tog emot den (även som för gammal), eller titeln finns inte / får inte ses längre */
     fun finished(status: Int) = status in 200..299 || status == 403 || status == 404

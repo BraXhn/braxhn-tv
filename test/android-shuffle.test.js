@@ -22,7 +22,7 @@ test('ren kärna: ShuffleCore.kt utan Android, med JVM-test', () => {
   assert.match(core, /fun active\(kind: String\?, shuffle: String\?\) = kind == "episode" && isKey\(shuffle\)/);
   assert.match(core, /const val MAX_KEY = 64\b/);
   const t = read('apps', 'automotive', 'app', 'src', 'test', 'java', 'net', 'braxhn', 'tv', 'ShuffleCoreTest.kt');
-  for (const n of ['knapparnaSomWebben', 'adresserna', 'starten', 'baraNarServernFoljdeNyckeln']) assert.match(t, new RegExp(`@Test fun ${n}\\(`));
+  for (const n of ['knapparnaSomWebben', 'adresserna', 'starten', 'baraNarServernFoljdeNyckeln', 'spelarenUtanSvar', 'koadPositionBarBlanda']) assert.match(t, new RegExp(`@Test fun ${n}\\(`));
 });
 
 test('titelsidan: Blanda och Blanda säsongen startar spelaren med nyckeln', () => {
@@ -41,7 +41,17 @@ test('spelaren: titeln med ?shuffle=, nyckeln till nästa avsnitt och omstarten,
   assert.ok(!/Api\.get<MediaItem>\("\/api\/items\/\$\{req\.id\}"\)/.test(player), 'ingen hämtning av titeln utan nyckeln');
   assert.match(player, /onPlay\(Screen\.Play\(next, 0\.0, null, null, shuffle = ShuffleCore\.carry\(item\?\.kind, item\?\.shuffle\)\)\)/);
   assert.match(player, /skipPreroll = true, shuffle = req\.shuffle\)\)/, 'omstart (ljud, nattläge, spolning) behåller nyckeln');
-  assert.match(player, /val shuffled = ShuffleCore\.active\(item\?\.kind, item\?\.shuffle\)\n\s*val send: suspend \(\) -> Unit = \{\n\s*val r: ProgressResult\? = Api\.reportProgress\(id, pos, dur, shuffled\)/);
+  // Utan svar från servern (nedladdat utan nät) gäller nyckeln spelaren startades med, och flaggan följer med i kön
+  assert.match(player, /val shuffled = ShuffleCore\.playing\(item\?\.kind, item\?\.shuffle, req\.shuffle\)\n\s*val send: suspend \(\) -> Unit = \{\n\s*val r: ProgressResult\? = Api\.reportProgress\(id, pos, dur, shuffled\)/);
+  assert.match(player, /OfflineSync\.savePosition\(id, pos, dur, atMs = started, shuffle = shuffled\)/);
+  assert.match(kt('ShuffleCore.kt'), /fun playing\(kind: String\?, shuffle: String\?, key: String\?\) = if \(kind != null\) active\(kind, shuffle\) else isKey\(key\)/);
+  const sync = kt('OfflineSync.kt'), oc = kt('OfflineCore.kt');
+  assert.match(sync, /val s: Boolean = false\)/, 'köer från äldre versioner läses (s saknas = nej)');
+  assert.match(sync, /PendingProgress\(it\.id, it\.pos, it\.dur, it\.at, it\.k, it\.s\)/);
+  assert.match(sync, /PendingJson\(it\.id, it\.position, it\.duration, it\.at, it\.kind, it\.shuffle\)/);
+  assert.match(sync, /ProgressQueue\.record\(load\(sc\), id, position, duration, atMs, kind, shuffle\)/);
+  assert.match(sync, /is Boolean -> put\(k, v\)/);
+  assert.match(oc, /return if \(p\.kind == ITEM && p\.shuffle\) b \+ \("shuffle" to true\) else b/);
   assert.match(api, /suspend fun reportProgress\(id: Int, position: Double, duration: Double, shuffle: Boolean = false\)/);
   assert.match(api, /if \(shuffle\) put\("shuffle", true\)/);
   assert.match(api, /val shuffle: String\? = null,/);

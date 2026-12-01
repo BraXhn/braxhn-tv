@@ -74,3 +74,11 @@ export function shuffleNext(it: ShuffleItem | null | undefined): { next: Shuffle
 export function progressBody(position: number, duration: number, shuffled: boolean): { position: number; duration: number; shuffle?: true } {
   return shuffled ? { position, duration, shuffle: true } : { position, duration };
 }
+
+/**
+ * Ska en position som sparas i telefonen (nedladdat avsnitt, skickas senare med at) bära shuffle: true? Har servern
+ * svarat gäller dess svar (activeKey, som framsteget online). Utan svar (inget nät) gäller nyckeln spelaren startades med.
+ */
+export function queuedShuffle(it: ShuffleItem | null | undefined, key: string | null | undefined): boolean {
+  return it ? !!activeKey(it) : isKey(key);
+}

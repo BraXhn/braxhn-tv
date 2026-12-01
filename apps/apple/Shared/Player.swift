@@ -103,8 +103,9 @@ final class PlayerController: ObservableObject {
     /// Blanda: blandnyckeln (PlayRequest.shuffle). Titeln hämtas med ?shuffle=, så att nextId följer den blandade
     /// ordningen till nästa avsnitt i samma spelare; nyckeln gäller tills spelaren stängs (ShuffleCore)
     var shuffle: String?
-    /// Avsnittet spelas i en blandning (servern följde nyckeln): framsteget skickas med shuffle: true
-    private var shuffled: Bool { ShuffleCore.active(kind: item?.kind, shuffle: item?.shuffle) }
+    /// Avsnittet spelas i en blandning (servern följde nyckeln, eller nyckeln finns och servern har inte svarat – nedladdat
+    /// utan nät): framsteget skickas med shuffle: true, även när det sparas och skickas senare (PendingPositions)
+    private var shuffled: Bool { ShuffleCore.playing(kind: item?.kind, shuffle: item?.shuffle, key: shuffle) }
     private var pb: Playback?
     private var cues: [SubtitleCue] = []
     var subtitleOffset: Double = 0

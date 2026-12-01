@@ -28,7 +28,7 @@ import * as libfilter from '../libfilter.js';
 import * as serieshuffle from '../serieshuffle.js';
 import { sendSized } from '../imgsize.js';
 import { reqLang, subsIn } from '../i18n.js';
-import { isWatched, startedSql } from '../resume.js';
+import { isStarted, isWatched, startedSql } from '../resume.js';
 import * as photos from '../photos.js';
 import * as ebooks from '../ebooks.js';
 import * as prestart from '../prestart.js';
@@ -366,7 +366,7 @@ route('POST', '/api/items/:id/progress', user, async (c) => {
   const dur = it.duration || +duration || 0;
   const rawPos = Math.max(0, +position || 0);
   let pos = rawPos;
-  const prev = get('SELECT watched, position, updated FROM progress WHERE user_id=? AND item_id=?', c.user.id, it.id);
+  const prev = get('SELECT watched, position, updated, shuffled FROM progress WHERE user_id=? AND item_id=?', c.user.id, it.id);
   const wasWatched = !!prev?.watched;
   // at (tillägg, webbappens offline-läge): när positionen sparades (Unix-sekunder). Ett senare framsteg från en
   // annan enhet vinner – den gamla positionen skrivs då inte över. Ingen "spelas nu" eller skärmtid för det.
@@ -379,7 +379,12 @@ route('POST', '/api/items/:id/progress', user, async (c) => {
   if (wasWatched && !watched && pos < 60) pos = 0;
   // shuffle (tillägg): spelat i Blanda – sparas som shuffled och räknas inte i Fortsätt titta. Spelas avsnittet sedan
   // vanligt nollställs det. later: är databasen låst av ett annat program sparas framsteget när låset släpps (db.js)
-  later(`INSERT INTO progress(user_id,item_id,position,duration,watched,updated,shuffled) VALUES(?,?,?,?,?,?,?)
+  // Har avsnittet redan setts eller påbörjats i vanlig ordning är raden seriens Fortsätt-plats: Blanda gör den inte till
+  // blandad och flyttar inte positionen eller tiden (en blandad uppspelning börjar från början och skulle annars dra
+  // tillbaka platsen, eller lägga serien först i Fortsätt titta). Ses avsnittet klart i Blanda blir det sett som vanligt.
+  if (shuffle && prev && !prev.shuffled && (wasWatched || isStarted(prev.position, dur))) {
+    if (watched && !wasWatched) later(`UPDATE progress SET position=0, duration=?, watched=1, updated=? WHERE user_id=? AND item_id=?`, [dur, at || now(), c.user.id, it.id]);
+  } else later(`INSERT INTO progress(user_id,item_id,position,duration,watched,updated,shuffled) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(user_id,item_id) DO UPDATE SET position=excluded.position, duration=excluded.duration,
     watched=MAX(watched,excluded.watched), updated=excluded.updated, shuffled=excluded.shuffled`, [c.user.id, it.id, watched ? 0 : pos, dur, watched, at || now(), shuffle ? 1 : 0]);
   if (watched && !wasWatched) trakt.scrobble(c.user.id, get('SELECT * FROM items WHERE id=?', it.id), 'stop', 100).catch(() => {});

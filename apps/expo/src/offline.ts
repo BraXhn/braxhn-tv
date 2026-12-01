@@ -546,8 +546,9 @@ export function localTrack(id: number): string | null {
 export const localAlbumArt = (id: number) => localArt('album', id);
 
 // ---------- positioner ----------
-/** Sparar positionen för en nedladdad titel. sent = servern fick den redan; annars skickas den med at när nätet finns */
-export function savePosition(kind: string, id: number, pos: number, o: { done?: boolean; sent?: boolean; speed?: number } = {}) {
+/** Sparar positionen för en nedladdad titel. sent = servern fick den redan; annars skickas den med at när nätet finns
+ *  (shuffle = spelat i Blanda: följer med, så att Fortsätt titta inte rubbas) */
+export function savePosition(kind: string, id: number, pos: number, o: { done?: boolean; sent?: boolean; speed?: number; shuffle?: boolean } = {}) {
   const e = updateIn(scope, core.keyOf(kind, id), (x) => core.recordPosition(x, pos, o));
   if (e?.pending) syncSoon();
 }

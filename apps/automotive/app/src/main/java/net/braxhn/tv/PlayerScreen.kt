@@ -196,9 +196,10 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
         // Servern ger 0 för det som setts under 2 minuter, så appen erbjuder då ingen Fortsätt.
         if (pos > 1 && player.currentMediaItemIndex >= mainIndex) {
             if (offline) OfflineSync.notePlayed(id, pos, dur)
-            // Blanda: shuffle: true när servern följde nyckeln (räknas inte i Fortsätt titta, ShuffleCore); läses nu, inte
-            // när anropet går (då kan nästa avsnitt redan ha laddats)
-            val shuffled = ShuffleCore.active(item?.kind, item?.shuffle)
+            // Blanda: shuffle: true när servern följde nyckeln (räknas inte i Fortsätt titta, ShuffleCore) – eller när
+            // servern inte svarat på titeln (nedladdat utan nät) och spelaren startades med en nyckel. Läses nu, inte
+            // när anropet går (då kan nästa avsnitt redan ha laddats). Följer med i kön om anropet inte kommer fram.
+            val shuffled = ShuffleCore.playing(item?.kind, item?.shuffle, req.shuffle)
             val send: suspend () -> Unit = {
                 val r: ProgressResult? = Api.reportProgress(id, pos, dur, shuffled)
                 if (r != null) {
@@ -206,7 +207,7 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                     if (!final && item?.id == id) screenLeft = r.screenTime?.let { st -> ScreenLeftCore.ofServer(st.limited, st.allowed, st.left, st.remaining) }
                     if (!final && r.stop && item?.id == id) stoppedByServer(r)
                 } else {
-                    OfflineSync.savePosition(id, pos, dur, atMs = started) // en senare sparad position vinner
+                    OfflineSync.savePosition(id, pos, dur, atMs = started, shuffle = shuffled) // en senare sparad position vinner
                     if (offline) { val g = OfflineSync.playedOffline(secs, started); if (!final && req.id == id) { stoppedOffline(g); screenLeft = ScreenLeftCore.ofGate(g) } }
                 }
             }

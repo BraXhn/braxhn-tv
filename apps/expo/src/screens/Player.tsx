@@ -38,7 +38,7 @@ import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
 import { nextCard, nextPlan, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
 import { endAction, SLEEP_MINUTES, SLEEP_OFF, sleepCarry, sleepOn, sleepSet, sleepStopsNext, sleepTick, type SleepState } from '../sleepcore';
-import { activeKey, itemPath, progressBody, shuffleNext, type ShuffleNext } from '../shufflecore';
+import { activeKey, itemPath, progressBody, queuedShuffle, shuffleNext, type ShuffleNext } from '../shufflecore';
 import { t } from '../i18n';
 
 const PROGRESS_EVERY = 10; // sekunder mellan framsteg till servern (som webbspelaren)
@@ -352,13 +352,13 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
       if (r?.stop && !closed.current) { player.pause(); setError(r?.screenTime?.allowed === false ? r.screenTime.message || t('Skärmtiden är slut för i dag.') : typeof r.stop === 'string' ? r.stop : r.error || t('Uppspelningen stoppades')); }
     } catch (err: any) {
       if (err?.status !== 0) return; // servern svarade (secs.ex. 403): inget att spara här
-      off.savePosition('movie', id, secs, { done });
+      off.savePosition('movie', id, secs, { done, shuffle: queuedShuffle(itemRef.current, shuffleKey) });
       off.countOffline(played);
       const g = off.screenGate(false);
       if (!closed.current) setLeft(gateLeft(g));
       if (!g.allowed && !closed.current) { player.pause(); setError(g.message); }
     }
-  }, [player, id]);
+  }, [player, id, shuffleKey]);
 
   // Positionen på hela sekunder (introknappen) – med nedladdade undertexter exakt, för texten
   useEventListener(player, 'timeUpdate', (e) => {
@@ -523,7 +523,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     const secs = player.currentTime || 0, d = player.duration || 0;
     if (local) {
       // Sparas i telefonen först (appen kan stängas innan servern svarat), skickas sedan
-      if (secs > 0 && d > 0) { off.savePosition('movie', id, secs, { done: isWatched(secs, d, pbNow.current?.credits) }); off.syncSoon(300); }
+      if (secs > 0 && d > 0) { off.savePosition('movie', id, secs, { done: isWatched(secs, d, pbNow.current?.credits), shuffle: queuedShuffle(itemRef.current, shuffleKey) }); off.syncSoon(300); }
       return;
     }
     if (secs > 0 && d > 0) api(`/api/items/${id}/progress`, { method: 'POST', body: progressBody(secs, d, !!activeKey(itemRef.current)) }).catch(() => {});

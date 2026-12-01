@@ -171,12 +171,71 @@ t('Fortsätt titta rubbas inte av avsnitt som spelats i Blanda', async () => {
   assert.deepEqual(await nextOf(), [S.s1[5]], 'det vanligt påbörjade avsnittet visas');
 });
 
+// Ett avsnitt som redan setts eller påbörjats i vanlig ordning och sedan kommer i Blanda: den vanliga raden står kvar.
+// Förut skrev framsteget över den (shuffled=1) – S1E1 sett, sedan serien blandad och S1E1 spelad halvvägs, och serien
+// försvann ur Fortsätt titta. Den vanliga positionen flyttas inte heller av en blandad uppspelning (den börjar från
+// början), men ses avsnittet klart i Blanda är det sett.
+t('Blanda rubbar inte ett avsnitt som setts eller påbörjats i vanlig ordning', async () => {
+  const db = new DatabaseSync(path.join(CONFIG, 'braxhn-tv.db'));
+  db.exec('PRAGMA busy_timeout=5000');
+  const ins = db.prepare(`INSERT INTO items(library_id,kind,parent_id,title,sort_title,season,episode,duration,added,path) VALUES(?,?,?,?,?,?,?,?,?,?)`);
+  const show = Number(ins.run(S.lib, 'show', null, 'Pippi', 'pippi', null, null, null, NOW - 100, null).lastInsertRowid);
+  const ep = [1, 2, 3, 4].map(e => Number(ins.run(S.lib, 'episode', show, `Pippi S1E${e}`, `pippi s1e${e}`, 1, e, 600, NOW - 100, path.join(MEDIA, 'saknas', `pippi${e}.mkv`)).lastInsertRowid));
+  const row = (id) => db.prepare('SELECT position, watched, shuffled, updated FROM progress WHERE item_id=? AND user_id=(SELECT id FROM users WHERE name=?)').get(id, 'admin');
+  const prog = (id, position, shuffle) => req(`/api/items/${id}/progress`, { method: 'POST', body: { position, duration: 600, ...(shuffle ? { shuffle: true } : {}) } });
+  const home = async () => (await req('/api/home')).data.continue.filter(x => ep.includes(x.id)).map(x => ({ id: x.id, position: x.position }));
+  const page = async () => { const n = (await req(`/api/items/${show}`)).data.next; return { id: n.id, position: n.position }; };
+  try {
+    // S1E1 sett i vanlig ordning → Fortsätt titta och seriesidan: S1E2
+    assert.equal((await prog(ep[0], 600)).data.watched, true);
+    assert.deepEqual(await home(), [{ id: ep[1], position: 0 }]);
+    assert.deepEqual(await page(), { id: ep[1], position: 0 });
+    // Blanda: S1E1 spelas halvvägs igen – serien ska ligga kvar
+    assert.equal((await prog(ep[0], 300, true)).status, 200);
+    assert.deepEqual(await home(), [{ id: ep[1], position: 0 }], 'serien ligger kvar i Fortsätt titta med S1E2');
+    assert.deepEqual(await page(), { id: ep[1], position: 0 }, 'seriesidans Fortsätt: S1E2');
+    assert.equal(row(ep[0]).shuffled, 0, 'raden är fortfarande vanlig');
+    assert.equal(row(ep[0]).watched, 1);
+    // S1E2 påbörjat vanligt vid 200 s, sedan i Blanda från början till 150 s: Fortsätt-platsen står kvar på 200 s
+    assert.equal((await prog(ep[1], 200)).status, 200);
+    const before = row(ep[1]);
+    assert.deepEqual(await home(), [{ id: ep[1], position: 200 }]);
+    await sleep(1100);
+    assert.equal((await prog(ep[1], 150, true)).status, 200);
+    assert.deepEqual(await home(), [{ id: ep[1], position: 200 }], 'positionen från vanlig ordning gäller');
+    assert.deepEqual(await page(), { id: ep[1], position: 200 });
+    assert.deepEqual(row(ep[1]), before, 'raden orörd (även tiden: serien flyttas inte först i raden)');
+    // S1E2 setts klart i Blanda: sett, och serien fortsätter med S1E3
+    assert.equal((await prog(ep[1], 600, true)).data.watched, true);
+    assert.equal(row(ep[1]).shuffled, 0);
+    assert.equal(row(ep[1]).watched, 1);
+    assert.deepEqual(await home(), [{ id: ep[2], position: 0 }]);
+    assert.deepEqual(await page(), { id: ep[2], position: 0 });
+    // Ett avsnitt utan vanligt framsteg spelat i Blanda: som förut, räknas inte
+    assert.equal((await prog(ep[3], 300, true)).status, 200);
+    assert.equal(row(ep[3]).shuffled, 1);
+    assert.deepEqual(await home(), [{ id: ep[2], position: 0 }]);
+    assert.deepEqual(await page(), { id: ep[2], position: 0 });
+    // Ett avsnitt som bara öppnats en kort stund i vanlig ordning (inte påbörjat) tas över av Blanda
+    assert.equal((await prog(ep[2], 30)).status, 200);
+    assert.equal((await prog(ep[2], 300, true)).status, 200);
+    assert.equal(row(ep[2]).shuffled, 1, 'under gränsen för påbörjat: blandat');
+    // Ett sett avsnitt som setts klart igen i Blanda: fortfarande vanligt och sett
+    const w = row(ep[0]);
+    assert.equal((await prog(ep[0], 600, true)).data.watched, true);
+    assert.deepEqual(row(ep[0]), w, 'redan sett: raden orörd');
+  } finally {
+    db.prepare('DELETE FROM progress WHERE item_id IN (?,?,?,?)').run(...ep);
+    db.prepare('DELETE FROM items WHERE parent_id=? OR id=?').run(show, show);
+    db.close();
+  }
+});
+
 // Apparnas regler (Expo: apps/expo/src/shufflecore.ts; iPhone och Android har samma i ShuffleCore.swift/.kt) mot den
 // riktiga servern: knappen startar, spelaren hämtar varje avsnitt med nyckeln och tar nästa ur svaret, framsteget har
 // shuffle: true – alla avsnitt kommer en gång, och Fortsätt titta och seriesidans Spela står kvar. Barnprofilen, som inte
-// spelat något i de andra testerna: S1E1 sett i vanlig ordning, sedan säsong 2 blandad och spelad halvvägs. (Spelas ett
-// avsnitt som redan setts eller påbörjats i vanlig ordning i Blanda flyttas dess framsteg till Blanda – det står i
-// docs/backlog.md och provas inte här.)
+// spelat något i de andra testerna: S1E1 sett i vanlig ordning, sedan säsong 2 blandad och spelad halvvägs. (Avsnitt som
+// redan setts eller påbörjats i vanlig ordning provas i testet ovan.)
 const appCore = process.features?.typescript ? await import('../apps/expo/src/shufflecore.ts') : null;
 test('appens kärna följer blandningen till slutet utan att rubba Fortsätt titta', { skip: (!hasFfmpeg && 'ffmpeg saknas') || (!appCore && 'Node utan TypeScript-stöd') }, async () => {
   const c = appCore, tok = kid;

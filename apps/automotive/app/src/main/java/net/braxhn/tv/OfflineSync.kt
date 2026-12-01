@@ -21,7 +21,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  * positionerna i ordning med at, lyssningarna med POST /api/music/plays, skärmtiden med POST /api/screentime/offline.
  */
 object OfflineSync {
-    @Serializable private data class PendingJson(val id: Int, val pos: Long, val dur: Double = 0.0, val at: Long, val k: String = ProgressQueue.ITEM)
+    /** s = spelat i Blanda (saknas i köer från äldre versioner = nej) */
+    @Serializable private data class PendingJson(val id: Int, val pos: Long, val dur: Double = 0.0, val at: Long, val k: String = ProgressQueue.ITEM,
+                                                 val s: Boolean = false)
     @Serializable private data class PosJson(val id: Int, val pos: Double, val dur: Double = 0.0)
     @Serializable private data class EntryJson(val id: String, val at: Long, val seconds: Double, val audio: Boolean = false)
     /** offDay/off: summan per dag från äldre appversioner – flyttas till entries när den läses (ScreenClock.migrate) */
@@ -79,19 +81,21 @@ object OfflineSync {
 
     private fun load(scope: String): List<PendingProgress> =
         runCatching { Api.json.decodeFromString<List<PendingJson>>(prefs.getString("pending.$scope", "[]") ?: "[]") }.getOrDefault(emptyList())
-            .map { PendingProgress(it.id, it.pos, it.dur, it.at, it.k) }
+            .map { PendingProgress(it.id, it.pos, it.dur, it.at, it.k, it.s) }
 
     private fun save(scope: String, list: List<PendingProgress>) {
         val e = prefs.edit()
         if (list.isEmpty()) e.remove("pending.$scope")
-        else e.putString("pending.$scope", Api.json.encodeToString(list.map { PendingJson(it.id, it.position, it.duration, it.at, it.kind) }))
+        else e.putString("pending.$scope", Api.json.encodeToString(list.map { PendingJson(it.id, it.position, it.duration, it.at, it.kind, it.shuffle) }))
         e.apply()
     }
 
-    /** Framsteget kom inte fram: spara positionen och när den sparades (kind: film/avsnitt, ljudbok eller podd) */
-    fun savePosition(id: Int, position: Double, duration: Double, kind: String = ProgressQueue.ITEM, atMs: Long = System.currentTimeMillis()) {
+    /** Framsteget kom inte fram: spara positionen och när den sparades (kind: film/avsnitt, ljudbok eller podd;
+     *  shuffle: avsnitt i Blanda, följer med när positionen skickas) */
+    fun savePosition(id: Int, position: Double, duration: Double, kind: String = ProgressQueue.ITEM, atMs: Long = System.currentTimeMillis(),
+                     shuffle: Boolean = false) {
         val sc = scope() ?: return
-        synchronized(lock) { save(sc, ProgressQueue.record(load(sc), id, position, duration, atMs, kind)) }
+        synchronized(lock) { save(sc, ProgressQueue.record(load(sc), id, position, duration, atMs, kind, shuffle)) }
     }
 
     /** Skickar väntande positioner i ordning (i bakgrunden; stannar vid första anropet utan svar) */
@@ -118,7 +122,9 @@ object OfflineSync {
     private suspend fun flushPositions(sc: String): Boolean {
         for (p in synchronized(lock) { load(sc) }) {
             if (scope() != sc) return false // profilen eller servern byttes under tiden
-            val body = buildJsonObject { ProgressQueue.body(p).forEach { (k, v) -> put(k, v) } }
+            val body = buildJsonObject {
+                ProgressQueue.body(p).forEach { (k, v) -> when (v) { is Boolean -> put(k, v); is Number -> put(k, v); else -> put(k, v.toString()) } }
+            }
             val status = try { Api.post(ProgressQueue.path(p), body); 200 }
                 catch (e: ApiException) { e.code } // 0 = inget svar (felet kommer från netError eller utloggning)
                 catch (e: IOException) { 0 }

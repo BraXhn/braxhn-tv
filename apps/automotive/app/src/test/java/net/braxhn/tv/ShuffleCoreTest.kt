@@ -57,4 +57,29 @@ class ShuffleCoreTest {
         assertNull("ingen nyckel till nästa avsnitt när servern inte följde den", ShuffleCore.carry("episode", null))
         assertNull(ShuffleCore.carry("movie", "42"))
     }
+
+    @Test fun spelarenUtanSvar() {
+        assertTrue("titeln kunde inte hämtas: nyckeln spelaren startades med", ShuffleCore.playing(null, null, "42.1"))
+        assertFalse(ShuffleCore.playing(null, null, null))
+        assertFalse(ShuffleCore.playing(null, null, ""))
+        assertTrue(ShuffleCore.playing("episode", "42.1", "42.1"))
+        assertFalse("servern svarade utan nyckel: vanlig ordning", ShuffleCore.playing("episode", null, "42.1"))
+    }
+
+    // En position som inte kom fram skickas senare med shuffle: true (förut föll flaggan bort i kön)
+    @Test fun koadPositionBarBlanda() {
+        val t0 = 1_796_000_000_000L
+        val q = ProgressQueue.record(emptyList(), 31, 300.0, 1500.0, t0, shuffle = true)
+        assertTrue(q[0].shuffle)
+        assertEquals(mapOf("position" to 300L, "duration" to 1500.0, "at" to t0 / 1000, "shuffle" to true), ProgressQueue.body(q[0]))
+        val plain = ProgressQueue.record(emptyList(), 31, 300.0, 1500.0, t0)
+        assertEquals("vanlig ordning: inget shuffle-fält", mapOf("position" to 300L, "duration" to 1500.0, "at" to t0 / 1000), ProgressQueue.body(plain[0]))
+        val later = ProgressQueue.record(q, 31, 400.0, 1500.0, t0 + 5000)
+        assertEquals(1, later.size)
+        assertFalse("senaste positionen avgör", later[0].shuffle)
+        val pod = ProgressQueue.record(emptyList(), 44, 10.0, 0.0, t0, ProgressQueue.POD, shuffle = true)
+        assertFalse("bara filmer och avsnitt", pod[0].shuffle)
+        assertEquals(mapOf("position" to 10L, "at" to t0 / 1000), ProgressQueue.body(pod[0]))
+        assertEquals("skickad: borta", emptyList<PendingProgress>(), ProgressQueue.ack(q, q[0], 200))
+    }
 }

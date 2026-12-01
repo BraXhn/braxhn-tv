@@ -60,4 +60,37 @@ final class ShuffleCoreTests: XCTestCase {
         XCTAssertNil(off["shuffle"], "inget shuffle-fält alls utan blandning")
         XCTAssertEqual(off.count, 2)
     }
+
+    /// Utan svar från servern (nedladdat avsnitt utan nät) gäller nyckeln spelaren startades med
+    func testSpelarenUtanSvar() {
+        XCTAssertTrue(ShuffleCore.playing(kind: nil, shuffle: nil, key: "42.1"), "titeln kunde inte hämtas: nyckeln")
+        XCTAssertFalse(ShuffleCore.playing(kind: nil, shuffle: nil, key: nil))
+        XCTAssertFalse(ShuffleCore.playing(kind: nil, shuffle: nil, key: ""))
+        XCTAssertTrue(ShuffleCore.playing(kind: "episode", shuffle: "42.1", key: "42.1"))
+        XCTAssertFalse(ShuffleCore.playing(kind: "episode", shuffle: nil, key: "42.1"), "servern svarade utan nyckel: vanlig ordning")
+    }
+
+    /// En position som inte kom fram skickas senare med shuffle: true (förut föll flaggan bort i kön)
+    func testKoadPositionBarBlanda() throws {
+        let now = Date(timeIntervalSince1970: 1_796_000_000)
+        let q = ProgressQueue.record([], id: 31, position: 300, duration: 1500, kind: ProgressQueue.item, shuffle: true, now: now)
+        XCTAssertEqual(q.first?.shuffle, true)
+        let b = ProgressQueue.body(try XCTUnwrap(q.first))
+        XCTAssertEqual(b["shuffle"] as? Bool, true)
+        XCTAssertEqual(b["position"] as? Int64, 300)
+        XCTAssertEqual(b["at"] as? Int64, 1_796_000_000)
+        let plain = ProgressQueue.record([], id: 31, position: 300, duration: 1500, kind: ProgressQueue.item, now: now)
+        XCTAssertNil(ProgressQueue.body(plain[0])["shuffle"], "vanlig ordning: inget shuffle-fält")
+        let later = ProgressQueue.record(q, id: 31, position: 400, duration: 1500, kind: ProgressQueue.item, now: now.addingTimeInterval(5))
+        XCTAssertEqual(later.count, 1)
+        XCTAssertNil(later[0].shuffle, "senaste positionen avgör")
+        let pod = ProgressQueue.record([], id: 44, position: 10, duration: 0, kind: ProgressQueue.pod, shuffle: true, now: now)
+        XCTAssertNil(ProgressQueue.body(pod[0])["shuffle"], "bara filmer och avsnitt")
+        // En kö som sparats av en äldre version (utan fältet) läses som vanlig ordning
+        let old = try JSONDecoder().decode([PendingProgress].self, from: Data(#"[{"id":31,"position":300,"duration":1500,"at":1796000000,"kind":"item"}]"#.utf8))
+        XCTAssertNil(old[0].shuffle)
+        XCTAssertNil(ProgressQueue.body(old[0])["shuffle"])
+        let round = try JSONDecoder().decode([PendingProgress].self, from: JSONEncoder().encode(q))
+        XCTAssertEqual(round, q, "flaggan sparas")
+    }
 }
