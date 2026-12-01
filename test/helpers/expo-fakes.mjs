@@ -57,6 +57,8 @@ export class File {
     const to = parentOf(this.uri) + '/' + name;
     files.set(to, files.get(this.uri)); files.delete(this.uri); this.uri = to;
   }
+  /** Kopia (File.copy i expo-file-system): samma innehåll under ett annat namn */
+  copy(dest) { if (!files.has(this.uri)) throw new Error('finns inte'); files.set(dest.uri, { ...files.get(this.uri) }); }
   static async downloadFileAsync(url, file) { const t = await fsState.net(url); new Directory(parentOf(file.uri)).create(); files.set(file.uri, { text: String(t), size: String(t).length }); return file; }
   static createDownloadTask(url, file, opts) { return new DownloadTask(url, file, opts); }
 }

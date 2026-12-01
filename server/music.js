@@ -362,6 +362,17 @@ export function setPlaylistTracks(pid, uid, ids, ok, max = 5000) {
 /** Spellistans låtar som visas för profilen, i ordning (index som musikappar använder) */
 export const shownPlaylistIds = (pid, uid) => { const f = libFilter(uid, 't.library_id');
   return all(`SELECT i.track_id FROM playlist_items i JOIN tracks t ON t.id=i.track_id WHERE i.playlist_id=?${HERE_T}${f.sql} ORDER BY i.pos`, pid, ...f.params).map(r => r.track_id); };
+/**
+ * Låtar på id, i den ordning id:na står, som profilen får se och vars fil finns (nedladdningens planer: en smart lista
+ * som laddas ner fortsätter med samma låtar även om listan hunnit ändras). Okända, dolda och upprepade id hoppas över.
+ */
+export function tracksByIds(ids, uid, max = 500) {
+  const want = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, max);
+  if (!want.length) return [];
+  const f = libFilter(uid, 't.library_id');
+  const rows = new Map(all(`${TRACK_SQL} WHERE t.id IN (SELECT value FROM json_each(?))${HERE_T}${f.sql}`, JSON.stringify(want), ...f.params).map(t => [t.id, shapeTrack(t)]));
+  return want.map(id => rows.get(id)).filter(Boolean);
+}
 export function playlists(uid) {
   // Spår i bibliotek som användaren inte får se räknas inte (och visas inte i listan)
   const f = libFilter(uid, 't.library_id');

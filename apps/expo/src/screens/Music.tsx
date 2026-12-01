@@ -10,7 +10,7 @@ import { api, ensureImageToken, fmtDur, session, type Library } from '../api';
 import { playTracks, startRadio, type Album, type Track } from '../music';
 import { Button, Empty, ErrorState, Loading } from '../components/ui';
 import { AlbumCard, Cover, Header, MiniPlayer, TrackRow, s as as } from '../components/audio';
-import { DownloadAlbum } from '../components/download';
+import { DownloadAlbum, DownloadPlaylist } from '../components/download';
 import { BooksSection, PodcastsSection } from './Books';
 import type { Props, Stack } from '../nav';
 import { t, tn } from '../i18n';
@@ -348,6 +348,8 @@ export function PlaylistScreen({ navigation, route }: Props<'Playlist'>) {
         <Text style={st.meta}>{tn(p.trackList.length, '{n} låt', '{n} låtar') + ' · ' + (fmtDur(p.trackList.reduce((x, tr) => x + (tr.duration || 0), 0)) || '0 min')}</Text>
       </View>
       <PlayButtons tracks={p.trackList} />
+      {/* Egna spellistor kan laddas ner (smarta listor ändras med tiden och laddas bara ner i webben) */}
+      {!smart && id && p.trackList.length ? <DownloadPlaylist id={id} /> : null}
     </View>
   ) : null;
   return <TrackPage title={smart ? smartName({ id: smart, name: p?.name || name || '' }) : p?.name || name || ''} header={header} tracks={p?.trackList || null} error={error} reload={load} onBack={() => navigation.goBack()} />;

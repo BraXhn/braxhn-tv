@@ -1,4 +1,4 @@
-// Nedladdning för offline i telefonen: filmer, avsnitt, album, ljudböcker och poddavsnitt sparas i appens egen mapp och spelas utan nät.
+// Nedladdning för offline i telefonen: filmer, avsnitt, album, spellistor, ljudböcker och poddavsnitt sparas i appens egen mapp och spelas utan nät.
 // Logiken utan filsystem (kön, väntande positioner, skärmtid utan nät) ligger i offlinecore.ts och testas med Node.
 //
 // Lagring: Paths.document/offline/<server>-<profil>/ med list.json (posterna, senaste skärmtidsstatus, lyssningar utan
@@ -8,7 +8,8 @@
 // profil som senast var inloggad per server – den visas när appen startar utan nät.
 //
 // Servern bestämmer behörigheten: rätten att ladda ner, åldersgräns, bibliotek och familjefiltret kontrolleras när
-// planen hämtas (/api/items/:id/offline, /api/audiobooks/book/:id/offline, /api/music/albums/:id/offline), och filen
+// planen hämtas (/api/items/:id/offline, /api/audiobooks/book/:id/offline, /api/music/albums/:id/offline,
+// /api/music/playlists/:id/offline), och filen
 // hämtas med en mediatoken som bara gäller titeln (albumets låt) i ett dygn. Poddavsnitt hämtas med play-adressen (/api/podcasts/episodes/:id/play, som Android- och
 // iPhone-appen); den kontrollerar inte rätten att ladda ner, så appen gör det (mayDownload). Barnprofiler får inga
 // poddar av servern. När servern svarar igen kontrolleras de nedladdade titlarna (403/404 = tas bort).
@@ -92,7 +93,7 @@ function renameAudio(d: Directory, name: string): string {
 }
 /** Bokens, poddavsnittets och albumets klara filer med .audio (nedladdade före ändelserna) får rätt ändelse. Samma post om inget ändrats. */
 function fixAudioNames(d: Directory, e: DlEntry): DlEntry {
-  if (e.kind !== 'book' && e.kind !== 'podcast' && e.kind !== 'album') return e;
+  if (e.kind !== 'book' && e.kind !== 'podcast' && !core.isMusic(e)) return e;
   let changed = false;
   const files = e.files.map((f) => {
     if (!f.done) return f;
@@ -231,6 +232,22 @@ export async function downloadAlbum(id: number): Promise<boolean> {
   pump();
   return true;
 }
+/** Ladda ner en spellista (en fil per låt, i listans ordning). Låtar som redan finns på telefonen kopieras i stället för att hämtas. */
+export async function downloadPlaylist(id: number): Promise<boolean> {
+  mustUse();
+  const key = core.keyOf('playlist', id);
+  if (find(key)) return false;
+  const my = scope;
+  const p = await api<{ id: number; name: string; duration?: number | null; tracks: { id: number; title: string; duration?: number | null; artist?: string | null; artistId?: number | null; album?: string | null; albumId?: number | null; cover?: boolean; url: string }[] }>(`/api/music/playlists/${id}/offline?a=${encodeURIComponent(audioCaps())}`);
+  if (!p?.tracks?.length) throw new ApiError(t('Spellistan har inga låtar.'));
+  if (my !== scope || find(key)) return false;
+  list = [...list, core.playlistEntry(p)];
+  emit(); persist(true);
+  const art = p.tracks.find((x) => x.cover && x.albumId);
+  if (art) saveArt(my, key, `${session.server}/api/music/cover/${art.albumId}?w=300${session.imgToken ? '&t=' + session.imgToken : ''}`);
+  pump();
+  return true;
+}
 /** Omslaget sparas som fil, så att listan har bilder utan nät (går det inte blir det utan bild) */
 function saveArt(my: string, key: string, url: string) {
   (async () => {
@@ -359,7 +376,7 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
     finish(my, e.key, []);
     return 'done';
   }
-  if (e.kind === 'album') return workAlbum(e, my);
+  if (core.isMusic(e)) return workAlbum(e, my);
   if (e.kind === 'podcast') {
     // En ny play-adress varje gång (tokenen gäller ett dygn): fortsätter med Range från filens längd på Android
     const r = await api<{ url: string }>(`/api/podcasts/episodes/${e.id}/play`);
@@ -388,7 +405,8 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
   return 'done';
 }
 /**
- * Ett album, låt för låt. Varje varv hämtar nya länkar (tokenen är kortlivad). En låt som inte går att hämta tar inte
+ * Ett album eller en spellista, låt för låt. En låt som redan finns på telefonen (i en annan post) kopieras i stället för
+ * att hämtas (core.sharedFile). Varje varv hämtar nya länkar (tokenen är kortlivad). En låt som inte går att hämta tar inte
  * bort de andra: den försöks igen nästa varv, högst core.ALBUM_TRIES gånger, och saknas sedan; en låt som inte finns på
  * servern längre saknas direkt. Albumet blir klart med de låtar som finns (delvis nedladdat, Försök igen i Nedladdat).
  * Inget nät eller ett nej från servern stoppar hela albumet som förut – de klara låtarna ligger kvar.
@@ -400,10 +418,14 @@ async function workAlbum(e: DlEntry, my: string): Promise<'done'> {
     const todo = core.albumTodo(cur0);
     if (!todo.length) break;
     if (round) await sleep(timing.wait);
-    const a = await api<{ tracks: { id: number; url: string }[] }>(`/api/music/albums/${e.id}/offline?a=${encodeURIComponent(audioCaps())}`);
+    // Låtarna som redan finns på telefonen kopieras först – finns alla behövs inga nya länkar
+    const left = todo.filter((i) => !copyShared(my, e.key, i));
+    if (!left.length) continue;
+    const a = await api<{ tracks: { id: number; url: string }[] }>(`${core.musicPlanPath(e)}?a=${encodeURIComponent(audioCaps())}`);
     const byId = new Map((a.tracks || []).map((x) => [x.id, x.url]));
     updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
-    for (const i of todo) {
+    for (const i of left) {
+      if (copyShared(my, e.key, i)) continue; // samma låt tidigare i listan hann bli klar
       const url = byId.get(cur0.files[i].id!);
       if (!url) { updateIn(my, e.key, (x) => core.trackGone(x, i)); continue; }
       try { await fetchFile(my, e.key, i, url, 0); }
@@ -419,6 +441,25 @@ async function workAlbum(e: DlEntry, my: string): Promise<'done'> {
   if (last && !core.doneTracks(last)) throw new ApiError(t('Ingen låt gick att ladda ner – tryck Försök igen.'), 500);
   finish(my, e.key, []);
   return 'done';
+}
+/** Kopierar låten i från en annan post på telefonen (core.sharedFile). true = klar utan nedladdning. */
+function copyShared(my: string, key: string, i: number): boolean {
+  const e = find(key);
+  if (!e || scope !== my || e.files[i]?.done) return !!e?.files[i]?.done;
+  const src = core.sharedFile(list, e, i);
+  if (!src) return false;
+  try {
+    const d = dirOf(my), from = new File(d, src.file.name), name = core.copyName(e.files[i].name, src.file.name), to = new File(d, name);
+    if (!from.exists) return false;
+    if (to.exists) to.delete();
+    from.copy(to);
+    const size = to.size || src.file.size;
+    updateIn(my, key, (x) => {
+      const files = x.files.map((f, j) => (j === i ? { ...f, done: true, size, name, missing: false } : f));
+      return { ...x, state: 'downloading', error: null, files, got: files.reduce((s, f) => s + (f.done ? f.size : 0), 0) };
+    });
+    return true;
+  } catch { return false; } // kopian gick inte (t.ex. plats): låten hämtas från servern som vanligt
 }
 /** Försök igen för ett delvis nedladdat album: de saknade låtarna hämtas igen */
 export function retryAlbum(key: string) { updateIn(scope, key, core.retryAlbum); pump(); }

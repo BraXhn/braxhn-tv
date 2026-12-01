@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import * as off from '../offline';
-import { albumTracks, fmtSize, isPartial, isVideo, partialText, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
+import { albumTracks, fmtSize, isMusic, isPartial, isVideo, partialText, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
 import { fmtDur } from '../api';
 import { downloadState } from '../lengthcore';
 import { playBook, playEpisode, playTracks } from '../music';
@@ -25,7 +25,7 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
   const play = (e: DlEntry) => {
     setErr('');
     if (e.kind === 'book') playBook(e.id).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Boken gick inte att spela')));
-    else if (e.kind === 'album') playTracks(albumTracks(e), 0).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Albumet gick inte att spela')));
+    else if (isMusic(e)) playTracks(albumTracks(e), 0).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || (e.kind === 'playlist' ? t('Spellistan gick inte att spela') : t('Albumet gick inte att spela'))));
     else if (e.kind === 'podcast') playEpisode(e.id).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Avsnittet gick inte att spela')));
     else navigation.push('Player', { id: e.id, start: startAt(e), title: e.kind === 'episode' ? `${e.show?.title || ''} · ${e.title}` : e.title });
   };
@@ -33,6 +33,7 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
   const done = list.filter((e) => e.state === 'done');
   const movies = done.filter((e) => e.kind === 'movie'), books = done.filter((e) => e.kind === 'book');
   const albums = done.filter((e) => e.kind === 'album').sort((a, b) => (a.author || '').localeCompare(b.author || '') || (a.year ?? 0) - (b.year ?? 0) || a.title.localeCompare(b.title));
+  const lists = done.filter((e) => e.kind === 'playlist').sort((a, b) => a.title.localeCompare(b.title));
   const pods = done.filter((e) => e.kind === 'podcast').sort((a, b) => (a.sub || '').localeCompare(b.sub || '') || a.added - b.added);
   // Avsnitten per serie, i ordning
   const shows = new Map<number, DlEntry[]>();
@@ -61,7 +62,7 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
         ) : null}
         {notice ? <Pressable onPress={off.clearNotice} style={st.banner} accessibilityRole="button" accessibilityLabel={notice + ' ' + t('Tryck för att stänga.')}><Ionicons name="information-circle-outline" size={22} color={C.dim} /><Text style={[st.bannerT, { flex: 1 }]}>{notice}</Text></Pressable> : null}
         {!off.supported ? <Empty text={t('Nedladdning finns i appen på telefonen (Expo Go eller ett eget bygge), inte i webbläsaren.')} /> : null}
-        {off.supported && !list.length ? <Text style={st.dim}>{t('Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt, ett album, en ljudbok eller ett poddavsnitt när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.')}</Text> : null}
+        {off.supported && !list.length ? <Text style={st.dim}>{t('Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt, ett album, en spellista, en ljudbok eller ett poddavsnitt när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.')}</Text> : null}
         {list.length ? <Text style={st.dim}>{t('Nedladdningarna tar {v}', { v: fmtSize(used) }) + (free ? ' · ' + t('ledigt på telefonen: {v}', { v: fmtSize(free) }) : '')}</Text> : null}
         {waiting ? <Text style={st.dim}>{tn(waiting, 'En position skickas till servern när nätet är tillbaka.', '{n} positioner skickas till servern när nätet är tillbaka.')}</Text> : null}
         {listens ? <Text style={st.dim}>{tn(listens, 'En lyssning skickas till servern när nätet är tillbaka.', '{n} lyssningar skickas till servern när nätet är tillbaka.')}</Text> : null}
@@ -90,6 +91,8 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
         ))}
         {albums.length ? <Text style={st.h2}>{t('Musik')}</Text> : null}
         {albums.map((e) => <DoneRow key={e.key} e={e} onPlay={() => play(e)} />)}
+        {lists.length ? <Text style={st.h2}>{t('Spellistor')}</Text> : null}
+        {lists.map((e) => <DoneRow key={e.key} e={e} onPlay={() => play(e)} />)}
         {books.length ? <Text style={st.h2}>{t('Ljudböcker')}</Text> : null}
         {books.map((e) => <DoneRow key={e.key} e={e} onPlay={() => play(e)} />)}
         {pods.length ? <Text style={st.h2}>{t('Poddavsnitt')}</Text> : null}
@@ -107,18 +110,18 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
 
 function Art({ e }: { e: DlEntry }) {
   const uri = off.artUri(e);
-  const land = e.kind === 'episode', square = e.kind === 'book' || e.kind === 'podcast' || e.kind === 'album';
+  const land = e.kind === 'episode', square = e.kind === 'book' || e.kind === 'podcast' || isMusic(e);
   return (
     <View style={[st.art, land ? { width: 112, aspectRatio: 16 / 9 } : { width: 64, aspectRatio: square ? 1 : 2 / 3 }]}>
       {uri ? <Image source={{ uri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        : <Ionicons name={e.kind === 'book' ? 'book-outline' : e.kind === 'podcast' ? 'mic-outline' : e.kind === 'album' ? 'disc-outline' : 'film-outline'} size={22} color={C.dim} />}
+        : <Ionicons name={e.kind === 'book' ? 'book-outline' : e.kind === 'podcast' ? 'mic-outline' : e.kind === 'album' ? 'disc-outline' : e.kind === 'playlist' ? 'list' : 'film-outline'} size={22} color={C.dim} />}
     </View>
   );
 }
 
 function DoneRow({ e, onPlay }: { e: DlEntry; onPlay: () => void }) {
   // Tid kvar som på titelsidan (lengthcore.ts), eller sedd/utläst/lyssnat
-  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, e.kind === 'album' && !isPartial(e) ? tn(e.files.length, '{n} låt', '{n} låtar') : '', fmtDur(e.duration), e.kind === 'album' ? '' : downloadState(e), fmtSize(e.size)].filter(Boolean);
+  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, isMusic(e) && !isPartial(e) ? tn(e.files.length, '{n} låt', '{n} låtar') : '', fmtDur(e.duration), isMusic(e) ? '' : downloadState(e), fmtSize(e.size)].filter(Boolean);
   return (
     <Pressable onPress={onPlay} onLongPress={() => askRemove(e)} style={({ pressed }) => [st.row, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={t('Spela {title}', { title: e.title })} accessibilityHint={t('Håll inne för att ta bort')}>
       <Art e={e} />

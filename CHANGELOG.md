@@ -1,6 +1,16 @@
 # Ändringar
 
 ## Ej utgiven
+- **Spellistor kan sparas offline.** *Spara offline* finns nu på spellistan och på den smarta listan i webben, och
+  *Ladda ner spellistan* på spellistans sida i Expo-appen. Låtarna sparas i listans ordning och spelas i Nedladdats
+  spelare som ett album (webben: under *Spellistor*, med artist per låt; appen: i musikkön). En låt som redan finns
+  i ett nedladdat album eller en annan lista hämtas inte från servern igen utan kopieras på enheten. Nya vägar i
+  servern: `GET /api/music/playlists/:id/offline` och `GET /api/music/:lib/smart/:sid/offline` med samma regler som
+  albumets plan – rätten att ladda ner, profilens bibliotek, dolda låtar hoppas över och en kortlivad länk per låt.
+  En smart lista sparas som den ser ut just då och fortsätter med samma låtar (`ids=`) även om listan hunnit ändras.
+  Testas i `test/music-playlist-offline.test.js`, `test/offline-web.test.js` (Chromium) och
+  `test/expo-playlist-offline.test.js`. iPhone- och Android-appen har inte knappen än, och Expo-appen laddar inte
+  ner smarta listor. Inte provat i Expo-appen på en riktig telefon.
 - **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade
   tvärt när tiden var ute. Nu gör den som webbspelaren och de andra apparna: sista minuten står *Sovtimern pausar om
   N s* i spelarraden (och som text på bilden när raderna är dolda), de sista 10 sekunderna tonas mpv:s volym ner och

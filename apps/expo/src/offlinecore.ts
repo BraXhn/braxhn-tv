@@ -1,16 +1,19 @@
-// Nedladdning för offline (filmer, avsnitt, album, ljudböcker och poddavsnitt) – logiken utan telefonens filsystem: posterna i Nedladdat, kön, positioner som väntar på att
+// Nedladdning för offline (filmer, avsnitt, album, spellistor, ljudböcker och poddavsnitt) – logiken utan telefonens filsystem: posterna i Nedladdat, kön, positioner som väntar på att
 // skickas, val av lokal fil, undertexter och skärmtid utan nät. Bara i18n.ts importeras (inget från telefonen): testas
 // med Node (test/expo-offline.test.js). Filerna, nedladdningen och serveranropen sköter offline.ts.
 import { fmtNum, t } from './i18n';
 
-/** podcast = ett poddavsnitt (en ljudfil); episode = ett avsnitt av en serie; album = ett musikalbum (en fil per låt) */
-export type Kind = 'movie' | 'episode' | 'book' | 'podcast' | 'album';
+/** podcast = ett poddavsnitt (en ljudfil); episode = ett avsnitt av en serie; album = ett musikalbum (en fil per låt);
+ *  playlist = en egen spellista (en fil per låt, som albumet) */
+export type Kind = 'movie' | 'episode' | 'book' | 'podcast' | 'album' | 'playlist';
 export type DlState = 'queued' | 'preparing' | 'downloading' | 'paused' | 'error' | 'done';
 /** En fil i posten: filmen, poddavsnittet, en av bokens ljudfiler (offset = var filen börjar i boken) eller en av
  *  albumets låtar (id = låtens id, med titel, artist, nummer och skiva för kön utan nät) */
 export interface DlFile {
   name: string; size: number; done: boolean; id?: number; offset?: number; duration?: number;
   title?: string; artist?: string | null; track?: number | null; disc?: number | null;
+  /** Spellistans låt: albumet den kommer från (för kön och omslaget) */
+  album?: string | null; albumId?: number | null; artistId?: number | null; cover?: boolean;
   /** Albumets låt: försök som misslyckats, och missing = gick inte att hämta (albumet är delvis nedladdat) */
   tries?: number; missing?: boolean;
 }
@@ -41,8 +44,11 @@ export interface DlEntry {
 
 export const ACTIVE: DlState[] = ['queued', 'preparing', 'downloading'];
 export const isActive = (e: DlEntry) => ACTIVE.includes(e.state);
-/** Nyckeln: b = bok, p = poddavsnitt, a = album, v = film eller avsnitt (filmernas, böckernas, poddarnas och albumens id kan vara samma tal) */
-export const keyOf = (kind: Kind | string, id: number) => (kind === 'book' ? 'b' : kind === 'podcast' ? 'p' : kind === 'album' ? 'a' : 'v') + (Math.floor(+id) || 0);
+/** Nyckeln: b = bok, p = poddavsnitt, a = album, l = spellista, v = film eller avsnitt (filmernas, böckernas, poddarnas,
+ *  albumens och spellistornas id kan vara samma tal) */
+export const keyOf = (kind: Kind | string, id: number) => (kind === 'book' ? 'b' : kind === 'podcast' ? 'p' : kind === 'album' ? 'a' : kind === 'playlist' ? 'l' : 'v') + (Math.floor(+id) || 0);
+/** Musik: en fil per låt, låtarna spelas i musikkön (album och spellistor) */
+export const isMusic = (e: { kind: Kind | string }) => e.kind === 'album' || e.kind === 'playlist';
 /** Film eller avsnitt (en fil som servern gör om för telefonen, med kvalitet och undertexter) – inte ljud */
 export const isVideo = (e: { kind: Kind | string }) => e.kind === 'movie' || e.kind === 'episode';
 /** Mappen för en server och profil: nedladdningar gäller alltid en profil på en server */
@@ -122,24 +128,70 @@ export function albumEntry(a: AlbumLike, now = Date.now()): DlEntry {
     duration: a.duration || tracks.reduce((s, t) => s + (t.duration || 0), 0), position: 0, added: now,
   };
 }
-/** Låtarna i ett nedladdat album, som musikspelarens Track (kön spelar dem från filerna, music.ts) */
+interface PlaylistLike {
+  id: number; name?: string; title?: string; duration?: number | null;
+  tracks: { id: number; title: string; duration?: number | null; artist?: string | null; artistId?: number | null; album?: string | null; albumId?: number | null; cover?: boolean }[];
+}
+/**
+ * En spellista: som albumet, en ljudfil per låt i listans ordning (GET /api/music/playlists/:id/offline, mediatoken per
+ * låt; servern hoppar redan över låtar som inte får ses eller saknas). Omslaget är den första låtens album.
+ */
+export function playlistEntry(p: PlaylistLike, now = Date.now()): DlEntry {
+  const key = keyOf('playlist', p.id);
+  const tracks = p.tracks.slice(0, 500);
+  return {
+    key, kind: 'playlist', id: p.id, title: p.name || p.title || '', sub: t('Spellista'),
+    q: 'a', state: 'queued', prep: 100, got: 0, size: 0, error: null, subs: [],
+    files: tracks.map((x, i) => ({ name: `${key}.${i}.audio`, size: 0, done: false, id: x.id, duration: x.duration || 0, title: x.title, artist: x.artist ?? null,
+      artistId: x.artistId ?? null, album: x.album ?? null, albumId: x.albumId ?? null, cover: !!x.cover })),
+    duration: p.duration || tracks.reduce((s, x) => s + (x.duration || 0), 0), position: 0, added: now,
+  };
+}
+/** Sökvägen till planen med nya länkar (albumet eller spellistan) */
+export const musicPlanPath = (e: { kind: Kind | string; id: number }) => (e.kind === 'playlist' ? `/api/music/playlists/${e.id}/offline` : `/api/music/albums/${e.id}/offline`);
+/** Låtarna i ett nedladdat album eller en nedladdad spellista, som musikspelarens Track (kön spelar dem från filerna, music.ts).
+ *  En spellistas låtar har sina egna album; låtar som inte gick att hämta (saknade) står inte i kön. */
 export function albumTracks(e: DlEntry): { id: number; title: string; artist: string | null; artistId: number | null; album: string; albumId: number; duration: number; cover: boolean; codec: null; track: number | null; disc: number | null }[] {
+  if (e.kind === 'playlist') {
+    return e.files.filter((f) => f.id && f.done).map((f) => ({
+      id: f.id!, title: f.title || '', artist: f.artist ?? null, artistId: f.artistId ?? null, album: f.album || '', albumId: f.albumId || 0,
+      duration: f.duration || 0, cover: !!f.cover, codec: null, track: null, disc: null,
+    }));
+  }
   if (e.kind !== 'album') return [];
   return e.files.filter((f) => f.id).map((f) => ({
     id: f.id!, title: f.title || '', artist: f.artist ?? e.author ?? null, artistId: e.artistId ?? null, album: e.title, albumId: e.id,
     duration: f.duration || 0, cover: !!e.art, codec: null, track: f.track ?? null, disc: f.disc ?? null,
   }));
 }
-/** Den nedladdade filen för en låt: i ett klart album, eller en klar låt i ett album som fortfarande laddas ner */
+/** Den nedladdade filen för en låt: i ett klart album eller en klar spellista, eller en klar låt i en som fortfarande laddas ner */
 export function trackFile(list: DlEntry[], trackId: number): { entry: DlEntry; file: DlFile } | null {
   for (const e of list) {
-    if (e.kind !== 'album') continue;
+    if (!isMusic(e)) continue;
     const f = e.files.find((x) => x.id === trackId && x.done);
     if (f) return { entry: e, file: f };
   }
   return null;
 }
 
+/**
+ * En låt som redan finns på telefonen i ett annat album eller en annan spellista (eller tidigare i samma lista) hämtas
+ * inte från servern igen: filen kopieras (varje post har sina egna filer, så att en post kan tas bort utan att någon
+ * annan tappar låten). Ger källan, eller null när låten måste hämtas.
+ */
+export function sharedFile(list: DlEntry[], e: DlEntry, i: number): { entry: DlEntry; file: DlFile } | null {
+  const id = e.files[i]?.id;
+  if (!id || !isMusic(e)) return null;
+  for (const o of list) {
+    if (!isMusic(o)) continue;
+    const files = o.key === e.key ? e.files : o.files;
+    const j = files.findIndex((f, k) => f.id === id && f.done && !(o.key === e.key && k === i));
+    if (j >= 0) return { entry: o, file: files[j] };
+  }
+  return null;
+}
+/** Namnet på kopian: postens eget namn med källans ändelse (n.audio → n.mp3) */
+export const copyName = (name: string, from: string) => audioName(name, /\.([a-z0-9]{2,5})$/.exec(from)?.[1] || 'audio');
 
 // ---------- album som bara delvis gick att ladda ner ----------
 // En bok behöver alla sina filer, ett album inte: en låt som inte går att hämta tar inte bort de andra. Den försöks
@@ -166,18 +218,18 @@ export function trackGone(e: DlEntry, i: number): DlEntry {
 /** Låtarna som ska hämtas (inte klara och inte saknade), som index i e.files */
 export const albumTodo = (e: DlEntry) => e.files.flatMap((f, i) => (f.done || f.missing ? [] : [i]));
 /** Albumet är klart men några låtar saknas */
-export const isPartial = (e: DlEntry) => e.kind === 'album' && e.state === 'done' && e.files.some((f) => f.missing && !f.done);
+export const isPartial = (e: DlEntry) => isMusic(e) && e.state === 'done' && e.files.some((f) => f.missing && !f.done);
 /** Hur många av albumets låtar som finns på telefonen */
 export const doneTracks = (e: DlEntry) => e.files.filter((f) => f.done).length;
 /** Försök igen för ett delvis nedladdat album (eller ett som stannade med fel): de saknade låtarna hämtas igen */
 export function retryAlbum(e: DlEntry): DlEntry {
-  if (e.kind !== 'album' || !(isPartial(e) || e.state === 'error')) return e;
+  if (!isMusic(e) || !(isPartial(e) || e.state === 'error')) return e;
   return { ...e, state: 'queued', error: null, files: e.files.map((f) => (f.done ? f : { ...f, missing: false, tries: 0 })) };
 }
 /** "Delvis nedladdat: 9 av 10 låtar" */
 export const partialText = (e: DlEntry) => t('Delvis nedladdat: {done} av {n} låtar', { done: doneTracks(e), n: e.files.length });
 /** Filerna som ska finnas på telefonen för en klar post (en saknad låt har ingen fil) */
-export const keptFiles = (e: DlEntry) => e.files.filter((f) => !(e.kind === 'album' && f.missing && !f.done));
+export const keptFiles = (e: DlEntry) => e.files.filter((f) => !(isMusic(e) && f.missing && !f.done));
 
 /**
  * Utan nät: nästa låt i kön efter from (from själv först) som finns på telefonen, så att en blandad kö spelar det som
@@ -229,7 +281,7 @@ export function ackListens(list: Listen[], sent: Listen[], status: number): List
 export const todo = (list: DlEntry[]) => list.filter(isActive).sort((a, b) => a.added - b.added);
 export function pauseEntry(e: DlEntry): DlEntry { return isActive(e) ? { ...e, state: 'paused' } : e; }
 export function resumeEntry(e: DlEntry): DlEntry {
-  if (e.kind === 'album' && e.state === 'error') return retryAlbum(e); // de saknade låtarna försöks igen
+  if (isMusic(e) && e.state === 'error') return retryAlbum(e); // de saknade låtarna försöks igen
   return e.state === 'paused' || e.state === 'error' ? { ...e, state: 'queued', error: null } : e;
 }
 /** Läsningen vid start: en nedladdning som pågick när appen stängdes fortsätter (köas igen) */
@@ -303,7 +355,7 @@ export function progressRequest(e: DlEntry): { path: string; body: Record<string
   if (e.kind === 'book') return { path: `/api/audiobooks/book/${e.id}/progress`, body: { position: p.pos, speed: p.speed || 1, at: p.at } };
   // Poddavsnittet: servern räknar det som lyssnat när under 45 s är kvar, eller när played skickas (slutet nått)
   if (e.kind === 'podcast') return { path: `/api/podcasts/episodes/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.played ? { played: 1 } : {}) } };
-  if (e.kind === 'album') return null; // musik har ingen position – lyssningarna lämnas in för sig (listenRequest)
+  if (isMusic(e)) return null; // musik har ingen position – lyssningarna lämnas in för sig (listenRequest)
   return { path: `/api/items/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.dur ? { duration: p.dur } : {}) } };
 }
 /** Efter att positionen skickats: klart (eller titeln finns inte/får inte ses längre) tar bort den – om ingen ny har sparats under tiden */
@@ -566,7 +618,7 @@ export const startView = (o: { reachable: boolean; downloads: number }) => (!o.r
 export const accessVerdict = (status: number) => (status === 403 || status === 404 ? 'remove' : 'keep');
 /** Sökvägen som kontrollerar att profilen fortfarande får ha titeln (svarar 403/404 annars) */
 export const accessPath = (e: { kind: Kind | string; id: number }) =>
-  e.kind === 'book' ? `/api/audiobooks/book/${e.id}` : e.kind === 'podcast' ? `/api/podcasts/episodes/${e.id}` : e.kind === 'album' ? `/api/music/albums/${e.id}` : `/api/items/${e.id}`;
+  e.kind === 'book' ? `/api/audiobooks/book/${e.id}` : e.kind === 'podcast' ? `/api/podcasts/episodes/${e.id}` : e.kind === 'album' ? `/api/music/albums/${e.id}` : e.kind === 'playlist' ? `/api/music/playlists/${e.id}` : `/api/items/${e.id}`;
 
 // ---------- storlek ----------
 export function fmtSize(b: number): string {

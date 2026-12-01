@@ -48,16 +48,18 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
   kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
 
-### 3. Ladda ner spellistor
+### 3. Ladda ner spellistor i iPhone- och Android-appen
 
-- **Vad:** det finns `GET /api/music/albums/:aid/offline` men ingen motsvarighet för spellistor (kontrollerat bland
-  routerna i `server/routes/music.js`), så apparna och webbens *Spara offline* kan bara ladda ner hela album.
+- **Vad:** servern har `GET /api/music/playlists/:pid/offline` och `GET /api/music/:lib/smart/:sid/offline` (gren
+  `team/spellista-offline-2026-12-01`), och webben (spellistan och den smarta listan) och Expo-appen (egna spellistor)
+  har knappen. iPhone- och Android-appens `MusicOfflineCore` laddar bara ner album (kontrollerat i koden), och
+  Expo-appen laddar inte ner smarta listor (deras id är text; `DlEntry.id` är ett tal).
 - **Varför:** inför en resa gör man en spellista; Plexamp och Spotify laddar ner spellistor. Det är det som saknas för
   att nedladdad musik ska räcka i bilen.
-- **Filer:** `server/routes/music.js`, apparnas `MusicOfflineCore` (iPhone, Android), `apps/expo/src/offlinecore.ts`,
-  `web/js/views/downloads.js`, `docs/api.md`, `test/contracts/apps.json`.
-- **Klart när:** `GET /api/music/playlists/:pid/offline` finns (samma svar som albumets, med dolda låtar borttagna), en
-  låt som finns i flera nedladdningar sparas en gång, och knappen finns i apparna och webben med test.
+- **Filer:** `apps/apple/Shared/MusicOfflineCore.swift`, `OfflineAudio.swift`, Android-appens `MusicOfflineCore.kt`,
+  `OfflineAudio.kt`, `test/contracts/apps.json`; för smarta listor i Expo `apps/expo/src/offlinecore.ts` (nyckel och id).
+- **Klart när:** spellistans sida i iPhone- och Android-appen har *Ladda ner*, en låt som redan finns i ett nedladdat
+  album kopieras i stället för att hämtas (som `sharedFile` i Expo-appen), och kontraktstestet provar anropet för båda.
 
 ## Idéer
 **Från granskningen 2026-12-01 (backlogg; Chrome 153 mot testservern, sv, 1280×800, 390×844 och `?tv=1`)**
@@ -286,6 +288,13 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ej utgiven
+- 2026-12-01: Ladda ner spellistor i servern, webben och Expo-appen (punkt 3 i *Näst på tur*, resten – iPhone och
+  Android – står kvar där), gren `team/spellista-offline-2026-12-01`. `GET /api/music/playlists/:pid/offline` och
+  `GET /api/music/:lib/smart/:sid/offline` (`ids=` för fortsättning) med albumets regler; *Spara offline* på spellistan
+  och den smarta listan i webben (nyckel `l<id>`/`s<lib>-<id>`, spelas i Nedladdats spelare), *Ladda ner spellistan* i
+  Expo-appen (nyckel `l<id>`). En låt som redan finns i en annan nedladdning kopieras på enheten i stället för att hämtas
+  (sparas alltså två gånger på disken men laddas ner en gång). `test/music-playlist-offline.test.js`,
+  `test/offline-web.test.js`, `test/expo-playlist-offline.test.js`.
 - 2026-12-01: Windows-appens sovtimer i den inbyggda spelaren (mpv) gör som webben och de andra apparna (förut en rad
   under *Idéer*), gren `team/windows-sovtimer-2026-12-01`: nedräkning sista minuten, nedtoning av ljud och bild sista
   10 s, paus 0,3 s före slutet, följer med till nästa avsnitt, och nästa avsnitt startar inte när timern gått ut.

@@ -86,7 +86,7 @@ t('förberedelse: konto, bibliotek och titlar', async () => {
   S.movie = id("SELECT id FROM items WHERE kind='movie'");
   S.show = id("SELECT id FROM items WHERE kind='show'");
   S.e1 = id("SELECT id FROM items WHERE kind='episode' AND episode=1"); S.e2 = id("SELECT id FROM items WHERE kind='episode' AND episode=2");
-  S.album = id('SELECT id FROM albums'); S.book = id('SELECT id FROM books');
+  S.album = id('SELECT id FROM albums'); S.book = id('SELECT id FROM books'); S.mlib = id("SELECT id FROM libraries WHERE type='music'");
   S.tracks = db.prepare('SELECT id FROM tracks ORDER BY track_no').all().map(r => r.id);
   S.moviePath = db.prepare('SELECT path FROM items WHERE id=?').get(S.movie).path;
   db.close();
@@ -285,6 +285,47 @@ w('webben: avbruten nedladdning fortsätter med Range där den slutade', async (
   assert.equal(len, res.size, 'bitarna sätts ihop till hela filen');
 });
 
+w('webben: Spara offline på en spellista och en smart lista – låtarna som redan finns i albumet hämtas inte igen', async () => {
+  const { page, errors } = W;
+  errors.length = 0;
+  // Listans ordning: låt 2, låt 1, låt 2 igen
+  S.pl = (await req('/api/music/playlists', { method: 'POST', body: { name: 'Resan', trackIds: [S.tracks[1], S.tracks[0], S.tracks[1]] } })).data.id;
+  const streams = [];
+  const onReq = (r) => { if (/\/api\/music\/tracks\/\d+\/stream/.test(r.url())) streams.push(r.url()); };
+  page.on('request', onReq);
+  await page.goto(B + `/#/playlist/${S.pl}`);
+  await page.click('#loff');
+  await until(async () => (await dlList(page)).find(e => e.key === 'l' + S.pl)?.state === 'done', 'spellistan sparad');
+  const a = (await dlList(page)).find(x => x.key === 'a' + S.album), l = (await dlList(page)).find(x => x.key === 'l' + S.pl);
+  assert.deepEqual(l.parts.map(p => p.id), [S.tracks[1], S.tracks[0], S.tracks[1]], 'listans ordning');
+  assert.deepEqual(l.parts.map(p => p.size), [a.parts[1].size, a.parts[0].size, a.parts[1].size]);
+  assert.equal(l.kind, 'playlist'); assert.equal(l.title, 'Resan'); assert.equal(l.size, a.parts[1].size * 2 + a.parts[0].size);
+  // Den smarta listan Nyligen tillagt (samma två låtar)
+  await page.goto(B + `/#/smart/${S.mlib}/recent`);
+  await page.click('#loff');
+  await until(async () => (await dlList(page)).find(e => e.key === `s${S.mlib}-recent`)?.state === 'done', 'smarta listan sparad');
+  assert.deepEqual((await dlList(page)).find(e => e.key === `s${S.mlib}-recent`).parts.map(p => p.id).sort(), [...S.tracks].sort());
+  page.off('request', onReq);
+  assert.deepEqual(streams, [], 'inga låtar hämtades från servern – de kopierades från albumet');
+  await page.goto(B + `/#/playlist/${S.pl}`);
+  await until(async () => /Sparat offline|Saved offline/.test(await page.textContent('#loff').catch(() => '')), 'knappen visar Sparat offline');
+  // Bitarna sätts ihop till samma fil som albumets
+  const same = await page.evaluate(async ([ak, lk]) => { const m = await import('/m/js/offline.js'); return (await m.partBlob(m.find(lk), 1)).size === (await m.partBlob(m.find(ak), 0)).size; }, ['a' + S.album, 'l' + S.pl]);
+  assert.ok(same);
+  await page.goto(B + '/#/downloads');
+  await page.waitForSelector(`[data-dl="l${S.pl}"] [data-a=play]`);
+  assert.match(await page.textContent(`[data-dl="l${S.pl}"]`), /3 låtar|3 songs/);
+  await shot(page, 'nedladdat-spellista-1280');
+  // Tar man bort albumet finns spellistans låtar kvar (varje post har sina egna bitar)
+  await page.evaluate(async (k) => { const m = await import('/m/js/offline.js'); await m.removeEntry(k); }, 'a' + S.album);
+  const still = await page.evaluate(async (k) => { const m = await import('/m/js/offline.js'); return (await m.partBlob(m.find(k), 0)).size; }, 'l' + S.pl);
+  assert.equal(still, a.parts[1].size);
+  // Albumet tillbaka (testerna nedan spelar det): kopieras nu från spellistan
+  await page.goto(B + `/#/album/${S.album}`); await page.click('#aoff');
+  await until(async () => (await dlList(page)).find(e => e.key === 'a' + S.album)?.state === 'done', 'albumet sparat igen');
+  assert.deepEqual(errors, []);
+});
+
 w('webben utan kontakt med servern: appen startar i Nedladdat och spelar det sparade', async () => {
   const { ctx, page, errors } = W;
   errors.length = 0;
@@ -318,6 +359,14 @@ w('webben utan kontakt med servern: appen startar i Nedladdat och spelar det spa
   await until(() => page.evaluate(() => document.querySelector('#dlmedia')?.currentTime > 0.5), 'albumet spelas offline', 20000);
   await page.click('#dltracks [data-t="1"]');
   await until(() => page.evaluate(() => document.querySelector('#dltracks [data-t="1"]').getAttribute('aria-current') === 'true'), 'spår 2');
+  await page.keyboard.press('Escape');
+  // Spellistan: låtarna i listans ordning, med artisten
+  await page.click(`[data-dl="l${S.pl}"] [data-a=play]`);
+  await page.waitForSelector('.dlplayer #dltracks [data-t]');
+  assert.equal(await page.locator('#dltracks [data-t]').count(), 3);
+  assert.match(await page.textContent('#dltracks [data-t="0"]'), /Låt 2.*Artisten/);
+  await page.evaluate(() => { const a = document.querySelector('#dlmedia'); a.muted = true; return a.play().catch(() => {}); });
+  await until(() => page.evaluate(() => document.querySelector('#dlmedia')?.currentTime > 0.5), 'spellistan spelas offline', 20000);
   await page.keyboard.press('Escape');
   // Ljudboken: andra delen via kapitel, positionen räknas över filerna
   await page.click(`[data-dl="b${S.book}"] [data-a=play]`);
