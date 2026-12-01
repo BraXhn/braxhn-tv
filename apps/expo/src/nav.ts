@@ -5,7 +5,7 @@ export type Stack = {
   Main: { tab?: Tab } | undefined;
   Library: { id: number; name: string };
   Item: { id: number };
-  Player: { id: number; start: number; title?: string };
+  Player: { id: number; start: number; title?: string; sleep?: { until: number; end: boolean } };
   // Musik, ljudböcker och poddar
   Album: { id: number };
   Artist: { id: number };

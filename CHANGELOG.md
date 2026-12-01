@@ -1,6 +1,15 @@
 # Ändringar
 
 ## Ej utgiven
+- **Sovtimer i Expo-appens videospelare.** Månen i spelaren ger samma val som webbspelaren: 15, 30, 45 eller 60
+  minuter, *när avsnittet (filmen) tar slut*, eller av. De sista tio sekunderna tonas ljudet ner och bilden mörknar,
+  sista minuten syns *Sovtimern pausar om … s*, sedan pausas filmen och Fortsätt titta börjar där. Timern följer med
+  till nästa avsnitt. *När avsnittet tar slut* stoppar i stället för att nästa avsnitt startar: eftertexternas
+  nedräkning startar inte, nästa avsnitt förvärms inte och *Tittar du fortfarande?* behöver inte fråga. Går en
+  minuttimer ut medan kortet i slutet räknar ner, stannar nedräkningen. Timerns egen paus räknas inte som att någon
+  rört spelaren. Svenska och engelska, samma text som webben. Reglerna är `apps/expo/src/sleepcore.ts`;
+  `test/expo-sleep.test.js` jämför `sleepLeft`/`sleepFade` med webbens `sleep.js` (432 + 8 fall) och provar hur
+  timern samspelar med nästa avsnitt och *Tittar du fortfarande?*. Inte provat på en riktig telefon.
 - **En titel vars fil saknas ger ett begripligt fel i stället för *Internt fel*.** Titelsidan för en film eller ett
   avsnitt utan sökväg gav 500 (`path.basename` på `null`), och uppspelningen, originalfilen och HLS-strömmarna likaså.
   Nu visas titelsidan (`file` är `null`), och uppspelning ger 404 med *Filen finns inte längre – kör en ny skanning av

@@ -7,6 +7,9 @@
 // nästa avsnitts bild, nummer och namn (nextEpisode, nextCard i skipcore.ts). Har nästa avsnitt startat av sig självt
 // flera gånger i rad utan att någon rört skärmen eller knapparna, eller pausat/spolat, frågar kortet i stället
 // "Tittar du fortfarande?" (kontots val stillWatching, stillWatchingDue i skipcore.ts, som webben).
+// Sovtimern (månen): pausar efter 15–60 minuter eller när avsnittet/filmen tar slut, med nedtoning de sista tio
+// sekunderna och nedräkning sista minuten (sleepcore.ts, som webben). Den följer med till nästa avsnitt, och "när
+// avsnittet tar slut" stoppar i stället för nästa avsnitt och före "Tittar du fortfarande?".
 // En nedladdad titel spelas från telefonen (fungerar utan nät), med de nedladdade undertexterna ritade ovanpå bilden.
 // Positionen går till servern som vanligt när den svarar (skärmtiden räknas och kan säga stopp); utan nät sparas den i
 // telefonen och skickas med "at" senare, och den senaste skärmtidsstatusen avgör om det får spelas (offline.ts).
@@ -32,6 +35,7 @@ import type { Props } from '../nav';
 import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
 import { nextCard, nextPlan, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
+import { endAction, SLEEP_MINUTES, SLEEP_OFF, sleepCarry, sleepOn, sleepSet, sleepStopsNext, sleepTick, type SleepState } from '../sleepcore';
 import { t } from '../i18n';
 
 const PROGRESS_EVERY = 10; // sekunder mellan framsteg till servern (som webbspelaren)
@@ -49,6 +53,9 @@ let autoOpen = false;
 const noteActivity = () => { AUTO.count = 0; AUTO.since = Date.now(); };
 /** Millisekunder efter appens egen spolning (startpositionen, hoppa över intro) då ett hopp inte räknas som användarens */
 const SELF_SEEK_MS = 3000;
+/** Sovtimerns knapp och markeringar: text på knappen, nedräkningen sista minuten och hur mörk bilden är (0–0,75) */
+type SleepView = { label: number | 'end' | null; cd: number | null; dim: number };
+const SLEEP_IDLE: SleepView = { label: null, cd: null, dim: 0 };
 const titleOf = (it: ItemDetail) => (it.kind === 'episode' ? `${it.showTitle || ''} – ${sxe(it)} ${it.title}` : it.title);
 
 // Omkodad ström: adressen, spellistans segment, segmentet där omkodningen på servern började, om bild har visats,
@@ -99,6 +106,15 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const [left, setLeft] = useState<Left | null>(() => gateLeft(off.screenGate(false)));
   const leftFromProgress = useRef(false);
   const { width } = useWindowDimensions();
+  // Sovtimern: från förra avsnittet (route.params.sleep) eller av. sleepPaused = pausen är timerns egen (inte aktivitet),
+  // sleepBase = volymen före nedtoningen, sleepNote = kort besked (som webbens toast).
+  const [sleep, setSleep] = useState<SleepState>(() => sleepCarry(route.params.sleep, Date.now()));
+  const sleepRef = useRef(sleep); sleepRef.current = sleep;
+  const [sleepPick, setSleepPick] = useState(false);
+  const [sleepView, setSleepView] = useState<SleepView>(SLEEP_IDLE);
+  const [sleepNote, setSleepNote] = useState('');
+  const sleepPaused = useRef(false), sleepBase = useRef<number | null>(null);
+  const itemRef = useRef(item); itemRef.current = item;
 
   // Mätningen var 0,25 s (inte 1 s) så att en spolning märks direkt – annars hinner spelaren börja hämta 6 s-segmentet
   const player = useVideoPlayer(null, (p) => { p.timeUpdateEventInterval = 0.25; p.staysActiveInBackground = true; });
@@ -344,8 +360,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     if (e.isPlaying) { beat.current = Date.now(); markStarted(); }
     else {
       send(true);
-      // Pausad av användaren (inte i slutet eller vid buffring): räknas som aktivitet
-      if (!closed.current && !restarting && pauseIsActivity({ ready: player.status === 'readyToPlay', ended: ended.current, pos: player.currentTime, duration: player.duration })) noteActivity();
+      // Pausad av användaren (inte i slutet, vid buffring eller av sovtimern): räknas som aktivitet
+      if (sleepPaused.current) sleepPaused.current = false;
+      else if (!closed.current && !restarting && pauseIsActivity({ ready: player.status === 'readyToPlay', ended: ended.current, pos: player.currentTime, duration: player.duration })) noteActivity();
     }
   });
   /** Användaren spolade (positionen hoppade, och inte strax efter appens egen spolning): räknas som aktivitet */
@@ -375,7 +392,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const openNext = useCallback((auto = false) => {
     if (!next || closed.current) return;
     if (auto) { AUTO.count++; autoOpen = true; }
-    navigation.replace('Player', next);
+    // Sovtimern följer med (en minuttimer räknar vidare från samma klockslag)
+    const sl = sleepCarry(sleepRef.current, Date.now());
+    navigation.replace('Player', sleepOn(sl) ? { ...next, sleep: sl } : next);
   }, [next, navigation]);
   /** Till nästa avsnitt mitt i eftertexterna: positionen först (som när avsnittet tar slut) */
   const goNext = useCallback((auto = false) => {
@@ -390,13 +409,14 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     if (p.to === 'next') goNext(auto); else { selfSeekAt.current = Date.now(); player.currentTime = p.to; }
   }, [goNext, player]);
   // En ny del börjar: nedräkningen när kontot valt att hoppa över den, annars bara knappen. Eftertexterna när
-  // "Tittar du fortfarande?" ska fråga: bara knappen, avsnittet spelar klart och frågan kommer i slutet (som webben).
+  // "Tittar du fortfarande?" ska fråga, eller sovtimern väntar på slutet: bara knappen, avsnittet spelar klart och
+  // frågan (eller pausen) kommer i slutet (som webben).
   const planKey = plan ? `${plan.kind}:${plan.auto ? 1 : 0}` : '';
   useEffect(() => {
-    setSkipCd(plan?.auto && !(plan.to === 'next' && stillWatchingDue(pbNow.current, AUTO)) ? { kind: plan.kind, n: SKIP_DELAY } : null);
+    setSkipCd(plan?.auto && !(plan.to === 'next' && (sleepStopsNext(sleepRef.current) || stillWatchingDue(pbNow.current, AUTO))) ? { kind: plan.kind, n: SKIP_DELAY } : null);
   }, [planKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu
-  useEffect(() => { if (plan?.to === 'next') warmNext(); }, [pos, plan?.to, warmNext]);
+  // Eftertexterna går: nästa avsnitt förvärms (och hålls varmt) redan nu – inte när sovtimern stoppar vid slutet
+  useEffect(() => { if (plan?.to === 'next' && !sleepStopsNext(sleep)) warmNext(); }, [pos, plan?.to, warmNext, sleep]);
   // Nedräkningen väntar medan spelaren är pausad
   useEffect(() => {
     if (!skipCd) return;
@@ -420,9 +440,12 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     send(true).finally(() => {
       if (closed.current) return;
       const np = nextPlan(pb, !!next);
-      if (!np) { navigation.goBack(); return; }
-      if (np.auto && stillWatchingDue(pb, AUTO)) { setEndCard({ auto: false, n: 0, still: true }); return; }
-      if (np.auto && np.seconds === 0) { openNext(true); return; }
+      // Sovtimern "när avsnittet tar slut" först: spelaren stannar här (ingen fråga, inget nästa avsnitt)
+      const a = endAction(sleepRef.current, np, stillWatchingDue(pb, AUTO));
+      if (a === 'sleep') { setSleep({ ...SLEEP_OFF }); setSleepNote(t('Sovtimern pausade uppspelningen')); return; }
+      if (a === 'back' || !np) { navigation.goBack(); return; }
+      if (a === 'still') { setEndCard({ auto: false, n: 0, still: true }); return; }
+      if (a === 'next') { openNext(true); return; }
       warmNext();
       setEndCard({ auto: np.auto, n: np.seconds });
     });
@@ -433,6 +456,56 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     return () => clearInterval(iv);
   }, [endCard?.auto, warmNext]);
   useEffect(() => { if (endCard?.auto && endCard.n <= 0) { setEndCard(null); openNext(true); } }, [endCard, openNext]);
+
+  // ---------- sovtimern ----------
+  const endCardRef = useRef(endCard); endCardRef.current = endCard;
+  /** Volymen tillbaka efter nedtoningen */
+  const restoreVolume = useCallback(() => {
+    const b = sleepBase.current; sleepBase.current = null;
+    if (b != null) try { player.volume = b; } catch {}
+  }, [player]);
+  // Var 0,25 s medan timern är på: nedtoning, nedräkning och paus. Går den ut medan kortet i slutet räknar ner stannar
+  // nedräkningen (nästa avsnitt startar inte), och eftertexternas nedräkning avbryts.
+  useEffect(() => {
+    if (!sleepOn(sleep)) { restoreVolume(); setSleepView(SLEEP_IDLE); return; }
+    const tick = () => {
+      if (closed.current) return;
+      const k = sleepTick(sleep, { now: Date.now(), pos: player.currentTime || 0, dur: player.duration || itemRef.current?.duration || 0, rate: player.playbackRate || 1, paused: !player.playing });
+      if (k.fade < 1) {
+        if (sleepBase.current == null) sleepBase.current = player.volume;
+        try { player.volume = Math.max(0, Math.min(1, sleepBase.current * k.fade)); } catch {}
+      } else restoreVolume();
+      if (k.stop) {
+        const was = player.playing, counting = !!endCardRef.current?.auto;
+        if (was) { sleepPaused.current = true; player.pause(); }
+        restoreVolume();
+        setSkipCd(null);
+        if (counting) setEndCard((c) => (c ? { ...c, auto: false } : c));
+        setSleep({ ...SLEEP_OFF });
+        if (was || counting) setSleepNote(t('Sovtimern pausade uppspelningen'));
+        return;
+      }
+      const v: SleepView = { label: k.label, cd: k.countdown, dim: Math.round((1 - k.fade) * 75) / 100 };
+      setSleepView((o) => (o.label === v.label && o.cd === v.cd && o.dim === v.dim ? o : v));
+    };
+    tick();
+    const iv = setInterval(tick, 250);
+    return () => clearInterval(iv);
+  }, [sleep, player, restoreVolume]);
+  useEffect(() => {
+    if (!sleepNote) return;
+    const tm = setTimeout(() => setSleepNote(''), 4000);
+    return () => clearTimeout(tm);
+  }, [sleepNote]);
+  const sleepWhat = item?.kind === 'episode' || local?.entry.kind === 'episode' ? t('avsnittet') : t('filmen');
+  /** Valet i rutan: minuter, 'end' eller 0 (av) */
+  const chooseSleep = (v: number | 'end') => {
+    const s = sleepSet(v, Date.now());
+    setSleep(s); setSleepPick(false);
+    // Eftertexternas nedräkning till nästa avsnitt gäller inte längre
+    if (s.end && planRef.current?.to === 'next') setSkipCd(null);
+    setSleepNote(v === 0 ? t('Sovtimern är avstängd') : v === 'end' ? t('Pausar när {what} tar slut', { what: sleepWhat }) : t('Pausar om {v} minuter', { v }));
+  };
 
   // Stängning: sista framsteget och stopp av strömmen på servern
   useEffect(() => () => {
@@ -452,6 +525,13 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const ccBtn = subs.length ? (
     <Pressable onPress={() => setSubIdx((i) => (i + 1 < subs.length ? i + 1 : -1))} style={st.cc} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('Undertexter: {v}. Tryck för att byta.', { v: subIdx >= 0 ? subs[subIdx].label : t('av') })}>
       <Ionicons name="text" size={16} color="#fff" /><Text style={st.ccText} numberOfLines={1}>{subIdx >= 0 ? subs[subIdx].label : t('Av')}</Text>
+    </Pressable>
+  ) : null;
+  const sleepAria = sleepView.label === 'end' ? t('Sovtimer, pausar vid slutet') : sleepView.label ? t('Sovtimer, {v} minuter kvar', { v: sleepView.label }) : t('Sovtimer');
+  const sleepBtn = pb ? (
+    <Pressable onPress={() => setSleepPick((x) => !x)} style={[st.cc, sleepOn(sleep) && st.sleepOn]} hitSlop={8} accessibilityRole="button" accessibilityLabel={sleepAria}>
+      <Ionicons name={sleepOn(sleep) ? 'moon' : 'moon-outline'} size={16} color="#fff" />
+      {sleepView.label ? <Text style={st.ccText} numberOfLines={1}>{sleepView.label === 'end' ? t('slut') : t('{v} min', { v: sleepView.label })}</Text> : null}
     </Pressable>
   ) : null;
   const cue = subIdx >= 0 && subs[subIdx] ? cueAt(subs[subIdx].cues, pos) : '';
@@ -496,6 +576,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
           <Text style={st.title} numberOfLines={1}>{route.params.title || item?.title || local?.entry.title || ''}</Text>
           {pill}
           {local ? <Ionicons name="download" size={18} color={C.ok} accessibilityLabel={t('Spelas från telefonen')} /> : null}
+          {sleepBtn}
           {ccBtn}
         </View>
       ) : (
@@ -503,10 +584,28 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
           <Ionicons name="chevron-back" size={24} color="#fff" />
         </Pressable>
       )}
-      {!(chrome || msg) && (ccBtn || pill) ? <View style={[st.floatRight, { top: insets.top + 11, right: insets.right + 12 }]} pointerEvents="box-none">{pill}{ccBtn}</View> : null}
+      {!(chrome || msg) && (ccBtn || pill || sleepBtn) ? <View style={[st.floatRight, { top: insets.top + 11, right: insets.right + 12 }]} pointerEvents="box-none">{pill}{sleepBtn}{ccBtn}</View> : null}
       {lv?.warn ? (
         <View style={[st.warnWrap, { top: insets.top + 62 }]} pointerEvents="none">
           <Text style={st.warn} accessibilityLiveRegion="polite">{lv.warn}</Text>
+        </View>
+      ) : null}
+      {sleepView.dim > 0 && !msg ? <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: sleepView.dim }]} pointerEvents="none" /> : null}
+      {(sleepView.cd != null || sleepNote) && !msg ? (
+        <View style={[st.warnWrap, { top: insets.top + (lv?.warn ? 104 : 62) }]} pointerEvents="none">
+          <Text style={st.sleepNote} accessibilityLiveRegion="polite">{sleepView.cd != null ? t('Sovtimern pausar om {v} s', { v: sleepView.cd }) : sleepNote}</Text>
+        </View>
+      ) : null}
+      {sleepPick && !msg ? (
+        <View style={[st.next, { top: insets.top + 60, right: insets.right + 16, left: insets.left + 16 }]}>
+          <Text style={st.nextHead}>{t('Sovtimer')}</Text>
+          <Text style={st.nextTitle}>{t('Ljudet tonas ner och filmen pausas – Fortsätt titta börjar där.')}</Text>
+          <View style={st.pick}>
+            {SLEEP_MINUTES.map((m, i) => <Button key={m} small tvFocus={i === 0} label={t('{m} minuter', { m })} onPress={() => chooseSleep(m)} />)}
+            <Button small label={t('När {what} tar slut', { what: sleepWhat })} onPress={() => chooseSleep('end')} />
+            {sleepOn(sleep) ? <Button small kind="danger" label={t('Stäng av sovtimern')} onPress={() => chooseSleep(0)} /> : null}
+          </View>
+          <Button small label={t('Stäng')} onPress={() => setSleepPick(false)} />
         </View>
       ) : null}
       {cue && !msg ? <View style={[st.subWrap, { bottom: insets.bottom + 70 }]} pointerEvents="none"><Text style={st.subText}>{cue}</Text></View> : null}
@@ -573,6 +672,9 @@ const st = StyleSheet.create({
   floatRight: { position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 8 },
   left: { color: '#fff', fontSize: 13, fontWeight: '600', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: 'rgba(0,0,0,.55)', overflow: 'hidden' },
   leftLow: { color: '#ffc857' },
+  sleepOn: { backgroundColor: 'rgba(255,255,255,.3)' },
+  pick: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  sleepNote: { color: '#fff', backgroundColor: 'rgba(0,0,0,.7)', fontSize: 15, fontWeight: '600', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, overflow: 'hidden', textAlign: 'center' },
   warnWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
   warn: { color: '#111', backgroundColor: '#ffc857', fontSize: 15, fontWeight: '700', paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, overflow: 'hidden', textAlign: 'center' },
 });
