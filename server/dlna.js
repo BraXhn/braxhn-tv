@@ -47,7 +47,8 @@ export function libraries() {
 const libOk = (id) => { const l = libraries(); return l == null || l.includes(Number(id)); };
 function ageSql() {
   const max = maxAge(), l = libraries();
-  const lib = l == null ? { sql: '', params: [] } : { sql: ' AND i.library_id IN (SELECT value FROM json_each(?))', params: [JSON.stringify(l)] };
+  // Titlar vars fil saknas (items.missing_since, scanner.js) döljs som i webben och apparna
+  const lib = l == null ? { sql: ' AND i.missing_since IS NULL', params: [] } : { sql: ' AND i.missing_since IS NULL AND i.library_id IN (SELECT value FROM json_each(?))', params: [JSON.stringify(l)] };
   return max == null ? lib : { sql: ' AND COALESCE(i.age, s.age, ?) <= ?' + lib.sql, params: [allowUnrated() ? max : 999, max, ...lib.params] };
 }
 
@@ -151,13 +152,13 @@ export function children(id, base, start = 0, count = 0) {
   if ((m = /^S(\d+)$/.exec(id))) {
     const sh = itemAllowed(+m[1], ['show']);
     if (!sh) return null;
-    const seasons = all("SELECT season, COUNT(*) AS n FROM items WHERE parent_id=? AND kind='episode' AND version_of IS NULL GROUP BY season ORDER BY season", sh.id);
+    const seasons = all("SELECT season, COUNT(*) AS n FROM items WHERE parent_id=? AND kind='episode' AND version_of IS NULL AND missing_since IS NULL GROUP BY season ORDER BY season", sh.id);
     return { nodes: seasons.slice(off, off + lim).map(s => container(`E${sh.id}_${s.season ?? 0}`, id, seasonName(s.season ?? 0), s.n)), total: seasons.length };
   }
   if ((m = /^E(\d+)_(\d+)$/.exec(id))) {
     const sh = itemAllowed(+m[1], ['show']);
     if (!sh) return null;
-    const eps = all(`${ITEM_SQL} WHERE i.parent_id=? AND i.kind='episode' AND i.version_of IS NULL AND COALESCE(i.season,0)=? ORDER BY i.episode, i.title`, sh.id, +m[2]);
+    const eps = all(`${ITEM_SQL} WHERE i.parent_id=? AND i.kind='episode' AND i.version_of IS NULL AND i.missing_since IS NULL AND COALESCE(i.season,0)=? ORDER BY i.episode, i.title`, sh.id, +m[2]);
     if (!eps.length) return null;
     return { nodes: eps.slice(off, off + lim).map(e => videoItem(e, id, base)), total: eps.length };
   }
@@ -181,7 +182,7 @@ export function metadata(id, base) {
   if ((m = /^S(\d+)$/.exec(id))) { const sh = itemAllowed(+m[1], ['show']); return sh ? showNode(sh, base) : null; }
   if ((m = /^E(\d+)_(\d+)$/.exec(id))) {
     const sh = itemAllowed(+m[1], ['show']);
-    const n = sh ? get("SELECT COUNT(*) AS n FROM items WHERE parent_id=? AND kind='episode' AND version_of IS NULL AND COALESCE(season,0)=?", sh.id, +m[2]).n : 0;
+    const n = sh ? get("SELECT COUNT(*) AS n FROM items WHERE parent_id=? AND kind='episode' AND version_of IS NULL AND missing_since IS NULL AND COALESCE(season,0)=?", sh.id, +m[2]).n : 0;
     return n ? container(id, `S${sh.id}`, seasonName(+m[2]), n) : null;
   }
   if ((m = /^I(\d+)$/.exec(id))) {
