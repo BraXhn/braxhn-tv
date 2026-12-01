@@ -24,75 +24,22 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Somnar man framför: sovtimer för video i apparna, och *Tittar du fortfarande?* i Windows-appen
-
-- **Vad:** *Tittar du fortfarande?* (kontots val `stillWatching`, förval 3 automatiska avsnitt i rad, eller 150
-  minuter utan aktivitet; servern skickar `autoNext.stillWatching` och `autoNext.stillWatchingMinutes` i `/playback`)
-  finns sedan 2026-11-30 i webben (`stillWatchingDue` i `web/js/player/autoskip.js`), Expo-appen (`skipcore.ts`),
-  Android-appen (`SkipCore.kt`, `StillWatch` i `PlayerScreen.kt`) och iPhone/iPad/Apple TV-appen (`NextCore.swift`,
-  `Player.swift`); alla provar regeln mot webbens fall. Sovtimer för video: Expo-appen klar 2026-12-01
-  (`apps/expo/src/sleepcore.ts`, `test/expo-sleep.test.js`, samma val och nedtoning som webben), iPhone/iPad/Apple
-  TV-appen klar 2026-12-01 (`apps/apple/Shared/SleepCore.swift`, `Player.swift`; `Tests/SleepCoreTests.swift` kör
-  fallen i `test/fixtures/sleep.json`, som `test/apple-sleep.test.js` räknar fram med webben och Expo-appen – inte
-  kompilerat här, `apple.yml` måste köras), Android-appen klar 2026-12-01 (`SleepCore.kt` i `PlayerScreen.kt`, JVM-test
-  `SleepCoreTest.kt` med `test/fixtures/sleep.json` som `test/android-sleep.test.js` jämför med webben och
-  Expo-appen). Windows-appens inbyggda spelare (mpv) klar 2026-12-01: appen skickar `native-activity` (tangenter,
-  mus, fjärrkontroll i spelaren) och `auto` med `native-next`, webben räknar och frågar (`nativeNext` i
-  `web/js/player/nativeplan.js`, `test/windows-native-still.test.js`); sovtimern där är appens egen och fanns redan
-  (utan nedtoning). Kvar: kör `windows.yml` (C#-delen är inte kompilerad här) och prova på riktiga enheter; inget av
-  det ovan är provat där.
-- **Varför:** barnen somnar med iPaden och vuxna framför TV:n; då spelas avsnitt efter avsnitt hela natten, framsteget
-  hamnar långt fram och skärmtiden räknas.
-- **Filer:** apparnas spelare ovan, `apps/windows/BraXhnTV/MainForm.Spelare.cs`, `web/js/player/native.js`.
-- **Klart när:** apparna har sovtimer för video som webben (med test av kärnan), och Windows-appen frågar
-  *Tittar du fortfarande?*.
-
-### 2. Ladda ner musik i apparna
-
-- **Vad:** Expo-appen laddar ner album sedan 2026-12-01 (*Ladda ner albumet* på albumsidan, *Musik* i Nedladdat,
-  `kind: 'album'` i `apps/expo/src/offlinecore.ts`): låtarna spelas från filen i den vanliga kön (`trackUrl` i
-  `music.ts`), utan nät hoppar kön till nästa nedladdade låt, lyssningar utan nät lämnas in med det nya
-  `POST /api/music/plays` (egen tid, inga dubbletter) och skärmtiden räknas som ljud i telefonen
-  (`test/expo-music-offline.test.js`; inte provat på en riktig telefon). Android-appen klar 2026-12-01: *Ladda ner
-  albumet* bredvid sovtimern när en låt spelas (bilens mediaspelare, Android Auto, aviseringen), albumen i *Nedladdat*,
-  låtarna från filen i samma kö även medan albumet laddas ner, nästa nedladdade låt utan nät, lyssningar med
-  `POST /api/music/plays`, skärmtid som ljud, rätt filändelse (`MusicOfflineCore.kt`, `AudioPlan.album`, JVM-test
-  `MusicOfflineCoreTest.kt`; inte byggt här – `android-automotive.yml` – och inte provat i en bil). Kvar: iPhone-appen
-  har böcker och poddar (`OfflineAudio.swift`). Spellistor går inte att ladda ner i någon app: servern har bara `GET /api/music/albums/:aid/offline` (spår med egna mediatoken,
-  (`test/expo-music-offline.test.js`; inte provat på en riktig telefon). iPhone/iPad-appen klar 2026-12-01 med samma
-  regler (*Ladda ner albumet*, *Musik* i Nedladdat, filen i `MusicPlayer`s kö även för ett halvt nedladdat album, nästa
-  nedladdade låt utan nät, `POST /api/music/plays` via `PendingListens`, skärmtiden som ljud): `apps/apple/Shared/MusicOfflineCore.swift`
-  med XCTest i `Tests/MusicOfflineCoreTests.swift` och `test/apple-music-offline.test.js` – inte kompilerat här,
-  `apple.yml` måste köras, och inte provat på en riktig iPhone. Kvar: Android-appen har bara bok och podd
-  (`AudioDownloadCore.kt`, `OfflineAudio.kt`). Spellistor går
-  inte att ladda ner i någon app: servern har bara `GET /api/music/albums/:aid/offline` (spår med egna mediatoken,
-  kräver rätten att ladda ner), ingen motsvarighet för spellistor – `/api/music/tracks/:tid/play` kontrollerar inte
-  rätten att ladda ner.
-- **Varför:** musik i bilen och på resan utan nät är det Plexamp är mest omtyckt för; i dag måste familjen ta en
-  Subsonic-app för det.
-- **Filer:** `apps/apple/Shared/OfflineAudio.swift`; förebilderna är Android-appens `MusicOfflineCore.kt` och Expo-appens
-- **Filer:** `apps/automotive/app/src/main/java/net/braxhn/tv/AudioDownloadCore.kt`, `OfflineAudio.kt`,
-  `MusicService.kt` (spela nedladdat); förebilden är Expo-appens
-  `apps/expo/src/offlinecore.ts` (`albumEntry`, `trackFile`, `nextLocalIndex`, `addListen`) och `music.ts`.
-- **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
-  med kärntest som `AudioDownloadCoreTest.kt`. Lyssningar utan nät lämnas in med `POST /api/music/plays`, som Expo- och
-  iPhone-appen gör.
-
-### 3. Låttexter i apparna
-
-- **Vad:** Expo-appen (helskärmsspelaren, `apps/expo/src/screens/NowPlaying.tsx`, `lyricscore.ts`) och
-  iPhone/iPad/Apple TV-appen (knappen i minispelaren, `LyricsView` i `apps/apple/Shared/Music.swift`, `LyricsCore.swift`)
-  visar sedan 2026-12-01 låttexten från `GET /api/music/tracks/:tid/lyrics`: synkad text med markerad rad som följer
-  låten och rullar själv, tryck på en rad spolar dit, vanlig text annars och *Ingen låttext* när den saknas. Samma fall
-  som webben (`test/fixtures/lyrics.json`, `test/expo-lyrics.test.js`, `LyricsCoreTests.swift`). Kvar: prova på riktiga
-  enheter (rullningen, att raden hinner med när expo-audio rapporterar platsen var 0,5 s, VoiceOver), och
-  karaokeläget med ordtider (webbens helskärm fyller orden; servern skickar `words`, apparna läser dem inte).
-  Android-appens musik spelas i bilens mediaspelare och Android Auto (`MusicService.kt`), där text inte kan visas under
-  körning.
-- **Varför:** Plexamp visar synkade texter; barnen sjunger med i köket och i baksätet.
-- **Klart när:** provat på en iPhone och en Android-telefon med Expo-appen; då tas punkten bort.
+*(tom – nästa granskning fyller på)*
 
 ## Idéer
+**Från arbetspasset 2026-12-01 (sett men inte gjort)**
+- Prova på riktiga enheter: sovtimer för video och *Tittar du fortfarande?* i alla appar (TV-fjärrkontroller, bilen),
+  nedladdad musik (iPhone, Android i bilen, Expo), låttexter (Expo, iPhone). Står under *Bara Anton kan göra*.
+- Windows-appens egen sovtimer (mpv, `BarTick` i `MainForm.Spelare.cs`) pausar tvärt utan webbens nedtoning sista 10 s
+  och utan nedräkning sista minuten.
+- Låttexter: karaokeläget med ordtider finns bara i webben (servern skickar `words`, apparna läser dem inte).
+- Musik: spellistor går inte att ladda ner (ingen `/offline` för spellistor på servern).
+- iPhone-appen: en låt som misslyckas i nedladdningen tar bort hela albumet (`fileFailed`/`drop` i `OfflineAudio.swift`).
+- Server: säkerhetskopian kl. 03 (`VACUUM INTO` i `activity.js` `backupNow`) körs synkront och stoppar händelseslingan
+  medan den kopierar.
+- En servermodul som importeras utan `CONFIG_DIR` utanför `node --test` uppgraderar `/config` tyst (skyddet i
+  `server/db.js` gäller bara med `NODE_TEST_CONTEXT`).
+
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
