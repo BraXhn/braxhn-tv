@@ -233,11 +233,12 @@ final class AppModel: ObservableObject {
     /// Stoppa eller skärmtiden) – då anropas onStop med svaret. Utan svar sparas positionen och skickas senare med at;
     /// svarade servern inte alls (inget nät) anropas noAnswer. Svaret ger också skärmtidens status, som gäller när
     /// nätet försvinner (iPhone/iPad, OfflineScreen), och onScreen får den (tiden kvar i spelaren, ScreenLeftCore).
-    func reportProgress(id: Int, position: Double, duration: Double, onStop: ((ProgressReply) -> Void)? = nil,
+    /// shuffle: avsnittet spelas i Blanda – skickas med shuffle: true och räknas inte i Fortsätt titta (ShuffleCore).
+    func reportProgress(id: Int, position: Double, duration: Double, shuffle: Bool = false, onStop: ((ProgressReply) -> Void)? = nil,
                         noAnswer: (() -> Void)? = nil, onScreen: ((ScreenStatus?) -> Void)? = nil) {
         Task {
             guard let data = await PendingPositions.shared.post(self, kind: ProgressQueue.item, id: id, position: position,
-                                                                duration: duration, noAnswer: noAnswer) else { return }
+                                                                duration: duration, shuffle: shuffle, noAnswer: noAnswer) else { return }
             // Saknas screenTime har profilen ingen skärmtid (servern skickar den bara när en gräns gäller)
             let screen = try? JSONDecoder().decode(ProgressScreen.self, from: data)
             #if os(iOS)

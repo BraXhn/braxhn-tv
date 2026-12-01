@@ -206,6 +206,8 @@ before(async () => {
   S.show = (await srv.req(`/api/libraries/${S.showLib}/items`)).data.items[0].id;
   const eps = (await srv.req(`/api/items/${S.show}`)).data.children;
   [S.ep1, S.ep2, S.ep3] = eps.map(e => e.id);
+  // Blanda: en blandnyckel för serien (apparna hämtar avsnitten med ?shuffle=<nyckel>; nyckeln gäller alla profiler)
+  S.blanda = ok(await srv.req(`/api/items/${S.show}/shuffle`), 'blanda').shuffle;
 
   // Rollista och intro/recap/eftertexter som TMDB och analysen annars ger (TMDB används inte i testet)
   const db = new DatabaseSync(path.join(ROOT, 'config', 'braxhn-tv.db'));
@@ -310,7 +312,8 @@ after(async () => { await srv?.stop(); feed?.close(); fs.rmSync(ROOT, { recursiv
 // Bearer-header (AVPlayer/bildladdning använder token i adressen), token = annan apptoken
 const VARS = { $namn: 'admin', get $nyss() { return Math.floor(Date.now() / 1000) - 120; }, $lösenord: PW, $sök: 'Film', $musiksök: 'Låt', $replik: 'Hej', get $kanaler() { return String(S.channel); },
   get $från() { return String(Math.floor(Date.now() / 1000) - 3600); }, get $till() { return String(Math.floor(Date.now() / 1000) + 3 * 3600); }, get $har() { return `${S.ep3},99999999`; },
-  get $program() { return S.program; }, get $profil() { return S.admin; }, get $artist() { return S.artist; }, get $film() { return S.film; }, get $låt() { return S.track; } };
+  get $program() { return S.program; }, get $profil() { return S.admin; }, get $artist() { return S.artist; }, get $film() { return S.film; }, get $låt() { return S.track; },
+  get $blanda() { return S.blanda; } };
 const sub = (v) => typeof v === 'string' && v.startsWith('$') ? VARS[v] : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
 const playbackQ = (app, i = 0) => new URLSearchParams([C.endpoints['GET /api/items/:id/playback'][app].query].flat()[i]).toString();
 const json = async (app, p) => ok(await call(app, 'GET', p), p);
@@ -363,6 +366,8 @@ const CASES = {
   'GET /api/libraries/:id/items': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
   'GET /api/search': () => [{}],
   'GET /api/items/:id': () => [S.film, S.remux, S.show, S.ep1, S.ep2].map(id => ({ p: { id } })),
+  // Blanda på seriesidan: hela serien och en säsong
+  'GET /api/items/:id/shuffle': () => [{ p: { id: S.show } }],
   'GET /api/items/:id/playback': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),
   // Förvärmningen (warm=1): samma titlar; servern svarar { warm, mode } och räknar inget som uppspelning
   'GET /api/items/:id/playback?warm=1': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),
@@ -531,12 +536,14 @@ for (const [key, e] of Object.entries(C.endpoints)) {
       const cases = await CASES[key](app);
       assert.ok(cases.length, `${key}: testdatan gav inget att prova`);
       const queries = spec.query ? [spec.query].flat() : [{}];
+      // body: en lista = flera varianter som alla provas, i ordning (som query)
+      const bodies = Array.isArray(spec.body) ? spec.body : [spec.body];
       const problems = [];
-      for (const cs of cases) for (const q of cs.url ? [{}] : queries) {
+      for (const cs of cases) for (const q of cs.url ? [{}] : queries) for (const body of bodies) {
         let p = cs.url || pattern.replace(/:(\w+)/g, (_, k) => { assert.ok(cs.p?.[k] != null, `${key}: parametern ${k} saknas`); return encodeURIComponent(cs.p[k]); });
         const qs = new URLSearchParams(sub(q)).toString();
         if (qs) p += (p.includes('?') ? '&' : '?') + qs;
-        const r = await call(app, method, p, { body: spec.body ? sub(spec.body) : undefined, auth: cs.auth !== false, token: cs.token });
+        const r = await call(app, method, p, { body: body ? sub(body) : undefined, auth: cs.auth !== false, token: cs.token });
         const head = `${method} ${p.replace(/([?&]t=)[0-9a-f]{16,}/g, '$1…')} – ${APPS[app]} går sönder (${spec.källa})`;
         if (spec.svar === null) {
           if (r.status < 200 || r.status >= 300) problems.push(`${head}\n  • svarade ${r.status}: ${JSON.stringify(r.data).slice(0, 200)} – appen väntar sig 2xx`);

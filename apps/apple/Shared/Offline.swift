@@ -170,14 +170,17 @@ final class PendingPositions {
     /// Skickar ett framsteg (kind: ProgressQueue.item, .book eller .pod). Kom det inte fram sparas positionen och när
     /// den sparades. Ger svaret, eller nil. noAnswer anropas när servern inte svarade alls (inget nät): då räknar
     /// spelaren skärmtiden själv (OfflineScreen).
+    /// shuffle: framsteg från Blanda (shuffle: true, ShuffleCore.mark); en position som sparas och skickas senare får
+    /// inte flaggan.
     func post(_ model: AppModel, kind: String, id: Int, position: Double, duration: Double, speed: Double? = nil,
-              noAnswer: (() -> Void)? = nil) async -> Data? {
+              shuffle: Bool = false, noAnswer: (() -> Void)? = nil) async -> Data? {
         attach(model)
         let started = Date()
         let sc = scope
         var body: [String: Any] = ["position": position]
         if kind == ProgressQueue.item { body["duration"] = duration }
         if let s = speed { body["speed"] = s }
+        ShuffleCore.mark(&body, shuffled: shuffle && kind == ProgressQueue.item)
         do {
             let data = try await model.post(ProgressQueue.path(kind: kind, id: id), body)
             flush()

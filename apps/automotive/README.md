@@ -15,6 +15,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - hem med *Fortsätt titta*
 - bibliotek och sök
 - serier med säsonger
+- **Blanda** på titelsidan för en serie (hela serien) och *Blanda säsongen* bredvid säsongerna (när serien har flera), som webben – på Google TV med fjärrkontrollen som de andra knapparna: avsnitten spelas i slumpad ordning, alla en gång. Spelaren hämtar varje avsnitt med blandnyckeln (`?shuffle=`), så nästa avsnitt följer blandningen och spelaren stängs efter det sista; nyckeln följer med när strömmen startas om (ljud, nattläge, spolning). Framsteget skickas med `shuffle: true`, så *Fortsätt titta* och titelsidans *Spela* rubbas inte (en position som sparas utan nät skickas senare utan flaggan). Reglerna: `ShuffleCore.kt` (JVM-test i `ShuffleCoreTest.kt`), `test/android-shuffle.test.js`
 - **speltid före start** på titelsidan: längd, säsonger och avsnitt, tid kvar och när filmen slutar (se nedan)
 - val av ljud och undertext
 - *Hoppa över sammanfattning*, *Hoppa över intro* och *Nästa avsnitt* under eftertexterna, och kontots val att hoppa över dem av sig självt

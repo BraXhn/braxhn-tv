@@ -6,6 +6,8 @@ struct PlayRequest: Identifiable {
     let start: Double
     let audio: Int?
     let subtitle: SubtitleTrack?
+    /// Blanda: blandnyckeln från /api/items/:id/shuffle – nästa avsnitt följer den blandade ordningen (ShuffleCore)
+    var shuffle: String? = nil
 }
 
 /// Enkel väljare som fungerar på både iOS och tvOS (lista i ett ark).
@@ -48,6 +50,8 @@ struct ItemDetailView: View {
     @State private var subtitle: String = ""
     /// Min lista efter att användaren tryckt (nil = som servern sa i item.inWatchlist)
     @State private var inList: Bool?
+    /// Blanda gick inte att starta: texten under knapparna
+    @State private var shuffleError: String?
     /// Efter Markera som sedd/osedd/ej påbörjad eller Ångra laddas titeln om (ListenMenu.swift)
     @ObservedObject private var listenGen = ListenActions.shared
 
@@ -242,7 +246,16 @@ struct ItemDetailView: View {
                 .buttonStyle(.borderedProminent)
                 .warmOnFocus(n.id, start: n.position ?? 0)
             }
-            watchlistButton(it)
+            let mix = ShuffleCore.buttons(seasons: eps.map { $0.season }, season: season)
+            HStack(spacing: 14) {
+                // Blanda hela serien (som webben): servern slumpar första avsnittet, spelaren följer nyckeln
+                if mix.show {
+                    Button { Task { await shuffle(it, season: nil) } } label: { Label("Blanda", systemImage: "shuffle") }
+                        .buttonStyle(.bordered)
+                }
+                watchlistButton(it)
+            }
+            if let e = shuffleError { Text(e).font(.callout).foregroundStyle(.red) }
             if let o = it.overview { Text(o).foregroundStyle(.secondary) }
             if let c = castLine(it.cast) { Text(c).font(.callout).foregroundStyle(.secondary) }
             ScrollView(.horizontal, showsIndicators: false) {
@@ -253,6 +266,10 @@ struct ItemDetailView: View {
                             .tint(s == season ? accent : Color.secondary)
                     }
                 }
+            }
+            if mix.season {
+                Button { Task { await shuffle(it, season: season) } } label: { Label("Blanda säsongen", systemImage: "shuffle") }
+                    .buttonStyle(.bordered)
             }
             ForEach(eps.filter { $0.season == season }) { e in
                 Button {
@@ -301,6 +318,22 @@ struct DownloadButton: View {
     }
 }
 #endif
+
+// MARK: - Blanda
+
+extension ItemDetailView {
+    /// Blanda serien (season = nil) eller säsongen: första avsnittet från början med blandnyckeln (ShuffleCore)
+    @MainActor func shuffle(_ it: MediaItem, season: Int?) async {
+        do {
+            let r: ShuffleStart = try await model.get(ShuffleCore.startPath(show: it.id), ShuffleCore.startQuery(season: season))
+            guard let s = ShuffleCore.start(r) else { shuffleError = L("Det gick inte att blanda avsnitten. Försök igen."); return }
+            shuffleError = nil
+            play = PlayRequest(itemId: s.id, start: 0, audio: nil, subtitle: nil, shuffle: s.key)
+        } catch {
+            if !isCancellation(error) { shuffleError = error.localizedDescription }
+        }
+    }
+}
 
 // MARK: - Min lista
 

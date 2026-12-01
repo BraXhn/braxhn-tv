@@ -25,6 +25,9 @@
     <string name="runtime_ends">ends at %1$s</string>
     <string name="runtime_per_episode">about %1$s per episode</string>
     <string name="specials">Specials</string>
+    <string name="shuffle">Shuffle</string>
+    <string name="shuffle_season">Shuffle season</string>
+    <string name="shuffle_failed">Could not shuffle the episodes: %1$s. Try again.</string>
     <string name="episode">Episode</string>
     <string name="favorite">Favourite</string>
     <string name="favorites">Favourites</string>

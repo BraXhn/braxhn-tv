@@ -630,6 +630,9 @@ servern utan räknas fram ur en blandnyckel som klienten skickar med.
 - `GET /api/libraries/:id/shuffle` och `GET /api/custom-collections/:cid/shuffle` har `shuffle` när titeln är en serie
   (inte med `filter=unwatched`/`inprogress`). Äldre appar som inte läser fältet fungerar som förut (nästa i ordning).
 - Webben skickar nyckeln vidare till nästa avsnitt (`goNext` i `web/js/player/video.js`) och till Chromecasts kö.
+  Apparna gör samma sak: Expo (`apps/expo/src/shufflecore.ts`), iPhone/iPad/Apple TV (`ShuffleCore.swift`) och Android
+  (`ShuffleCore.kt`). De läser nyckeln ur avsnittets svar (`shuffle`) och skickar `shuffle: true` bara när servern
+  följde den; utan nyckel i svaret gäller vanlig ordning.
 
 ## Redigerad metadata: `tagline`, `logo`, `originalTitle`
 

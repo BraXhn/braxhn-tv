@@ -94,7 +94,7 @@ test('förvärmning: Spela, Fortsätt, Börja om, nästa avsnitt och avsnitten (
 test('spelaren: /playback samtidigt med titeln, utan /api/me/cinema, och en ström som aldrig används stoppas med pid', () => {
   const fn = player.slice(player.indexOf('beginPreparing(gen: gen)\n        retries = 0'), player.indexOf('// xs: spellistan'));
   // Titeln hämtas medan förra strömmens stopp går iväg; /playback skickas först när stoppet nått servern
-  assert.match(fn, /let itemTask = Task[^\n]*model\.get\("\/api\/items\/\\\(itemId\)"\)[\s\S]*await stopping\?\.value[\s\S]*StartCore\.together\(/);
+  assert.match(fn, /let itemTask = Task[^\n]*model\.get\("\/api\/items\/\\\(itemId\)", iq\)[\s\S]*await stopping\?\.value[\s\S]*StartCore\.together\(/);
   assert.match(fn, /let q = Start\.query\(model, audio: audio, subtitle: subtitle, start: start, cinema: cinema, bw: Bandwidth\.forPlay\(model, id: itemId\)\)/);
   assert.match(fn, /playback: \{ \[model\] \(\) async throws -> Playback in try await model\.get\("\/api\/items\/\\\(itemId\)\/playback", q\) \}/);
   assert.match(fn, /drop: \{ \[model\] \(np: Playback\) in await Start\.drop\(model, id: itemId, np\) \}/);

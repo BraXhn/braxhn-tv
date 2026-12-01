@@ -211,6 +211,7 @@ const EN: Record<string, string> = {
   "Biblioteket är tomt.": "The library is empty.",
   "Blanda": "Shuffle",
   "Blanda resten av kön": "Shuffle the rest of the queue",
+  "Blanda säsongen": "Shuffle season",
   "Boken gick inte att spela": "The book could not be played",
   "Boken har inga ljudfiler.": "The book has no audio files.",
   "Boken har ändrats på servern – ta bort den och ladda ner igen.": "The book has changed on the server – remove it and download it again.",

@@ -238,7 +238,7 @@ test('nedladdningsspelaren räknar skärmtiden utan nät och stoppar med servern
   assert.match(po, /player\.pause\(\)\s*stopReporting\(\)\s*stopNotice = OfflineScreen\.message\(g\)/);
   // noAnswer = servern svarade inte alls (status 0); ett svar som 403 räknas inte som tid utan nät
   assert.match(fn(off, 'post'), /if status == 0 \{ noAnswer\?\(\) \}/);
-  assert.match(fn(model, 'reportProgress'), /duration: duration, noAnswer: noAnswer\)/);
+  assert.match(fn(model, 'reportProgress'), /duration: duration, shuffle: shuffle, noAnswer: noAnswer\)/); // shuffle: Blanda (test/apple-shuffle.test.js)
 });
 
 test('skärmtidens status sparas per server och profil när servern svarar (som Android och Expo)', () => {

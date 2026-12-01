@@ -81,6 +81,9 @@ fun castLine(cast: List<CastMember>?): String? {
     /** Ljudspåret som profilens val ger (index i audio; saknas hos äldre servrar) */
     val defaultAudio: Int? = null,
     val nextId: Int? = null, val prevId: Int? = null,
+    /** Blanda: nyckeln när titeln hämtades med ?shuffle= och servern följde den (nextId/prevId i den blandade ordningen;
+     *  saknas annars och hos äldre servrar, ShuffleCore.kt) */
+    val shuffle: String? = null,
     /** Kortet i slutet: namn, nummer och bild för nästa avsnitt (NextCardCore.kt; saknas hos äldre servrar) */
     val nextEpisode: NextEpisode? = null,
     val cast: List<CastMember>? = null, val inWatchlist: Boolean? = null, val onThisDay: DayNote? = null, val userRating: Double? = null, val extras: List<ExtraFile>? = null, val theme: ThemeInfo? = null,
@@ -373,8 +376,9 @@ object Api {
         ) + TvOutput.hdrQuery(ctx, types)
     }
 
-    suspend fun reportProgress(id: Int, position: Double, duration: Double): ProgressResult? {
-        return runCatching { json.decodeFromString<ProgressResult>(post("/api/items/$id/progress", buildJsonObject { put("position", position); put("duration", duration) })) }.getOrNull()
+    /** shuffle: avsnittet spelas i Blanda – shuffle: true, så att det inte räknas i Fortsätt titta (ShuffleCore) */
+    suspend fun reportProgress(id: Int, position: Double, duration: Double, shuffle: Boolean = false): ProgressResult? {
+        return runCatching { json.decodeFromString<ProgressResult>(post("/api/items/$id/progress", buildJsonObject { put("position", position); put("duration", duration); if (shuffle) put("shuffle", true) })) }.getOrNull()
     }
     suspend fun setWatched(id: Int, watched: Boolean) {
         post("/api/items/$id/watched", buildJsonObject { put("watched", JsonPrimitive(watched)) })

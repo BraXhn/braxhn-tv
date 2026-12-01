@@ -115,7 +115,7 @@ test('spelaren: mätningen, nedtoningen, pausen och timern som följer med', () 
   assert.match(exp, /if counting \{\s*nextTask\?\.cancel\(\)\s*nextTask = nil\s*nextAuto = false\s*\}/);
   assert.match(exp, /sleepStopped\(note: was \|\| counting\)/);
   assert.ok(!/noteActivity/.test(exp), 'timerns paus nollställer inte räkningen till "Tittar du fortfarande?"');
-  assert.match(body(player, 'private func saveSleepPosition()'), /model\.reportProgress\(id: id, position: t, duration: duration\)/);
+  assert.match(body(player, 'private func saveSleepPosition()'), /model\.reportProgress\(id: id, position: t, duration: duration, shuffle: shuffled\)/);
   assert.match(body(player, 'fileprivate func sleepStopped('), /restoreSleepVolume\(\)\s*applySleep\(SleepCore\.off\)/);
   // Följer med till nästa avsnitt: varje ny titel i samma spelare
   assert.match(body(player, 'private func start(itemId:'), /AudioFocus\.willPlay\(\.video\)\s*\/\/.*\s*carrySleep\(\)/);

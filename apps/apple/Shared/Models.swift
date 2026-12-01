@@ -101,6 +101,9 @@ struct MediaItem: Decodable, Identifiable, Hashable {
     /// Nästa avsnitt för kortet i slutet: namn, nummer och bild (bara i detaljvyn, saknas hos äldre servrar; NextCore.swift)
     let nextEpisode: NextEpisode?
     let prevId: Int?
+    /// Blanda: nyckeln när titeln hämtades med ?shuffle= och servern följde den (nextId/prevId gäller då den blandade
+    /// ordningen; saknas annars och hos äldre servrar, ShuffleCore.swift)
+    let shuffle: String?
     let height: Int?
     let cast: [CastMember]?
     /// I Min lista (bara i detaljvyn; saknas hos äldre servrar)

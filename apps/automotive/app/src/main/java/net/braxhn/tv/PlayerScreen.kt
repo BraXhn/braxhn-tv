@@ -196,8 +196,11 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
         // Servern ger 0 för det som setts under 2 minuter, så appen erbjuder då ingen Fortsätt.
         if (pos > 1 && player.currentMediaItemIndex >= mainIndex) {
             if (offline) OfflineSync.notePlayed(id, pos, dur)
+            // Blanda: shuffle: true när servern följde nyckeln (räknas inte i Fortsätt titta, ShuffleCore); läses nu, inte
+            // när anropet går (då kan nästa avsnitt redan ha laddats)
+            val shuffled = ShuffleCore.active(item?.kind, item?.shuffle)
             val send: suspend () -> Unit = {
-                val r: ProgressResult? = Api.reportProgress(id, pos, dur)
+                val r: ProgressResult? = Api.reportProgress(id, pos, dur, shuffled)
                 if (r != null) {
                     OfflineSync.noteScreen(r.screenTime); OfflineSync.flush()
                     if (!final && item?.id == id) screenLeft = r.screenTime?.let { st -> ScreenLeftCore.ofServer(st.limited, st.allowed, st.left, st.remaining) }
@@ -306,7 +309,8 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
         if (auto) StillWatch.auto()
         endCard = null; skipCd = null
         report(final = true); player.stop()
-        onPlay(Screen.Play(next, 0.0, null, null))
+        // Blanda: nästa avsnitt hämtas med samma nyckel (nextId ovan är redan nästa i den blandade ordningen)
+        onPlay(Screen.Play(next, 0.0, null, null, shuffle = ShuffleCore.carry(item?.kind, item?.shuffle)))
     }
 
     /**
@@ -332,7 +336,7 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             // Starta den lokala filen först – nätanropen nedan kan ta lång tid eller misslyckas utan täckning
             player.setMediaItem(M3Item.fromUri(Uri.fromFile(f)), (req.start * 1000).toLong())
             player.prepare(); player.playWhenReady = true
-            item = runCatching { Api.get<MediaItem>("/api/items/${req.id}") }.getOrNull()
+            item = runCatching { Api.get<MediaItem>("/api/items/${req.id}", ShuffleCore.itemQuery(req.shuffle)) }.getOrNull()
             // Servern svarar inte: skärmtiden enligt senaste kända regler och tiden som räknats i appen
             if (item == null) stoppedOffline(OfflineSync.gateNow())
             // info=1: bara intro/eftertexter – räknas inte som en strömning på servern
@@ -350,7 +354,7 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
             // start: servern förbereder strömmen där uppspelningen börjar (Fortsätt titta) – korta segment just där.
             // cinema=1 vid start från början: servern ger trailers bara för filmer och när bio-läget är på.
             val (it, p) = coroutineScope {
-                val itemJob = async { Api.get<MediaItem>("/api/items/${req.id}") }
+                val itemJob = async { Api.get<MediaItem>("/api/items/${req.id}", ShuffleCore.itemQuery(req.shuffle)) } // Blanda: nextId i den blandade ordningen
                 val q = Start.playQuery(req.id, req.audio, req.sub, req.start, req.skipPreroll)
                 StartCore.together(Api.appScope, { itemJob.await() }, { Api.get<Playback>("/api/items/${req.id}/playback", q) }) { np -> Start.drop(req.id, np) }
             }
@@ -621,7 +625,7 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
     fun restart(audio: Int? = req.audio, sub: SubtitleTrack? = currentSub) {
         val at = if (pendingSeek[0] >= 0) pendingSeek[0] / 1000.0 else if (player.currentMediaItemIndex >= mainIndex) player.currentPosition / 1000.0 else req.start
         report(final = true); player.stop()
-        onPlay(Screen.Play(req.id, at, audio, sub, nonce = req.nonce + 1, skipPreroll = true))
+        onPlay(Screen.Play(req.id, at, audio, sub, nonce = req.nonce + 1, skipPreroll = true, shuffle = req.shuffle))
     }
 
     /** Byt undertext utan att starta om strömmen (bildundertexter bränns in av servern och kräver omstart) */

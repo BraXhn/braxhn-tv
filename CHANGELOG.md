@@ -1,6 +1,21 @@
 # Ändringar
 
 ## Ej utgiven
+- **Blanda en serie i apparna (Expo, iPhone/iPad/Apple TV och Android/Google TV).** Webben har haft *🔀 Blanda* för
+  serier sedan 1.5.2, men apparna skickade aldrig blandnyckeln. Nu har seriesidan i varje app *Blanda* (hela serien,
+  när den har mer än ett avsnitt) och *Blanda säsongen* (när serien har flera säsonger och säsongen mer än ett avsnitt),
+  som webben. Knappen hämtar `GET /api/items/:id/shuffle[?season=N]` och startar första avsnittet från början;
+  spelaren hämtar sedan varje avsnitt med `?shuffle=<nyckel>`, så att nästa avsnitt (knappen under eftertexterna,
+  kortet i slutet och förvärmningen) följer den blandade ordningen till sista avsnittet, och framsteget skickas med
+  `shuffle: true`, så att *Fortsätt titta* och seriesidans *Spela/Fortsätt* inte rubbas. Nyckeln följer med när
+  spelaren startar om strömmen (ljudspår, nattläge, spolning). En äldre server som inte känner nyckeln ger vanlig
+  ordning och vanligt framsteg. Reglerna är rena kärnor med test: `apps/expo/src/shufflecore.ts`
+  (`test/expo-shuffle.test.js`), `apps/apple/Shared/ShuffleCore.swift` (XCTest `ShuffleCoreTests`) och
+  `ShuffleCore.kt` (JVM-test `ShuffleCoreTest.kt`, kört här fristående: 4 av 4). `test/serieshuffle.test.js` går mot
+  en riktig server igenom en hel blandning med Expo-kärnan och visar att Fortsätt titta står kvar med flaggan men
+  flyttas utan den. Anropen finns i `test/contracts/apps.json` för iOS och Android (kontraktet provar nu flera
+  kroppar per anrop, framsteget med och utan `shuffle: true`). Svenska och engelska. Inte provat på en riktig enhet;
+  Swift och Android-appen är inte byggda här.
 - **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade
   tvärt när tiden var ute. Nu gör den som webbspelaren och de andra apparna: sista minuten står *Sovtimern pausar om
   N s* i spelarraden (och som text på bilden när raderna är dolda), de sista 10 sekunderna tonas mpv:s volym ner och

@@ -100,6 +100,11 @@ final class PlayerController: ObservableObject {
 
     private let model: AppModel
     private var item: MediaItem?
+    /// Blanda: blandnyckeln (PlayRequest.shuffle). Titeln hämtas med ?shuffle=, så att nextId följer den blandade
+    /// ordningen till nästa avsnitt i samma spelare; nyckeln gäller tills spelaren stängs (ShuffleCore)
+    var shuffle: String?
+    /// Avsnittet spelas i en blandning (servern följde nyckeln): framsteget skickas med shuffle: true
+    private var shuffled: Bool { ShuffleCore.active(kind: item?.kind, shuffle: item?.shuffle) }
     private var pb: Playback?
     private var cues: [SubtitleCue] = []
     var subtitleOffset: Double = 0
@@ -260,7 +265,7 @@ final class PlayerController: ObservableObject {
             installObservers()
             // Metadata (titel, intro/eftertexter, undertexter) hämtas i bakgrunden om servern nås.
             // /playback anropas inte – det skulle starta en strömningssession på servern.
-            guard let it: MediaItem = try? await model.get("/api/items/\(itemId)"), isLive(gen) else { return }
+            guard let it: MediaItem = try? await model.get("/api/items/\(itemId)", ShuffleCore.itemQuery(shuffle)), isLive(gen) else { return }
             item = it
             title = it.isEpisode ? "\(it.showTitle ?? "") · \(it.sxe) · \(it.title)" : it.title
             intro = it.intro
@@ -283,7 +288,8 @@ final class PlayerController: ObservableObject {
         retries = 0
         do {
             // Titelns uppgifter hämtas redan medan ett stopp av förra strömmen går iväg
-            let itemTask = Task { [model] () async throws -> MediaItem in try await model.get("/api/items/\(itemId)") }
+            let iq = ShuffleCore.itemQuery(shuffle) // Blanda: nästa avsnitt i den blandade ordningen
+            let itemTask = Task { [model] () async throws -> MediaItem in try await model.get("/api/items/\(itemId)", iq) }
             // Vänta tills föregående session stoppats så att stoppet inte når servern efter den nya starten
             await stopping?.value
             guard isLive(gen) else { return }
@@ -643,7 +649,7 @@ final class PlayerController: ObservableObject {
                     Task { @MainActor [weak self] in self?.playedOffline(secs, play: play, id: id, gen: gen) }
                 }
             }
-            model.reportProgress(id: id, position: t, duration: duration, onStop: { [weak self] r in
+            model.reportProgress(id: id, position: t, duration: duration, shuffle: shuffled, onStop: { [weak self] r in
                 Task { @MainActor [weak self] in self?.stoppedByServer(r, id: id, gen: gen) }
             }, noAnswer: noAnswer, onScreen: { [weak self] st in
                 Task { @MainActor [weak self] in self?.screenFromServer(st, id: id, gen: gen) }
@@ -702,7 +708,7 @@ final class PlayerController: ObservableObject {
                     Task { @MainActor in _ = OfflineScreen.played(model, seconds: secs, play: play) }
                 }
             }
-            if t.isFinite, t > 1 { model.reportProgress(id: id, position: t, duration: duration, noAnswer: noAnswer) }
+            if t.isFinite, t > 1 { model.reportProgress(id: id, position: t, duration: duration, shuffle: shuffled, noAnswer: noAnswer) }
         }
         guard serverSession else { return nil }
         serverSession = false
@@ -838,6 +844,7 @@ struct PlayerScreen: View {
                     dismissAction()
                 }
                 holder.ctrl = c
+                c.shuffle = request.shuffle
                 c.load(itemId: request.itemId, at: request.start, audio: request.audio, subtitle: request.subtitle)
             }
         }
@@ -1355,7 +1362,7 @@ extension PlayerController {
         if let id = currentId, serverSession {
             let t = player.currentTime().seconds
             let pos = t.isFinite && t > 1 ? t : mainStart
-            model.reportProgress(id: id, position: pos, duration: duration) { [weak self] r in
+            model.reportProgress(id: id, position: pos, duration: duration, shuffle: shuffled) { [weak self] r in
                 Task { @MainActor [weak self] in self?.stoppedByServer(r, id: id, gen: gen) }
             }
         }
@@ -1869,7 +1876,7 @@ extension PlayerController {
         let t = player.currentTime().seconds
         guard t.isFinite, t > 1 else { return }
         lastReport = Date()
-        model.reportProgress(id: id, position: t, duration: duration)
+        model.reportProgress(id: id, position: t, duration: duration, shuffle: shuffled)
     }
 
     /// Volymen tillbaka efter nedtoningen

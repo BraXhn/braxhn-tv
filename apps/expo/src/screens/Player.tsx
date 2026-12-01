@@ -14,6 +14,8 @@
 // Positionen går till servern som vanligt när den svarar (skärmtiden räknas och kan säga stopp); utan nät sparas den i
 // telefonen och skickas med "at" senare, och den senaste skärmtidsstatusen avgör om det får spelas (offline.ts).
 // Spolning utanför bufferten i en omkodning startar om strömmen vid målet med korta segment där (seekcore.ts).
+// Blanda (route.params.shuffle = blandnyckeln): titeln hämtas med ?shuffle=, nästa avsnitt är serverns nextId i den
+// blandade ordningen och framsteget skickas med shuffle: true, så att Fortsätt titta inte rubbas (shufflecore.ts, som webben).
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -36,6 +38,7 @@ import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
 import { nextCard, nextPlan, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
 import { endAction, SLEEP_MINUTES, SLEEP_OFF, sleepCarry, sleepOn, sleepSet, sleepStopsNext, sleepTick, type SleepState } from '../sleepcore';
+import { activeKey, itemPath, progressBody, shuffleNext, type ShuffleNext } from '../shufflecore';
 import { t } from '../i18n';
 
 const PROGRESS_EVERY = 10; // sekunder mellan framsteg till servern (som webbspelaren)
@@ -64,12 +67,12 @@ const titleOf = (it: ItemDetail) => (it.kind === 'episode' ? `${it.showTitle || 
 type Stream = { url: string; frags: Frag[]; runSeg: number; started: boolean; known: Known | null; seq: number; gopIdr?: number };
 
 export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
-  const { id, start } = route.params;
+  const { id, start, shuffle: shuffleKey } = route.params;
   const insets = useSafeAreaInsets();
   const [pb, setPb] = useState<Playback | null>(null);
   const pbNow = useRef(pb); pbNow.current = pb; // senaste pb i återanrop som inte byggs om (eftertexterna för isWatched)
   const [item, setItem] = useState<ItemDetail | null>(null);
-  const [next, setNext] = useState<{ id: number; start: number; title: string } | null>(null);
+  const [next, setNext] = useState<{ id: number; start: number; title: string; shuffle?: string } | null>(null);
   // Nedladdad fil (bestäms när spelaren öppnas) och dess undertexter
   const [local] = useState(() => off.localVideo(id));
   const [subs, setSubs] = useState<{ label: string; cues: Cue[] }[]>([]);
@@ -135,6 +138,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   useEffect(() => {
     let live = true;
     const nextOf = (x: MediaItem) => ({ id: x.id, start: resumeAt(x.position, x.duration), title: `${x.showTitle || ''} · ${sxe(x)}` });
+    // Blanda: nästa i den blandade ordningen (från början, samma nyckel); slut på blandningen = inget nästa avsnitt
+    const mixedOf = (n: ShuffleNext, it: ItemDetail) => ({ id: n.id, start: n.start, shuffle: n.shuffle,
+      title: `${it.showTitle || ''} · ${sxe({ season: n.season ?? undefined, episode: n.episode ?? undefined } as MediaItem)}` });
     (async () => {
       if (local) {
         // Nedladdad: skärmtiden först (servern om den svarar, annars den senaste statusen och tiden räknad här)
@@ -156,11 +162,13 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         if (!reachable) return;
         // Servern svarar: titeln (nästa avsnitt) och intro/eftertexter (info=1 räknas inte som en ström)
         try {
-          const [it, info] = await Promise.all([api<ItemDetail>('/api/items/' + id, { timeout: 6000 }), api<Playback>(`/api/items/${id}/playback?${playbackQuery({})}&info=1`, { timeout: 6000 }).catch(() => null)]);
+          const [it, info] = await Promise.all([api<ItemDetail>(itemPath(id, shuffleKey), { timeout: 6000 }), api<Playback>(`/api/items/${id}/playback?${playbackQuery({})}&info=1`, { timeout: 6000 }).catch(() => null)]);
           if (!live) return;
           setItem(it);
           if (info) setPb({ ...info, mode: 'direct', url: local.uri });
-          if (!nl && it.kind === 'episode' && it.show) {
+          const mix = shuffleNext(it);
+          if (mix) { nextLocal.current = !!(mix.next && off.localVideo(mix.next.id)); setNext(mix.next ? mixedOf(mix.next, it) : null); }
+          else if (!nl && it.kind === 'episode' && it.show) {
             const show = await api<ItemDetail>('/api/items/' + it.show, { timeout: 6000 }).catch(() => null);
             const eps = show?.children || [], i = eps.findIndex((x) => x.id === it.id);
             if (live && i >= 0 && eps[i + 1]) setNext(nextOf({ ...eps[i + 1], showTitle: it.showTitle }));
@@ -181,7 +189,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         const bw = playBw(id, start);
         const r = await startPlayback({
           early: async () => api<Playback>(`/api/items/${id}/playback?${playbackQuery({ start, bw: await bw })}`),
-          item: () => api<ItemDetail>('/api/items/' + id),
+          item: () => api<ItemDetail>(itemPath(id, shuffleKey)),
           again: async (audio, first) => api<Playback>(`/api/items/${id}/playback?${playbackQuery({ start, audio, prev: pidOf(first?.url), bw: await bw })}`),
           drop: (x) => { const pid = pidOf(x.url); if (pid) api(`/api/stream/${id}/stop?pid=${pid}`, { method: 'POST' }).catch(() => {}); },
           live: () => live,
@@ -196,7 +204,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         await player.replaceAsync({ uri: absolute(p.url), contentType: p.mode === 'direct' ? 'auto' : 'hls',
           metadata: { title: titleOf(it) } });
         if (!live) return;
-        if (it.kind === 'episode' && it.show) {
+        const mix = shuffleNext(it);
+        if (mix) setNext(mix.next ? mixedOf(mix.next, it) : null);
+        else if (it.kind === 'episode' && it.show) {
           const show = await api<ItemDetail>('/api/items/' + it.show).catch(() => null);
           const eps = show?.children || [], i = eps.findIndex((e) => e.id === it.id);
           if (live && i >= 0 && eps[i + 1]) setNext(nextOf(eps[i + 1]));
@@ -204,7 +214,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
       } catch (e: any) { if (live) { setError(e?.message || t('Uppspelningen kunde inte startas')); setStartFailed(true); } }
     })();
     return () => { live = false; };
-  }, [id, start, player, local]);
+  }, [id, start, player, local, shuffleKey]);
 
   // När spelaren är redo: börja där man slutade (spellistan kan redan ha satt positionen – då görs inget) och spela.
   // Uppspelningen startas här och inte direkt efter att källan satts – då avbryts den av laddningen.
@@ -321,7 +331,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     lastSent.current = secs;
     if (local) { await sendLocal(secs, d); return; }
     try {
-      const r = await api<{ stop?: boolean | string; error?: string; screenTime?: ScreenStatus | null }>(`/api/items/${id}/progress`, { method: 'POST', body: { position: secs, duration: d } });
+      const r = await api<{ stop?: boolean | string; error?: string; screenTime?: ScreenStatus | null }>(`/api/items/${id}/progress`, { method: 'POST', body: progressBody(secs, d, !!activeKey(item)) });
       // Skärmtiden kvar (null = ingen skärmtid), och sparad för uppspelning utan nät
       if (!closed.current) { off.noteScreen(r?.screenTime || { limited: false }); leftFromProgress.current = true; setLeft(playerLeft(r?.screenTime)); }
       // Servern kan stoppa uppspelningen (föräldraöversikten, skärmtid, administratören)
@@ -335,7 +345,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
     const now = Date.now(), played = beat.current ? (now - beat.current) / 1000 : 0;
     beat.current = player.playing ? now : 0;
     try {
-      const r = await api<{ stop?: boolean | string; error?: string; screenTime?: any }>(`/api/items/${id}/progress`, { method: 'POST', body: { position: secs, duration: d }, timeout: 6000 });
+      const r = await api<{ stop?: boolean | string; error?: string; screenTime?: any }>(`/api/items/${id}/progress`, { method: 'POST', body: progressBody(secs, d, !!activeKey(itemRef.current)), timeout: 6000 });
       off.savePosition('movie', id, secs, { sent: true, done });
       off.noteScreen(r?.screenTime || { limited: false });
       if (!closed.current) setLeft(playerLeft(r?.screenTime));
@@ -516,7 +526,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
       if (secs > 0 && d > 0) { off.savePosition('movie', id, secs, { done: isWatched(secs, d, pbNow.current?.credits) }); off.syncSoon(300); }
       return;
     }
-    if (secs > 0 && d > 0) api(`/api/items/${id}/progress`, { method: 'POST', body: { position: secs, duration: d } }).catch(() => {});
+    if (secs > 0 && d > 0) api(`/api/items/${id}/progress`, { method: 'POST', body: progressBody(secs, d, !!activeKey(itemRef.current)) }).catch(() => {});
     restartGen.current++; // en omstart som pågår ska inte ta över efter stängningen
     api(`/api/stream/${id}/stop`, { method: 'POST' }).catch(() => {});
   }, [id, player, local]);

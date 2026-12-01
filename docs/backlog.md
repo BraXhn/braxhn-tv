@@ -24,19 +24,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Blanda en serie i apparna
-
-- **Vad:** webben har *🔀 Blanda* för serier och säsonger sedan 1.5.2, men ingen app skickar `?shuffle=` eller
-  `shuffle: true` i framsteget (kontrollerat i koden: inget i `apps/`). Servern och regeln finns redan
-  (`server/serieshuffle.js`, `docs/api.md`).
-- **Varför:** barnen tittar på Google TV, Apple TV och iPaden, och blandade avsnitt av en favoritserie är bland det
-  vanligaste de vill. Plex och Jellyfin har Blanda för serier i sina TV-appar.
-- **Filer:** Android-appen (`MainActivity.kt`, `PlayerScreen.kt`), `apps/apple/Shared/Views.swift` och `Player.swift`,
-  `apps/expo/src/`; `test/contracts/apps.json`.
-- **Klart när:** seriesidan i varje app har *Blanda* (hela serien och säsongen), nästa avsnitt följer den blandade
-  ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
-
-### 2. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
+### 1. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
 
 - **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
   smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
@@ -48,7 +36,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
   kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
 
-### 3. Ladda ner spellistor
+### 2. Ladda ner spellistor
 
 - **Vad:** det finns `GET /api/music/albums/:aid/offline` men ingen motsvarighet för spellistor (kontrollerat bland
   routerna i `server/routes/music.js`), så apparna och webbens *Spara offline* kan bara ladda ner hela album.
@@ -76,6 +64,17 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
   bläddras i bilens och aviseringens mediaspelare (`MusicService.kt`); kontrollera först om telefonen har en egen
   musikvy, annars är det Expo-appen eller Symfonium som gäller där.
 **Från arbetspasset 2026-12-01 (sett men inte gjort)**
+- Blanda: spelas ett avsnitt som redan setts eller påbörjats i vanlig ordning i en blandning skriver framsteget över
+  markeringen (`shuffled=excluded.shuffled` i `POST /api/items/:id/progress`, `server/routes/library.js`). Uppmätt i
+  `test/serieshuffle.test.js`-servern: S1E1 sett, sedan hela serien blandad och spelad halvvägs → serien försvinner ur
+  *Fortsätt titta* (S1E1 räknas inte längre som sett i vanlig ordning), och ett vanligt påbörjat avsnitt som spelas i
+  Blanda försvinner också. Gäller webben och apparna. Kontrollera först vad som ska gälla (behåll `shuffled=0` och
+  den vanliga positionen när raden redan var vanlig?).
+- Blanda i apparna: en position som köas utan nät (Expo `savePosition`, iOS `PendingPositions`, Android
+  `OfflineSync.savePosition`) skickas senare utan `shuffle: true`, så ett blandat avsnitt kan hamna i Fortsätt titta
+  när nätet kommer tillbaka.
+- Prova Blanda på riktiga enheter (Google TV med fjärrkontrollen, Apple TV, iPhone, Expo): knapparna, nästa avsnitt
+  genom en hel säsong och att Fortsätt titta står kvar.
 - Prova på riktiga enheter: sovtimer för video och *Tittar du fortfarande?* i alla appar (TV-fjärrkontroller, bilen),
   nedladdad musik (iPhone, Android i bilen, Expo), låttexter (Expo, iPhone). Står under *Bara Anton kan göra*.
 - Låttexter: karaokeläget med ordtider finns bara i webben (servern skickar `words`, apparna läser dem inte).
@@ -286,6 +285,10 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ej utgiven
+- 2026-12-01: Blanda en serie i apparna (förut punkt 1 i *Näst på tur*), gren `team/blanda-appar-2026-12-01`: *Blanda*
+  och *Blanda säsongen* på seriesidan i Expo-, iPhone/iPad/Apple TV- och Android-appen, nästa avsnitt med
+  `?shuffle=<nyckel>` och framsteget med `shuffle: true`. Rena kärnor `shufflecore.ts`, `ShuffleCore.swift` (XCTest)
+  och `ShuffleCore.kt` (JVM), anropen i `test/contracts/apps.json`. Inte provat på en riktig enhet.
 - 2026-12-01: Windows-appens sovtimer i den inbyggda spelaren (mpv) gör som webben och de andra apparna (förut en rad
   under *Idéer*), gren `team/windows-sovtimer-2026-12-01`: nedräkning sista minuten, nedtoning av ljud och bild sista
   10 s, paus 0,3 s före slutet, följer med till nästa avsnitt, och nästa avsnitt startar inte när timern gått ut.

@@ -23,6 +23,9 @@
     <string name="runtime_ends">slutar %1$s</string>
     <string name="runtime_per_episode">ca %1$s per avsnitt</string>
     <string name="specials">Special</string>
+    <string name="shuffle">Blanda</string>
+    <string name="shuffle_season">Blanda säsongen</string>
+    <string name="shuffle_failed">Det gick inte att blanda avsnitten: %1$s. Försök igen.</string>
     <string name="episode">Avsnitt</string>
     <string name="favorite">Favorit</string>
     <string name="favorites">Favoriter</string>

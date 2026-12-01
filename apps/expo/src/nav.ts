@@ -5,7 +5,8 @@ export type Stack = {
   Main: { tab?: Tab } | undefined;
   Library: { id: number; name: string };
   Item: { id: number };
-  Player: { id: number; start: number; title?: string; sleep?: { until: number; end: boolean } };
+  /** shuffle: blandnyckeln (Blanda, shufflecore.ts) – nästa avsnitt följer den blandade ordningen */
+  Player: { id: number; start: number; title?: string; sleep?: { until: number; end: boolean }; shuffle?: string };
   // Musik, ljudböcker och poddar
   Album: { id: number };
   Artist: { id: number };

@@ -170,3 +170,39 @@ t('Fortsätt titta rubbas inte av avsnitt som spelats i Blanda', async () => {
   assert.equal((await prog(S.s1[5], 300)).status, 200);
   assert.deepEqual(await nextOf(), [S.s1[5]], 'det vanligt påbörjade avsnittet visas');
 });
+
+// Apparnas regler (Expo: apps/expo/src/shufflecore.ts; iPhone och Android har samma i ShuffleCore.swift/.kt) mot den
+// riktiga servern: knappen startar, spelaren hämtar varje avsnitt med nyckeln och tar nästa ur svaret, framsteget har
+// shuffle: true – alla avsnitt kommer en gång, och Fortsätt titta och seriesidans Spela står kvar. Barnprofilen, som inte
+// spelat något i de andra testerna: S1E1 sett i vanlig ordning, sedan säsong 2 blandad och spelad halvvägs. (Spelas ett
+// avsnitt som redan setts eller påbörjats i vanlig ordning i Blanda flyttas dess framsteg till Blanda – det står i
+// docs/backlog.md och provas inte här.)
+const appCore = process.features?.typescript ? await import('../apps/expo/src/shufflecore.ts') : null;
+test('appens kärna följer blandningen till slutet utan att rubba Fortsätt titta', { skip: (!hasFfmpeg && 'ffmpeg saknas') || (!appCore && 'Node utan TypeScript-stöd') }, async () => {
+  const c = appCore, tok = kid;
+  assert.equal((await req(`/api/items/${S.s1[0]}/progress`, { method: 'POST', body: c.progressBody(600, 600, false), tok })).status, 200);
+  const state = async () => ({ home: (await req('/api/home', { tok })).data.continue.map(x => x.id), next: (await req(`/api/items/${S.show}`, { tok })).data.next.id });
+  const before = await state();
+  assert.deepEqual(before, { home: [S.s1[1]], next: S.s1[1] }, 'Fortsätt titta: S1E2');
+  const all = c.shuffleStart((await req(c.shufflePath(S.show), { tok })).data);
+  assert.ok(all && [...S.s1, ...S.s2].includes(all.id), 'hela serien: första avsnittet och nyckeln');
+  const st = c.shuffleStart((await req(c.shufflePath(S.show, 2), { tok })).data);
+  assert.match(st.shuffle, /^\d+\.2$/, 'säsongens nyckel');
+  const played = [];
+  let cur = { id: st.id, shuffle: st.shuffle };
+  for (let i = 0; cur && i < 50; i++) {
+    const it = (await req(c.itemPath(cur.id, cur.shuffle), { tok })).data;
+    assert.equal(c.activeKey(it), st.shuffle, 'servern följer nyckeln');
+    played.push(it.id);
+    assert.equal((await req(`/api/items/${it.id}/progress`, { method: 'POST', body: c.progressBody(300, 600, !!c.activeKey(it)), tok })).status, 200);
+    const mix = c.shuffleNext(it);
+    assert.ok(mix);
+    if (mix.next) assert.equal(mix.next.shuffle, st.shuffle, 'samma nyckel till nästa avsnitt');
+    cur = mix.next;
+  }
+  assert.deepEqual([...played].sort((a, b) => a - b), S.s2.slice(0, 3), 'säsongens avsnitt som barnet får se, en gång var, sedan slut');
+  assert.deepEqual(await state(), before, 'Fortsätt titta och seriesidans Spela oförändrade');
+  // Samma promenad utan shuffle: true (som apparna gjorde förut): då flyttar det slumpade avsnittet Fortsätt titta
+  assert.equal((await req(`/api/items/${played.at(-1)}/progress`, { method: 'POST', body: c.progressBody(300, 600, false), tok })).status, 200);
+  assert.notDeepEqual((await state()).home, before.home, 'utan flaggan rubbas Fortsätt titta');
+});

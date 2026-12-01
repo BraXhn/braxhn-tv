@@ -20,7 +20,8 @@
       "ios": {                        // en post per app som anropar endpointen (ios = iOS och tvOS)
         "källa": "apps/apple/Shared/Player.swift:158",
         "query": [{ "c": "mp4", "nhls": "1" }],  // det appen skickar; en lista = flera varianter som alla provas
-        "body": { "position": 4.5 },  // JSON-kropp; "$namn" m.fl. ersätts av testet (VARS)
+        "body": { "position": 4.5 },  // JSON-kropp; "$namn" m.fl. ersätts av testet (VARS); en lista = flera
+                                      // varianter som provas i ordning (t.ex. framsteg med och utan shuffle: true)
         "svar": "@Playback.ios"       // typ, [typ] för en lista, null = svaret läses inte (bara 2xx),
       }                               // { "media": "^video/" } = ström/bild, Content-Type kontrolleras
     }

@@ -7,6 +7,12 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
 - hem med *Fortsätt titta*
 - bibliotek och sök
 - serier med säsonger
+- *Blanda* på seriesidan (hela serien) och *Blanda säsongen* (när serien har flera säsonger), som webben: avsnitten
+  spelas i slumpad ordning, alla en gång (`GET /api/items/:id/shuffle`). Spelaren hämtar varje avsnitt med
+  blandnyckeln (`?shuffle=`), så nästa avsnitt – knappen, kortet i slutet och förvärmningen – följer blandningen, och
+  spelaren stängs efter det sista. Framsteget skickas med `shuffle: true`, så *Fortsätt titta* och seriesidans *Spela*
+  rubbas inte (en position som köas utan nät skickas senare utan flaggan). Reglerna: `Shared/ShuffleCore.swift`,
+  testade i `Tests/ShuffleCoreTests.swift` och `test/apple-shuffle.test.js`. Inte provat på en riktig enhet.
 - hur lång en titel är utan att starta den (`runtime` och `episodeRuntime` från servern, som webben): titelsidan visar
   filmens eller avsnittets längd (*1 h 52 min*) och, när den är påbörjad och inte sedd, *38 min kvar · slutar 21:47*
   (sluttiden efter enhetens 12/24-timmarsval, uppdateras varje minut). En serie visar *3 säsonger · 24 avsnitt · ca

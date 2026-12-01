@@ -60,7 +60,8 @@ Rangordnat efter nyttan för familjen. *Kontrollerat i koden* = sökt efter och 
    iPhone-appens musik saknar sökning, artistsidor, egna spellistor och att starta låtradio; Expo-appen har dem
    (*Kontrollerat i koden*, inget provat på en riktig enhet). Plexamp är klart bättre i telefonen; Symfonium och
    Amperfy via Subsonic-API:t är i dag det bästa sättet att lyssna i mobilen, även offline och i CarPlay (Amperfy).
-   *Blanda* för serier finns bara i webben – Plex och Jellyfin har det i TV-apparna.
+   *Blanda* för serier finns i webben och alla apparna (Google TV, Apple TV, iPhone/iPad och Expo), som i Plex och
+   Jellyfin (*Kontrollerat i koden*, inte provat på en riktig enhet).
 5. **CarPlay.** Android Auto finns, CarPlay kräver ett tillstånd från Apple och är inte byggt.
 6. **Bästa bild på Apple TV.** Infuse spelar nästan allt orört med Dolby Vision och TrueHD/Atmos. Apple TV-appen går
    via Apples spelare och servern, så en del filer remuxas eller kodas om. Infuse kan spela från BraXhn TV via DLNA (när

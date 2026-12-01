@@ -80,6 +80,10 @@ och sedan `npx expo install --fix`.
 - Startsidan med *Fortsätt titta*, *Fortsätt lyssna* (ljudböcker och poddavsnitt, samma meny som på ljudbokssidan), *Min lista* och nyligen tillagt per bibliotek.
 - Bibliotek (filmer och serier) sorterade efter titel, senast tillagt eller år, och sökning.
 - Titelsidan: Spela, Fortsätt, Börja om, Markera som sedd, Min lista, säsonger och avsnitt.
+- *Blanda* på seriesidan (hela serien) och *Blanda säsongen* (när serien har flera säsonger), som webben: avsnitten
+  spelas i slumpad ordning, alla en gång. Spelaren hämtar varje avsnitt med blandnyckeln (`?shuffle=`), så nästa
+  avsnitt följer blandningen till sista avsnittet, och framsteget skickas med `shuffle: true` – *Fortsätt titta*
+  rubbas inte. Reglerna: `src/shufflecore.ts` (`test/expo-shuffle.test.js`).
 - Spelaren: telefonens egen spelare med helskärm och bild-i-bild. Den fortsätter där du slutade, skickar framsteg
   till servern och har knappar för att hoppa över sammanfattning och intro och för nästa avsnitt när eftertexterna
   börjar. Har kontot valt att hoppa över automatiskt (*Mitt konto → Uppspelning* i webben) visas först en nedräkning

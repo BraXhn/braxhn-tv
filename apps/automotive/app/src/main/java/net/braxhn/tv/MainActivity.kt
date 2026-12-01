@@ -58,8 +58,9 @@ sealed class Screen {
     data object Settings : Screen()
     data class Lib(val library: Library) : Screen()
     data class Detail(val id: Int) : Screen()
-    /** nonce: ny uppspelning av samma titel (t.ex. nattläge på/av); skipPreroll: inget bio-läge (omstart mitt i) */
-    data class Play(val id: Int, val start: Double, val audio: Int?, val sub: SubtitleTrack?, val nonce: Int = 0, val skipPreroll: Boolean = false) : Screen()
+    /** nonce: ny uppspelning av samma titel (t.ex. nattläge på/av); skipPreroll: inget bio-läge (omstart mitt i);
+     *  shuffle: blandnyckeln (Blanda, ShuffleCore) – nästa avsnitt följer den blandade ordningen */
+    data class Play(val id: Int, val start: Double, val audio: Int?, val sub: SubtitleTrack?, val nonce: Int = 0, val skipPreroll: Boolean = false, val shuffle: String? = null) : Screen()
     data object Live : Screen()
     data object Recordings : Screen()
     /** breaks/autoSkip: reklamavbrott i en inspelning (Hoppa över reklam) */
@@ -554,6 +555,17 @@ fun DetailScreen(id: Int, push: (Screen) -> Unit) {
     LaunchedEffect(it.id) { if (tv) { delay(150); runCatching { playFocus.requestFocus() } } }
 
     var season by remember(it.id) { mutableIntStateOf(it.next?.season ?: it.children?.firstOrNull()?.season ?: 1) }
+    // Blanda (hela serien eller säsongen, ShuffleCore): servern slumpar första avsnittet och ger nyckeln som spelaren följer
+    var shuffleError by remember(it.id) { mutableStateOf<String?>(null) }
+    val mix = if (it.isShow) ShuffleCore.buttons(it.children.orEmpty().map { e -> e.season }, season) else ShuffleCore.Buttons(false, false)
+    val shuffle: (Int?) -> Unit = { s ->
+        scope.launch {
+            val r = runCatching { ShuffleCore.start(Api.get<ShuffleStart>(ShuffleCore.startPath(it.id), ShuffleCore.startQuery(s))) }
+            val st = r.getOrNull()
+            if (st != null) { shuffleError = null; push(Screen.Play(st.first, 0.0, null, null, shuffle = st.second)) }
+            else shuffleError = str(R.string.shuffle_failed, r.exceptionOrNull()?.message ?: str(R.string.player_failed))
+        }
+    }
     // Ljudspåret: profilens förval som webben (StartCore.titleAudio). Det skickas bara om man valt ett annat – annars
     // väljer servern, så att förvärmningen och uppspelningen får samma ström (StartCore.playAudio)
     val presetAudio = remember(it.id) { StartCore.titleAudio(it.defaultAudio, it.audio, { a -> a.index }, { a -> a.default == true }) }
@@ -633,8 +645,10 @@ fun DetailScreen(id: Int, push: (Screen) -> Unit) {
                                     Icon(Icons.Filled.PlayArrow, null); Text(" ${tr(if ((n.position ?: 0.0) > 0) R.string.continue_word else R.string.play)} S${n.season}E${n.episode}", fontSize = 17.sp)
                                 }
                             }
+                            if (mix.show) OutlinedButton(onClick = { shuffle(null) }, Modifier.height(56.dp)) { Icon(Icons.Filled.Shuffle, null); Text(" " + tr(R.string.shuffle), fontSize = 17.sp) }
                             if (it.inWatchlist != null) MyListButton(inList, toggleList)
                         }
+                        shuffleError?.let { e -> Text(e, color = Color(0xFFFF8A80)) }
                     }
                 }
             }
@@ -646,6 +660,7 @@ fun DetailScreen(id: Int, push: (Screen) -> Unit) {
             item {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(seasons, key = { s -> s }) { s -> FilterChip(selected = s == season, onClick = { season = s }, label = { Text(if (s == 0) tr(R.string.specials) else tr(R.string.season_n, s), fontSize = 16.sp) }, modifier = Modifier.height(44.dp)) }
+                    if (mix.season) item(key = "shuffle") { OutlinedButton(onClick = { shuffle(season) }, Modifier.height(44.dp)) { Icon(Icons.Filled.Shuffle, null); Text(" " + tr(R.string.shuffle_season), fontSize = 16.sp) } }
                 }
             }
             items(eps.filter { e -> e.season == season }, key = { e -> e.id }) { e ->
