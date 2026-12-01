@@ -1,6 +1,19 @@
 # Ändringar
 
 ## Ej utgiven
+- **Musiken i iPhone-, iPad- och Apple TV-appen: sök, artister, egna spellistor och låtradio.** Musikfliken hade bara
+  startsidan, albumen, smarta listor och favoriter. Nu finns ett sökfält (*Artister, album och låtar*,
+  `GET /api/music/:lib/search`), knapparna *Spellistor* och *Artister* och en artistsida med *Spela populära*,
+  *Låtradio*, de populäraste låtarna och albumen (`GET /api/music/artists/:arid`); albumsidan länkar till artisten.
+  Varje låt har en meny (⋯ eller håll inne; Apple TV: håll inne Välj) med *Starta låtradio* och *Lägg till i spellista*
+  (en befintlig eller en ny). Spellistorna går att öppna, spela, blanda och ta bort, och en låt tas bort med svep eller
+  menyn (`PUT` med listan utan låten, som webben). *Låtradio* startar från en låt, ett album eller en artist
+  (`POST /api/music/radio`) och kön fylls på med 20 låtar när tre återstår, utan dubbletter, som i webben och
+  Expo-appen – också en radio som startats i webben, som förut tog slut efter 25 låtar i appen. Reglerna är en ren
+  kärna (`apps/apple/Shared/MusicBrowseCore.swift`, XCTest i `Tests/MusicBrowseCoreTests.swift`), vyerna i
+  `Shared/MusicBrowse.swift`; `test/apple-music-browse.test.js` kontrollerar reglerna mot webben och Expo-appen, och
+  `test/api-contract.test.js` provar de tio anropen för iOS mot en riktig server. Inte kompilerat här (ingen Xcode) och
+  inte provat på en riktig iPhone eller Apple TV.
 - **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade
   tvärt när tiden var ute. Nu gör den som webbspelaren och de andra apparna: sista minuten står *Sovtimern pausar om
   N s* i spelarraden (och som text på bilden när raderna är dolda), de sista 10 sekunderna tonas mpv:s volym ner och

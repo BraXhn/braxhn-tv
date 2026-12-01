@@ -416,6 +416,12 @@ const CASES = {
   'GET /api/music/artists/:arid': () => [{ p: { arid: S.artist } }],
   'GET /api/music/playlists': () => [{}],
   'GET /api/music/playlists/:pid': () => [{ p: { pid: S.playlist } }],
+  // iOS: Ny spellista, Lägg till i spellista, ta bort en låt (PUT med listan utan låten) och Ta bort spellistan (en egen
+  // lista, så att spellistan ovan finns kvar)
+  'POST /api/music/playlists': () => [{}],
+  'POST /api/music/playlists/:pid/tracks': () => [{ p: { pid: S.playlist } }],
+  'PUT /api/music/playlists/:pid': () => [{ p: { pid: S.playlist } }],
+  'DELETE /api/music/playlists/:pid': async (app) => [{ p: { pid: ok(await call(app, 'POST', '/api/music/playlists', { body: { name: 'Tas bort' } }), 'spellista').id } }],
   'GET /api/music/tracks/:tid/play': () => [{ p: { tid: S.track } }],
   'GET /api/music/tracks/:tid/stream': async (app) => app === 'ios'
     // iOS: strömmen med play-adressen, och nedladdningen (bakgrundssessionen) med adresserna ur albumets /offline

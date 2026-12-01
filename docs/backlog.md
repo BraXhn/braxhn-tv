@@ -36,19 +36,7 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 - **Klart när:** seriesidan i varje app har *Blanda* (hela serien och säsongen), nästa avsnitt följer den blandade
   ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
 
-### 2. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
-
-- **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
-  smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
-  `Views.swift`), artistsidor, egna spellistor (`/api/music/playlists` används inte) och att starta låtradio
-  (`POST /api/music/radio`; appen fortsätter bara en radio som startats i webben). Kontrollerat i koden.
-- **Varför:** iPhone är familjens vanligaste telefon. Nu när appen spelar, laddar ner och visar låttexter är det att
-  hitta musiken som fattas – det Plexamp är bra på. Expo-appen har spellistor, sökning och radio och kan vara förebild.
-- **Filer:** `apps/apple/Shared/Music.swift`, `Views.swift`, `apps/apple/Tests/`, `test/contracts/apps.json`.
-- **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
-  kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
-
-### 3. Ladda ner spellistor
+### 2. Ladda ner spellistor
 
 - **Vad:** det finns `GET /api/music/albums/:aid/offline` men ingen motsvarighet för spellistor (kontrollerat bland
   routerna i `server/routes/music.js`), så apparna och webbens *Spara offline* kan bara ladda ner hela album.
@@ -286,6 +274,15 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
 Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHANGELOG.md).
 
 ### Ej utgiven
+- 2026-12-01: Musiken i iPhone-, iPad- och Apple TV-appen: sök, artister, spellistor och låtradio (förut punkt 2), gren
+  `team/ios-musik-vyer-2026-12-01`. Sökfält i musikfliken (artister, album, låtar), *Artister* och artistsidan
+  (populära låtar, album, *Låtradio*), *Spellistor* (öppna, spela, blanda, ny, ta bort låt med svep eller menyn, ta bort
+  listan) och låtens meny (*Starta låtradio*, *Lägg till i spellista*). Låtradion fylls på som webbens (20 låtar när tre
+  återstår, history 30, exclude 1000, inga dubbletter), även en radio från webben. Kärnan `MusicBrowseCore.swift` med
+  XCTest (`MusicBrowseCoreTests`), `test/apple-music-browse.test.js`, tio iOS-anrop i kontraktet (`test/api-contract.test.js`
+  grönt). **Inte provat:** kompilering och XCTest (ingen Xcode här – kör `apple.yml`), riktig iPhone/iPad/Apple TV.
+  Kvar: byta namn på en spellista och flytta låtar i den (webben kan), Apple TV:s sökfält och snabbmenyer är inte
+  provade med fjärrkontrollen.
 - 2026-12-01: Windows-appens sovtimer i den inbyggda spelaren (mpv) gör som webben och de andra apparna (förut en rad
   under *Idéer*), gren `team/windows-sovtimer-2026-12-01`: nedräkning sista minuten, nedtoning av ljud och bild sista
   10 s, paus 0,3 s före slutet, följer med till nästa avsnitt, och nästa avsnitt startar inte när timern gått ut.

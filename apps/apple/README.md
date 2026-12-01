@@ -58,6 +58,17 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   tre i rad stannar musiken med en förklaring. Kön delas med webben och Expo-appen (`/api/me/queue`): den sparas vid
   låtbyte, paus, var 20:e sekund och när appen lämnas, visas pausad när appen startar och tas bort med krysset.
   Reglerna: `Shared/MusicQueueCore.swift`
+- hitta musiken: sökfältet i Musik söker bland artister, album och låtar (`GET /api/music/:lib/search`, från två
+  tecken). *Artister* listar bibliotekets artister och artistsidan har *Spela populära*, *Låtradio*, de populäraste
+  låtarna och albumen (`GET /api/music/artists/:arid`); albumsidan länkar till artisten. *Spellistor* visar profilens
+  egna listor: öppna, spela, blanda, *Ny spellista*, ta bort en låt (svep på iPhone/iPad eller låtens meny: listan
+  skickas utan låten med `PUT`, som i webben) och ta bort listan. Varje låt har en meny (⋯ eller håll inne; Apple TV:
+  håll inne Välj) med *Starta låtradio* och *Lägg till i spellista* (en befintlig eller en ny); albumsidan har också
+  *Låtradio* och *Spellista* för hela albumet. Låtradion (`POST /api/music/radio`, 25 låtar) fylls på med 20 när tre
+  återstår – med det som spelats och hela kön, så att inget upprepas – som webben och Expo-appen, också när radion
+  startades i webben. Byta namn på en spellista och flytta låtar görs i webben. Reglerna:
+  `Shared/MusicBrowseCore.swift` (XCTest i `Tests/MusicBrowseCoreTests.swift`), vyerna: `Shared/MusicBrowse.swift`,
+  testade statiskt i `test/apple-music-browse.test.js`
 - låttext: knappen med pratbubblan i minispelaren öppnar texten till låten som spelas (`GET /api/music/tracks/:tid/lyrics`,
   samma som webbens låttextpanel). Synkad text följer låten – raden som sjungs markeras och rullas till mitten, och ett
   tryck på en rad spolar dit; rullar man själv följer texten inte med på fyra sekunder (på Apple TV: efter en
@@ -274,8 +285,9 @@ Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärno
 `Tests/SleepCoreTests.swift`, som läser `test/fixtures/sleep.json` i repot). Workflowet kör det i jobbet *Rena
 (`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`) och nästa avsnitt med *Tittar du fortfarande?*
 (`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`), låttexten (`Shared/LyricsCore.swift`, `Tests/LyricsCoreTests.swift`)
-och nedladdad musik (`Shared/MusicOfflineCore.swift` med böckernas `Shared/AudioOfflineCore.swift`,
-`Tests/MusicOfflineCoreTests.swift`). Workflowet kör det i jobbet *Rena
+nedladdad musik (`Shared/MusicOfflineCore.swift` med böckernas `Shared/AudioOfflineCore.swift`,
+`Tests/MusicOfflineCoreTests.swift`) och musikens sök, spellistor och låtradio (`Shared/MusicBrowseCore.swift`,
+`Tests/MusicBrowseCoreTests.swift`). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 
@@ -292,5 +304,7 @@ avsnitt följer kontots val med webbens regler och förvärms med samma fråga; 
 kvar och varningen räknas och skrivs som i webben och Android-appen; `test/apple-bw.test.js` att uppkopplingen mäts
 som i webben, bara utanför hemmet, och att förvärmningen och uppspelningen skickar samma `bw`. `test/apple-music.test.js` att musikens
 förladdning, fel och kö följer Expo-appens och serverns regler och att spelaren använder dem; `test/apple-music-offline.test.js`
-att nedladdad musik följer Expo-appens regler (filen i kön, nästa nedladdade låt utan nät, lyssningar och skärmtid). Nästa avsnitt (`NextCore.swift`) och tiden kvar
+att nedladdad musik följer Expo-appens regler (filen i kön, nästa nedladdade låt utan nät, lyssningar och skärmtid);
+`test/apple-music-browse.test.js` att låtradion fylls på som i webben och Expo-appen och att vyerna använder serverns
+anrop för sök, artister och spellistor. Nästa avsnitt (`NextCore.swift`) och tiden kvar
 (`ScreenLeftCore.swift`) och uppkopplingen (`BwCore.swift`) är också rena typer.

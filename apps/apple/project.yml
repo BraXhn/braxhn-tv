@@ -84,6 +84,7 @@ targets:
       - path: Shared/LyricsCore.swift
       - path: Shared/AudioOfflineCore.swift
       - path: Shared/MusicOfflineCore.swift
+      - path: Shared/MusicBrowseCore.swift
       - path: Tests
     settings:
       base:
