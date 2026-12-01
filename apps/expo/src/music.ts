@@ -2,12 +2,15 @@
 // Ligger utanför React så att musiken fortsätter när man byter sida; skärmarna läser läget med useNowPlaying().
 // Musiken spelas i telefonens spelarlista (AudioPlaylist) med låten före, låten och låten efter: då laddas nästa låt
 // i förväg och låsskärmen och hörlurarna får nästa/föregående låt (lockcore.ts). Böcker och poddar har en AudioPlayer.
+// Nedladdade låtar (album i Nedladdat, offline.ts) spelas från filen i samma kö: trackUrl ger filens adress i stället för
+// strömmen. Utan nät hoppar kön över låtar som inte är nedladdade, lyssningen sparas och lämnas in senare, och tiden
+// räknas i telefonen för skärmtiden (som nedladdade böcker).
 import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 import { createAudioPlayer, createAudioPlaylist, setAudioModeAsync, type AudioPlaylist, type AudioStatus } from 'expo-audio';
 import { absolute, api, ApiError, audioCaps, session } from './api';
 import * as off from './offline';
-import { spokenStartAt, type DlEntry } from './offlinecore';
+import { nextLocalIndex, spokenStartAt, type DlEntry } from './offlinecore';
 import { t } from './i18n';
 import { ahead, listEnded, lockOptions, nextIndex, resolveSlot, stallAction, watchStart, watchStep, windowFor, type ListStatus, type Slot, type Watch } from './lockcore';
 
@@ -51,7 +54,8 @@ export const currentTrack = () => (S.mode === 'music' ? S.queue[S.idx] || null :
 // ---------- ljudformat och adresser ----------
 export { audioCaps };
 const direct = (codec?: string | null) => !!codec && codec !== 'alac' && audioCaps().split(',').includes(codec);
-export const coverUrl = (aid: number, w = 300) => `${session.server}/api/music/cover/${aid}?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
+/** Albumets omslag: den sparade filen när albumet är nedladdat (syns utan nät), annars från servern */
+export const coverUrl = (aid: number, w = 300) => off.localArt('album', aid) || `${session.server}/api/music/cover/${aid}?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
 export const bookCoverUrl = (bid: number, w = 300) => off.localArt('book', bid) || `${session.server}/api/audiobooks/cover/${bid}?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
 export const podImageUrl = (pid: number, w = 300) => `${session.server}/api/podcasts/${pid}/image?w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
 /** Avsnittets bild: den sparade filen när avsnittet är nedladdat (syns utan nät), annars poddens bild från servern */
@@ -60,6 +64,8 @@ export const episodeImageUrl = (ep: { id: number; podcast: number }, w = 300) =>
 // Kortlivade länkar per spår (GET /play ger en mediatoken som gäller ett dygn) – återanvänds i 12 timmar
 const urls = new Map<number, { url: string; at: number; server: string; uid: number }>();
 async function trackUrl(id: number): Promise<string> {
+  const local = off.localTrack(id); // nedladdad: filen, utan nät och utan token
+  if (local) return local;
   const c = urls.get(id);
   if (c && c.server === session.server && c.uid === session.userId && Date.now() - c.at < 12 * 3600e3) return c.url;
   const r = await api<{ url: string }>(`/api/music/tracks/${id}/play`);
@@ -219,9 +225,21 @@ async function loadTrack(i: number, at = 0, play = true) {
   const got = await Promise.allSettled(w.slots.map((x) => trackUrl(x.id)));
   if (g !== gen) return;
   const main = got[w.start];
-  if (main.status === 'rejected') { set({ error: main.reason?.message || t('Kunde inte spela låten'), playing: false, buffering: false }); return; }
-  // Omkodat (formatet spelas inte direkt): servern börjar på rätt ställe, positionen räknas från där
-  const ss = !direct(tr.codec) && at > 0 ? Math.floor(at) : 0;
+  if (main.status === 'rejected') {
+    // Utan nät: nästa nedladdade låt i kön spelas i stället (en blandad kö går vidare med det som finns på telefonen)
+    if (main.reason?.status === 0) {
+      const n = nextLocalIndex(S.queue.map((x) => x.id), i, (id) => !!off.localTrack(id), S.repeat);
+      if (n >= 0 && n !== i) { loadTrack(n, 0, play); return; }
+      set({ error: t('Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.'), playing: false, buffering: false });
+      return;
+    }
+    set({ error: main.reason?.message || t('Kunde inte spela låten'), playing: false, buffering: false });
+    return;
+  }
+  const local = isFile(main.value);
+  if (local && play && !localGate()) return; // skärmtiden slut (räknat i telefonen)
+  // Omkodat (formatet spelas inte direkt): servern börjar på rätt ställe, positionen räknas från där. En fil spolas direkt.
+  const ss = !local && !direct(tr.codec) && at > 0 ? Math.floor(at) : 0;
   const slots: Slot[] = [], sources: { uri: string }[] = [];
   let start = 0;
   w.slots.forEach((x, k) => {
@@ -258,6 +276,7 @@ function trackAt(k: number) {
   // Pausad på låsskärmen och bytt låt där: fortfarande pausad, vakten väntar tills den spelar
   watchFrom(S.playing || m.startPlay || (W.want && !(W.w?.started ?? false)), 0);
   try { m.list.updateLockScreenMetadata(lockMeta()); } catch {}
+  if (off.localTrack(tr.id) && (S.playing || m.startPlay) && !localGate()) { m.startPlay = false; return; }
   if (S.playing || m.startPlay) played(tr.id);
   m.startPlay = false;
   Q.touched = true; queueSoon();
@@ -301,7 +320,8 @@ async function stalled(m: MusicList) {
     try { cur?.player.pause(); } catch {}
     set({ playing: false, buffering: false, error: msg });
   };
-  const a = stallAction(W.fails, reachable);
+  const tr = currentTrack();
+  const a = stallAction(W.fails, reachable || (!!tr && !!off.localTrack(tr.id))); // en fil som inte spelas är inte nätet
   const n = nextIndex(S.queue.length, S.idx, S.repeat);
   if (a === 'offline') return stop(t('Ingen kontakt med servern – kontrollera nätet och tryck Spela igen.'));
   if (a === 'stop' || n < 0) return stop(t('Det gick inte att spela – kontrollera nätet och försök igen.'));
@@ -309,11 +329,47 @@ async function stalled(m: MusicList) {
   loadTrack(n);
   set({ error: t('Det gick inte att spela – kontrollera nätet och försök igen.') });
 }
-/** Lyssningen räknas (historik, ListenBrainz/Last.fm) – som webben, när en låt startar */
-const played = (id: number) => { api(`/api/music/tracks/${id}/played`, { method: 'POST' }).catch(() => {}); };
+/** Lyssningen räknas (historik, ListenBrainz/Last.fm) – som webben, när en låt startar. En nedladdad låt utan nät:
+ *  lyssningen sparas med starttiden och lämnas in när servern svarar (offline.ts queueListen). */
+const NET = { ok: true };
+const played = (id: number) => {
+  const at = Date.now();
+  api(`/api/music/tracks/${id}/played`, { method: 'POST' })
+    .then(() => { NET.ok = true; if (off.listenCount()) off.syncSoon(1000); })
+    .catch((e) => { if (e?.status !== 0) return; NET.ok = false; if (off.localTrack(id)) off.queueListen(id, at); });
+};
+/** En lokal adress (nedladdad fil), inte en ström från servern */
+const isFile = (u: string) => !/^https?:\/\//i.test(u);
+
+// ---------- skärmtid för nedladdad musik ----------
+// Servern räknar musiken medan strömmen hämtas (countListen) – en fil hämtas inte. Tiden en nedladdad låt spelar räknas
+// därför i telefonen som ljud (offline.ts countOffline, var 15:e sekund och vid paus) och lämnas in med
+// POST /api/screentime/offline; den senaste statusen och tiden som räknats här avgör om den får spela (screenGate).
+const LM = { beat: 0 };
+/** Får nedladdad musik spela nu? Nej: spelaren pausas och skärmtidens besked visas. */
+function localGate(): boolean {
+  const g = off.screenGate(true);
+  if (g.allowed) return true;
+  W.want = false;
+  try { cur?.player.pause(); } catch {}
+  set({ playing: false, buffering: false, stopped: g.message });
+  return false;
+}
+/** Räknar tiden som en nedladdad låt spelat sedan förra gången (flush = paus eller stopp: räkna det som är kvar) */
+function countLocal(now = Date.now(), flush = false) {
+  const tr = currentTrack();
+  const local = !!tr && !!cur?.ml && !!off.localTrack(tr.id);
+  if (!LM.beat) { if (local && S.playing && !flush) LM.beat = now; return; }
+  if (!flush && local && S.playing && now - LM.beat < 15000) return;
+  off.countOffline((now - LM.beat) / 1000, true);
+  LM.beat = local && S.playing && !flush ? now : 0;
+  if (NET.ok) off.syncSoon(3000);
+  if (LM.beat) localGate();
+}
 
 function ended() {
   if (S.mode === 'music') {
+    countLocal(Date.now(), true);
     if (S.idx + 1 < S.queue.length) loadTrack(S.idx + 1);
     else if (S.repeat) loadTrack(0);
     else { W.want = false; set({ playing: false, pos: 0 }); try { cur?.player.pause(); cur?.player.seekTo(0); } catch {} saveQueue(); }
@@ -625,6 +681,7 @@ export async function toggle() {
   cur?.player.play();
 }
 export function pause() {
+  countLocal(Date.now(), true);
   W.want = false;
   try { cur?.player.pause(); } catch {}
   set({ playing: false, buffering: false });
@@ -639,8 +696,8 @@ export function seek(to: number) {
     Q.touched = true;
     const t = currentTrack();
     if (!cur || restored) { set({ pos: p }); queueSoon(); return; }
-    // Omkodad låt: spolning = ny ström från servern på den platsen
-    if (t && !direct(t.codec)) { loadTrack(S.idx, p, S.playing); return; }
+    // Omkodad låt: spolning = ny ström från servern på den platsen (en nedladdad fil spolas direkt)
+    if (t && !direct(t.codec) && !off.localTrack(t.id)) { loadTrack(S.idx, p, S.playing); return; }
   }
   set({ pos: p });
   if (cur?.ml) watchFrom(W.want, p);
@@ -670,6 +727,7 @@ export async function close(save = true) {
 }
 /** Stoppar och tömmer utan att röra serverns kö (profilbyte, utloggning, 409) */
 function stopAll() {
+  if (S.mode === 'music') countLocal(Date.now(), true);
   clearTimeout(Q.timer); clearTimeout(P.timer);
   dropAll(); bookFiles = []; restored = false; localSpoken = null;
   set(EMPTY);
@@ -689,9 +747,11 @@ export async function reset(save = true) {
 // ---------- tider ----------
 // Musik: kön sparas var 20:e sekund medan den spelar. Tal: positionen var 15:e sekund.
 function tick() {
+  if (S.mode === 'music' && !S.playing && LM.beat) countLocal(Date.now(), true); // pausad på låsskärmen: räkna fram hit
   if (!S.playing) return;
   const now = Date.now();
   if (S.mode === 'music') {
+    countLocal(now);
     if (Q.touched && now - Q.last > 20000) saveQueue();
     if (S.radio) moreRadio();
   } else if (now - P.sent > 15000) progress();
@@ -699,6 +759,6 @@ function tick() {
 // Appen går i bakgrunden eller stängs: spara direkt (telefonen kan avsluta appen när som helst efter det)
 AppState.addEventListener('change', (st) => {
   if (st !== 'background' && st !== 'inactive') return;
-  if (S.mode === 'music') { if (Q.touched) saveQueue(true); }
+  if (S.mode === 'music') { countLocal(); if (Q.touched) saveQueue(true); }
   else if (S.mode) progress(true);
 });

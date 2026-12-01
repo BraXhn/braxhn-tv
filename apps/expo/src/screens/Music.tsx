@@ -10,6 +10,7 @@ import { api, ensureImageToken, fmtDur, session, type Library } from '../api';
 import { playTracks, startRadio, type Album, type Track } from '../music';
 import { Button, Empty, ErrorState, Loading } from '../components/ui';
 import { AlbumCard, Cover, Header, MiniPlayer, TrackRow, s as as } from '../components/audio';
+import { DownloadAlbum } from '../components/download';
 import { BooksSection, PodcastsSection } from './Books';
 import type { Props, Stack } from '../nav';
 import { t, tn } from '../i18n';
@@ -323,6 +324,7 @@ export function AlbumScreen({ navigation, route }: Props<'Album'>) {
         <Text style={st.meta}>{[a.year, tn(a.trackList.length, '{n} låt', '{n} låtar'), fmtDur(a.duration), a.genre].filter(Boolean).join(' · ')}</Text>
       </View>
       <PlayButtons tracks={a.trackList} radio={{ seed: { albumId: a.id }, name: a.title }} />
+      <DownloadAlbum id={a.id} />
     </View>
   ) : null;
   return <TrackPage title={a?.title || ''} header={header} tracks={a?.trackList || null} numbered={discs <= 1} error={error} reload={load} onBack={() => navigation.goBack()} />;

@@ -200,28 +200,36 @@ mediakontroller). Det här vet vi från Expos dokumentation för SDK 58:
 
 ## Nedladdat (utan nät)
 
-Ladda ner filmer, avsnitt, ljudböcker och poddavsnitt till telefonen och titta eller lyssna utan nät – på resan, i bilen
-eller i flygplanet.
+Ladda ner filmer, avsnitt, album, ljudböcker och poddavsnitt till telefonen och titta eller lyssna utan nät – på resan,
+i bilen eller i flygplanet.
 Kräver att kontot och profilen får ladda ner (rätten ställs in i webbgränssnittet). Utan den visas ingen knapp.
 
 - **Ladda ner** finns på titelsidan för filmer och avsnitt, som *Ladda ner säsong N* för en hel säsong, och som en liten
-  knapp på varje avsnitt (i senast valda kvalitet). Boksidan har *Ladda ner boken*. Poddavsnitt har en liten knapp på
+  knapp på varje avsnitt (i senast valda kvalitet). Boksidan har *Ladda ner boken* och albumsidan *Ladda ner albumet*.
+  Poddavsnitt har en liten knapp på
   raden (i poddens lista och bland *Nya avsnitt*): tryck igen för att pausa eller fortsätta, och på bocken för att ta bort.
 - **Kvalitet:** 480p (minst, räcker på telefonen), 720p, 1080p eller full upplösning, med ungefärlig storlek och hur mycket
   plats som finns kvar. Servern gör en mobilanpassad MP4 (H.264/AAC) – *Servern förbereder filen 40 %* syns medan den
-  arbetar, sedan *Laddar ner 300 MB av 1,2 GB*. En ljudbok laddas ner i ett ljudformat telefonen spelar, ett
-  poddavsnitt som filen poddens server har.
+  arbetar, sedan *Laddar ner 300 MB av 1,2 GB*. En ljudbok och ett albums låtar laddas ner i ett ljudformat telefonen
+  spelar (ALAC och liknande kodas om av servern), ett poddavsnitt som filen poddens server har.
 - **Pausa, Fortsätt, Avbryt och Försök igen** på titelsidan och i Nedladdat. Försvinner nätet väntar nedladdningen och
   fortsätter av sig själv.
 - **Hemma går det fortare:** när appen har bekräftat serverns hemadress (se *Servrar*) hämtas filen därifrån. Lämnar
   du hemmet mitt i fortsätter den från den sparade adressen.
 - **Nedladdat** (under **Konto → Visa Nedladdat**) fungerar helt utan nät: filmer, serier (per serie och säsong),
-  ljudböcker och poddavsnitt med omslag, var du är, storlek, *Ta bort* och *Ta bort allt*, och hur mycket plats det tar och hur mycket
+  musik (album), ljudböcker och poddavsnitt med omslag, var du är, storlek, *Ta bort* och *Ta bort allt*, och hur mycket plats det tar och hur mycket
   som är ledigt. Startar appen utan kontakt med servern öppnas Nedladdat direkt, med *Försök igen*.
 - **Spelaren** spelar den nedladdade filen även när du har nät (sparar data). Undertexter som fanns som text på servern
   laddas ner med filmen och visas ovanpå bilden; knappen uppe till höger byter spår eller stänger av. Undertexterna syns
   inte i telefonens egen helskärm eller i bild-i-bild (expo-video kan inte lägga till egna undertextfiler). Utan nät går
   spelaren vidare till nästa *nedladdade* avsnitt.
+- **Musik:** en nedladdad låt spelas från telefonen i den vanliga musikspelaren och kön – var du än startar den (albumet,
+  en spellista, favoriterna, låtradion eller albumet i Nedladdat) och även med nät. Låtar som redan är klara spelas från
+  filen medan resten av albumet laddas ner. Utan nät hoppar kön över låtar som inte är nedladdade; finns ingen kvar står
+  det *bara nedladdade låtar spelas utan nät*. Varje lyssning utan nät sparas med tiden den började och lämnas in när
+  servern svarar (`POST /api/music/plays`), så att den syns i historiken, de smarta listorna och hos ListenBrainz/Last.fm
+  med rätt tid. Nedladdat visar hur många som väntar. Spellistor går inte att ladda ner än (servern saknar en väg för
+  det, som `/api/music/albums/:id/offline` för album).
 - **Var du är:** med nät skickas positionen till servern som vanligt. Utan nät sparas den i telefonen och skickas med
   tidpunkten (`at`) när servern svarar igen – en senare position från en annan enhet vinner. Nedladdat visar hur många
   som väntar. Ett poddavsnitt med under 45 sekunder kvar räknas som lyssnat och en bok med under 30 sekunder (eller 2 %)
@@ -244,7 +252,9 @@ Servern bestämmer, som för allt annat. Det här gäller:
 - **Skärmtid med nät:** som vanlig uppspelning – servern räknar tiden och kan säga stopp, även för en nedladdad fil.
 - **Skärmtid utan nät:** appen använder den senaste statusen från servern (tid kvar i dag och klockslagen) och räknar
   själv tiden som spelas utan nät. När tiden är slut eller klockslaget passerat pausar spelaren med en förklaring, och
-  filmen startar inte. Ljudböcker och poddavsnitt räknas som ljud (bara när skärmtiden gäller ljud). Tiden sparas som
+  filmen startar inte. Ljudböcker, poddavsnitt och nedladdad musik räknas som ljud (bara när skärmtiden gäller ljud).
+  Nedladdad musik räknas i telefonen även med nät, eftersom servern räknar musik medan strömmen hämtas och en fil inte
+  hämtas – tiden lämnas in på samma sätt. Tiden sparas som
   en post per uppspelning (när den började, hur länge, film eller ljud) och
   lämnas in när nätet kommer tillbaka (`POST /api/screentime/offline`, tillsammans med positionerna). Servern räknar
   den på dagen den spelades och bara en gång, så den syns i föräldraöversikten och minskar tiden kvar på andra enheter.
@@ -303,7 +313,7 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   packar om eller kodar om dem – precis som för webbappen. För att spela allt direkt krävs en egen spelare, och en
   sådan går inte att ladda i Expo Go.
 - Live-TV finns inte i den här appen än. Nedladdning finns (se *Nedladdat*), men utan automatisk synk av följda serier
-  (`/api/offline/sync`, som Android-appen har) och utan musikalbum. Musik, ljudböcker och poddar finns (se ovan), men utan
+  (`/api/offline/sync`, som Android-appen har) och utan spellistor. Musik, ljudböcker och poddar finns (se ovan), men utan
   helt glapplösa låtbyten och utan jämn ljudnivå (ReplayGain), övertoning,
   sovtimer, låttexter, bokmärken och redigering av spellistor – det finns i webben.
 - Undertexter och val av ljudspår sköts av telefonens spelare, för de spår som strömmen innehåller.
@@ -342,7 +352,8 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   TypeScript): `node --test test/expo-offline.test.js` i repots rot. `offlinecore.ts` testas direkt, `offline.ts` med ett
   låtsat filsystem och en låtsad server (`test/helpers/expo-loader.mjs`, `expo-fakes.mjs`) – telefonens riktiga filsystem
   och nedladdning provas inte där. `test/expo-spoken.test.js` provar boken och avsnittet i kön (`music.ts` med en
-  låtsad `expo-audio`).
+  låtsad `expo-audio`), `test/expo-music-offline.test.js` nedladdade album, låtarna i kön utan nät, lyssningarna och
+  skärmtiden för musiken.
 - Paket utöver mallen: `expo-audio` (ljudspelaren, låsskärmen och bakgrundsljudet) och `expo-file-system` (filerna i
   Nedladdat och nedladdningen med paus, fortsätt och förlopp – ingår i Expo Go). Lägg till paket med
   `npx expo install`, så att versionen passar Expo SDK.

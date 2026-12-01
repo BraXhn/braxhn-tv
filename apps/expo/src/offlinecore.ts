@@ -1,13 +1,17 @@
-// Nedladdning för offline (filmer, avsnitt, ljudböcker och poddavsnitt) – logiken utan telefonens filsystem: posterna i Nedladdat, kön, positioner som väntar på att
+// Nedladdning för offline (filmer, avsnitt, album, ljudböcker och poddavsnitt) – logiken utan telefonens filsystem: posterna i Nedladdat, kön, positioner som väntar på att
 // skickas, val av lokal fil, undertexter och skärmtid utan nät. Bara i18n.ts importeras (inget från telefonen): testas
 // med Node (test/expo-offline.test.js). Filerna, nedladdningen och serveranropen sköter offline.ts.
 import { fmtNum, t } from './i18n';
 
-/** podcast = ett poddavsnitt (en ljudfil); episode = ett avsnitt av en serie */
-export type Kind = 'movie' | 'episode' | 'book' | 'podcast';
+/** podcast = ett poddavsnitt (en ljudfil); episode = ett avsnitt av en serie; album = ett musikalbum (en fil per låt) */
+export type Kind = 'movie' | 'episode' | 'book' | 'podcast' | 'album';
 export type DlState = 'queued' | 'preparing' | 'downloading' | 'paused' | 'error' | 'done';
-/** En fil i posten: filmen, poddavsnittet, eller en av bokens ljudfiler (offset = var filen börjar i boken) */
-export interface DlFile { name: string; size: number; done: boolean; id?: number; offset?: number; duration?: number }
+/** En fil i posten: filmen, poddavsnittet, en av bokens ljudfiler (offset = var filen börjar i boken) eller en av
+ *  albumets låtar (id = låtens id, med titel, artist, nummer och skiva för kön utan nät) */
+export interface DlFile {
+  name: string; size: number; done: boolean; id?: number; offset?: number; duration?: number;
+  title?: string; artist?: string | null; track?: number | null; disc?: number | null;
+}
 export interface DlSub { name: string; lang: string | null; label: string; forced: boolean }
 /** Position som sparats utan kontakt med servern: skickas med at (Unix-sekunder) när nätet är tillbaka.
  *  played = poddavsnittet lyssnades till slut (skickas som played: true). */
@@ -21,6 +25,8 @@ export interface DlEntry {
   author?: string | null; narrator?: string | null; chapters?: Chapter[]; speed?: number;
   /** Poddens id (poddavsnitt): för bilden och för att visa avsnitten per podd */
   podcast?: number | null;
+  /** Albumets artist (album) */
+  artistId?: number | null; year?: number | null;
   /** Omslaget/affischen finns som fil (key + '.jpg') */
   art?: boolean;
   added: number; done?: number; finished?: number; played?: number;
@@ -33,8 +39,8 @@ export interface DlEntry {
 
 export const ACTIVE: DlState[] = ['queued', 'preparing', 'downloading'];
 export const isActive = (e: DlEntry) => ACTIVE.includes(e.state);
-/** Nyckeln: b = bok, p = poddavsnitt, v = film eller avsnitt (filmernas, böckernas och poddarnas id kan vara samma tal) */
-export const keyOf = (kind: Kind | string, id: number) => (kind === 'book' ? 'b' : kind === 'podcast' ? 'p' : 'v') + (Math.floor(+id) || 0);
+/** Nyckeln: b = bok, p = poddavsnitt, a = album, v = film eller avsnitt (filmernas, böckernas, poddarnas och albumens id kan vara samma tal) */
+export const keyOf = (kind: Kind | string, id: number) => (kind === 'book' ? 'b' : kind === 'podcast' ? 'p' : kind === 'album' ? 'a' : 'v') + (Math.floor(+id) || 0);
 /** Film eller avsnitt (en fil som servern gör om för telefonen, med kvalitet och undertexter) – inte ljud */
 export const isVideo = (e: { kind: Kind | string }) => e.kind === 'movie' || e.kind === 'episode';
 /** Mappen för en server och profil: nedladdningar gäller alltid en profil på en server */
@@ -95,6 +101,86 @@ export function podEpisodeEntry(ep: PodEpisodeLike, now = Date.now()): DlEntry {
     files: [{ name: `${key}.0.audio`, size: 0, done: false, id: ep.id, offset: 0, duration: d }],
     duration: d, position: ep.played ? 0 : ep.position || 0, ...(ep.played ? { finished: now } : {}), added: now,
   };
+}
+
+// ---------- musik ----------
+interface AlbumLike {
+  id: number; title: string; artist?: string | null; artistId?: number | null; year?: number | null; duration?: number | null;
+  tracks: { id: number; title: string; track?: number | null; disc?: number | null; duration?: number | null; artist?: string | null }[];
+}
+/** Ett album: en ljudfil per låt, som hämtas med låtens adress i GET /api/music/albums/:id/offline (mediatoken per låt) */
+export function albumEntry(a: AlbumLike, now = Date.now()): DlEntry {
+  const key = keyOf('album', a.id);
+  const tracks = a.tracks.slice(0, 500);
+  return {
+    key, kind: 'album', id: a.id, title: a.title, sub: [a.artist || '', a.year ? String(a.year) : ''].filter(Boolean).join(' · '),
+    author: a.artist || null, artistId: a.artistId ?? null, year: a.year ?? null,
+    q: 'a', state: 'queued', prep: 100, got: 0, size: 0, error: null, subs: [],
+    files: tracks.map((t, i) => ({ name: `${key}.${i}.audio`, size: 0, done: false, id: t.id, duration: t.duration || 0, title: t.title, artist: t.artist ?? a.artist ?? null, track: t.track ?? null, disc: t.disc ?? null })),
+    duration: a.duration || tracks.reduce((s, t) => s + (t.duration || 0), 0), position: 0, added: now,
+  };
+}
+/** Låtarna i ett nedladdat album, som musikspelarens Track (kön spelar dem från filerna, music.ts) */
+export function albumTracks(e: DlEntry): { id: number; title: string; artist: string | null; artistId: number | null; album: string; albumId: number; duration: number; cover: boolean; codec: null; track: number | null; disc: number | null }[] {
+  if (e.kind !== 'album') return [];
+  return e.files.filter((f) => f.id).map((f) => ({
+    id: f.id!, title: f.title || '', artist: f.artist ?? e.author ?? null, artistId: e.artistId ?? null, album: e.title, albumId: e.id,
+    duration: f.duration || 0, cover: !!e.art, codec: null, track: f.track ?? null, disc: f.disc ?? null,
+  }));
+}
+/** Den nedladdade filen för en låt: i ett klart album, eller en klar låt i ett album som fortfarande laddas ner */
+export function trackFile(list: DlEntry[], trackId: number): { entry: DlEntry; file: DlFile } | null {
+  for (const e of list) {
+    if (e.kind !== 'album') continue;
+    const f = e.files.find((x) => x.id === trackId && x.done);
+    if (f) return { entry: e, file: f };
+  }
+  return null;
+}
+
+/**
+ * Utan nät: nästa låt i kön efter from (from själv först) som finns på telefonen, så att en blandad kö spelar det som
+ * är nedladdat. Med upprepning fortsätter sökningen från början; -1 = ingen.
+ */
+export function nextLocalIndex(ids: number[], from: number, isLocal: (id: number) => boolean, repeat = false): number {
+  const n = ids.length;
+  if (from < 0 || from >= n) return -1;
+  for (let k = 0; k < n; k++) {
+    const i = from + k;
+    if (i >= n && !repeat) return -1;
+    if (isLocal(ids[i % n])) return i % n;
+  }
+  return -1;
+}
+
+// ---------- lyssningar utan nät ----------
+// Servern räknar en lyssning (historik, smarta listor, ListenBrainz/Last.fm) när appen anropar /played när låten startar.
+// Utan nät sparas { id, at } (at = start, Unix-sekunder) och lämnas in med POST /api/music/plays när servern svarar.
+export interface Listen { id: number; at: number }
+/** Högst så många väntar (de äldsta tas bort), högst så många skickas åt gången */
+export const LISTEN_KEEP = 2000, LISTEN_SEND_MAX = 200;
+/** En lyssning till. Samma låt igen inom 30 s (omstart, hopp fram och tillbaka) räknas en gång, som servern (scrobble.played). */
+export function addListen(list: Listen[] | null | undefined, id: number, at: number): Listen[] {
+  const l = Array.isArray(list) ? list : [];
+  const tid = Math.floor(+id), ts = Math.floor(+at);
+  if (!(tid > 0) || !(ts > 0)) return l;
+  if (l.some((x) => x.id === tid && Math.abs(x.at - ts) < 30)) return l;
+  return [...l, { id: tid, at: ts }].slice(-LISTEN_KEEP);
+}
+/** Läser de sparade lyssningarna (list.json); skräp tas bort */
+export const readListens = (raw: unknown): Listen[] =>
+  (Array.isArray(raw) ? raw : []).filter((x: any) => x && Number.isSafeInteger(x.id) && x.id > 0 && Number.isFinite(x.at) && x.at > 0).map((x: any) => ({ id: x.id, at: Math.floor(x.at) })).slice(-LISTEN_KEEP);
+/** Anropet som lämnar in lyssningarna (högst 200 åt gången – resten nästa gång) */
+export function listenRequest(list: Listen[]): { path: string; body: { plays: Listen[] } } | null {
+  const plays = list.slice(0, LISTEN_SEND_MAX);
+  return plays.length ? { path: '/api/music/plays', body: { plays } } : null;
+}
+/** Efter svaret: 2xx tar bort det som skickades (servern räknar inte samma lyssning två gånger). Annat svar (äldre
+ *  server utan vägen, 0 = inget nät) behåller dem till nästa gång. Lyssningar som kommit till under tiden finns kvar. */
+export function ackListens(list: Listen[], sent: Listen[], status: number): Listen[] {
+  if (!(status >= 200 && status < 300)) return list;
+  const gone = new Set(sent.map((x) => x.id + ':' + x.at));
+  return list.filter((x) => !gone.has(x.id + ':' + x.at));
 }
 
 // ---------- kön ----------
@@ -173,6 +259,7 @@ export function progressRequest(e: DlEntry): { path: string; body: Record<string
   if (e.kind === 'book') return { path: `/api/audiobooks/book/${e.id}/progress`, body: { position: p.pos, speed: p.speed || 1, at: p.at } };
   // Poddavsnittet: servern räknar det som lyssnat när under 45 s är kvar, eller när played skickas (slutet nått)
   if (e.kind === 'podcast') return { path: `/api/podcasts/episodes/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.played ? { played: 1 } : {}) } };
+  if (e.kind === 'album') return null; // musik har ingen position – lyssningarna lämnas in för sig (listenRequest)
   return { path: `/api/items/${e.id}/progress`, body: { position: p.pos, at: p.at, ...(p.dur ? { duration: p.dur } : {}) } };
 }
 /** Efter att positionen skickats: klart (eller titeln finns inte/får inte ses längre) tar bort den – om ingen ny har sparats under tiden */
@@ -200,8 +287,8 @@ export function spokenStartAt(e: DlEntry, server: { position?: number; done?: bo
   return e.finished && !e.pending ? 0 : e.position || 0;
 }
 // ---------- ljudfilens ändelse ----------
-// AVPlayer (iPhone) känner igen en lokal fil på ändelsen, ExoPlayer (Android) på innehållet. Bokens och poddavsnittets
-// filer laddas ner som <nyckel>.N.audio och får sedan rätt ändelse efter filens början (DownloadTask ger inte svarets
+// AVPlayer (iPhone) känner igen en lokal fil på ändelsen, ExoPlayer (Android) på innehållet. Bokens, poddavsnittets
+// och albumets filer laddas ner som <nyckel>.N.audio och får sedan rätt ändelse efter filens början (DownloadTask ger inte svarets
 // Content-Type); Content-Type används när den är känd och början inte säger något. Okänt: mp3, som iPhone-appens AudioExt.
 const MIME_EXT: Record<string, string> = {
   'audio/mpeg': 'mp3', 'audio/mp3': 'mp3', 'audio/mpeg3': 'mp3', 'audio/x-mpeg': 'mp3',
@@ -435,7 +522,7 @@ export const startView = (o: { reachable: boolean; downloads: number }) => (!o.r
 export const accessVerdict = (status: number) => (status === 403 || status === 404 ? 'remove' : 'keep');
 /** Sökvägen som kontrollerar att profilen fortfarande får ha titeln (svarar 403/404 annars) */
 export const accessPath = (e: { kind: Kind | string; id: number }) =>
-  e.kind === 'book' ? `/api/audiobooks/book/${e.id}` : e.kind === 'podcast' ? `/api/podcasts/episodes/${e.id}` : `/api/items/${e.id}`;
+  e.kind === 'book' ? `/api/audiobooks/book/${e.id}` : e.kind === 'podcast' ? `/api/podcasts/episodes/${e.id}` : e.kind === 'album' ? `/api/music/albums/${e.id}` : `/api/items/${e.id}`;
 
 // ---------- storlek ----------
 export function fmtSize(b: number): string {

@@ -1,4 +1,4 @@
-// Ladda ner för offline: knappen på titelsidan (film, avsnitt, hel säsong), boksidan och poddavsnittets rad, med kvalitet, förlopp,
+// Ladda ner för offline: knappen på titelsidan (film, avsnitt, hel säsong), boksidan, albumsidan och poddavsnittets rad, med kvalitet, förlopp,
 // paus, fortsätt och ta bort. Själva nedladdningen sköter src/offline.ts.
 import React, { useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -172,6 +172,24 @@ export function DownloadBook({ id, cover }: { id: number; cover?: boolean }) {
     <View style={[st.box, { paddingHorizontal: 14 }]}>
       <Button icon="download-outline" label={busy ? t('Frågar servern…') : t('Ladda ner boken')} disabled={busy}
         onPress={async () => { setBusy(true); try { await off.downloadBook(id, cover !== false); setErr(''); } catch (x: any) { setErr(x?.message || t('Det gick inte att ladda ner')); } finally { setBusy(false); } }} />
+      {err ? <Text style={[st.small, { color: C.err }]}>{err}</Text> : null}
+    </View>
+  );
+}
+
+/** Ladda ner ett album (albumsidan): alla låtar, som sedan spelas från telefonen i musikspelaren */
+export function DownloadAlbum({ id }: { id: number }) {
+  const list = off.useDownloads();
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!off.mayDownload() && !list.length) return null;
+  const e = list.find((x) => x.key === keyOf('album', id));
+  if (e) return <View style={[st.box, { paddingHorizontal: 14 }]}><Progress e={e} /><EntryActions e={e} /></View>;
+  if (!off.mayDownload()) return null;
+  return (
+    <View style={[st.box, { paddingHorizontal: 14 }]}>
+      <Button icon="download-outline" label={busy ? t('Frågar servern…') : t('Ladda ner albumet')} disabled={busy}
+        onPress={async () => { setBusy(true); try { await off.downloadAlbum(id); setErr(''); } catch (x: any) { setErr(x?.message || t('Det gick inte att ladda ner')); } finally { setBusy(false); } }} />
       {err ? <Text style={[st.small, { color: C.err }]}>{err}</Text> : null}
     </View>
   );
