@@ -317,8 +317,8 @@ route('POST', '/api/activity/:key/stop', admin, (c) => {
 });
 route('GET', '/api/stats', admin, (c) => send(c.res, 200, { ...act.stats(), active: act.listActive().length, transcodes: st.activeTranscodes().length, watching: act.watchingCount(), disk: diskmon.snapshot() }));
 route('GET', '/api/backups', admin, (c) => send(c.res, 200, { dir: act.BACKUP_DIR, enabled: getSetting('backup_enabled', '1') === '1', keep: +getSetting('backup_keep', '14'), files: act.listBackups() }));
-route('POST', '/api/backups', admin, (c) => {
-  try { const name = act.backupNow(); audit('backup_created', { ...ctx(c), detail: name }); send(c.res, 200, { name }); }
+route('POST', '/api/backups', admin, async (c) => {
+  try { const name = await act.backupNow(); audit('backup_created', { ...ctx(c), detail: name }); send(c.res, 200, { name }); }
   catch (e) { fail(c.res, 500, 'Säkerhetskopieringen misslyckades: ' + e.message); }
 });
 route('GET', '/api/backups/:name', admin, (c) => {
@@ -355,7 +355,7 @@ route('POST', '/api/offsite/test', admin, async (c) => {
   try { await offsite.test(); send(c.res, 200, { ok: true }); } catch (e) { fail(c.res, 400, e.message); }
 });
 route('POST', '/api/offsite/run', admin, async (c) => {
-  try { const name = act.backupNow(); const r = await offsite.upload(path.join(act.BACKUP_DIR, name)); audit('backup_created', { ...ctx(c), detail: 'extern: ' + r }); send(c.res, 200, { name: r }); }
+  try { const name = await act.backupNow(); const r = await offsite.upload(path.join(act.BACKUP_DIR, name)); audit('backup_created', { ...ctx(c), detail: 'extern: ' + r }); send(c.res, 200, { name: r }); }
   catch (e) { fail(c.res, 400, e.message); }
 });
 route('GET', '/api/offsite/list', admin, async (c) => {

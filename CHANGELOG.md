@@ -1,6 +1,24 @@
 # Ändringar
 
 ## Ej utgiven
+- **Den nattliga säkerhetskopian och en stor WAL-fil får inte längre servern att stå still.** Kopian kl. 03
+  (`VACUUM INTO`, även knapparna i Administration) gjordes i serverns egen databasanslutning, och under tiden svarade
+  servern inte alls – strömmar hackade för den som tittade. Nu görs den i en egen tråd med en egen anslutning
+  (`inWorker` i `server/db.js`, `server/db-worker.js`); två samtidiga blir en. Samma sak för WAL-filen: efter en lång
+  läsning (en export, själva kopian) förde serverns första skrivning över hela filen på en gång. Nu stängs de
+  automatiska kontrollpunkterna av när filen passerar 8 MB och tråden gör jobbet (kortar också filen över 64 MB);
+  ett fel i tråden slår på dem igen. Kopian före en uppgradering är fortfarande synkron (den görs före starten).
+  Uppmätt här (ext4, 4 kärnor): kopia av 412 MB 0,73–0,76 s stillastående → 2 ms, WAL 413 MB 0,91–0,93 s → 0–1 ms;
+  i testet (200 MB) kopian 390–447 ms → 6–12 ms och WAL 206 MB 344–564 ms → 6–48 ms, `/api/health` från en annan
+  process högst 47–81 ms under kopian, skrivningar fortsätter och kopian klarar `integrity_check`
+  (`test/db-backup.test.js`).
+- **En servermodul som provas utan `CONFIG_DIR` rör inte längre `/config`.** Att importera `server/db.js` kör
+  migreringarna, så ett skript eller `node -e "import('./server/…')"` på maskinen där servern kör uppgraderade den
+  riktiga databasen tyst (skyddet gällde bara under `node --test`). Nu får bara servern själv (`server/index.js`, som
+  `npm start` och Docker-imagen kör) `/config` utan att den anges; annars stoppar `db.js` och `logs.js` med *CONFIG_DIR
+  saknas – bara servern …* innan något skrivs (`server/configdir.js`). Ett eget verktyg sätter `CONFIG_DIR=/config`
+  uttryckligen. Docker-imagen sätter redan `CONFIG_DIR=/config`. `test/hygiene.test.js` (en förladdad vakt stoppar
+  allt som försöker skriva under `/config`; före ändringen försökte `db.js` skapa `/config/images`).
 - **Windows-appens inbyggda spelare frågar *Tittar du fortfarande?*.** Förut startade nästa avsnitt i mpv hur länge som
   helst: webben räknade inte de automatiska starterna där och såg inga tangenter eller musrörelser i spelarens fönster.
   Nu räknas nästa avsnitt som startar av sig självt (när avsnittet tar slut, och när kortets nedräkning under

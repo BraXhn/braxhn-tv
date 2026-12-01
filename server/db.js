@@ -1,13 +1,14 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { searchKey, compactKey } from './searchkey.js';
+import { configDir } from './configdir.js';
 
-// Testerna får aldrig röra den riktiga /config (node --test sätter NODE_TEST_CONTEXT i varje testfils process). Som
+// Testerna, skript och prov med en servermodul får aldrig röra den riktiga /config (importen kör migreringarna). Som
 // root syns det inte lokalt, men GitHub Actions kör som vanlig användare och bygget av Docker-imagen föll. Sätt
-// CONFIG_DIR innan servermoduler importeras (dynamisk import efter process.env.CONFIG_DIR = …).
-if (!process.env.CONFIG_DIR && process.env.NODE_TEST_CONTEXT) throw new Error('CONFIG_DIR saknas i testet – sätt process.env.CONFIG_DIR till en tillfällig mapp innan servermoduler importeras');
-export const CONFIG = process.env.CONFIG_DIR || '/config';
+// CONFIG_DIR innan servermoduler importeras (dynamisk import efter process.env.CONFIG_DIR = …). Se configdir.js.
+export const CONFIG = configDir();
 export const IMAGES = path.join(CONFIG, 'images');
 fs.mkdirSync(IMAGES, { recursive: true });
 
@@ -76,7 +77,7 @@ export const db = new DatabaseSync(DBFILE);
 // Låst databas (ett annat program – sqlite3, ett säkerhetskopieringsverktyg – skriver i filen): vänta en stund i stället
 // för att ge "database is locked" direkt. Under starten (migreringarna, inget att svara på än) 3 s; när servern tar emot
 // förfrågningar (servingMode, anropas av app.js) bara DB_BUSY_MS, se "låst databas" längre ned. WAL-filen krymps
-// tillbaka efter en kontrollpunkt (annars stannar den på sin största storlek, se checkWal nedan).
+// tillbaka efter en kontrollpunkt (annars stannar den på sin största storlek); normalt gör checkWal nedan det.
 db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_size_limit=67108864');
 // Säkerhetskopia före uppgradering: ny programversion mot en befintlig databas (schemat ändras strax nedan).
 // Sparas i backups/ som före-uppgradering-<gammal version>-<tid>.db; de DB_UPGRADE_BACKUPS (standard 3) senaste behålls.
@@ -974,20 +975,44 @@ export function refreshKeys(only = null, max = 20000) {
 const optimize = () => { try { db.exec('PRAGMA optimize'); } catch (e) { console.warn('[db] optimize:', e.message); } };
 optimize();
 setInterval(optimize, 12 * 3600e3).unref();
-// WAL som växer: en lång läsning (t.ex. en export) hindrar de automatiska kontrollpunkterna, och filen krymper aldrig av
-// sig själv. Över 256 MB görs en kontrollpunkt som också kortar filen (TRUNCATE; går bara när ingen läser just då).
-export function checkWal(limit = 256 << 20) {
-  let size = 0;
-  try { size = fs.statSync(DBFILE + '-wal').size; } catch { return 0; }
-  if (size <= limit) return size;
-  try {
-    const r = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
-    const after = (() => { try { return fs.statSync(DBFILE + '-wal').size; } catch { return 0; } })();
-    console.log(`[db] WAL-filen var ${Math.round(size / 2 ** 20)} MB – kontrollpunkt gjord${r?.busy ? ' (delvis, databasen lästes samtidigt)' : ''}, nu ${Math.round(after / 2 ** 20)} MB`);
-    return after;
-  } catch (e) { noteDbError(e); console.warn('[db] kontrollpunkt för WAL misslyckades:', e.message); return size; }
+/** Kör ett tungt databasjobb (db-worker.js: 'vacuum' eller 'checkpoint') i en egen tråd med en egen anslutning, så
+ *  att händelseslingan inte står still medan det pågår. Löses med jobbets svar, avvisas med SQLite-felet. */
+export function inWorker(job, extra = {}) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const end = (fn, v) => { if (!done) { done = true; fn(v); } };
+    const w = new Worker(new URL('./db-worker.js', import.meta.url), { workerData: { job, file: DBFILE, ...extra } });
+    w.once('message', (m) => m.ok ? end(resolve, m) : end(reject, Object.assign(new Error(m.error), { code: m.code, errcode: m.errcode })));
+    w.once('error', (e) => end(reject, e));
+    w.once('exit', (c) => end(reject, new Error(`databasjobbet avbröts (${job}, kod ${c})`)));
+  });
 }
-setInterval(checkWal, 3600e3).unref();
+// WAL-filen: SQLite för över den till databasen själv (automatisk kontrollpunkt efter en skrivning, när filen passerat
+// 1000 sidor) – i serverns anslutning, alltså med händelseslingan stilla. Normalt några MB och några ms. Men en lång
+// läsning (en export, säkerhetskopian) hindrar kontrollpunkterna, och första skrivningen efteråt förde över allt på en
+// gång: WAL 204 MB gav 458 ms stillastående, 413 MB nästan en sekund. Därför: växer filen över 8 MB stängs de
+// automatiska kontrollpunkterna av och en egen tråd gör jobbet (db-worker.js); när allt är överfört slås de på igen.
+// Ett fel i tråden slår också på dem igen (som förut). Är filen större än journal_size_limit (64 MB) kortas den i
+// samma tråd (TRUNCATE) – annars gör serverns nästa skrivning det, och det tar också tid (206 → 64 MB: 65 ms här).
+const AUTO_CHECKPOINT = 1000, WAL_KEEP = 64 << 20;
+let walJob = null, autoOn = true;
+const walSize = () => { try { return fs.statSync(DBFILE + '-wal').size; } catch { return 0; } };
+const setAuto = (on) => { if (on !== autoOn) { try { db.exec(`PRAGMA wal_autocheckpoint=${on ? AUTO_CHECKPOINT : 0}`); autoOn = on; } catch {} } };
+export function checkWal(start = 8 << 20) {
+  if (walJob) return walJob;
+  const size = walSize();
+  if (size <= start && autoOn) return Promise.resolve(size);
+  setAuto(false);
+  return walJob = inWorker('checkpoint', { truncate: size > WAL_KEEP }).then((r) => {
+    const done = !r.busy && r.log === r.checkpointed;
+    if (done) setAuto(true); // annars läser någon fortfarande: försök igen nästa gång
+    const after = walSize();
+    if (size > WAL_KEEP) console.log(`[db] WAL-filen var ${Math.round(size / 2 ** 20)} MB – kontrollpunkt gjord${done ? '' : ' (delvis, databasen lästes samtidigt)'}, nu ${Math.round(after / 2 ** 20)} MB`);
+    return after;
+  }, (e) => { setAuto(true); noteDbError(e); console.warn('[db] kontrollpunkt för WAL misslyckades:', e.message); return walSize(); })
+    .finally(() => { walJob = null; });
+}
+setInterval(() => checkWal(), 2000).unref();
 export const CACHE = path.join(CONFIG, 'cache');
 export const SUBS_DIR = path.join(CONFIG, 'subtitles');
 for (const d of [CACHE, SUBS_DIR, path.join(CACHE, 'keyframes'), path.join(CACHE, 'fingerprints')]) fs.mkdirSync(d, { recursive: true });

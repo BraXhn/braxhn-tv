@@ -22,6 +22,41 @@ test('servermoduler vägrar /config under node --test när CONFIG_DIR saknas', (
   }
 });
 
+// Utanför node --test: en agent importerade en servermodul utan CONFIG_DIR och uppgraderade den riktiga /config tyst
+// (db.js kör migreringarna och sparar app_version vid importen). Nu får bara servern själv /config utan CONFIG_DIR.
+// En förladdad vakt kastar om något försöker skapa eller öppna en fil under /config, så testet rör den aldrig.
+const GUARD = 'data:text/javascript,' + encodeURIComponent(`import fs from 'node:fs';
+  const no = (p) => { if (/^\\/config(\\/|$)/.test(String(p))) throw new Error('RÖR /config: ' + p); };
+  for (const k of ['mkdirSync', 'openSync', 'writeFileSync', 'appendFileSync', 'renameSync']) { const f = fs[k]; fs[k] = (p, ...a) => { no(p); return f.call(fs, p, ...a); }; }`);
+test('servermoduler vägrar /config utanför servern när CONFIG_DIR saknas (skript, node -e)', () => {
+  for (const mod of ['server/db.js', 'server/logs.js', 'server/activity.js', 'server/app.js']) {
+    const env = { ...process.env }; delete env.CONFIG_DIR; delete env.NODE_TEST_CONTEXT;
+    const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', GUARD, '--input-type=module', '-e', `await import(${JSON.stringify(path.join(REPO, mod))})`],
+      { env, encoding: 'utf8', timeout: 30000 });
+    assert.notEqual(r.status, 0, `${mod} startade utan CONFIG_DIR`);
+    assert.doesNotMatch(r.stderr, /RÖR \/config/, `${mod} försökte använda /config`);
+    assert.match(r.stderr, /CONFIG_DIR saknas – bara servern/, mod);
+  }
+});
+
+test('/config utan CONFIG_DIR: bara för server/index.js (Docker sätter CONFIG_DIR, npm start kör index.js)', async () => {
+  const { configDir, isServerMain } = await import('../server/configdir.js');
+  const idx = path.join(REPO, 'server', 'index.js');
+  assert.equal(configDir({}, idx), '/config');
+  assert.equal(configDir({}, path.join(REPO, 'server', 'index')), '/config');
+  assert.equal(configDir({ CONFIG_DIR: '/data/x' }, undefined), '/data/x');
+  assert.equal(configDir({ CONFIG_DIR: '/config' }, path.join(REPO, 'scripts', 'x.mjs')), '/config', 'uttryckligen satt');
+  for (const argv1 of [undefined, path.join(REPO, 'server', 'db.js'), path.join(REPO, 'scripts', 'check-syntax.mjs'), '/tmp/index.js'])
+    assert.throws(() => configDir({}, argv1), /CONFIG_DIR saknas – bara servern/, String(argv1));
+  assert.throws(() => configDir({ NODE_TEST_CONTEXT: 'child' }, idx), /CONFIG_DIR saknas i testet/);
+  assert.equal(isServerMain(path.relative(process.cwd(), idx)), true, 'relativ sökväg');
+  // Det som startar servern: Docker-imagen (ENV CONFIG_DIR=/config, CMD server/index.js) och npm start
+  const docker = fs.readFileSync(path.join(REPO, 'Dockerfile'), 'utf8');
+  assert.match(docker, /^ENV [^\n]*CONFIG_DIR=\/config/m);
+  assert.match(docker, /^CMD \[.*"server\/index\.js"\]/m);
+  assert.match(JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).scripts.start, /server\/index\.js$/);
+});
+
 test('testfilerna sätter CONFIG_DIR före dynamisk import av servermoduler som når databasen', () => {
   // Statiska importer körs före all annan kod i filen – de får bara gälla moduler utan databas (rena funktioner)
   const reaches = new Map();

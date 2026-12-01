@@ -1,7 +1,7 @@
 // Aktiva uppspelningar ("Spelas nu"), uppspelningshistorik, säkerhetskopiering och filbevakning.
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, get, all, run, later, now, getSetting, CONFIG } from './db.js';
+import { db, get, all, run, later, now, getSetting, CONFIG, inWorker } from './db.js';
 import { notify } from './notify.js';
 import * as webhooks from './webhooks.js';
 import * as offsite from './offsite.js';
@@ -281,7 +281,14 @@ export function stats() {
 
 // ---------------- säkerhetskopiering ----------------
 export const BACKUP_DIR = process.env.BACKUP_DIR || path.join(CONFIG, 'backups');
+// Kopian görs i en egen tråd (inWorker i db.js) med en egen anslutning: VACUUM INTO i serverns anslutning stoppade
+// händelseslingan hela tiden (412 MB: 0,76 s här, mer på en långsam disk) och den som tittade fick hack.
+// Två samtidiga (kl. 03 och knappen i Administration) blir en: den andra får samma kopia.
+let backupJob = null;
 export function backupNow() {
+  return backupJob ??= makeBackup().finally(() => { backupJob = null; });
+}
+async function makeBackup() {
   fs.mkdirSync(BACKUP_DIR, { recursive: true });
   const d = new Date();
   // Lokalt datum och lokal tid (tidigare blandades UTC-datum med lokal tid)
@@ -292,7 +299,7 @@ export function backupNow() {
   const part = file + '.part';
   // Rester från en avbruten kopiering (även -journal, som annars kunde spelas upp i den nya filen)
   for (const f of fs.readdirSync(BACKUP_DIR)) if (/^braxhn-tv-[\d-]+\.db\.part/.test(f)) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
-  try { db.exec(`VACUUM INTO '${part.replace(/'/g, "''")}'`); fs.renameSync(part, file); }
+  try { await inWorker('vacuum', { out: part }); fs.renameSync(part, file); }
   catch (e) { fs.rmSync(part, { force: true }); throw e; }
   const keep = Math.max(1, +getSetting('backup_keep', '14'));
   const files = listBackups();
@@ -313,7 +320,8 @@ setInterval(() => {
   const d = new Date(), day = localDay(d);
   if (d.getHours() === 3 && day !== lastBackupDay) {
     lastBackupDay = day;
-    try { const name = backupNow(); console.log('[backup] skapade', name); offsite.upload(path.join(BACKUP_DIR, name)).catch(() => {}); } catch (e) { console.warn('[backup] misslyckades:', e.message); notify('backup', 'Säkerhetskopieringen misslyckades', e.message, { priority: 4 }); }
+    backupNow().then((name) => { console.log('[backup] skapade', name); offsite.upload(path.join(BACKUP_DIR, name)).catch(() => {}); },
+      (e) => { console.warn('[backup] misslyckades:', e.message); notify('backup', 'Säkerhetskopieringen misslyckades', e.message, { priority: 4 }); });
   }
 }, 600e3).unref();
 
