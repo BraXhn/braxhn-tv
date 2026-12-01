@@ -24,43 +24,8 @@ Senast genomgången: 2026-12-01 (version 1.5.3 och det som står under *Ej utgiv
 
 ## Näst på tur
 
-### 1. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
-
-- **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
-  smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
-  `Views.swift`), artistsidor, egna spellistor (`/api/music/playlists` används inte) och att starta låtradio
-  (`POST /api/music/radio`; appen fortsätter bara en radio som startats i webben). Kontrollerat i koden.
-- **Varför:** iPhone är familjens vanligaste telefon. Nu när appen spelar, laddar ner och visar låttexter är det att
-  hitta musiken som fattas – det Plexamp är bra på. Expo-appen har spellistor, sökning och radio och kan vara förebild.
-- **Filer:** `apps/apple/Shared/Music.swift`, `Views.swift`, `apps/apple/Tests/`, `test/contracts/apps.json`.
-- **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
-  kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
-### 1. Blanda en serie i apparna
-
-- **Vad:** webben har *🔀 Blanda* för serier och säsonger sedan 1.5.2, men ingen app skickar `?shuffle=` eller
-  `shuffle: true` i framsteget (kontrollerat i koden: inget i `apps/`). Servern och regeln finns redan
-  (`server/serieshuffle.js`, `docs/api.md`).
-- **Varför:** barnen tittar på Google TV, Apple TV och iPaden, och blandade avsnitt av en favoritserie är bland det
-  vanligaste de vill. Plex och Jellyfin har Blanda för serier i sina TV-appar.
-- **Filer:** Android-appen (`MainActivity.kt`, `PlayerScreen.kt`), `apps/apple/Shared/Views.swift` och `Player.swift`,
-  `apps/expo/src/`; `test/contracts/apps.json`.
-- **Klart när:** seriesidan i varje app har *Blanda* (hela serien och säsongen), nästa avsnitt följer den blandade
-  ordningen, Fortsätt titta rubbas inte (`shuffle: true`) och kontraktstestet provar anropen för alla appar.
-
-### 2. Ladda ner spellistor
-### 2. Musiken i iPhone- och iPad-appen: sök, artister, spellistor och låtradio
-
-- **Vad:** musikfliken i `apps/apple/Shared/Music.swift` har startsidan (`/api/music/:lib/home`), alla album, albumsidan,
-  smarta listor och favoriter. Den saknar sökning i musiken (appens sökfält gäller *Filmer och serier*,
-  `Views.swift`), artistsidor, egna spellistor (`/api/music/playlists` används inte) och att starta låtradio
-  (`POST /api/music/radio`; appen fortsätter bara en radio som startats i webben). Kontrollerat i koden.
-- **Varför:** iPhone är familjens vanligaste telefon. Nu när appen spelar, laddar ner och visar låttexter är det att
-  hitta musiken som fattas – det Plexamp är bra på. Expo-appen har spellistor, sökning och radio och kan vara förebild.
-- **Filer:** `apps/apple/Shared/Music.swift`, `Views.swift`, `apps/apple/Tests/`, `test/contracts/apps.json`.
-- **Klart när:** sök, artistsida, spellistor och *Låtradio* finns i iPhone- och iPad-appen, anropen finns i
-  kontraktstestet för iOS och XCTest provar det som går att prova utan vy.
-
-### 3. Ladda ner spellistor i iPhone- och Android-appen
+### 1. Ladda ner spellistor
+### 2. Ladda ner spellistor i iPhone- och Android-appen
 
 - **Vad:** servern har `GET /api/music/playlists/:pid/offline` och `GET /api/music/:lib/smart/:sid/offline` (gren
   `team/spellista-offline-2026-12-01`), och webben (spellistan och den smarta listan) och Expo-appen (egna spellistor)
