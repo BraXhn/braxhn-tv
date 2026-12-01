@@ -1,10 +1,11 @@
 // Hälsokontroll av biblioteket (administratör på betrott nät): trasiga och avkortade filer, avkodningsfel, ljud ur synk,
 // felmärkta språk, låg kvalitet, dubbletter, saknade avsnitt och hög bithastighet (server/health.js). Åtgärder per fynd:
 // be Radarr/Sonarr om en ny version (ev. spärra den nuvarande), rätta språkmärkningen (filen ändras inte) och ignorera.
+// Titlar vars fil saknas (skanningen hittade inte filen) visas för sig: dolda med framsteg kvar, tas bort efter N dagar eller nu.
 // #/health/<flik>; biblioteksfiltret sparas per webbläsare (store).
 // @lazy – laddas vid behov (LAZY i js/router.js)
 import { $, act, api, esc, fmtDate, fmtNum, later, main, me, store, toast, views, t } from '../core.js';
-import { openDialog } from '../ui/dialog.js';
+import { openDialog, confirmDialog } from '../ui/dialog.js';
 import { emptyState } from '../ui/states.js';
 import { tabsHtml } from '../ui/tabs.js';
 
@@ -19,6 +20,12 @@ const SEV = { error: ['warn-badge hb-err', t('Fel')], warn: ['warn-badge', t('Va
 const pad = (n) => String(n).padStart(2, '0');
 const titleOf = (i) => i.itemKind === 'episode' ? `${i.show || ''} S${pad(i.season)}E${pad(i.episode)}` : `${i.title}${i.year ? ` (${i.year})` : ''}`;
 const langName = (c) => (LANGS.find(([k]) => k === c) || [c, c || t('inget')])[1];
+const goneTitle = (g) => g.kind === 'episode' ? `${g.show || ''} S${pad(g.season)}E${pad(g.episode)}`
+  : g.kind === 'track' ? `${g.title}${g.artist ? ` – ${g.artist}` : ''}${g.album ? ` (${g.album})` : ''}`
+    : g.kind === 'book' || g.kind === 'ebook' ? `${g.title}${g.author ? ` – ${g.author}` : ''}` : `${g.title}${g.year ? ` (${g.year})` : ''}`;
+// Länken från listan: titelsidan, albumet (låtar), ljudboken eller e-boken – sidan visas fast filen saknas
+const goneLink = (g) => g.kind === 'track' ? (g.albumId ? `#/album/${+g.albumId}` : '') : g.kind === 'book' ? `#/book/${+g.id}` : g.kind === 'ebook' ? `#/ebook/${+g.id}` : `#/item/${+g.link}`;
+const GONE_KIND = { track: t('Låt'), book: t('Ljudbok'), ebook: t('E-bok') };
 const ACTION = { search: t('Ny version begärd'), blocklist: t('Spärrad, ny version begärd') };
 
 views.health = async (tab = 'all') => {
@@ -40,6 +47,7 @@ views.health = async (tab = 'all') => {
         <label class="switch" style="margin:0"><input type="checkbox" id="hen" ${D.settings.enabled ? 'checked' : ''}> ${t('Hälsokontroll på')}</label>
         <div><label for="hsm">${t('Stickprov per fil')}</label><input id="hsm" type="number" min="0" max="20" value="${D.settings.samples}" style="width:90px"></div>
         <div><label for="hmb">${t('Gräns för bithastighet (Mbit/s, 4K × 2,5)')}</label><input id="hmb" type="number" min="1" max="1000" value="${D.settings.maxMbps}" style="width:110px"></div>
+        <div><label for="hgd">${t('Dagar innan titlar vars fil saknas tas bort')}</label><input id="hgd" type="number" min="1" max="3650" value="${D.gone?.keepDays ?? 30}" style="width:110px"></div>
         <button class="small">${t('Spara')}</button></form></details></div>
     <div class="toolbar">${tabsHtml({ label: t('Typ av fynd'), current: tab, items: TABS.map(([k, l]) => ({ key: k, label: `${l} (${of(k).length})`, href: '#/health/' + k })) })}
       ${libs.length > 1 ? `<select id="hlib" aria-label="${t('Bibliotek')}"><option value="">${t('Alla bibliotek')}</option>${libs.map(([id, n]) => `<option value="${esc(id)}" ${id === lib ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>` : ''}</div>
@@ -51,6 +59,16 @@ views.health = async (tab = 'all') => {
           ${i.actions.includes('lang') ? `<button class="ghost small" data-lang="${i.id}">${t('Rätta språk…')}</button>` : ''}
           <button class="ghost small" data-ign="${i.id}">${i.ignored ? t('Visa igen') : t('Ignorera')}</button></div></li>`).join('')}</ul>`
       : emptyState({ compact: true, icon: tab === 'ignored' ? '🙈' : '✅', title: tab === 'ignored' ? t('Inget ignorerat') : s.files ? t('Inga fynd') : t('Inget kontrollerat än'), text: s.files || tab === 'ignored' ? '' : t('Kontrollen startar en stund efter skanningen, eller med Kontrollera nu.') })}</div>
+    ${D.gone?.count ? `<div class="panel"><h2>${t('Titlar vars fil saknas')} (${D.gone.count})</h2>
+      <p class="muted small">${t('Skanningen hittade inte filerna – till exempel en disk som inte är ansluten eller en mapp som flyttats. Titlarna syns inte i biblioteket och sökningen, men sedd, framsteg, Min lista och betyg sparas och kommer tillbaka när filen finns igen. De tas bort efter {n} dagar.', { n: D.gone.keepDays })}
+        ${D.gone.counts && D.gone.count > D.gone.counts.titles ? t('Musik, ljudböcker och e-böcker likadant: spellistor, favoriter, lyssningar, bokposition och läsposition sparas.') : ''}</p>
+      ${D.gone.counts && D.gone.count > D.gone.counts.titles ? `<p class="muted small">${esc([[D.gone.counts.titles, t('filmer och avsnitt')], [D.gone.counts.tracks, t('låtar')],
+        [D.gone.counts.books, t('ljudböcker')], [D.gone.counts.ebooks, t('e-böcker')]].filter(([n]) => n).map(([n, l]) => `${fmtNum(n)} ${l}`).join(' · '))}</p>` : ''}
+      <p><button class="ghost small" id="hpurge">${t('Ta bort dem nu')}</button></p>
+      <ul class="hlist">${D.gone.items.map(g => `<li><span class="warn-badge">${GONE_KIND[g.kind] ? esc(GONE_KIND[g.kind]) : t('Saknas')}</span>
+        <div class="hmain">${goneLink(g) ? `<a href="${goneLink(g)}"><b>${esc(goneTitle(g))}</b></a>` : `<b>${esc(goneTitle(g))}</b>`}<div>${esc(g.file || '')}</div>
+          <div class="muted small">${esc(g.library || '')} · ${esc(g.dir || '')} · ${t('saknas sedan {v}', { v: esc(fmtDate(g.since)) })} · ${t('tas bort {v}', { v: esc(fmtDate(g.until)) })}</div></div></li>`).join('')}</ul>
+      ${D.gone.count > D.gone.items.length ? `<p class="muted small">${t('Visar de {n} senaste.', { n: D.gone.items.length })}</p>` : ''}</div>` : ''}
     ${D.unreadable?.length ? `<div class="panel"><h2>${t('Filer som inte gick att läsa')} (${D.unreadable.length})</h2>
       <p class="muted small">${t('Skanningen kunde inte läsa de här filerna (ffprobe). De försöks igen först när filen ändras – byt ut eller ta bort filen.')}</p>
       <ul class="hlist">${D.unreadable.map(u => `<li><span class="warn-badge hb-err">${t('Oläsbar')}</span>
@@ -67,9 +85,18 @@ views.health = async (tab = 'all') => {
   $('#hrun').onclick = act(async () => { await api('/admin/health/run', { method: 'POST', body: {} }); toast(t('Kontrollen startar')); later(reload, 1500); });
   $('#hfull').onclick = act(async () => { await api('/admin/health/run', { method: 'POST', body: { full: true } }); toast(t('Alla filer kontrolleras igen i bakgrunden')); later(reload, 1500); });
   $('#hdiag').onclick = () => diagDialog();
+  if ($('#hpurge')) $('#hpurge').onclick = act(async () => {
+    if (!await confirmDialog(D.gone.counts && D.gone.count > D.gone.counts.titles
+      ? t('Sedd, framsteg, Min lista, betyg, spellistor, favoriter, lyssningar, bokposition och läsposition för dem försvinner. Kommer filerna tillbaka blir de nya.')
+      : t('Sedd, framsteg, Min lista och betyg för dem försvinner. Kommer filerna tillbaka blir de nya titlar.'),
+      { title: t('Ta bort {n} titlar vars fil saknas?', { n: D.gone.count }), okLabel: t('Ta bort'), danger: true })) return;
+    const r = await api('/admin/health/gone/purge', { method: 'POST', body: {} });
+    toast(t('{n} titlar togs bort', { n: r.removed })); reload();
+  });
   $('#hset').onsubmit = act(async (e) => {
     e.preventDefault();
     await api('/admin/health/settings', { method: 'PUT', body: { enabled: $('#hen').checked, samples: +$('#hsm').value, maxMbps: +$('#hmb').value } });
+    await api('/admin/health/gone/settings', { method: 'PUT', body: { keepDays: +$('#hgd').value } });
     toast(t('Sparat')); reload();
   });
   $('#hroot').addEventListener('click', act(async (e) => {

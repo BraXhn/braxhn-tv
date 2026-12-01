@@ -84,7 +84,7 @@ function itemAllowed(id, kinds) {
 }
 function libCount(l) {
   const a = ageSql();
-  if (l.type === 'music') return get('SELECT COUNT(*) AS n FROM albums WHERE library_id=?', l.id).n;
+  if (l.type === 'music') return get('SELECT COUNT(*) AS n FROM albums WHERE library_id=? AND missing_since IS NULL', l.id).n;
   return get(`SELECT COUNT(*) AS n FROM items i LEFT JOIN items s ON s.id=i.parent_id WHERE i.library_id=? AND i.kind=? AND i.version_of IS NULL${a.sql}`, l.id, l.type === 'movie' ? 'movie' : 'show', ...a.params).n;
 }
 
@@ -115,7 +115,7 @@ function trackItem(t, base) {
 }
 const TRACK_SQL = `SELECT t.id, t.title, t.track_no, t.disc_no, t.duration, t.path, t.size, t.album_id, al.title AS album, al.cover, ar.name AS artist
   FROM tracks t LEFT JOIN albums al ON al.id=t.album_id LEFT JOIN artists ar ON ar.id=COALESCE(t.artist_id, al.artist_id)`;
-const albumSql = `SELECT al.id, al.title, al.year, al.cover, al.library_id, ar.name AS artist, (SELECT COUNT(*) FROM tracks t WHERE t.album_id=al.id) AS n
+const albumSql = `SELECT al.id, al.title, al.year, al.cover, al.library_id, ar.name AS artist, (SELECT COUNT(*) FROM tracks t WHERE t.album_id=al.id AND t.missing_since IS NULL) AS n
   FROM albums al LEFT JOIN artists ar ON ar.id=al.artist_id`;
 const albumNode = (al, base) => container(`A${al.id}`, `L${al.library_id}`, al.title, al.n, 'object.container.album.musicAlbum',
   (al.artist ? `<upnp:artist>${xml(al.artist)}</upnp:artist><dc:creator>${xml(al.artist)}</dc:creator>` : '') +
@@ -141,7 +141,7 @@ export function children(id, base, start = 0, count = 0) {
     const l = libRow(+m[1]);
     if (!l) return null;
     if (l.type === 'music') {
-      const rows = all(`${albumSql} WHERE al.library_id=? ORDER BY COALESCE(ar.sort_name, ar.name, ''), al.year, al.title LIMIT ? OFFSET ?`, l.id, lim, off);
+      const rows = all(`${albumSql} WHERE al.library_id=? AND al.missing_since IS NULL ORDER BY COALESCE(ar.sort_name, ar.name, ''), al.year, al.title LIMIT ? OFFSET ?`, l.id, lim, off);
       return { nodes: rows.map(r => albumNode(r, base)), total: libCount(l) };
     }
     const kind = l.type === 'movie' ? 'movie' : 'show';
@@ -163,7 +163,7 @@ export function children(id, base, start = 0, count = 0) {
   }
   if ((m = /^A(\d+)$/.exec(id))) {
     if (!albumOk(+m[1])) return null;
-    const tr = all(`${TRACK_SQL} WHERE t.album_id=? ORDER BY t.disc_no, t.track_no, t.title`, +m[1]);
+    const tr = all(`${TRACK_SQL} WHERE t.album_id=? AND t.missing_since IS NULL ORDER BY t.disc_no, t.track_no, t.title`, +m[1]);
     return { nodes: tr.slice(off, off + lim).map(t => trackItem(t, base)), total: tr.length };
   }
   if (/^[IT]\d+$/.test(id)) return metadata(id, base) ? { nodes: [], total: 0 } : null;

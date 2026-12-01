@@ -25,6 +25,28 @@
   kontrollerar mot serverns `parseLrc` och webbens `lineAt`; iPhone-appens fall körs i XCTest (`LyricsCoreTests.swift`,
   `apple.yml`). Kontraktstestet läser nu också `/lyrics` för iOS, med en .lrc-fil bredvid testlåten. Svenska och
   engelska. Inte provat på riktiga enheter.
+- **Sedd och framsteg försvinner inte längre när filer är borta en stund.** Förut tog skanningen bort titlar direkt
+  när färre än hälften av filerna saknades (en disk som inte monterats, en mapp som flyttats), och sedd, position,
+  Min lista och betyg försvann med dem; när filerna kom tillbaka blev de nya titlar. Uppmätt: 980 av 2000 filmmappar
+  borta gav 980 borttagna titlar utan varning. Nu står titeln kvar dold (inte i biblioteket, sökningen, Fortsätt
+  titta eller Min lista) och får tillbaka samma id och allt som hörde till den när filen finns igen – på samma plats
+  eller flyttad till en annan mapp (samma storlek och filnamn eller titel). Skanningen säger hur många filer som inte
+  hittades, och *Hälsokontroll* visar *Titlar vars fil saknas* med *Ta bort dem nu* och hur många dagar de står kvar
+  (förval 30). Nytt: `items.missing_since` (migreras vid start), `POST /api/admin/health/gone/purge`,
+  `PUT /api/admin/health/gone/settings` och fältet `gone` i `GET /api/admin/health` (`test/scan-missing.test.js`).
+- **Spellistor, favoriter, bokposition och läsposition försvinner inte heller när musik eller böcker är borta en
+  stund.** Samma sak gällde musik, ljudböcker och e-böcker: en låt vars fil saknades togs bort och spellistor,
+  favoriter, lyssningar, betyg och bokmärken i musikappar följde med; en ljudbok tog med sig position och bokmärken, en
+  e-bok läsposition, bokmärken och markeringar. Nu döljs de på samma sätt (inte i listor, sökning, startsidan, *Fortsätt
+  lyssna*, *Fortsätt läsa*, smarta spellistor, radio, DLNA, musikappar via Subsonic eller läsappar via OPDS) och får
+  tillbaka samma id när filen finns igen, på samma plats eller flyttad (samma storlek och filnamn; för ljudböcker
+  mappens namn och filernas storlek). Album och artister vars alla låtar saknas döljs men tas inte bort. En spellista
+  med saknade låtar visar bara dem som finns; ändras den i webben eller i en musikapp står de saknade kvar på sina
+  platser (`songIndexToRemove` gäller listan appen ser). *Hälsokontroll* visar dem under *Titlar vars fil saknas*
+  med antal per sort, och *Ta bort dem nu* och antalet dagar gäller dem också. Nytt: `missing_since` i `tracks`,
+  `albums`, `books` och `ebooks` (migreras vid start), `gone.counts` och sorterna `track`, `book` och `ebook` i
+  `gone.items` (`test/scan-missing-audio.test.js`). Poddavsnitt påverkades inte (de hämtas från flödet, inte från
+  en skannad mapp).
 - **Skärmtid: midnatt som sluttid stoppar inte längre allt.** Gav extra tid en sluttid vid midnatt (till exempel
   23:00 med en timme extra) skickade servern sluttiden `00:00`, och webbens *Nedladdat* och apparna läste det som
   dygnets början: utan nät stoppades all uppspelning resten av dagen. Samma sak för en veckodag med regeln *till 00:00*

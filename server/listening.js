@@ -96,7 +96,7 @@ export function scheduleLoudness(limit = perScan()) {
   return running;
 }
 async function loudnessBatch(limit) {
-  const rows = all('SELECT id, path, album_id FROM tracks WHERE loudness IS NULL ORDER BY added DESC LIMIT ?', limit);
+  const rows = all('SELECT id, path, album_id FROM tracks WHERE loudness IS NULL AND missing_since IS NULL ORDER BY added DESC LIMIT ?', limit);
   let measured = 0;
   for (const r of rows) {
     let res = null, src = 'fel';
@@ -225,20 +225,20 @@ export function smartTracks(libId, uid, id, { limit = 200, at = now() } = {}) {
   switch (id) {
     case 'top30':
       rows = all(`${TRACK_SQL} JOIN (SELECT track_id, COUNT(*) AS n, MAX(ts) AS last FROM track_plays WHERE user_id=? AND ts>=? GROUP BY track_id) p ON p.track_id=t.id
-        WHERE t.library_id=? ORDER BY p.n DESC, p.last DESC LIMIT ?`, uid, at - 30 * DAY, libId, limit);
+        WHERE t.library_id=? AND t.missing_since IS NULL ORDER BY p.n DESC, p.last DESC LIMIT ?`, uid, at - 30 * DAY, libId, limit);
       break;
     case 'forgotten':
       // Favoriter som inte spelats på 60 dagar (eller aldrig) – längst sedan först
       rows = all(`${TRACK_SQL} JOIN favorites f ON f.track_id=t.id AND f.user_id=?
         LEFT JOIN (SELECT track_id, MAX(ts) AS last FROM track_plays WHERE user_id=? GROUP BY track_id) p ON p.track_id=t.id
-        WHERE t.library_id=? AND COALESCE(p.last, 0) < ? ORDER BY COALESCE(p.last, 0), al.sort_title, t.disc_no, t.track_no LIMIT ?`, uid, uid, libId, at - 60 * DAY, limit);
+        WHERE t.library_id=? AND t.missing_since IS NULL AND COALESCE(p.last, 0) < ? ORDER BY COALESCE(p.last, 0), al.sort_title, t.disc_no, t.track_no LIMIT ?`, uid, uid, libId, at - 60 * DAY, limit);
       break;
     case 'recent':
-      rows = all(`${TRACK_SQL} WHERE t.library_id=? ORDER BY t.added DESC, al.sort_title, t.disc_no, t.track_no LIMIT ?`, libId, limit);
+      rows = all(`${TRACK_SQL} WHERE t.library_id=? AND t.missing_since IS NULL ORDER BY t.added DESC, al.sort_title, t.disc_no, t.track_no LIMIT ?`, libId, limit);
       break;
     case 'never':
       // Blandas om en gång per dygn (stabil ordning under dagen, så att kön i bilen stämmer med listan)
-      rows = all(`${TRACK_SQL} WHERE t.library_id=? AND NOT EXISTS (SELECT 1 FROM track_plays p WHERE p.track_id=t.id AND p.user_id=?)
+      rows = all(`${TRACK_SQL} WHERE t.library_id=? AND t.missing_since IS NULL AND NOT EXISTS (SELECT 1 FROM track_plays p WHERE p.track_id=t.id AND p.user_id=?)
         ORDER BY (t.id * 2654435761 + ?) % 1000003, t.id LIMIT ?`, libId, uid, Math.floor(at / DAY), limit);
       break;
     default: return null;

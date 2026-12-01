@@ -450,9 +450,11 @@ export function relatedLocal(artistId, limit = 24) {
     if (out.length >= limit) break;
   }
   if (!out.length) return [];
-  const rows = new Map(all(`SELECT ar.id, ar.name, (SELECT COUNT(*) FROM albums x WHERE x.artist_id=ar.id) AS albums,
-    (SELECT x.id FROM albums x WHERE x.artist_id=ar.id AND x.cover=1 ORDER BY x.year DESC LIMIT 1) AS cover_album
-    FROM artists ar WHERE ar.id IN (${out.map(() => '?').join(',')})`, ...out.map(x => x.id)).map(r => [r.id, r]));
+  // Artister vars alla album saknas (missing_since, music.js) visas inte
+  const rows = new Map(all(`SELECT ar.id, ar.name, (SELECT COUNT(*) FROM albums x WHERE x.artist_id=ar.id AND x.missing_since IS NULL) AS albums,
+    (SELECT x.id FROM albums x WHERE x.artist_id=ar.id AND x.cover=1 AND x.missing_since IS NULL ORDER BY x.year DESC LIMIT 1) AS cover_album
+    FROM artists ar WHERE ar.id IN (${out.map(() => '?').join(',')}) AND (EXISTS (SELECT 1 FROM albums x WHERE x.artist_id=ar.id AND x.missing_since IS NULL)
+      OR EXISTS (SELECT 1 FROM tracks t WHERE t.artist_id=ar.id AND t.missing_since IS NULL))`, ...out.map(x => x.id)).map(r => [r.id, r]));
   return out.filter(x => rows.has(x.id)).map(x => ({ ...rows.get(x.id), image: hasPhoto(x.id), relation: x.relation, source: x.source }));
 }
 export const hasPhoto = (artistId) => !!get('SELECT 1 FROM artist_meta WHERE artist_id=? AND image=1', artistId);

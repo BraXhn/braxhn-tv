@@ -238,12 +238,8 @@ route('PUT', '/api/music/playlists/:pid', user, async (c) => {
   if (!p) return fail(c.res, 404, 'Finns inte');
   const { name, trackIds } = await readJson(c.req);
   if (name) run('UPDATE playlists SET name=? WHERE id=?', String(name).trim().slice(0, 100), p.id);
-  if (Array.isArray(trackIds)) { // ny ordning / nytt innehåll
-    tx(() => {
-      run('DELETE FROM playlist_items WHERE playlist_id=?', p.id);
-      trackIds.slice(0, 5000).forEach((t, i) => { if (trackOk(c.user.id, t)) run('INSERT INTO playlist_items(playlist_id,track_id,pos) VALUES(?,?,?)', p.id, +t, i); });
-    });
-  }
+  // Ny ordning / nytt innehåll. Webben skickar bara låtarna den visar: låtar vars fil saknas står kvar (music.setPlaylistTracks)
+  if (Array.isArray(trackIds)) tx(() => music.setPlaylistTracks(p.id, c.user.id, trackIds, (t) => trackOk(c.user.id, t)));
   send(c.res, 200, { ok: true });
 });
 route('POST', '/api/music/playlists/:pid/tracks', user, async (c) => {

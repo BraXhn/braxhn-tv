@@ -660,6 +660,13 @@ addCol('items', 'segment', 'TEXT');
 // Speltid från TMDB i minuter (filmens runtime, seriens vanliga avsnittslängd, avsnittets runtime) – visas före start när
 // filens längd (duration, ffprobe) saknas. Fylls i nästa gång metadata hämtas (shape i http/context.js: runtime/episodeRuntime).
 addCol('items', 'tmdb_runtime', 'INTEGER');
+// Filen saknas sedan (Unix-sekunder): skanningen hittade den inte. Raden står kvar dold (listor, sök) med framsteg, sedd,
+// Min lista och betyg, och tar tillbaka allt när filen kommer tillbaka. Tas bort efter missing_keep_days (förval 30) eller
+// när administratören väljer det (Hälsokontroll). NULL = filen finns. Delindex: bara de saknade (räkning, rensning).
+addCol('items', 'missing_since', 'INTEGER');
+db.exec('CREATE INDEX IF NOT EXISTS items_missing ON items(library_id, missing_since) WHERE missing_since IS NOT NULL');
+/** Villkoret "filen finns" för titeln i (ageFilter i http/context.js lägger till det i alla listfrågor) */
+export const NOT_MISSING = ' AND i.missing_since IS NULL';
 {
   const F = ['title', 'sort_title', 'original_title', 'year', 'released', 'premiered', 'overview', 'genres', 'studio', 'cert', 'age', 'rating', 'tagline', 'season', 'episode'];
   const set = F.map(f => `${f}=CASE WHEN json_type(NEW.locked,'$.${f}') IS NULL THEN ${f} ELSE json_extract(NEW.locked,'$.${f}') END`).join(', ');
@@ -763,6 +770,17 @@ CREATE TABLE IF NOT EXISTS ebook_fail(path TEXT PRIMARY KEY, size INTEGER, mtime
 CREATE TABLE IF NOT EXISTS opds_passwords(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   key_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, created_ip TEXT, trusted INTEGER NOT NULL DEFAULT 0,
   last_used INTEGER, last_ip TEXT, client TEXT);`);
+// Filen saknas sedan (Unix-sekunder) för musik, ljudböcker och e-böcker – som items.missing_since: skanningen hittade inte
+// filen, raden står kvar dold med spellistor, favoriter, lyssningar, betyg, bokposition, bokmärken och läsposition och tar
+// tillbaka allt när filen kommer tillbaka (samma sökväg eller flyttad). Tas bort efter missing_keep_days eller i
+// Hälsokontrollen. albums.missing_since: albumet har bara saknade låtar (döljs, tas inte bort). NULL = finns.
+addCol('tracks', 'missing_since', 'INTEGER');
+addCol('albums', 'missing_since', 'INTEGER');
+addCol('books', 'missing_since', 'INTEGER');
+addCol('ebooks', 'missing_since', 'INTEGER');
+db.exec(`CREATE INDEX IF NOT EXISTS tracks_missing ON tracks(library_id, missing_since) WHERE missing_since IS NOT NULL;
+CREATE INDEX IF NOT EXISTS books_missing ON books(library_id, missing_since) WHERE missing_since IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ebooks_missing ON ebooks(library_id, missing_since) WHERE missing_since IS NOT NULL;`);
 // Språkinlärningens ordlista (server/vocab.js) per profil: ordet, meningen (repliken), översättningen (den andra
 // undertextens replik vid samma tid), undertextens språk, källan (titelns namn när ordet sparades), s/e = replikens
 // tider i sekunder, position = var i filmen ordet klickades, audio = ljudspåret (strömindex) för ljudklippet.
@@ -807,13 +825,17 @@ CREATE INDEX IF NOT EXISTS recaps_used ON recaps(used);`);
 //   items_color_todo  bildfärgernas bakgrundsjobb (imgcolor.js): nästa omgång utan att gå igenom hela items (37 → 0,1 ms
 //                     per omgång, tusentals omgångar efter en första skanning). Uttrycken måste vara exakt som i frågan.
 //   items_kind_rating Liknande titlar (similarTo): de 2 000 med högst betyg utan att sortera alla (16 → 4 ms per titelsida)
-//   tracks_album_dur  albumlistan: antal spår och speltid per album ur indexet (23 → 12 ms för 4 000 album)
+//   tracks_album_dur  albumlistan: antal spår och speltid per album ur indexet (23 → 12 ms för 4 000 album). Bara
+//                     låtar vars fil finns räknas (missing_since IS NULL, HERE_T i music.js): kolumnen ingår i indexet,
+//                     annars läste räkningen raderna (ett delindex med villkoret används inte som täckande). Ett äldre
+//                     index utan kolumnen byts ut.
 //   items_search      sökningen (search.js ranked): förurvalet med instr() läser indexet i stället för hela raderna – se
 //                     slutet av filen (kolumnen skapas av searchKeys)
 db.exec(`CREATE INDEX IF NOT EXISTS items_color_todo ON items(kind='episode', id DESC)
   WHERE (poster=1 AND poster_color IS NULL) OR (backdrop=1 AND backdrop_color IS NULL) OR (thumb=1 AND thumb_color IS NULL);
-CREATE INDEX IF NOT EXISTS items_kind_rating ON items(kind, rating);
-CREATE INDEX IF NOT EXISTS tracks_album_dur ON tracks(album_id, duration);`);
+CREATE INDEX IF NOT EXISTS items_kind_rating ON items(kind, rating);`);
+if (!/missing_since/.test(db.prepare("SELECT sql FROM sqlite_master WHERE name='tracks_album_dur'").get()?.sql || '')) db.exec('DROP INDEX IF EXISTS tracks_album_dur');
+db.exec('CREATE INDEX IF NOT EXISTS tracks_album_dur ON tracks(album_id, missing_since, duration)');
 
 // Versionsmigreringar körs i tur och ordning så att även uppgradering från mycket gamla versioner får alla steg
 const LATEST = SCHEMA_VERSION;

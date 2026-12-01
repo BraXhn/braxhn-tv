@@ -23,8 +23,8 @@ function spokenOf(uid, raw) {
   try { s = raw ? JSON.parse(raw) : null; } catch {}
   if (!s || !KINDS.includes(s.kind) || !okId(s.id)) return null;
   if (s.kind === 'book') {
-    const b = get('SELECT library_id FROM books WHERE id=?', s.id);
-    if (!b || !libOk(uid, b.library_id)) return null;
+    const b = get('SELECT library_id, missing_since FROM books WHERE id=?', s.id);
+    if (!b || b.missing_since != null || !libOk(uid, b.library_id)) return null;
     return { kind: 'book', id: s.id, position: get('SELECT position FROM book_progress WHERE user_id=? AND book_id=?', uid, s.id)?.position || 0 };
   }
   if (get('SELECT max_age FROM users WHERE id=?', uid)?.max_age != null || !get('SELECT id FROM podcast_episodes WHERE id=?', s.id)) return null;
@@ -47,7 +47,8 @@ export function load(uid) {
   const f = libFilter(uid, 't.library_id'), rows = new Map(), uniq = [...new Set(ids.filter(okId))];
   for (let i = 0; i < uniq.length; i += 500) {
     const part = uniq.slice(i, i + 500);
-    for (const t of all(`${TRACK_SQL} WHERE t.id IN (${part.map(() => '?').join(',')})${f.sql}`, ...part, ...f.params)) rows.set(t.id, t);
+    // Låtar vars fil saknas (missing_since) hoppas över som låtar som tagits bort
+    for (const t of all(`${TRACK_SQL} WHERE t.id IN (${part.map(() => '?').join(',')}) AND t.missing_since IS NULL${f.sql}`, ...part, ...f.params)) rows.set(t.id, t);
   }
   const favs = new Set(all('SELECT track_id FROM favorites WHERE user_id=?', uid).map(x => x.track_id));
   // Platsen följer låten: saknas den spelande låten tar nästa som finns kvar vid (från början)

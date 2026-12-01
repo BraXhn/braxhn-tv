@@ -40,13 +40,14 @@ test('skanning: saknad eller tom biblioteksmapp tömmer inte biblioteket', async
   assert.equal(count(lib, 'movie'), 3, 'inget får tas bort när inga filer hittas');
   assert.ok(sc.status.warnings.some(w => /inga filer hittades/.test(w)));
 
-  // Tillbaka – och en film borttagen på riktigt: den ska försvinna
+  // Tillbaka – och en film borttagen på riktigt: den döljs (saknas) och tas bort efter missing_keep_days
   fs.rmSync(dir, { recursive: true });
   fs.renameSync(dir + '-borta', dir);
   fs.rmSync(path.join(dir, 'Gamma (2003).mkv'));
   await sc.scan(lib);
-  assert.equal(count(lib, 'movie'), 2);
-  assert.deepEqual(sc.status.warnings, []);
+  assert.equal(count(lib, 'movie'), 3);
+  assert.equal(D.get("SELECT COUNT(*) AS n FROM items WHERE library_id=? AND missing_since IS NULL", lib).n, 2);
+  assert.deepEqual(sc.status.warnings.map(w => w.replace(/ –.*/, '')), ['Film: 1 fil hittades inte']);
 });
 
 test('skanning: mer än hälften saknas i ett stort bibliotek → inget tas bort', () => {
@@ -280,7 +281,12 @@ test('skanning: omdöpt fil behåller framsteg, onumrerade avsnitt byter inte nu
   await sc.scan(flib);
   const m = D.get("SELECT id FROM items WHERE library_id=? AND kind='movie'", flib).id;
   mark(m); D.run('INSERT INTO watchlist(user_id,item_id,added) VALUES(?,?,1)', uid, m);
-  fs.renameSync(path.join(fdir, 'Delta (2004) 720p.mkv'), path.join(fdir, 'Delta (2004) 1080p.mkv'));
+  // Samma fil med nytt namn: samma rad (storlek och titel stämmer)
+  fs.renameSync(path.join(fdir, 'Delta (2004) 720p.mkv'), path.join(fdir, 'Delta (2004) 720p x264.mkv'));
+  await sc.scan(flib);
+  assert.equal(D.get("SELECT id FROM items WHERE library_id=? AND kind='movie'", flib).id, m);
+  // Utbytt fil (annan storlek): ny rad som tar över
+  fs.rmSync(path.join(fdir, 'Delta (2004) 720p x264.mkv')); touch(path.join(fdir, 'Delta (2004) 1080p.mkv'), 'xx');
   await sc.scan(flib);
   const m2 = D.get("SELECT id FROM items WHERE library_id=? AND kind='movie'", flib).id;
   assert.notEqual(m2, m);

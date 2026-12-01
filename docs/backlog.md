@@ -82,14 +82,52 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 - **Varför:** Plexamp visar synkade texter; barnen sjunger med i köket och i baksätet.
 - **Klart när:** provat på en iPhone och en Android-telefon med Expo-appen; då tas punkten bort.
 
-## Idéer
+### 4. Låst databas fryser hela servern i 3 s per skrivning
 
+- **Vad:** `PRAGMA busy_timeout=3000` (`server/db.js`) väntar synkront (`node:sqlite` är synkront), så varje skrivning
+  medan ett annat program håller skrivlåset stoppar händelseslingan i 3 s innan den svarar 503. Uppmätt 2026-12-01:
+  ett Python-skript höll `BEGIN IMMEDIATE` i 8 s; två framsteg (`POST /api/items/:id/progress`) fick 503 efter 3011 ms
+  vardera och `/api/health` väntade upp till 4444 ms (loggen: *händelseslingan stod still 3004 ms*). Under tiden
+  levereras inga segment till någon. Med flera spelare som skickar framsteg var 10:e sekund står servern still nästan
+  hela tiden låset hålls. Servern har bara en egen anslutning, så låset kommer alltid utifrån (sqlite3 i terminalen,
+  ett säkerhetskopieringsverktyg som läser med skrivlås, en andra container mot samma `/config`) – kontrollera först
+  hur vanligt det är hos användarna.
+- **Varför:** en säkerhetskopia mitt i en film ger hack för alla som tittar, och felet syns som *strömmar kan hacka*
+  utan att någon förstår varför.
+- **Filer:** `server/db.js` (`busy_timeout`, `noteDbError`), `server/loopmon.js`.
+- **Klart när:** en låst databas ger högst ett kort stopp (t.ex. kort `busy_timeout` och försök igen asynkront, eller
+  att framsteg köas och skrivs när låset släpper), mätt med samma skript: `/api/health` under 200 ms medan låset hålls.
+
+## Idéer
 
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
 
 Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
+
+**Från granskningen av servern i dygnet-runt-drift 2026-12-01 (testserver, ffmpeg 6.1, 4 kärnor, 2000 + 3 filmer)**
+- Försprångsgränsen för omkodning (`throttle` i `server/stream.js`, 15 segment) prövas bara när ett segment begärs.
+  Försvinner klienten direkt efter starten (efter tre segment, utan stopp) kodade ffmpeg i full fart tills städningen:
+  70 s, 84 segment och 107 MB (1080p → 720p). I jämn takt (30 s buffert) var ffmpeg redan pausad när klienten
+  försvann, i 3 av 3 försök, och stoppades efter 60–68 s. Pröva gränsen även i `noteProgress`.
+- En skanning som tar bort ~1000 titlar på en gång stoppar händelseslingan 294–323 ms (loggen, *pågående: analysis*).
+- Efter SIGTERM ligger stoppade sessioner kvar som `*.gone-*` i omkodningsmappen (2 mappar, 12,5 MB) tills nästa
+  start, eftersom `process.exit` kommer före den asynkrona raderingen. Efter SIGKILL av servern lever ffmpeg vidare
+  med förälder 1; i Docker tar tini (`-g`) hand om den, men inte vid körning utan container.
+- Bildskalningen (`server/imgsize.js`): 2300 förfrågningar efter miniatyrer (400 åt gången, sedan 1500) gav 182 nya
+  varianter – resten fick originalet (väntan 300 ms och kön på 300). Alla svar 200, 400 bilder på 455–622 ms,
+  `/api/health` max 238 ms, högst 2 ffmpeg samtidigt. Inget fel, men varianterna blir klara långsamt för en stor sida.
+- Kontrollerat utan fel: omstart (SIGTERM och SIGKILL) mitt i en omkodning – spelarens nästa segment gav 200 med samma
+  adress, framsteget (120 s) fanns kvar efter SIGKILL och omkodningsmappen tömdes vid start; SIGTERM mitt i en
+  skanning av 2000 filer (klar på 42 ms) – skanningen fortsatte vid start, 2000 titlar utan dubbletter, alla med
+  miniatyr; skanning av 2000 nya filer medan någon tittar – segment median 81 → 84 ms, max 465 → 470 ms, inga stopp,
+  `/api/home` median 5 ms; hela biblioteket borta, tom monteringspunkt och omstart utan disk (inget borttaget, id och
+  framsteg kvar, uppspelning svarar 404 *Mappen med filen går inte att nå just nu*); två profiler som omkodar samma
+  film samtidigt (egna sessioner och framsteg, den enas stopp utan pid rör inte den andra); 200 starter och stopp
+  (omkodning, remux, direkt) – RSS 124–180 MB utan att växa, 29–34 öppna filer, ingen ffmpeg kvar, inga fel;
+  6000 framsteg från 20 samtidiga klienter på 2,4 s (alla 200, p99 28 ms, inget SQLITE_BUSY, WAL 4,1 MB och borta
+  efter stopp); startcachen efter SIGKILL mitt i en kopiering (`1.p0.part` togs bort vid nästa start).
 
 **Från kvalitetsgranskningen av 1.5.2 och 1.5.3 i webben 2026-11-30 (Chrome 153, testserver, sv/en, 1280×800 och 390×844, `?tv=1`)**
 - Musiken i paus: *Föregående*, tidslinjens pilar, Home och End behåller pausen (tiden står still 2,5 s), men *Nästa*
@@ -269,6 +307,14 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
 
 ### Ej utgiven
 
+- 2026-12-01: Sedd och framsteg försvinner inte när en del av biblioteket är borta en stund (förut punkt 4 i *Näst på
+  tur*), gren `team/sedd-kvar-2026-12-01`. Saknade filmer/avsnitt får `items.missing_since`, döljs och får tillbaka samma
+  id när filen finns igen (även flyttad), tas bort efter 30 dagar eller med *Ta bort dem nu* i Hälsokontrollen
+  (`test/scan-missing.test.js`).
+- 2026-12-01: Samma sak för musik, ljudböcker och e-böcker (förut en rad under *Idéer*), gren
+  `team/sedd-kvar-ljud-2026-12-01`: `missing_since` i `tracks`, `albums`, `books` och `ebooks`; spellistor, favoriter,
+  lyssningar, betyg, bokposition, bokmärken och läsposition finns kvar och kommer tillbaka med samma id, även i
+  musikappar (Subsonic) och OPDS (`test/scan-missing-audio.test.js`).
 - 2026-11-30: *Ångra* med fjärrkontrollen (förut punkt 3 i *Näst på tur*), gren `team/angra-tv-2026-11-30`. I TV-läge
   får kortmenyns *Ångra* fokus när meddelandet visas (`toast(…, { focus: true })` i `web/js/core.js`, `undoToast` i
   `web/js/ui/cardmenu.js`); en pil, Bakåt eller tiden (10 s) lämnar det och fokus går till kortet bredvid. `toast`

@@ -258,8 +258,10 @@ test('en saknad mapp tar aldrig bort något – varken i den eller i de andra ma
   await scanner.scan(ids.movies);
   const now = D.all('SELECT id, path FROM items WHERE library_id=? ORDER BY id', ids.movies);
   assert.ok(now.some(r => r.path.endsWith('Heat (1995).mp4')), 'titeln på den saknade disken finns kvar');
-  assert.ok(!now.some(r => r.path.endsWith('Beta (2002).mp4')), 'borttagen fil i en läsbar mapp tas bort som vanligt');
-  assert.equal(now.length, before.length - 1);
+  // Borttagen fil i en läsbar mapp: döljs som saknad (framsteg kvar), tas bort först efter missing_keep_days
+  assert.ok(item("path LIKE '%Beta (2002).mp4'").missing_since > 0, 'borttagen fil i en läsbar mapp markeras som saknad');
+  assert.equal(item("path LIKE '%Heat (1995).mp4'").missing_since, null, 'titeln på den saknade disken markeras inte');
+  assert.equal(now.length, before.length);
   assert.ok(scanner.status.warnings.some(w => w.includes(F2)), scanner.status.warnings.join(' | '));
   // NFO och bilder i den saknade mappen glöms inte
   assert.equal(item("path LIKE '%Heat (1995).mp4'").overview, 'Egen beskrivning');
@@ -269,7 +271,7 @@ test('en saknad mapp tar aldrig bort något – varken i den eller i de andra ma
   assert.ok(item("path LIKE '%Heat (1995).mp4'"), 'tom mapp tar inte bort något');
   fs.rmdirSync(F2); fs.renameSync(F2 + '.borta', F2);
   await scanner.scan(ids.movies);
-  assert.equal(D.all('SELECT id FROM items WHERE library_id=?', ids.movies).length, before.length - 1);
+  assert.equal(D.all('SELECT id FROM items WHERE library_id=? AND missing_since IS NULL', ids.movies).length, before.length - 1);
 });
 
 test('raderingsskyddet >50 % gäller per mapp', { skip: !hasFfmpeg }, async () => {
@@ -278,16 +280,16 @@ test('raderingsskyddet >50 % gäller per mapp', { skip: !hasFfmpeg }, async () =
   fs.mkdirSync(many, { recursive: true });
   for (let i = 1; i <= 22; i++) fs.copyFileSync(src, path.join(many, `Film ${i} (${1950 + i}).mp4`));
   await scanner.scan(ids.movies);
-  const inMany = () => D.get('SELECT COUNT(*) AS n FROM items WHERE library_id=? AND path LIKE ?', ids.movies, `${many}/%`).n;
+  const inMany = () => D.get('SELECT COUNT(*) AS n FROM items WHERE library_id=? AND path LIKE ? AND missing_since IS NULL', ids.movies, `${many}/%`).n;
   assert.equal(inMany(), 22);
   // 15 av 23 titlar i andra mappen försvinner: spärras där – men en borttagning i första mappen går igenom
   for (let i = 1; i <= 15; i++) fs.rmSync(path.join(many, `Film ${i} (${1950 + i}).mp4`));
   fs.rmSync(path.join(F1, 'Blandat', 'Alfa (2001).mp4'));
   await scanner.scan(ids.movies);
   assert.equal(inMany(), 22, 'mappen där mer än hälften saknas: inget tas bort');
-  assert.ok(!item("path LIKE '%Alfa (2001).mp4'"), 'den andra mappen påverkas inte av spärren');
+  assert.ok(item("path LIKE '%Alfa (2001).mp4'").missing_since > 0, 'den andra mappen påverkas inte av spärren');
   assert.ok(scanner.status.warnings.some(w => w.includes('saknas') && w.includes(F2)), scanner.status.warnings.join(' | '));
-  // Tillåtet i inställningarna: då tas de bort
+  // Tillåtet i inställningarna: då markeras de som saknade
   fs.rmSync(many, { recursive: true, force: true });
   D.setSetting('scan_allow_mass_delete', '1');
   await scanner.scan(ids.movies);

@@ -2,7 +2,7 @@
 // hushållsprofiler, uppslag av titlar för uppspelning och skärmtidsspärren.
 import fs from 'node:fs';
 import path from 'node:path';
-import { getSetting, get, all } from '../db.js';
+import { getSetting, get, all, NOT_MISSING } from '../db.js';
 import { clientIp, fail, send, isLocalReq } from '../util.js';
 import { dropLive } from '../auth.js';
 import * as act from '../activity.js';
@@ -37,12 +37,13 @@ export const EP_RUNTIME_SQL = `COALESCE((SELECT json_extract(json_group_array(r 
   (SELECT CASE WHEN e.duration > 0 THEN e.duration ELSE e.tmdb_runtime * 60 END AS r FROM items e
    WHERE e.parent_id=i.id AND e.version_of IS NULL AND e.season > 0) WHERE r > 0), CASE WHEN i.tmdb_runtime > 0 THEN i.tmdb_runtime * 60 END)`;
 // Avsnittsräkning behövs bara för serier (CASE gör att underfrågorna inte körs för filmer/avsnitt).
+// Avsnitt vars fil saknas (missing_since) räknas inte – de visas inte heller.
 // ep_watched: CROSS JOIN låser ordningen – seriens avsnitt först (items_parent_se), sedan ett uppslag per avsnitt i
 // progress. Utan eller med inaktuell statistik (sqlite_stat1, t.ex. tagen när biblioteket var tomt) valde SQLite annars att gå igenom alla
 // användarens progress-rader för varje serie: 400 serier × 10 000 rader = 1,2 s i stället för 12 ms.
 export const PROG = `p.position AS p_pos, p.watched AS p_watched, p.updated AS p_updated,
-  CASE WHEN i.kind='show' THEN (SELECT COUNT(*) FROM items e WHERE e.parent_id=i.id AND e.version_of IS NULL) END AS ep_total,
-  CASE WHEN i.kind='show' THEN (SELECT COUNT(*) FROM items e CROSS JOIN progress q WHERE e.parent_id=i.id AND e.version_of IS NULL AND q.user_id=p_uid.uid AND q.item_id=e.id AND q.watched=1) END AS ep_watched,
+  CASE WHEN i.kind='show' THEN (SELECT COUNT(*) FROM items e WHERE e.parent_id=i.id AND e.version_of IS NULL AND e.missing_since IS NULL) END AS ep_total,
+  CASE WHEN i.kind='show' THEN (SELECT COUNT(*) FROM items e CROSS JOIN progress q WHERE e.parent_id=i.id AND e.version_of IS NULL AND e.missing_since IS NULL AND q.user_id=p_uid.uid AND q.item_id=e.id AND q.watched=1) END AS ep_watched,
   CASE WHEN i.kind='show' THEN ${SEASONS_SQL} END AS ep_seasons`;
 // Kolumner som shape() använder – inte tunga fält som streams/chapters (och overview i listvyer)
 const COLS = `i.id, i.kind, i.title, i.year, i.library_id, i.poster, i.backdrop, i.thumb, i.duration, i.rating, i.added, i.hdr,
@@ -130,7 +131,9 @@ export function photoLibKids() {
   return kidsCache.m;
 }
 // Fotobibliotekens videoklipp (rader i items för spelaren, server/photos.js) hör inte hemma i film- och serielistor
-const NO_PHOTOS = " AND i.library_id NOT IN (SELECT id FROM libraries WHERE type='photo')";
+// Titlar vars fil saknas (missing_since, scanner.js) står kvar med familjens historik men visas inte i listor och sök.
+// photos: true (uppslag på id, titelsidan) hittar dem ändå – uppspelningen säger då att filen saknas.
+const LISTED = " AND i.library_id NOT IN (SELECT id FROM libraries WHERE type='photo')" + NOT_MISSING;
 /**
  * Ålders- och biblioteksfilter för SQL (alias i = titeln, s = ev. serie). Alla listfrågor över titlar går genom det.
  * photos: true tar med fotobibliotekens videoklipp (bara uppslag på id – allowedFor gäller ändå).
@@ -138,7 +141,7 @@ const NO_PHOTOS = " AND i.library_id NOT IN (SELECT id FROM libraries WHERE type
 export function ageFilter(uid, { photos = false } = {}) {
   const pm = permsOf(uid), max = pm.maxAge;
   const lib = pm.libs == null ? { sql: '', params: [] } : { sql: ' AND i.library_id IN (SELECT value FROM json_each(?))', params: [JSON.stringify(pm.libs)] };
-  const np = photos ? '' : NO_PHOTOS;
+  const np = photos ? '' : LISTED;
   // Barnprofiler: klippen i ett fotobibliotek som de får se (kids) har ingen åldersgräns
   const kidsOk = photos && max != null ? [...photoLibKids()].filter(([, k]) => k === 1).map(([id]) => id) : [];
   const age = kidsOk.length ? `(COALESCE(i.age, s.age, ?) <= ? OR i.library_id IN (${kidsOk.map(Number).join(',')}))` : 'COALESCE(i.age, s.age, ?) <= ?';

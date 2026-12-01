@@ -102,7 +102,8 @@ export function promoteVersions(missingIds) {
   const gone = new Set(missingIds);
   const moves = [];
   for (const id of missingIds) {
-    const left = all('SELECT id, width, height FROM items WHERE version_of=? ORDER BY id', id).filter(r => !gone.has(r.id));
+    // En version vars fil också saknas (missing_since) tar inte över – den kan inte spelas
+    const left = all('SELECT id, width, height FROM items WHERE version_of=? AND missing_since IS NULL ORDER BY id', id).filter(r => !gone.has(r.id));
     if (!left.length) continue;
     const best = left.slice().sort((a, b) => (b.width || 0) - (a.width || 0) || (b.height || 0) - (a.height || 0) || a.id - b.id)[0];
     run(`UPDATE items SET (${META_COLS}) = (SELECT ${META_COLS} FROM items WHERE id=?), version_of=NULL WHERE id=?`, id, best.id);
