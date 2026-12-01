@@ -1,6 +1,22 @@
 # Ändringar
 
 ## Ej utgiven
+- **Ladda ner musik i Android-appen (bilen, Android Auto, telefonen och Google TV).** När en låt spelas i bilens
+  mediaspelare, Android Auto eller aviseringen står knappen *Ladda ner albumet* bredvid sovtimern (bara med rätten att
+  ladda ner); förloppet syns på knappen. Albumet hämtas med `GET /api/music/albums/:aid/offline` (en mediatoken per
+  låt) av systemets nedladdningshanterare till profilens mapp, med omslaget bredvid. Varje låt spelas från filen i den
+  vanliga kön så fort den är hämtad, även medan resten av albumet laddas ner, och får rätt filändelse (`.mp3`, `.flac`,
+  `.m4a` …) efter filens början – också nya nedladdningar av ljudböcker och poddavsnitt. Albumen syns i mappen
+  *Nedladdat* (det enda som syns när servern inte svarar) och under *Inställningar → Nedladdat för offline* med *Spela*
+  och *Ta bort*. Utan nät går kön vidare till nästa nedladdade låt (en blandad kö spelar det som finns), och finns
+  ingen säger spelaren *Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.* Lyssningar utan nät sparas
+  med starttiden och lämnas in med `POST /api/music/plays` när servern svarar (samma låt inom 30 s räknas en gång,
+  äldre än 60 dagar skickas inte). Servern ser inte när en fil spelas, så tiden räknas i appen som skärmtid för ljud
+  (lämnas in med `POST /api/screentime/offline`) och spelaren stoppar när tiden är slut. Reglerna: `MusicOfflineCore.kt`
+  och `AudioPlan.album` i `AudioDownloadCore.kt`, samma som Expo-appen (`offlinecore.ts`), JVM-test i
+  `MusicOfflineCoreTest.kt`. De nya anropen finns i `test/contracts/apps.json` och provas av `test/api-contract.test.js`
+  (även låtarnas nedladdningsadresser utan inloggning). Inte byggt med Android SDK här (`android-automotive.yml`) och
+  inte provat i en bil eller på en enhet.
 - **Sovtimer i iPhone-, iPad- och Apple TV-appens videospelare.** Samma val som webbspelaren och Expo-appen: 15, 30,
   45 eller 60 minuter, *när avsnittet (filmen) tar slut*, eller av – på iPhone och iPad under månen i spelarens
   överkant, på Apple TV i menyn *Sovtimer* i spelarens menyrad (svep nedåt), där rubriken säger hur länge det är kvar.

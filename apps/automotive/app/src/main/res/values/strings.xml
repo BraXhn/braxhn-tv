@@ -309,6 +309,12 @@
     <string name="car_downloaded">Downloaded</string>
     <string name="dl_book_no_files">The book has no audio files.</string>
     <string name="dl_not_allowed">This account isn\'t allowed to download.</string>
+    <string name="album_download">Download album</string>
+    <string name="album_downloading">Downloading album %1$d %%</string>
+    <string name="album_downloaded">Album downloaded</string>
+    <string name="music_album">Album</string>
+    <string name="dl_album_no_tracks">The album has no songs.</string>
+    <string name="music_offline_only_downloaded">No connection to the server – only downloaded songs play offline.</string>
     <string name="downloads_removed_no_right">Your downloads were removed: this account isn\'t allowed to download anymore.</string>
     <string name="downloads_removed_access">Removed from Downloaded: %1$s. This profile can\'t watch them anymore, or they\'re no longer on the server.</string>
     <string name="logout_confirm_title">Sign out?</string>

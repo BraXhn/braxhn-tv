@@ -3,17 +3,23 @@ package net.braxhn.tv
 import kotlinx.serialization.Serializable
 import kotlin.math.max
 
-// Nedladdade ljudböcker och poddavsnitt, utan Android: posten för det som laddats ner, var uppspelningen börjar och var
+// Nedladdade ljudböcker, poddavsnitt och album, utan Android: posten för det som laddats ner, var uppspelningen börjar och var
 // i boken den står, och tiden som spelats (skärmtiden utan nät). Samma regler som Expo-appen (apps/expo/src/
 // offlinecore.ts bookEntry och bookFileAt, music.ts playLocalBook och progress). Filer, DownloadManager och anrop sköter
 // OfflineAudio.kt, uppspelningen MusicService.kt. Testas på JVM: app/src/test/.../AudioDownloadCoreTest.kt
 
-/** En ljudfil i en nedladdning: offset = var i boken filen börjar (sekunder), name = filens namn i profilens mapp */
-@Serializable data class AudioFile(val id: Int, val offset: Double = 0.0, val duration: Double = 0.0, val name: String)
+/**
+ * En ljudfil i en nedladdning: offset = var i boken filen börjar (sekunder), name = filens namn i profilens mapp.
+ * done = filen är hämtad (false medan nedladdningen pågår; poster från äldre appversioner saknar fältet och är klara).
+ * Album: id = låtens id, och title/artist/track/disc behövs för kön utan nät (MusicOfflineCore.kt).
+ */
+@Serializable data class AudioFile(val id: Int, val offset: Double = 0.0, val duration: Double = 0.0, val name: String,
+    val done: Boolean = true, val title: String? = null, val artist: String? = null, val track: Int? = null, val disc: Int? = null)
 
 /**
- * En nedladdad bok eller ett nedladdat poddavsnitt. kind = ProgressQueue.BOOK eller POD (samma slag som kön med
- * positioner), podcast = poddens id (för bilden), art = servern har en bild (filen <key>.jpg finns om den gick att hämta).
+ * En nedladdad bok, ett poddavsnitt eller ett album. kind = ProgressQueue.BOOK eller POD (samma slag som kön med
+ * positioner) eller MusicKind.ALBUM (author = albumets artist), podcast = poddens id (för bilden), art = servern har en
+ * bild (filen <key>.jpg finns om den gick att hämta).
  */
 @Serializable data class AudioRecord(
     val kind: String, val id: Int, val title: String, val author: String? = null, val podcast: Int? = null,
@@ -24,8 +30,8 @@ import kotlin.math.max
 }
 
 object AudioKey {
-    /** "b12" för bok 12, "p7" för poddavsnitt 7 – filmernas id och böckernas kan vara samma tal */
-    fun of(kind: String, id: Int) = (if (kind == ProgressQueue.BOOK) "b" else "p") + id
+    /** "b12" för bok 12, "p7" för poddavsnitt 7, "a3" för album 3 – filmernas, böckernas och albumens id kan vara samma tal */
+    fun of(kind: String, id: Int) = (when (kind) { ProgressQueue.BOOK -> "b"; MusicKind.ALBUM -> "a"; else -> "p" }) + id
 }
 
 /** GET /api/audiobooks/book/:id/offline (det som behövs): files[].url har en mediatoken för boken (24 timmar) */
@@ -33,7 +39,10 @@ object AudioKey {
 @Serializable data class OfflineBook(val id: Int, val title: String, val author: String? = null, val duration: Double? = null,
     val cover: Boolean = false, val files: List<OfflineBookFile> = emptyList())
 
-/** Vad som laddas ner: posten och adressen för varje fil (i samma ordning som record.files) */
+/**
+ * Vad som laddas ner: posten och adressen för varje fil (i samma ordning som record.files). Filerna heter <key>.<n>.audio
+ * tills de är hämtade och får sedan rätt ändelse efter filens början (AudioExt i MusicOfflineCore.kt).
+ */
 data class AudioPlan(val record: AudioRecord, val urls: List<String>) {
     companion object {
         /** En bok: en fil per ljudfil (<key>.<n>.audio) i bokens ordning. null = boken har inga filer. */
@@ -41,7 +50,7 @@ data class AudioPlan(val record: AudioRecord, val urls: List<String>) {
             val src = b.files.sortedBy { it.offset }
             if (src.isEmpty()) return null
             val key = AudioKey.of(ProgressQueue.BOOK, b.id)
-            val files = src.mapIndexed { i, f -> AudioFile(f.id, max(0.0, f.offset), f.duration?.takeIf { it > 0 } ?: 0.0, "$key.$i.audio") }
+            val files = src.mapIndexed { i, f -> AudioFile(f.id, max(0.0, f.offset), f.duration?.takeIf { it > 0 } ?: 0.0, "$key.$i.audio", done = false) }
             val end = files.last().let { it.offset + it.duration }
             val dur = b.duration?.takeIf { it > 0 } ?: end
             return AudioPlan(AudioRecord(ProgressQueue.BOOK, b.id, b.title, b.author, null, dur, files, art = b.cover), src.map { it.url })
@@ -51,15 +60,34 @@ data class AudioPlan(val record: AudioRecord, val urls: List<String>) {
         fun episode(id: Int, title: String, podcastTitle: String?, podcast: Int?, duration: Double?, url: String): AudioPlan {
             val key = AudioKey.of(ProgressQueue.POD, id)
             val d = duration?.takeIf { it > 0 } ?: 0.0
-            return AudioPlan(AudioRecord(ProgressQueue.POD, id, title, podcastTitle, podcast, d, listOf(AudioFile(id, 0.0, d, "$key.0.audio")),
+            return AudioPlan(AudioRecord(ProgressQueue.POD, id, title, podcastTitle, podcast, d, listOf(AudioFile(id, 0.0, d, "$key.0.audio", done = false)),
                 art = podcast != null), listOf(url))
+        }
+
+        /**
+         * Ett album (GET /api/music/albums/:id/offline): en fil per låt i albumets ordning, med låtens id, titel, artist,
+         * nummer och skiva, och adressen med låtens egen mediatoken. Högst MusicFiles.MAX_TRACKS låtar (som Expo-appen
+         * albumEntry). null = albumet har inga låtar.
+         */
+        fun album(a: OfflineAlbum): AudioPlan? {
+            val src = a.tracks.take(MusicFiles.MAX_TRACKS)
+            if (src.isEmpty()) return null
+            val key = AudioKey.of(MusicKind.ALBUM, a.id)
+            val files = src.mapIndexed { i, t -> AudioFile(t.id, 0.0, t.duration?.takeIf { it > 0 } ?: 0.0, "$key.$i.audio", done = false,
+                title = t.title, artist = t.artist ?: a.artist, track = t.track, disc = t.disc) }
+            val dur = a.duration?.takeIf { it > 0 } ?: files.sumOf { it.duration }
+            return AudioPlan(AudioRecord(MusicKind.ALBUM, a.id, a.title, a.artist, null, dur, files, art = a.cover), src.map { it.url })
         }
     }
 }
 
 /** Kontrollen när servern svarar igen (DownloadAccess.verdict): 403/404 = profilen får inte ha den längre */
 object AudioAccess {
-    fun checkPath(r: AudioRecord) = if (r.kind == ProgressQueue.BOOK) "/api/audiobooks/book/${r.id}" else "/api/podcasts/episodes/${r.id}"
+    fun checkPath(r: AudioRecord) = when (r.kind) {
+        ProgressQueue.BOOK -> "/api/audiobooks/book/${r.id}"
+        MusicKind.ALBUM -> "/api/music/albums/${r.id}"
+        else -> "/api/podcasts/episodes/${r.id}"
+    }
 }
 
 /** Förloppet för en nedladdning med flera filer: hämtade byte av alla filers storlek (okänd storlek = inget än) */
