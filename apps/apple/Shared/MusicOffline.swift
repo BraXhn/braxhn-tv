@@ -69,30 +69,43 @@ final class PendingListens {
 
 #if os(iOS)
 /// Ett nedladdat album under Musik i Nedladdat: spelas i musikspelarens kö från filerna, även utan nät. progress = albumet
-/// laddas ner fortfarande (låtarna som är klara spelas från filen, resten strömmas när servern svarar).
+/// laddas ner fortfarande (låtarna som är klara spelas från filen, resten strömmas när servern svarar). Ett delvis nedladdat
+/// album (AlbumFetch.partial: några låtar gick inte att hämta) säger det och har Försök igen (onRetry).
 struct AlbumDownloadRow: View {
     @EnvironmentObject var model: AppModel
     let record: AudioRecord
     var progress: Double? = nil
+    var onRetry: (() -> Void)? = nil
 
     var body: some View {
         let tracks = MusicDownload.tracks(record).map { MTrack($0) }
-        Button { if !tracks.isEmpty { MusicPlayer.shared.play(tracks, at: 0, model: model) } } label: {
-            HStack(spacing: 12) {
-                coverView(model, albumId: record.id, has: record.art, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(record.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text("\(tracks.count) låtar").font(.caption).foregroundStyle(.secondary)
-                    Text([record.author, progress == nil ? ByteCountFormatter.string(fromByteCount: record.size, countStyle: .file) : nil]
-                        .compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    if let p = progress { ProgressView(value: p) }
+        let partial = progress == nil && AlbumFetch.partial(record)
+        HStack(spacing: 12) {
+            Button { if !tracks.isEmpty { MusicPlayer.shared.play(tracks, at: 0, model: model) } } label: {
+                HStack(spacing: 12) {
+                    coverView(model, albumId: record.id, has: record.art, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(record.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        if partial {
+                            Text("Delvis nedladdat: \(AlbumFetch.doneCount(record)) av \(tracks.count) låtar").font(.caption).foregroundStyle(.orange)
+                        } else {
+                            Text("\(tracks.count) låtar").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text([record.author, progress == nil ? ByteCountFormatter.string(fromByteCount: record.size, countStyle: .file) : nil]
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        if let p = progress { ProgressView(value: p) }
+                    }
+                    Spacer()
+                    Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(accent)
                 }
-                Spacer()
-                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(accent)
+            }
+            .buttonStyle(.plain)
+            // Egen knapp bredvid raden (borderless: trycket går inte till raden)
+            if partial, let onRetry {
+                Button("Försök igen", action: onRetry).buttonStyle(.borderless).font(.caption)
             }
         }
-        .buttonStyle(.plain)
     }
 }
 #endif

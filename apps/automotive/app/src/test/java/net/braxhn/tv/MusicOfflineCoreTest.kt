@@ -125,6 +125,49 @@ class MusicOfflineCoreTest {
         assertEquals(later, Listens.ack(later, sent, 500))
     }
 
+    // Ett album där en låt inte går att hämta tar inte bort de andra (OfflineAudio.kt poll/relink). Samma fall som
+    // Expo-appen (test/expo-music-offline.test.js: trackFailed, trackGone, albumTodo, retryAlbum).
+    @Test fun delvisNedladdatAlbum() {
+        assertEquals(3, AlbumFetch.TRIES)
+        var r = plan().record
+        assertEquals(listOf(0, 1), AlbumFetch.todo(r))
+        r = AlbumFetch.failed(r, 0)
+        assertEquals(1, r.files[0].tries); assertFalse(r.files[0].missing)
+        assertEquals("ett försök till", listOf(0, 1), AlbumFetch.todo(r))
+        r = AlbumFetch.failed(AlbumFetch.failed(r, 0), 0)
+        assertTrue("efter tre försök saknas låten", r.files[0].missing)
+        assertEquals(listOf(1), AlbumFetch.todo(r))
+        r = r.copy(files = r.files.mapIndexed { i, f -> if (i == 1) f.copy(done = true, name = "a3.1.mp3") else f })
+        assertEquals("en klar låt ändras inte", r.files[1], AlbumFetch.failed(r, 1).files[1])
+        assertEquals(emptyList<Int>(), AlbumFetch.todo(r))
+        assertTrue(AlbumFetch.partial(r))
+        assertEquals(1, AlbumFetch.doneCount(r))
+        assertEquals("den saknade låten har ingen fil", listOf(32), AlbumFetch.kept(r).map { it.id })
+        // Den saknade låten spelas inte från en fil (strömmas med nät, hoppas över utan)
+        assertNull(MusicFiles.trackFile(listOf(r), 31))
+        assertEquals("a3.1.mp3", MusicFiles.trackFile(listOf(r), 32)!!.second.name)
+        // Försök igen: de saknade hämtas igen från början, de klara ligger kvar
+        val again = AlbumFetch.retry(r)
+        assertEquals(listOf(0), AlbumFetch.todo(again))
+        assertEquals(listOf(false to 0, false to 0), again.files.map { it.missing to it.tries })
+        assertTrue(again.files[1].done)
+        assertFalse(AlbumFetch.partial(again))
+        // Borta från servern: saknas direkt; länkarna för de låtar som finns kvar
+        val p = plan()
+        val a = OfflineAlbum(3, "Visor", tracks = listOf(OfflineAlbumTrack(32, "Två", url = "/ny")))
+        assertEquals(mapOf(1 to "/ny"), AlbumFetch.links(a, p.record, listOf(0, 1)))
+        assertTrue(AlbumFetch.gone(p.record, 0).files[0].missing)
+        // Böckerna: alla filer behövs (kept = alla), och de har inga saknade filer
+        val book = AudioRecord(ProgressQueue.BOOK, 9, "Bok", files = listOf(AudioFile(1, 0.0, 10.0, "b9.0.mp3"), AudioFile(2, 10.0, 10.0, "b9.1.mp3")))
+        assertEquals(2, AlbumFetch.kept(book).size)
+        assertFalse(AlbumFetch.partial(book))
+        assertEquals(book, AlbumFetch.retry(book))
+        // Sparas och läses tillbaka; en post från en äldre appversion saknar fälten och är inte delvis
+        assertEquals(r, json.decodeFromString<AudioRecord>(json.encodeToString(AudioRecord.serializer(), r)))
+        val old = json.decodeFromString<AudioRecord>("""{"kind":"album","id":3,"title":"V","files":[{"id":31,"name":"a3.0.mp3"}]}""")
+        assertFalse(AlbumFetch.partial(old))
+    }
+
     private fun bytes(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
     private fun text(s: String, pad: Int = 0) = (s.toByteArray(Charsets.ISO_8859_1) + ByteArray(pad))
 

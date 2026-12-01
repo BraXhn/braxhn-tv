@@ -133,6 +133,14 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   före start frågas servern om en vuxen gett mer tid. Borttagning (rätten att ladda ner, 403/404, *Logga ut*) som för
   böckerna. Reglerna: `Shared/MusicOfflineCore.swift` (XCTest i `Tests/MusicOfflineCoreTests.swift`), lyssningarna och
   raden i Nedladdat: `Shared/MusicOffline.swift`, testade statiskt i `test/apple-music-offline.test.js`
+  - **Delvis nedladdat album:** en låt som inte går att hämta tar inte bort de andra (en bok gör det fortfarande – den
+    behöver alla filer). Låten försöks igen med nya länkar ur `/api/music/albums/:id/offline` högst tre gånger och
+    saknas sedan; en låt som inte finns på servern längre saknas direkt. Albumet hamnar i Nedladdat med de låtar som
+    finns, *Delvis nedladdat: 9 av 10 låtar* och *Försök igen* (hämtar de saknade; albumet och de klara låtarna ligger
+    kvar under tiden). Gick ingen låt att hämta tas albumet bort med ett besked. Avslutas appen mitt i ett album finns de
+    klara låtarna kvar, och låtarna som inte har någon uppgift i bakgrundssessionen får nya länkar (`findLost`, 15 s
+    efter start; utan nät när servern svarar igen). Reglerna: `AlbumFetch` i `Shared/MusicOfflineCore.swift`
+    (XCTest `testDelvisNedladdatAlbum`), appen: `fileFailed`, `relink`, `settle` och `retryAlbum` i `Shared/OfflineAudio.swift`
 - Fortsätt lyssna: håll inne en ljudbok eller ett poddavsnitt (Apple TV: håll inne Välj) för *Markera som färdig*,
   *Markera som ej påbörjad* och *Ta bort från Fortsätt lyssna* – på startsidans hylla, i Lyssna (Fortsätt lyssna, alla
   böcker och poddavsnitten) och som knappar på bokens sida. Kortet försvinner direkt och startsidan, Lyssna, boken och

@@ -439,7 +439,8 @@ const EN: Record<string, string> = {
   // Nedladdad musik (components/download.tsx, screens/Downloads.tsx, offline.ts, music.ts)
   "Ladda ner albumet": "Download the album",
   "Albumet har inga låtar.": "The album has no songs.",
-  "Albumet har ändrats på servern – ta bort det och ladda ner igen.": "The album has changed on the server – remove it and download it again.",
+  "Ingen låt gick att ladda ner – tryck Försök igen.": "No song could be downloaded – tap Try again.",
+  "Delvis nedladdat: {done} av {n} låtar": "Partly downloaded: {done} of {n} songs",
   "Albumet gick inte att spela": "The album could not be played",
   "En lyssning skickas till servern när nätet är tillbaka.": "One play will be sent to the server when the connection is back.",
   "{n} lyssningar skickas till servern när nätet är tillbaka.": "{n} plays will be sent to the server when the connection is back.",

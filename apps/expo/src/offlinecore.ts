@@ -11,6 +11,8 @@ export type DlState = 'queued' | 'preparing' | 'downloading' | 'paused' | 'error
 export interface DlFile {
   name: string; size: number; done: boolean; id?: number; offset?: number; duration?: number;
   title?: string; artist?: string | null; track?: number | null; disc?: number | null;
+  /** Albumets låt: försök som misslyckats, och missing = gick inte att hämta (albumet är delvis nedladdat) */
+  tries?: number; missing?: boolean;
 }
 export interface DlSub { name: string; lang: string | null; label: string; forced: boolean }
 /** Position som sparats utan kontakt med servern: skickas med at (Unix-sekunder) när nätet är tillbaka.
@@ -138,6 +140,45 @@ export function trackFile(list: DlEntry[], trackId: number): { entry: DlEntry; f
   return null;
 }
 
+
+// ---------- album som bara delvis gick att ladda ner ----------
+// En bok behöver alla sina filer, ett album inte: en låt som inte går att hämta tar inte bort de andra. Den försöks
+// igen med nya länkar (GET /api/music/albums/:id/offline, tokenen är kortlivad) högst ALBUM_TRIES gånger och markeras
+// sedan som saknad (missing). Albumet blir klart med de låtar som finns – "delvis nedladdat" – och Försök igen hämtar
+// de saknade. Samma regler som iPhone-appen (AlbumFetch i MusicOfflineCore.swift) och Android-appen (AlbumFetch i
+// MusicOfflineCore.kt).
+export const ALBUM_TRIES = 3;
+/** Vad ett fel betyder för en låt: 'net' = inget svar (vänta på nätet), 'stop' = hela albumet stannar (servern nekar,
+ *  telefonen är full), 'track' = bara låten (försöks igen, sedan saknad) */
+export function trackFault(status: number, message = ''): 'net' | 'stop' | 'track' {
+  if (/space|ENOSPC|full/i.test(message) || status === 507) return 'stop';
+  if (status === 403) return 'stop';
+  return status ? 'track' : 'net';
+}
+/** Låten i gick inte att hämta: ett försök till räknas, och efter ALBUM_TRIES är den saknad */
+export function trackFailed(e: DlEntry, i: number): DlEntry {
+  return { ...e, files: e.files.map((f, j) => (j !== i || f.done ? f : { ...f, tries: (f.tries || 0) + 1, missing: (f.tries || 0) + 1 >= ALBUM_TRIES })) };
+}
+/** Låten i finns inte längre på servern: saknad direkt */
+export function trackGone(e: DlEntry, i: number): DlEntry {
+  return { ...e, files: e.files.map((f, j) => (j !== i || f.done ? f : { ...f, missing: true })) };
+}
+/** Låtarna som ska hämtas (inte klara och inte saknade), som index i e.files */
+export const albumTodo = (e: DlEntry) => e.files.flatMap((f, i) => (f.done || f.missing ? [] : [i]));
+/** Albumet är klart men några låtar saknas */
+export const isPartial = (e: DlEntry) => e.kind === 'album' && e.state === 'done' && e.files.some((f) => f.missing && !f.done);
+/** Hur många av albumets låtar som finns på telefonen */
+export const doneTracks = (e: DlEntry) => e.files.filter((f) => f.done).length;
+/** Försök igen för ett delvis nedladdat album (eller ett som stannade med fel): de saknade låtarna hämtas igen */
+export function retryAlbum(e: DlEntry): DlEntry {
+  if (e.kind !== 'album' || !(isPartial(e) || e.state === 'error')) return e;
+  return { ...e, state: 'queued', error: null, files: e.files.map((f) => (f.done ? f : { ...f, missing: false, tries: 0 })) };
+}
+/** "Delvis nedladdat: 9 av 10 låtar" */
+export const partialText = (e: DlEntry) => t('Delvis nedladdat: {done} av {n} låtar', { done: doneTracks(e), n: e.files.length });
+/** Filerna som ska finnas på telefonen för en klar post (en saknad låt har ingen fil) */
+export const keptFiles = (e: DlEntry) => e.files.filter((f) => !(e.kind === 'album' && f.missing && !f.done));
+
 /**
  * Utan nät: nästa låt i kön efter from (from själv först) som finns på telefonen, så att en blandad kö spelar det som
  * är nedladdat. Med upprepning fortsätter sökningen från början; -1 = ingen.
@@ -187,12 +228,15 @@ export function ackListens(list: Listen[], sent: Listen[], status: number): List
 /** Det som ska laddas ner, i den ordning det lades till */
 export const todo = (list: DlEntry[]) => list.filter(isActive).sort((a, b) => a.added - b.added);
 export function pauseEntry(e: DlEntry): DlEntry { return isActive(e) ? { ...e, state: 'paused' } : e; }
-export function resumeEntry(e: DlEntry): DlEntry { return e.state === 'paused' || e.state === 'error' ? { ...e, state: 'queued', error: null } : e; }
+export function resumeEntry(e: DlEntry): DlEntry {
+  if (e.kind === 'album' && e.state === 'error') return retryAlbum(e); // de saknade låtarna försöks igen
+  return e.state === 'paused' || e.state === 'error' ? { ...e, state: 'queued', error: null } : e;
+}
 /** Läsningen vid start: en nedladdning som pågick när appen stängdes fortsätter (köas igen) */
 export function afterRestart(e: DlEntry): DlEntry { return e.state === 'downloading' || e.state === 'preparing' ? { ...e, state: 'queued' } : e; }
 /** Andel klar (0–1) och en text, t.ex. "Servern förbereder filen 40 %" eller "Laddar ner 300 MB av 1,2 GB" */
 export function progressOf(e: DlEntry): { part: number; text: string } {
-  if (e.state === 'done') return { part: 1, text: fmtSize(e.size) };
+  if (e.state === 'done') return { part: 1, text: isPartial(e) ? `${partialText(e)} · ${fmtSize(e.size)}` : fmtSize(e.size) };
   if (e.state === 'error') return { part: 0, text: e.error || t('Nedladdningen misslyckades') };
   const files = e.files.length || 1, doneFiles = e.files.filter((f) => f.done).length;
   const part = e.size > 0 ? Math.min(1, e.got / e.size) : files > 1 ? doneFiles / files : 0;

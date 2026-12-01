@@ -312,6 +312,8 @@
     <string name="album_downloaded">Albumet är nedladdat</string>
     <string name="music_album">Album</string>
     <string name="dl_album_no_tracks">Albumet har inga låtar.</string>
+    <string name="album_none_downloaded">Ingen låt gick att ladda ner. Försök igen senare.</string>
+    <string name="album_partial">Delvis nedladdat: %1$d av %2$d låtar</string>
     <string name="music_offline_only_downloaded">Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.</string>
     <string name="downloads_removed_no_right">Nedladdningarna togs bort: kontot får inte ladda ner längre.</string>
     <string name="downloads_removed_access">Togs bort från Nedladdat: %1$s. Profilen får inte se dem längre, eller så finns de inte kvar på servern.</string>
