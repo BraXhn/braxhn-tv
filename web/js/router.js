@@ -252,7 +252,7 @@ export async function route() {
 window.addEventListener('hashchange', () => { navigated = true; saveFocus(); entry(); route(); });
 
 // Tillgänglighet efter varje sidbyte: en h1 (dold om vyn inte har en egen – menyradens rubrik visar namnet),
-// flikens titel efter sidan (2.4.2) och fokus till rubriken när fokus annars tappats eller låg i menyerna,
+// flikens titel efter sidan (2.4.2) och fokus till rubriken när fokus annars tappats eller låg i menyerna eller fälten,
 // så att skärmläsaren läser den nya sidan och Tab fortsätter i innehållet (inte vid första laddningen).
 let navigated = false;
 function announcePage(name) {
@@ -267,7 +267,9 @@ function announcePage(name) {
   if (!navigated) return;
   navigated = false;
   const a = document.activeElement;
-  if (a && a !== document.body && a.isConnected && !a.closest('#rail, #toptabs, #tabbar, #usermenu, .pop')) return;
+  // Fokus i menyerna eller i fälten längst ner (minispelaren, Spela på…, Chromecast, låttexten) räknas som tappat:
+  // en länk därifrån (artisten, boken) ger sidans första knapp fokus, inte länken kvar i fältet
+  if (a && a !== document.body && a.isConnected && !a.closest('#rail, #toptabs, #tabbar, #usermenu, .pop, #mbar, #rbar, #castbar, #lyrics, #player.mini')) return;
   // Fjärrkontroll: fokus på kortet man kom ifrån (Bakåt) eller på första vettiga elementet – inte på rubriken
   if (spatialOn) return tvFocus();
   if (!h.hasAttribute('tabindex')) h.tabIndex = -1;

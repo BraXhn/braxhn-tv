@@ -538,6 +538,8 @@ self.BX_I18N = {
   // player/sleep.js och player/screenleft.js
   "filmen": "the movie",
   "Ljudet tonas ner och {what} pausas – Fortsätt titta börjar där.": "The sound fades out and {what} pauses – Continue watching starts there.",
+  "Ljudet tonas ner och musiken pausas.": "The sound fades out and the music pauses.",
+  "Ljudet tonas ner och boken pausas – den fortsätter där.": "The sound fades out and the book pauses – it continues from there.",
   "Stäng av sovtimern": "Turn off the sleep timer",
   "Sovtimern är avstängd": "The sleep timer is off",
   "Sovtimern pausar om {v} s": "The sleep timer pauses in {v} s",
@@ -1840,6 +1842,8 @@ self.BX_I18N = {
   "· webbläsaren kan rensa nedladdningarna om utrymmet tar slut": "· the browser may clear the downloads if space runs out",
   "· {pend} {v} skickas till servern{v2}": "· {pend} {v} being sent to the server{v2}",
   "positioner": "positions",
+  "lyssning": "play",
+  "lyssningar": "plays",
   "när den svarar": "when it responds",
   "Inte tillgängligt här": "Not available here",
   "Att spara offline kräver att BraXhn TV öppnas via HTTPS (eller på den här datorn).": "Saving offline requires BraXhn TV to be opened via HTTPS (or on this computer).",

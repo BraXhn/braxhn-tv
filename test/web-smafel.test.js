@@ -5,6 +5,8 @@
 // - "Spela på…": en enhet med en pausad bok får en undermeny som säger vad som spelas där och vad det byts mot
 //   (web/js/player/remote.js insteadLabel) – enhetslistan från servern är låtsad (page.route), resten är på riktigt.
 // - Boksidan i TV-läge (?tv=1): fokus på ▶ Lyssna, inte författarlänken (web/js/views/books.js).
+// - TV-läge: Enter på länken i minispelaren (författaren) öppnar boken med fokus på ▶ Lyssna, inte kvar i
+//   minispelaren (web/js/router.js announcePage).
 // Hoppas över utan Google Chrome, Playwright eller ffmpeg. SHOTS=<mapp> sparar skärmbilder (1280×800 och 390×844).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -137,5 +139,39 @@ test('boksidan i TV-läge: fokus på ▶ Fortsätt/Lyssna, inte författarlänke
     await new Promise(r => setTimeout(r, 800));
     const f = await p.evaluate(() => ({ id: document.activeElement.id, text: document.activeElement.textContent.trim(), tag: document.activeElement.tagName }));
     assert.equal(f.id, 'bp', JSON.stringify(f));
+  } finally { await close(); }
+});
+
+test('TV-läge: länken i minispelaren öppnar boken med fokus på ▶ Fortsätt/Lyssna, inte kvar i minispelaren', { skip }, async () => {
+  const { p, close } = await loginPage(browser, srv.base, null, { viewport: { width: 1920, height: 1080 }, locale: 'sv-SE' });
+  try {
+    await useLang(p, 'sv');
+    await p.goto(srv.base + '/?tv=1#/');
+    await p.waitForSelector('[data-row="listening"] .card', { timeout: 20000 });
+    // Boken i minispelaren (filen finns inte i testet – bara fältet och länken behövs), pausad
+    await p.evaluate(async (id) => {
+      const a = await (await import('/m/js/lazy.js')).need('audio.js');
+      a.playSpoken({ kind: 'book', id, title: 'Mio min Mio', sub: 'Astrid Lindgren', link: `#/book/${id}`, duration: 36000, position: 0,
+        files: [{ id: 1, offset: 0, duration: 36000, url: '/api/audiobooks/files/999999/stream' }] });
+      a.M.audio.pause();
+    }, S.book);
+    await p.waitForSelector('#mbar:not([hidden]) #martist');
+    // Bara pilar: ner till minispelaren, sedan åt sidan till länken
+    const at = () => p.evaluate(() => ({ id: document.activeElement?.id || '', bar: !!document.activeElement?.closest('#mbar') }));
+    for (let i = 0; i < 30 && !(await at()).bar; i++) { await p.keyboard.press('ArrowDown'); await new Promise(r => setTimeout(r, 80)); }
+    for (const k of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+      for (let i = 0; i < 8 && (await at()).id !== 'martist'; i++) { await p.keyboard.press(k); await new Promise(r => setTimeout(r, 80)); if (!(await at()).bar) break; }
+      if ((await at()).id === 'martist') break;
+    }
+    assert.equal((await at()).id, 'martist', 'fokus på länken i minispelaren: ' + JSON.stringify(await at()));
+    await p.keyboard.press('Enter');
+    await p.waitForFunction((id) => location.hash === `#/book/${id}` && document.querySelector('#bp'), S.book, { timeout: 20000 });
+    await new Promise(r => setTimeout(r, 800));
+    const f = await p.evaluate(() => ({ id: document.activeElement.id, text: document.activeElement.textContent.trim(), inBar: !!document.activeElement.closest('#mbar') }));
+    assert.equal(f.id, 'bp', JSON.stringify(f));
+    // Nästa Enter går till knappen (boken har inga filer i testet: klicket fångas innan det startar något)
+    await p.evaluate(() => document.querySelector('#bp').addEventListener('click', (e) => { window.__bp = true; e.stopImmediatePropagation(); }, { capture: true }));
+    await p.keyboard.press('Enter');
+    assert.equal(await p.evaluate(() => window.__bp === true), true, 'Enter trycker på ▶ Lyssna');
   } finally { await close(); }
 });

@@ -323,3 +323,34 @@ test('tiden till sluttiden räknas i riktig tid när sommartiden börjar (29 mar
   const m = profile({ from: '20:00', until: '00:00' });
   assert.equal(scr.gate(screen.status(m.uid, new Date(2026, 2, 28, 22)), [], new Date(2026, 2, 28, 22).getTime()).left, 7200);
 });
+
+// Lyssningar på nedladdad musik i webben (web/js/offlinescreen.js, lämnas in med POST /api/music/plays): samma regler
+// som apparna (ListenLog i MusicOfflineCore.swift, addListen i apps/expo/src/offlinecore.ts)
+test('webben: lyssningar på nedladdad musik – 30 s, 60 dygn, högst 200 per anrop och kvittens', () => {
+  const now = 1_790_000_000;
+  let l = scr.addListen([], 7, now);
+  assert.deepEqual(l, [{ id: 7, at: now }]);
+  assert.equal(scr.addListen(l, 7, now + 29).length, 1);
+  assert.equal(scr.addListen(l, 7, now + 30).length, 2);
+  assert.equal(scr.addListen(l, 8, now + 1).length, 2); // en annan låt räknas
+  assert.equal(scr.addListen(l, 0, now).length, 1); // ogiltigt id
+  assert.equal(scr.addListen(l, 'x', now).length, 1);
+  // Skräp och lyssningar äldre än 60 dygn tas bort (servern tar inte emot dem)
+  assert.deepEqual(scr.readListens([null, { id: 3 }, { id: -1, at: now }, { id: 4, at: now - 61 * 86400 }, { id: 5, at: now - 59 * 86400 + 0.7 }], now), [{ id: 5, at: now - 59 * 86400 }]);
+  // Högst 200 per anrop, de äldsta först
+  for (let i = 1; i <= 250; i++) l = scr.addListen(l, 100 + i, now + i * 40);
+  const body = scr.listenBody(l, now + 20000);
+  assert.equal(body.plays.length, 200);
+  assert.deepEqual(body.plays[0], { id: 7, at: now });
+  assert.equal(scr.listenBody([], now), null);
+  // Kvittens: det skickade tas bort, det som kom till under tiden ligger kvar
+  const more = scr.addListen(l, 9, now + 20000);
+  const left = scr.ackListens(more, body.plays, now + 20000);
+  assert.equal(left.length, 251 - 200 + 1);
+  assert.ok(left.some(x => x.id === 9));
+  assert.ok(!left.some(x => x.id === 7));
+  // Högst 2000 väntar (de äldsta tas bort)
+  let big = [];
+  for (let i = 0; i < 2100; i++) big = scr.addListen(big, 1 + i, now + i);
+  assert.equal(big.length, scr.LISTEN_KEEP); assert.equal(big[0].id, 101);
+});

@@ -22,6 +22,10 @@
 // ser när en sparad fil spelas. Säger svaret att tiden är slut stoppar spelaren (händelsen 'screenstop'). Utan kontakt
 // följer Nedladdat den senaste statusen från servern (dl.last.screen.status, sparas av screentime.js keepScreen och här)
 // minus det som spelats och inte lämnats in (screenGate) – som apparna.
+//
+// Lyssningar: varje nedladdad låt som startar sparas lokalt (store 'dlpl.<profil-id>', offlinescreen.js) och lämnas in
+// med POST /api/music/plays när servern svarar, med låtens egen starttid – historiken, smarta listor och
+// ListenBrainz/Last.fm får dem som om de spelats med nät (apparna gör likadant).
 import { api, esc, fmtSize, me, resumeAt, store, toast, toastErr, t } from './core.js';
 import * as scr from './offlinescreen.js';
 import { keepScreen } from './screentime.js';
@@ -52,7 +56,7 @@ export const find = (key, uid) => list(uid).find(e => e.key === key) || null;
 function write(uid, l) {
   store.set(listKey(uid), l);
   // Arbete kvar (nedladdningar eller osynkade positioner): app.js laddar den här modulen när appen startar
-  store.set('dlwork', l.some(e => ACTIVE.includes(e.state) || e.pending) || list().some(e => e.pending));
+  store.set('dlwork', l.some(e => ACTIVE.includes(e.state) || e.pending) || list().some(e => e.pending) || listenCount() > 0);
   bus.dispatchEvent(new Event('change'));
 }
 /** Läser om listan och ändrar en post (andra flikar kan ha skrivit under tiden). fn får ändra e; returnerar e. */
@@ -416,9 +420,42 @@ export const pendingCount = () => list().filter(e => e.pending).length;
 export function resume() {
   if (me?.id == null) return;
   rememberProfile();
-  pump(); syncPositions(); syncScreen();
+  pump(); syncPositions(); syncScreen(); syncListens();
 }
-window.addEventListener('online', () => { pump(); syncPositions(); syncScreen(); });
+window.addEventListener('online', () => { pump(); syncPositions(); syncScreen(); syncListens(); });
+
+// ---------- lyssningar på nedladdad musik ----------
+const listenKey = (uid) => 'dlpl.' + uid;
+let listenSyncing = false, listenTimer = null;
+/** Lyssningar som väntar på att lämnas in */
+export const listenCount = (uid = profileId()) => uid == null ? 0 : scr.readListens(store.get(listenKey(uid), [])).length;
+/** En nedladdad låt (trackId) startade vid atMs: sparas och lämnas in när servern svarar */
+export function noteListen(trackId, atMs = Date.now()) {
+  const uid = profileId();
+  if (uid == null) return;
+  const before = store.get(listenKey(uid), []);
+  const l = scr.addListen(before, trackId, atMs / 1000);
+  store.set(listenKey(uid), l);
+  if (l.length) store.set('dlwork', true); // appen laddar modulen vid nästa start och lämnar in dem
+  if (me?.id === uid) { clearTimeout(listenTimer); listenTimer = setTimeout(syncListens, 2000); }
+}
+/** Lämnar in lyssningarna – bara för profilen som är inloggad (kakan hör till den) */
+export async function syncListens() {
+  if (listenSyncing || me?.id == null) return;
+  const uid = me.id;
+  listenSyncing = true;
+  try {
+    for (let round = 0; round < 20; round++) {
+      const body = scr.listenBody(store.get(listenKey(uid), []));
+      if (!body) break;
+      const r = await fetch('/api/music/plays', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Profile': String(uid) }, body: JSON.stringify(body) });
+      // 401 inte inloggad, 409 en annan profil, 404 en äldre server utan vägen, 5xx: nästa gång
+      if (!r.ok || me?.id !== uid) break;
+      store.set(listenKey(uid), scr.ackListens(store.get(listenKey(uid), []), body.plays));
+    }
+    if (!listenCount(uid)) store.set('dlwork', list(uid).some(e => ACTIVE.includes(e.state) || e.pending));
+  } catch { /* ingen kontakt: när nätet kommer tillbaka */ } finally { listenSyncing = false; }
+}
 
 // ---------- skärmtid ----------
 const screenKey = (uid) => 'dlst.' + uid;

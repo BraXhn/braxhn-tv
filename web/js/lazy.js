@@ -57,6 +57,10 @@ export const loadPlayer = () => need('player/video.js');
 export const curPlayer = () => mods.video?.P ?? null;
 export function closeAllPlayers() { mods.video?.closeAllPlayers(); }
 export function stopAudio() { mods.audio?.stopAudio(); }
+/** Nedladdats egen spelare tar över: ljudspelaren pausas (om den spelar), och när den stängs får ljudspelaren
+ *  tillbaka mediesessionen (låsskärmens och hörlurarnas knappar) */
+export function pauseAudio() { const a = mods.audio?.M?.audio; if (a && !a.paused) a.pause(); }
+export function audioSession() { mods.audio?.musicSession(); }
 /** Stänger ljudspelaren utan att spara om den spelar boken/avsnittet (stopSpoken i audio.js), och stoppar Chromecast
  *  om den castas (stopCastSpoken i player/cast.js) – annars tar nästa sparning tillbaka positionen */
 export const stopSpoken = (kind, id) => { const a = !!mods.audio?.stopSpoken(kind, id), c = !!mods.cast?.stopCastSpoken(kind, id); return a || c; };

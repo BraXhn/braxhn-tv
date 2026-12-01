@@ -3,6 +3,9 @@
 // Pausen sparar positionen (Fortsätt titta) via spelarens pause-händelse i video.js. Timern följer med till nästa
 // avsnitt (video.js play), och "när avsnittet tar slut" stoppar i stället för att nästa avsnitt startar.
 // sleepLeft/sleepFade är rena funktioner (testas i test/playprefs.test.js).
+// Nedladdats egen spelare (views/downloads.js) använder samma timer för album och ljudböcker: cur = { el, it: { kind:
+// 'track' | 'book' }, at() } där at() ger { pos, dur } för det som "tar slut" (låten, kapitlet). Ljudspelarens timer
+// (audio-extras.js) är en annan, så musikfältet och Nedladdat krockar inte.
 import { $, $$, esc, t, toast } from '../core.js';
 import { ICON } from '../ui/icons.js';
 import { need } from '../lazy.js';
@@ -29,7 +32,8 @@ export const sleepFade = (left) => left < SLEEP_FADE ? Math.max(0, left / SLEEP_
 export const sleepStopsNext = () => SL.end;
 export const sleepOn = () => !!(SL.until || SL.end);
 
-/** Ny spelare (play i video.js): knappen och timern kopplas till den. carry = timern från förra avsnittet. */
+/** Ny spelare (play i video.js, openPlayer i views/downloads.js): knappen och timern kopplas till den. carry = timern
+ *  från förra avsnittet. */
 export function attachSleep(cur, v, carry = null, onExpire = null) {
   SL.cur = cur; SL.v = v; SL.base = null; SL.onExpire = onExpire;
   if (carry && (carry.until > Date.now() || carry.end)) start(carry.end ? 'end' : null, carry.until);
@@ -55,11 +59,13 @@ export function setSleep(v) {
 }
 function restore() {
   const v = SL.v, b = SL.base; SL.base = null;
-  if (v && b) { v.volume = b.volume; v.style.opacity = ''; }
+  if (v && b) { v.volume = b.volume; if (v.tagName === 'VIDEO') v.style.opacity = ''; }
 }
 function left() {
   const v = SL.v, cur = SL.cur;
   if (!v) return Infinity;
+  const at = cur?.at?.();
+  if (at) return sleepLeft(SL, Date.now(), at.pos, at.dur, v.playbackRate || 1);
   return sleepLeft(SL, Date.now(), v.currentTime, cur?.it?.duration || (isFinite(v.duration) ? v.duration : 0), v.playbackRate || 1);
 }
 function tick() {
@@ -71,7 +77,7 @@ function tick() {
     if (!SL.base) SL.base = { volume: v.volume };
     const f = sleepFade(l);
     v.volume = Math.max(0, Math.min(1, SL.base.volume * f));
-    v.style.opacity = String(0.25 + 0.75 * f);
+    if (v.tagName === 'VIDEO') v.style.opacity = String(0.25 + 0.75 * f);
   } else if (SL.base && l >= SLEEP_FADE) restore();
   if (l <= 0.3) {
     // Pausen skickar positionen till servern (video.js: pause → sendProgress), så Fortsätt titta pekar hit
@@ -109,10 +115,13 @@ function label(l = left()) {
 
 export async function sleepDialog() {
   const cur = SL.cur; if (!cur) return;
-  const what = cur.it?.kind === 'episode' ? t('avsnittet') : t('filmen');
+  const kind = cur.it?.kind;
+  const what = kind === 'episode' ? t('avsnittet') : kind === 'track' ? t('låten') : kind === 'book' ? t('kapitlet') : t('filmen');
+  const note = kind === 'track' ? t('Ljudet tonas ner och musiken pausas.') : kind === 'book' ? t('Ljudet tonas ner och boken pausas – den fortsätter där.')
+    : t('Ljudet tonas ner och {what} pausas – Fortsätt titta börjar där.', { what });
   const { openDialog } = await need('ui/dialog.js');
   if (SL.cur !== cur) return;
-  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${t('Ljudet tonas ner och {what} pausas – Fortsätt titta börjar där.', { what })}</p>
+  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${note}</p>
     <div class="plpick">${SLEEP_MINUTES.map(m => `<button class="ghost" data-sl="${m}">${t('{m} minuter', { m })}</button>`).join('')}
     <button class="ghost" data-sl="end">${t('När {what} tar slut', { what })}</button>${sleepOn() ? `<button class="ghost" data-sl="0">${t('Stäng av sovtimern')}</button>` : ''}</div>` });
   const d = h.el;
