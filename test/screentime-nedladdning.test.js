@@ -249,3 +249,77 @@ test('webben utan kontakt: veckodagens regel när sommartiden börjar (29 mars) 
     assert.equal(scr.gate(sat, plays, sun(12)).left, 1180);
   }
 });
+
+// Felet: extra tid som tog sluttiden till midnatt gav until "00:00" (hhmm(1440)), och en dag vars regel slutar 00:00
+// gav samma sak i week. Apparna läste det som 0 – utan nät stoppades allt efter gränsen samma dag (och servern stoppade
+// själv en dag med bara "till 00:00"). Nu skickar servern "24:00" (äldre Android/iPhone-appar läser det som ingen sluttid,
+// i stället för att stoppa allt) och alla klienter läser både "24:00" och "00:00" som slut på dygnet.
+test('servern: midnatt som sluttid ger "24:00" i statusen och i week, och stoppar inte efter gränsen', () => {
+  const k = profile({ daily: 600, until: '23:00', days: { 6: { until: '00:00' } } });
+  const fri = (h, m = 0, s = 0) => new Date(2026, 10, 27, h, m, s);
+  screen.addExtra(k.uid, 60, fri(20));
+  const s = screen.status(k.uid, fri(23, 30));
+  assert.equal(s.until, '24:00', 'extra tid till midnatt');
+  assert.equal(s.allowed, true, '23:30 med en timme extra');
+  assert.equal(s.left, 1800, 'en halvtimme till midnatt');
+  assert.equal(s.week[6].until, '24:00', 'lördagens regel slutar vid midnatt');
+  assert.equal(s.week[5].until, '23:00', 'fredag utan extra tid');
+  assert.match(screen.status(k.uid, fri(23, 59, 59)).until, /^24:00$/);
+  // Lördag "till 00:00" utan från: hela dagen (förut stoppade servern hela dagen)
+  const sat = screen.status(k.uid, new Date(2026, 10, 28, 22));
+  assert.equal(sat.allowed, true);
+  assert.equal(sat.until, '24:00');
+  assert.equal(sat.left, 7200);
+  // Regeln sparas som "00:00" (tidsfältet i webben kan inte visa 24:00), och "24:00" från en klient tas emot
+  assert.equal(screen.setRules(k.uid, { until: '24:00' }).until, '00:00');
+  assert.equal(screen.status(k.uid, new Date(2026, 10, 29, 12)).until, '24:00');
+  // Från 20:00 till midnatt
+  const e = profile({ from: '20:00', until: '00:00' });
+  assert.equal(screen.status(e.uid, new Date(2026, 10, 27, 19)).allowed, false);
+  assert.equal(screen.status(e.uid, new Date(2026, 10, 27, 23)).left, 3600);
+});
+
+test('webben utan kontakt: midnatt som sluttid ("24:00", och "00:00" från en äldre server eller i week)', () => {
+  const k = profile({ daily: 600, until: '23:00', days: { 6: { until: '00:00' } } });
+  const at = (day, h, m = 0, s = 0) => new Date(2026, 10, day, h, m, s).getTime();
+  screen.addExtra(k.uid, 60, new Date(at(27, 20)));
+  const fri = screen.status(k.uid, new Date(at(27, 20)));
+  assert.deepEqual(scr.gate(fri, [], at(27, 23, 30)), { allowed: true, left: 1800, reason: null, from: null, to: null });
+  assert.equal(scr.gate(fri, [], at(27, 23, 59, 59)).left, 1);
+  assert.equal(scr.gate({ ...fri, until: '00:00' }, [], at(27, 23, 30)).left, 1800, 'äldre server: "00:00"');
+  // Lördag ur week ("24:00"), och samma regel som "00:00"
+  assert.deepEqual(scr.gate(fri, [], at(28, 22)), { allowed: true, left: 7200, reason: null, from: null, to: null });
+  const w = fri.week.map(d => ({ ...d })); w[6].until = '00:00';
+  assert.equal(scr.gate({ ...fri, week: w }, [], at(28, 22)).left, 7200);
+  // Äldre server utan week: statusens sluttid minus dagens extra tid (24:00 − 60 min = 23:00)
+  const { week, ...old } = fri;
+  assert.deepEqual(scr.gate(old, [], at(28, 23, 30)), { allowed: false, left: 0, reason: 'window', from: null, to: '23:00' });
+  // Från 20:00 till midnatt, och ett meddelande som säger 24:00
+  const eve = { ...fri, from: '20:00', until: '24:00' };
+  assert.equal(scr.gate(eve, [], at(27, 23)).left, 3600);
+  assert.deepEqual(scr.gate(eve, [], at(27, 19)), { allowed: false, left: 0, reason: 'window', from: '20:00', to: '24:00' });
+});
+
+// Felet: webben och Expo räknade tiden till sluttiden i väggklockans minuter, iPhone och Android i riktig tid. Natten
+// då klockan ställs om skilde det en timme för ett fönster över 02–03. Nu räknar alla (och servern) i riktig tid.
+test('tiden till sluttiden räknas i riktig tid när sommartiden börjar (29 mars) och slutar (25 oktober 2026)', () => {
+  const k = profile({ from: '22:00', until: '04:00' });
+  for (const [mon, day, left] of [[2, 29, 90 * 60], [9, 25, 210 * 60]]) { // 01:30 → 04:00 är 1,5 h i mars, 3,5 h i oktober
+    const now = new Date(2026, mon, day, 1, 30).getTime();
+    const s = screen.status(k.uid, new Date(now));
+    assert.equal(s.left, left, `servern ${day}/${mon + 1}`);
+    assert.equal(scr.gate(s, [], now).left, left, `webben samma dag ${day}/${mon + 1}`);
+    const sat = screen.status(k.uid, new Date(2026, mon, day - 1, 23));
+    assert.equal(scr.gate(sat, [], now).left, left, `webben dagen efter statusen ${day}/${mon + 1}`);
+    // 23:00 kvällen före → 04:00: 4 h i mars, 6 h i oktober
+    assert.equal(scr.gate(sat, [], new Date(2026, mon, day - 1, 23).getTime()).left, left + 150 * 60, 'från kvällen före');
+  }
+  // 02:30 finns två gånger den 25 oktober: den andra (vintertid) har 1,5 h kvar
+  const second = new Date(2026, 9, 25, 1, 30).getTime() + 2 * 3600e3; // 01:30 sommartid + 2 h
+  assert.equal(new Date(second).getHours(), 2);
+  const s = screen.status(k.uid, new Date(second));
+  assert.equal(scr.gate(s, [], second).left, 90 * 60);
+  // Midnatt som sluttid när klockan ställs om samma natt: 22:00 lördag → midnatt är två timmar som vanligt
+  const m = profile({ from: '20:00', until: '00:00' });
+  assert.equal(scr.gate(screen.status(m.uid, new Date(2026, 2, 28, 22)), [], new Date(2026, 2, 28, 22).getTime()).left, 7200);
+});

@@ -307,7 +307,12 @@ export interface OffPlay { id: string; at: number; seconds: number; audio: boole
 /** status null = ingen status från servern ännu (tiden räknas ändå, så att den kan lämnas in) */
 export interface ScreenCache { status: ScreenStatus | null; at: number; plays: OffPlay[] }
 export const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const toMin = (s?: string | null) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '')); return m ? +m[1] * 60 + +m[2] : null; };
+const toMin = (s?: string | null) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '')); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+/** Sluttiden i minuter: "24:00" (servern) och "00:00" (äldre servrar, en regel "till 00:00") är midnatt i slutet av dagen */
+const endMin = (s?: string | null) => { if (String(s ?? '') === '24:00') return 1440; const m = toMin(s); return m === 0 ? 1440 : m; };
+/** Sekunder i riktig tid från d till klockslaget min (1440 = midnatt) days dagar fram: när klockan ställs om (29 mars,
+ *  25 oktober) är 01:30 → 04:00 1,5 respektive 3,5 timmar, som i webben, Android- och iPhone-appen */
+const secondsTo = (d: Date, days: number, min: number) => Math.max(0, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 0, min).getTime() - d.getTime()) / 1000));
 /** Högst så här länge räknas mellan två livstecken (som servern räknar glapp), och så lång blir en post högst */
 export const OFF_GAP = 45, OFF_PLAY_MAX = 3600, OFF_SEND_MAX = 200, OFF_KEEP_DAYS = 60;
 /** Ny status från servern: ersätter den sparade, men posterna som inte lämnats in finns kvar */
@@ -390,7 +395,7 @@ export function screenDay(s: ScreenStatus, d: Date, same: boolean): { daily: num
   if (same) return { daily: s.daily ?? null, from: s.from ?? null, until: s.until ?? null };
   const w = Array.isArray(s.week) && s.week.length === 7 ? s.week[d.getDay()] : null;
   if (w && typeof w === 'object') return { daily: Number.isFinite(w.daily) ? (w.daily as number) : null, from: w.from ?? null, until: w.until ?? null };
-  const u = toMin(s.until);
+  const u = endMin(s.until);
   return { daily: s.daily ?? null, from: s.from ?? null, until: u == null ? null : hhmm(Math.max(0, u - (s.extra || 0))) };
 }
 /**
@@ -404,13 +409,13 @@ export function screenGate(c: ScreenCache | null, d: Date, audio = false): { all
   const day = localDay(d), same = s.day === day, r = screenDay(s, d, same);
   const off = offlineSeconds(c, d);
   const remaining = same ? (s.remaining == null ? null : s.remaining - off) : r.daily == null ? null : r.daily * 60 - off;
-  const from = toMin(r.from), until = toMin(r.until);
+  const from = toMin(r.from), until = endMin(r.until);
   const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
   let inWindow = true, windowLeft: number | null = null;
   if (from != null || until != null) {
     const f = from ?? 0, e = until ?? 1440;
-    if (f <= e) { inWindow = nowMin >= f && nowMin < e; if (inWindow && until != null) windowLeft = Math.round((e - nowMin) * 60); }
-    else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = Math.round(((nowMin >= f ? e + 1440 : e) - nowMin) * 60); }
+    if (f <= e) { inWindow = nowMin >= f && nowMin < e; if (inWindow && until != null) windowLeft = secondsTo(d, 0, e); }
+    else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = secondsTo(d, nowMin >= f ? 1 : 0, e); }
   }
   if (remaining != null && remaining <= 0) return { allowed: false, left: 0, message: t('Tiden är slut för i dag. Fråga en vuxen om du behöver mer tid.') };
   if (!inWindow) {
@@ -421,7 +426,7 @@ export function screenGate(c: ScreenCache | null, d: Date, audio = false): { all
   const left = remaining == null ? windowLeft : windowLeft == null ? Math.round(remaining) : Math.min(Math.round(remaining), windowLeft);
   return { allowed: true, left, message: '' };
 }
-const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+const hhmm = (m: number) => m >= 1440 ? '24:00' : `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
 
 // ---------- start och behörighet ----------
 /** Vart appen går när servern inte svarar vid start: Nedladdat om profilen har något där, annars startsidan med felet */

@@ -34,6 +34,13 @@ const DAYS_PL = ['söndagar', 'måndagar', 'tisdagar', 'onsdagar', 'torsdagar', 
 export const localDay = localDate; // samma lokala dag (TZ) som util.localDate
 const toMin = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '')); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
 const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/** Sluttiden i minuter: "00:00" och "24:00" är slutet på dygnet (1440) – "till 00:00" betyder till midnatt */
+const endMin = (s) => { if (String(s ?? '') === '24:00') return 1440; const m = toMin(s); return m === 0 ? 1440 : m; };
+/** Sluttiden som klockslag till klienterna: midnatt blir "24:00" (apparna läste "00:00" som dygnets början) */
+const endHhmm = (m) => m >= 1440 ? '24:00' : hhmm(m);
+/** Sekunder i riktig tid från d till klockslaget min (minuter, 1440 = midnatt) days dagar fram – rätt även när klockan
+ *  ställs om (29 mars 2026 01:30 → 04:00 är 1,5 timme, 25 oktober 3,5 timmar) */
+const secondsTo = (d, days, min) => Math.max(0, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 0, min).getTime() - d.getTime()) / 1000));
 const minutes = (v) => { if (v === '' || v == null) return null; const n = parseInt(v); return Number.isFinite(n) ? Math.max(0, Math.min(1440, n)) : null; };
 
 /** Tvätta regler från klienten. Tomma fält = ingen gräns. days: per veckodag (0 = söndag) som ersätter standardvärdena. */
@@ -43,7 +50,7 @@ export function normalize(r) {
     const o = {};
     const d = minutes(x?.daily); if (d != null) o.daily = d;
     const f = toMin(x?.from); if (f != null) o.from = hhmm(f);
-    const u = toMin(x?.until); if (u != null) o.until = hhmm(u);
+    const u = endMin(x?.until); if (u != null) o.until = hhmm(u); // midnatt sparas som "00:00" (tidsfältet i webben)
     return o;
   };
   const out = { ...one(r), audio: !!r.audio, days: {} };
@@ -80,8 +87,12 @@ export function rulesToday(rules, d = new Date()) {
   if (!rules) return null;
   return { ...dayRule(rules, d.getDay()), audio: !!rules.audio };
 }
-/** Veckans regler (index 0 = söndag, utan extra tid): appar och webben räknar en ny dag utan nät med dem */
-export const weekRules = (rules) => Array.from({ length: 7 }, (_, wd) => dayRule(rules, wd));
+/** Veckans regler (index 0 = söndag, utan extra tid): appar och webben räknar en ny dag utan nät med dem. Midnatt som
+ *  sluttid skickas som "24:00". */
+export const weekRules = (rules) => Array.from({ length: 7 }, (_, wd) => {
+  const r = dayRule(rules, wd), u = endMin(r.until);
+  return { ...r, until: u == null ? null : endHhmm(u) };
+});
 
 // ---------- förbrukad tid ----------
 const usage = new Map(); // uid -> { day, seconds, extra }
@@ -353,16 +364,16 @@ export function status(uid, d = new Date()) {
   const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
   const limit = t.daily != null ? (t.daily + u.extra) * 60 : null;
   let remaining = limit != null ? Math.max(0, Math.round(limit - u.seconds)) : null;
-  const from = toMin(t.from), until0 = toMin(t.until);
+  const from = toMin(t.from), until0 = endMin(t.until);
   const until = until0 != null ? Math.min(1440, until0 + u.extra) : null;
   let inWindow = true, windowLeft = null;
   if (from != null || until != null) {
     const f = from ?? 0, e = until ?? 1440;
-    if (f <= e) { inWindow = nowMin >= f && nowMin < e; if (inWindow && until != null) windowLeft = Math.round((e - nowMin) * 60); }
-    else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = Math.round(((nowMin >= f ? e + 1440 : e) - nowMin) * 60); }
+    if (f <= e) { inWindow = nowMin >= f && nowMin < e; if (inWindow && until != null) windowLeft = secondsTo(d, 0, e); }
+    else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = secondsTo(d, nowMin >= f ? 1 : 0, e); }
   }
   const out = { limited: true, day: localDay(d), weekday: DAYS[d.getDay()], daily: t.daily, used: Math.round(u.seconds), extra: u.extra,
-    remaining, from: t.from, until: until != null ? hhmm(until) : null, audio: t.audio, allowed: true, reason: null, message: null, left: null,
+    remaining, from: t.from, until: until != null ? endHhmm(until) : null, audio: t.audio, allowed: true, reason: null, message: null, left: null,
     week: weekRules(rules) };
   out.left = remaining == null ? windowLeft : windowLeft == null ? remaining : Math.min(remaining, windowLeft);
   if (remaining != null && remaining <= 0) Object.assign(out, { allowed: false, reason: 'limit', left: 0 });

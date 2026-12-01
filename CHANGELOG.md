@@ -1,6 +1,19 @@
 # Ändringar
 
 ## Ej utgiven
+- **Skärmtid: midnatt som sluttid stoppar inte längre allt.** Gav extra tid en sluttid vid midnatt (till exempel
+  23:00 med en timme extra) skickade servern sluttiden `00:00`, och webbens *Nedladdat* och apparna läste det som
+  dygnets början: utan nät stoppades all uppspelning resten av dagen. Samma sak för en veckodag med regeln *till 00:00*
+  (i veckans regler, och på servern själv när regeln saknade *från*: den dagen gick det inte att titta alls). Nu skickar
+  servern `24:00`, och webben, Expo-appen, Android-appen och iPhone-appen läser både `24:00` och `00:00` som midnatt i
+  slutet av dagen (`docs/api.md`). Äldre Android- och iPhone-appar läser `24:00` som ingen sluttid i stället för att
+  stoppa allt.
+- **Skärmtid utan nät: tiden kvar till sluttiden räknas i riktig tid i webben och Expo-appen.** Webbens *Nedladdat*
+  och Expo-appen räknade i väggklockans minuter, Android- och iPhone-appen i riktig tid, så natten klockan ställs om
+  skilde det en timme för ett fönster över 02–03 (22:00–04:00: klockan 01:30 den 29 mars är det 1,5 timme kvar, inte
+  2,5; den 25 oktober 3,5 timmar). Nu räknar alla fyra, och serverns `left`, i riktig tid. Prövat med midnatt, 29 mars
+  och 25 oktober 2026 och fönster över midnatt: `test/screentime-nedladdning.test.js`, `test/expo-offline.test.js`,
+  `OfflineCoreTest.kt` (JVM, kört lokalt) och `apps/apple/Tests/OfflineCoreTests.swift` (XCTest, körs i `apple.yml`).
 - **En titel vars fil saknas ger ett begripligt fel i stället för *Internt fel*.** Titelsidan för en film eller ett
   avsnitt utan sökväg gav 500 (`path.basename` på `null`), och uppspelningen, originalfilen och HLS-strömmarna likaså.
   Nu visas titelsidan (`file` är `null`), och uppspelning ger 404 med *Filen finns inte längre – kör en ny skanning av

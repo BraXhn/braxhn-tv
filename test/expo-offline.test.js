@@ -858,3 +858,42 @@ test('offline.ts: Ta bort allt tar inte bort skärmtid som inte lämnats in', { 
   assert.deepEqual(body.entries.map((e) => e.seconds), [40], 'lämnas in efter omstart');
   server.offline = undefined;
 });
+
+// Felet: midnatt som sluttid kom som "00:00" (extra tid till midnatt, en regel "till 00:00" i week) och lästes som 0 –
+// allt stoppades efter gränsen. Servern skickar nu "24:00"; "00:00" från en äldre server läses också som midnatt.
+// Samma fall som webben (test/screentime-nedladdning.test.js), Android (OfflineCoreTest.kt) och iPhone (OfflineCoreTests.swift).
+test('skärmtid utan nät: midnatt som sluttid ("24:00", och "00:00" från en äldre server eller i week)', { skip }, () => {
+  const at = (day, h, m = 0, s = 0) => new Date(2026, 10, day, h, m, s);
+  const week = WEEK.map((d) => ({ ...d }));
+  week[6] = { daily: 120, from: null, until: '24:00' };
+  const fri = c.freshScreen({ ...dayStatus('2026-11-27', 5, 60), from: null, until: '24:00', remaining: 5400, week });
+  assert.deepEqual(c.screenGate(fri, at(27, 23, 30)), { allowed: true, left: 1800, message: '' }, '23:30: en halvtimme till midnatt');
+  assert.equal(c.screenGate(fri, at(27, 23, 59, 59)).left, 1);
+  assert.equal(c.screenGate(c.freshScreen({ ...fri.status, until: '00:00' }), at(27, 23, 30)).left, 1800, 'äldre server: "00:00"');
+  assert.deepEqual(c.screenGate(fri, at(28, 22)), { allowed: true, left: 7200, message: '' }, 'lördag ur week: till midnatt');
+  week[6].until = '00:00';
+  assert.equal(c.screenGate(c.freshScreen({ ...fri.status, week }), at(28, 22)).left, 7200, 'week med "00:00"');
+  // Äldre server utan week: statusens sluttid minus dagens extra tid (24:00 − 60 min = 23:00)
+  const { week: _, ...old } = fri.status;
+  assert.match(c.screenGate(c.freshScreen(old), at(28, 23, 30)).message, /fram till 23:00/);
+  // Från 20:00 till midnatt
+  const eve = c.freshScreen({ ...fri.status, from: '20:00', until: '24:00' });
+  assert.equal(c.screenGate(eve, at(27, 23)).left, 3600);
+  assert.match(c.screenGate(eve, at(27, 19)).message, /mellan 20:00 och 24:00/);
+});
+
+// Felet: tiden till sluttiden räknades i väggklockans minuter (iPhone och Android i riktig tid). Natten då klockan
+// ställs om skilde det en timme för ett fönster över 02–03.
+test('skärmtid utan nät: tiden till sluttiden i riktig tid 29 mars och 25 oktober 2026', { skip }, () => {
+  const night = (day) => ({ limited: true, day, daily: null, used: 0, extra: 0, remaining: null, from: '22:00', until: '04:00', audio: false, allowed: true });
+  for (const [mon, day, left] of [[2, 29, 90 * 60], [9, 25, 210 * 60]]) {
+    const iso = `2026-${String(mon + 1).padStart(2, '0')}-${day}`;
+    assert.equal(c.screenGate(c.freshScreen(night(iso)), new Date(2026, mon, day, 1, 30)).left, left, `samma dag ${iso}`);
+    const eve = c.freshScreen(night(`2026-${String(mon + 1).padStart(2, '0')}-${day - 1}`));
+    assert.equal(c.screenGate(eve, new Date(2026, mon, day, 1, 30)).left, left, `dagen efter statusen ${iso}`);
+    assert.equal(c.screenGate(eve, new Date(2026, mon, day - 1, 23)).left, left + 150 * 60, `från kvällen före ${iso}`);
+  }
+  const second = new Date(new Date(2026, 9, 25, 1, 30).getTime() + 2 * 3600e3); // 02:30 andra gången (vintertid)
+  assert.equal(second.getHours(), 2);
+  assert.equal(c.screenGate(c.freshScreen(night('2026-10-25')), second).left, 90 * 60);
+});

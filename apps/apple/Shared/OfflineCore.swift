@@ -342,7 +342,7 @@ enum ScreenClock {
     static func dayRule(_ s: ScreenStatus, weekday: Int, same: Bool) -> ScreenDay {
         if same { return ScreenDay(daily: s.daily, from: s.from, until: s.until) }
         if let w = s.week, w.count == 7, (0..<7).contains(weekday) { return w[weekday] }
-        return ScreenDay(daily: s.daily, from: s.from, until: toMin(s.until).map { hhmm(max(0, $0 - s.extra)) }) // statusens sluttid har dagens extra tid
+        return ScreenDay(daily: s.daily, from: s.from, until: endMin(s.until).map { hhmm(max(0, $0 - s.extra)) }) // statusens sluttid har dagens extra tid
     }
 
     /**
@@ -361,7 +361,7 @@ enum ScreenClock {
         let off = c.offDay == day ? c.offSeconds : 0
         let remaining: Double? = same ? s.remaining.map { $0 - off } : rule.daily.map { Double($0) * 60 - off }
         let from = toMin(rule.from)
-        let until = toMin(rule.until)
+        let until = endMin(rule.until)
         let hms = cal.dateComponents([.hour, .minute, .second], from: now)
         let nowMin = Double((hms.hour ?? 0) * 60 + (hms.minute ?? 0)) + Double(hms.second ?? 0) / 60
         var inWindow = true
@@ -401,7 +401,14 @@ enum ScreenClock {
         return h * 60 + m
     }
 
-    static func hhmm(_ m: Int) -> String { String(format: "%02d:%02d", (m / 60) % 24, m % 60) }
+    /// Sluttiden i minuter: "24:00" (servern) och "00:00" (äldre servrar, en regel "till 00:00") är midnatt i slutet av dagen
+    static func endMin(_ s: String?) -> Int? {
+        if s == "24:00" { return 1440 }
+        return toMin(s).map { $0 == 0 ? 1440 : $0 }
+    }
+
+    /// Klockslaget för minuter; 1440 (midnatt som sluttid) blir "24:00"
+    static func hhmm(_ m: Int) -> String { m >= 1440 ? "24:00" : String(format: "%02d:%02d", (m / 60) % 24, m % 60) }
 
     /// Sekunder (riktig tid) från now till klockslaget minutes på dagen days dagar fram; 1440 = midnatt efter
     static func secondsTo(_ now: Date, days: Int, minutes: Int, _ cal: Calendar) -> Int {

@@ -242,7 +242,7 @@ object ScreenClock {
         if (same) return ScreenDay(s.daily, s.from, s.until)
         val w = s.week?.takeIf { it.size == 7 }?.get(date.dayOfWeek.value % 7)
         if (w != null) return w
-        val u = toMin(s.until)
+        val u = endMin(s.until)
         return ScreenDay(s.daily, s.from, u?.let { hhmm(max(0, it - s.extra)) }) // statusens sluttid har dagens extra tid
     }
 
@@ -261,7 +261,7 @@ object ScreenClock {
         val off = c.offSeconds(today, now.zone)
         val remaining = if (same) s.remaining?.let { it - off } else rule.daily?.let { it * 60.0 - off }
         val from = toMin(rule.from)
-        val until = toMin(rule.until)
+        val until = endMin(rule.until)
         val nowMin = now.hour * 60 + now.minute + now.second / 60.0
         var inWindow = true
         var windowLeft: Long? = null
@@ -294,7 +294,10 @@ object ScreenClock {
         val h = m.groupValues[1].toInt(); val mm = m.groupValues[2].toInt()
         return if (h < 24 && mm < 60) h * 60 + mm else null
     }
-    fun hhmm(m: Int) = String.format(Locale.ROOT, "%02d:%02d", (m / 60) % 24, m % 60)
+    /** Sluttiden i minuter: "24:00" (servern) och "00:00" (äldre servrar, en regel "till 00:00") är midnatt i slutet av dagen */
+    fun endMin(s: String?): Int? = if (s == "24:00") 1440 else toMin(s)?.let { if (it == 0) 1440 else it }
+    /** Klockslaget för minuter; 1440 (midnatt som sluttid) blir "24:00" */
+    fun hhmm(m: Int) = if (m >= 1440) "24:00" else String.format(Locale.ROOT, "%02d:%02d", (m / 60) % 24, m % 60)
 
     /** Sekunder (riktig tid) från now till klockslaget minutes på dagen date; 1440 = midnatt efter */
     private fun secondsTo(now: ZonedDateTime, date: LocalDate, minutes: Int): Long {

@@ -390,7 +390,10 @@ class OfflineCoreTest {
         assertEquals(19 * 60, ScreenClock.toMin("19:00"))
         assertEquals(7 * 60 + 5, ScreenClock.toMin("7:05"))
         assertNull(ScreenClock.toMin("24:00")); assertNull(ScreenClock.toMin("12:60")); assertNull(ScreenClock.toMin(null)); assertNull(ScreenClock.toMin("x"))
-        assertEquals("00:00", ScreenClock.hhmm(1440)); assertEquals("19:30", ScreenClock.hhmm(1170))
+        // Sluttiden: "24:00" (servern) och "00:00" (äldre servrar, en regel "till 00:00") är midnatt i slutet av dagen
+        assertEquals(1440, ScreenClock.endMin("24:00")); assertEquals(1440, ScreenClock.endMin("00:00")); assertEquals(120, ScreenClock.endMin("02:00"))
+        assertNull(ScreenClock.endMin("24:30")); assertNull(ScreenClock.endMin(null))
+        assertEquals("24:00", ScreenClock.hhmm(1440)); assertEquals("19:30", ScreenClock.hhmm(1170)); assertEquals("00:30", ScreenClock.hhmm(30))
     }
 
     // ---------- skärmtid: veckodagens regel en ny dag utan nät ----------
@@ -443,6 +446,37 @@ class OfflineCoreTest {
             assertEquals(1180L, ScreenClock.gate(p, at(2026, mo, satDay + 1, 12)).left)
             // Tiden kvar till sluttiden i riktig tid: 18:00 → 19:00 är en timme även dagen klockan ställs om
             assertEquals(1200L, ScreenClock.gate(sat, at(2026, mo, satDay + 1, 18)).left)
+        }
+    }
+
+    // ---------- skärmtid: midnatt som sluttid och tiden kvar i riktig tid ----------
+    // Felet: extra tid till midnatt (och en regel "till 00:00" i week) kom som "00:00" och lästes som 0 – allt stoppades
+    // efter gränsen. Servern skickar nu "24:00". Samma fall som webben (test/screentime-nedladdning.test.js) och Expo
+    // (test/expo-offline.test.js).
+    @Test fun midnattSomSluttid() {
+        val w = week.toMutableList().also { it[6] = ScreenDay(120, null, "24:00") }
+        val fri = ScreenClock.fresh(dayStatus("2026-11-27", 5, 60).copy(from = null, until = "24:00", remaining = 5400.0, week = w))
+        assertEquals("23:30: en halvtimme till midnatt", ScreenGate(true, 1800), ScreenClock.gate(fri, at(2026, 11, 27, 23, 30)))
+        assertEquals(1L, ScreenClock.gate(fri, at(2026, 11, 27, 23, 59, 59)).left)
+        assertEquals("äldre server: 00:00", 1800L, ScreenClock.gate(ScreenClock.fresh(fri.status.copy(until = "00:00")), at(2026, 11, 27, 23, 30)).left)
+        assertEquals("lördag ur week: till midnatt", ScreenGate(true, 7200), ScreenClock.gate(fri, at(2026, 11, 28, 22)))
+        w[6] = ScreenDay(120, null, "00:00")
+        assertEquals("week med 00:00", 7200L, ScreenClock.gate(ScreenClock.fresh(fri.status.copy(week = w)), at(2026, 11, 28, 22)).left)
+        // Äldre server utan week: statusens sluttid minus dagens extra tid (24:00 − 60 min = 23:00)
+        assertEquals(ScreenGate(false, 0, "window", until = "23:00", weekday = 6), ScreenClock.gate(ScreenClock.fresh(fri.status.copy(week = null)), at(2026, 11, 28, 23, 30)))
+        // Från 20:00 till midnatt
+        val eve = ScreenClock.fresh(fri.status.copy(from = "20:00", until = "24:00"))
+        assertEquals(3600L, ScreenClock.gate(eve, at(2026, 11, 27, 23)).left)
+        assertEquals(ScreenGate(false, 0, "window", from = "20:00", until = "24:00", weekday = 5), ScreenClock.gate(eve, at(2026, 11, 27, 19)))
+    }
+
+    @Test fun tidenKvarIRiktigTidDagenEfterStatusen() {
+        // Statusen är från kvällen före (fönstret 22:00–04:00 ur week): 01:30 → 04:00 är 1,5 h 29 mars och 3,5 h 25 oktober
+        val w = List(7) { ScreenDay(null, "22:00", "04:00") }
+        for ((mo, day, left) in listOf(Triple(3, 29, 90 * 60L), Triple(10, 25, 210 * 60L))) {
+            val eve = ScreenClock.fresh(ScreenStatus(limited = true, day = "2026-%02d-%02d".format(mo, day - 1), from = "22:00", until = "04:00", week = w))
+            assertEquals(left, ScreenClock.gate(eve, at(2026, mo, day, 1, 30)).left)
+            assertEquals(left + 150 * 60, ScreenClock.gate(eve, at(2026, mo, day - 1, 23)).left)
         }
     }
 }

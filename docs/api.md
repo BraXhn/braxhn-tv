@@ -774,6 +774,13 @@ extra tid (den gäller bara `day` och finns i `until`/`remaining`).
 - Används av webben (`dayRule`/`gate` i `web/js/offlinescreen.js`), Expo-appen (`screenDay`/`screenGate` i
   `src/offlinecore.ts`), Android-appen (`ScreenClock.dayRule` i `OfflineCore.kt`, `ScreenTimeState.week` i `Net.kt`)
   och iOS-appen (`ScreenClock.dayRule` och `ScreenDay` i `Shared/OfflineCore.swift`).
+- Midnatt som sluttid skickas som `"24:00"`, både i statusens `until` (t.ex. 23:00 med en timme extra tid) och i `week`
+  (en dag med regeln *till 00:00*). Förut kom `"00:00"`, som klienterna läste som dygnets början, så allt stoppades.
+  Klienterna läser både `"24:00"` och `"00:00"` som midnatt i slutet av dagen (`endMin`). Äldre Android- och
+  iPhone-appar läser `"24:00"` som ingen sluttid (gränsen för dagen och klockslaget *från* gäller ändå). Regeln sparas som
+  `"00:00"` (tidsfältet i webben), och `"24:00"` tas emot när reglerna sparas.
+- `left` (servern) och tiden kvar utan nät räknas till sluttiden i riktig tid, inte i väggklockans minuter: natten då
+  klockan ställs om är 01:30 → 04:00 1,5 timme (29 mars) respektive 3,5 timmar (25 oktober).
 ## Undertexter i offline-filen (`/api/items/:id/offline`, `/api/stream/:id/offline-file`)
 
 Inga nya fält – anropen och svaren är desamma. MP4-filen som apparna laddar ner (`q` = 480/720/1080/orig) har nu

@@ -57,8 +57,13 @@ export function ack(plays, sent, done) {
 }
 
 const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const toMin = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '')); return m ? +m[1] * 60 + +m[2] : null; };
-const hhmm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+const toMin = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s ?? '')); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
+/** Sluttiden i minuter: "24:00" (servern) och "00:00" (äldre servrar, en regel "till 00:00") är midnatt i slutet av dagen */
+const endMin = (s) => { if (String(s ?? '') === '24:00') return 1440; const m = toMin(s); return m === 0 ? 1440 : m; };
+const hhmm = (m) => m >= 1440 ? '24:00' : `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+/** Sekunder i riktig tid från nowMs till klockslaget min (1440 = midnatt) days dagar fram: när klockan ställs om
+ *  (29 mars, 25 oktober) är 01:30 → 04:00 1,5 respektive 3,5 timmar, som i apparna (OfflineCore.kt, OfflineCore.swift) */
+const secondsTo = (d, days, min) => Math.max(0, Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, 0, min).getTime() - d.getTime()) / 1000));
 
 /** Sekunder som spelats här och som servern inte har, den dag nowMs är (posterna delas vid midnatt; ljud bara när regeln gäller ljud) */
 export function offlineSeconds(status, plays, nowMs) {
@@ -82,7 +87,7 @@ export function dayRule(s, d, same) {
   if (same) return { daily: s.daily ?? null, from: s.from ?? null, until: s.until ?? null };
   const w = Array.isArray(s.week) && s.week.length === 7 ? s.week[d.getDay()] : null;
   if (w && typeof w === 'object') return { daily: Number.isFinite(w.daily) ? w.daily : null, from: w.from ?? null, until: w.until ?? null };
-  const u = toMin(s.until);
+  const u = endMin(s.until);
   return { daily: s.daily ?? null, from: s.from ?? null, until: u == null ? null : hhmm(Math.max(0, u - (s.extra || 0))) };
 }
 
@@ -100,13 +105,13 @@ export function gate(status, plays, nowMs = Date.now(), audio = false, extra = 0
   const d = new Date(nowMs), same = s.day === localDay(d), r = dayRule(s, d, same);
   const off = offlineSeconds(s, plays, nowMs) + Math.max(0, extra || 0);
   const remaining = same ? (s.remaining == null ? null : s.remaining - off) : r.daily == null ? null : r.daily * 60 - off;
-  const from = toMin(r.from), until = toMin(r.until);
+  const from = toMin(r.from), until = endMin(r.until);
   const nowMin = d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
   let inWindow = true, windowLeft = null;
   if (from != null || until != null) {
     const f = from ?? 0, e = until ?? 1440;
-    if (f <= e) { inWindow = nowMin >= f && nowMin < e; if (inWindow && until != null) windowLeft = Math.round((e - nowMin) * 60); }
-    else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = Math.round(((nowMin >= f ? e + 1440 : e) - nowMin) * 60); }
+    if (f <= e) { inWindow = nowMin >= f && nowMin < e; if (inWindow && until != null) windowLeft = secondsTo(d, 0, e); }
+    else { inWindow = nowMin >= f || nowMin < e; if (inWindow && until != null) windowLeft = secondsTo(d, nowMin >= f ? 1 : 0, e); }
   }
   if (remaining != null && remaining <= 0) return { ...ok, allowed: false, left: 0, reason: 'limit' };
   if (!inWindow) return { ...ok, allowed: false, left: 0, reason: 'window', from: from != null ? r.from : null, to: until != null ? hhmm(until) : null };
