@@ -712,6 +712,11 @@ Bara tillägg – apparna påverkas inte.
 - `GET /api/audiobooks/book/:id/offline?a=<format>`: som `/play` (`files[].url` med en token för boken, `chapters`, `position`, `speed`).
   Används också av Expo-appen och Android-appen (`OfflineAudio.kt`); Android laddar ner poddavsnitt med `/api/podcasts/episodes/:eid/play`.
 - Båda kräver rätten att ladda ner (**403** annars) och användarens bibliotek (**404**).
+- `POST /api/music/plays` med `{ plays: [{ id, at }] }` (tillägg): lyssningar på nedladdad musik som spelades utan nät
+  (Expo-appen), `at` = när låten startade (Unix-sekunder). Räknas som `/played` (historik, smarta listor, kön till
+  ListenBrainz/Last.fm) men med sin egen tid och utan "spelas nu". Samma `id` och `at` igen räknas inte två gånger, ett
+  `at` i framtiden räknas som nu, och spår som profilen inte får se, `0` eller text hoppas över (högst 500 per anrop).
+  Svarar `{ ok: true, added }`, **400** utan listan.
 - `at` (Unix-sekunder) i `POST /api/items/:id/progress`, `POST /api/audiobooks/book/:id/progress` och
   `POST /api/podcasts/episodes/:eid/progress` (tillägg, bakåtkompatibelt): när positionen sparades offline. Finns ett
   framsteg som är minst lika nytt som `at` ändras inget och svaret har `stale: true` (poddar: `{ played, stale: true }`);

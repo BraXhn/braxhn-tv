@@ -266,6 +266,24 @@ test('http: Mitt konto-routes, /played skickar "spelas nu", barnprofil nekas, he
     assert.equal((await req('/api/music/tracks/9/played', { method: 'POST', body: {} })).status, 200);
     for (let i = 0; i < 50 && (lb.playing.length === nLb || lf.playing.length === nLf); i++) await new Promise(r => setTimeout(r, 50));
     assert.equal(lb.playing.at(-1).track_metadata.track_name, '747'); assert.equal(lf.playing.at(-1).artist, 'Kent');
+    // Lyssningar utan nät (Expo-appens nedladdade musik): egen tid, ingen "spelas nu", skickas om utan dubbletter
+    const t0 = Math.floor(Date.now() / 1000) - 3600, np = lb.playing.length;
+    assert.equal((await req('/api/music/plays', { method: 'POST', body: {} })).status, 400);
+    let pl = await req('/api/music/plays', { method: 'POST', body: { plays: [{ id: 9, at: t0 }, { id: 9, at: t0 + 600 }, { id: 404, at: t0 }, { id: 9, at: 0 }, { id: 'x', at: t0 }] } });
+    assert.equal(pl.status, 200); assert.equal(pl.json.added, 2, 'okänt spår och fel tid hoppas över');
+    pl = await req('/api/music/plays', { method: 'POST', body: { plays: [{ id: 9, at: t0 }, { id: 9, at: t0 + 600 }] } });
+    assert.equal(pl.json.added, 0, 'samma lyssningar igen räknas inte två gånger');
+    const fut = await req('/api/music/plays', { method: 'POST', body: { plays: [{ id: 9, at: t0 + 1e6 }] } });
+    assert.equal(fut.status, 200); // räknas som nu (samma sekund som /played ovan räknas en gång)
+    const d2 = new DatabaseSync(path.join(cfg, 'braxhn-tv.db'));
+    const ts = d2.prepare('SELECT ts FROM track_plays WHERE track_id=9 ORDER BY ts').all().map(r => r.ts);
+    const sq = d2.prepare("SELECT listened_at FROM scrobble_queue WHERE track_id=9 AND service='listenbrainz' ORDER BY listened_at").all().map(r => r.listened_at);
+    d2.close();
+    assert.ok(ts.includes(t0) && ts.includes(t0 + 600), 'lyssningen sparas med sin egen tid');
+    assert.ok(ts.every(x => x <= Math.floor(Date.now() / 1000)), 'en tid i framtiden räknas som nu');
+    assert.ok(sq.includes(t0) && sq.includes(t0 + 600), 'och köas för ListenBrainz med den tiden');
+    await new Promise(r => setTimeout(r, 200));
+    assert.equal(lb.playing.length, np, 'ingen "spelas nu" för en gammal lyssning');
     // Barnprofil: egen status utan förälderns koppling, får inte koppla
     assert.equal((await req('/api/profiles', { method: 'POST', body: { name: 'Lisa', maxAge: '7' } })).status, 200);
     const kid = (await req('/api/profiles')).json.profiles.find(p => p.name === 'Lisa');

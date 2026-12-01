@@ -1,14 +1,15 @@
-// Nedladdning för offline i telefonen: filmer, avsnitt, ljudböcker och poddavsnitt sparas i appens egen mapp och spelas utan nät.
+// Nedladdning för offline i telefonen: filmer, avsnitt, album, ljudböcker och poddavsnitt sparas i appens egen mapp och spelas utan nät.
 // Logiken utan filsystem (kön, väntande positioner, skärmtid utan nät) ligger i offlinecore.ts och testas med Node.
 //
-// Lagring: Paths.document/offline/<server>-<profil>/ med list.json (posterna, senaste skärmtidsstatus) och filerna
-// (<nyckel>.mp4, <nyckel>.subN.vtt, <nyckel>.N.<mp3|m4a|…> för bokens och poddavsnittets filer – .audio medan de laddas ner,
+// Lagring: Paths.document/offline/<server>-<profil>/ med list.json (posterna, senaste skärmtidsstatus, lyssningar utan
+// nät) och filerna (<nyckel>.mp4, <nyckel>.subN.vtt, <nyckel>.N.<mp3|m4a|…> för bokens, poddavsnittets och albumets
+// filer – .audio medan de laddas ner,
 // sedan ändelse efter innehållet (audioExt; AVPlayer kräver den) –, <nyckel>.jpg för omslaget). last.json säger vilken
 // profil som senast var inloggad per server – den visas när appen startar utan nät.
 //
 // Servern bestämmer behörigheten: rätten att ladda ner, åldersgräns, bibliotek och familjefiltret kontrolleras när
-// planen hämtas (/api/items/:id/offline, /api/audiobooks/book/:id/offline), och filen hämtas med en mediatoken som bara
-// gäller titeln i ett dygn. Poddavsnitt hämtas med play-adressen (/api/podcasts/episodes/:id/play, som Android- och
+// planen hämtas (/api/items/:id/offline, /api/audiobooks/book/:id/offline, /api/music/albums/:id/offline), och filen
+// hämtas med en mediatoken som bara gäller titeln (albumets låt) i ett dygn. Poddavsnitt hämtas med play-adressen (/api/podcasts/episodes/:id/play, som Android- och
 // iPhone-appen); den kontrollerar inte rätten att ladda ner, så appen gör det (mayDownload). Barnprofiler får inga
 // poddar av servern. När servern svarar igen kontrolleras de nedladdade titlarna (403/404 = tas bort).
 //
@@ -20,7 +21,7 @@ import { Directory, DownloadTask, File, Paths } from 'expo-file-system';
 import { api, ApiError, audioCaps, imageUrl, leaveHome, session } from './api';
 import * as core from './offlinecore';
 import { t, tn } from './i18n';
-import type { DlEntry, DlSub, ScreenCache, ScreenStatus } from './offlinecore';
+import type { DlEntry, DlSub, Listen, ScreenCache, ScreenStatus } from './offlinecore';
 
 /** Webbläget har inget filsystem: där finns ingen nedladdning */
 export const supported = Platform.OS === 'ios' || Platform.OS === 'android';
@@ -32,6 +33,8 @@ export const timing = { wait: 4000, retry: 30000, save: 1500 };
 let scope = '';
 let list: DlEntry[] = [];
 let screen: ScreenCache | null = null;
+/** Lyssningar på nedladdad musik som inte nått servern (POST /api/music/plays när den svarar) */
+let listens: Listen[] = [];
 /** Telefonens id för skärmtid utan nät (servern låter samma post från samma enhet växa) – sparas per profil */
 let device = '';
 let notice = '';
@@ -63,7 +66,7 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
 function persist(now = false) {
   if (!supported || !scope) return;
   clearTimeout(saveTimer);
-  const s = scope, data = JSON.stringify({ v: 1, list, screen, device });
+  const s = scope, data = JSON.stringify({ v: 1, list, screen, device, listens });
   const go = () => { try { const d = dirOf(s); ensureDir(d); new File(d, 'list.json').writeSync(data); } catch (e) { console.warn('[offline] kunde inte spara listan', e); } };
   if (now) go(); else saveTimer = setTimeout(go, timing.save);
 }
@@ -87,9 +90,9 @@ function renameAudio(d: Directory, name: string): string {
     return new File(d, next).exists ? next : name;
   } catch { return name; }
 }
-/** Bokens och poddavsnittets klara filer med .audio (nedladdade före ändelserna) får rätt ändelse. Samma post om inget ändrats. */
+/** Bokens, poddavsnittets och albumets klara filer med .audio (nedladdade före ändelserna) får rätt ändelse. Samma post om inget ändrats. */
 function fixAudioNames(d: Directory, e: DlEntry): DlEntry {
-  if (e.kind !== 'book' && e.kind !== 'podcast') return e;
+  if (e.kind !== 'book' && e.kind !== 'podcast' && e.kind !== 'album') return e;
   let changed = false;
   const files = e.files.map((f) => {
     if (!f.done) return f;
@@ -126,10 +129,10 @@ export function openScope(serverId: string, user: { id: number; name: string; ki
   if (s === scope) return;
   closeScope();
   scope = s;
-  list = []; screen = null; notice = ''; device = '';
+  list = []; screen = null; notice = ''; device = ''; listens = [];
   try {
     const f = new File(dirOf(s), 'list.json');
-    if (f.exists) { const j = JSON.parse(f.textSync()); list = Array.isArray(j?.list) ? j.list : []; screen = core.readScreen(j?.screen); device = typeof j?.device === 'string' ? j.device : ''; }
+    if (f.exists) { const j = JSON.parse(f.textSync()); list = Array.isArray(j?.list) ? j.list : []; screen = core.readScreen(j?.screen); device = typeof j?.device === 'string' ? j.device : ''; listens = core.readListens(j?.listens); }
   } catch {}
   // En klar fil som försvunnit (telefonen rensade, appens data togs bort) tas bort ur listan. Ljudfiler som laddades ner
   // med .audio får rätt ändelse först (sparas direkt, så att listan och filerna stämmer).
@@ -154,7 +157,7 @@ export function closeScope() {
   if (!scope) return;
   if (cur) { try { cur.task?.pause(); } catch {} cur = null; }
   persist(true);
-  scope = ''; list = []; screen = null; notice = ''; device = '';
+  scope = ''; list = []; screen = null; notice = ''; device = ''; listens = [];
   emit();
 }
 
@@ -210,6 +213,21 @@ export async function downloadEpisode(ep: { id: number; podcast?: number | null;
   list = [...list, core.podEpisodeEntry(ep)];
   emit(); persist(true);
   if (ep.podcast) saveArt(my, key, `${session.server}/api/podcasts/${ep.podcast}/image?w=300${session.imgToken ? '&t=' + session.imgToken : ''}`);
+  pump();
+  return true;
+}
+/** Ladda ner ett album (en fil per låt). Servern svarar 403 när kontot inte får ladda ner. */
+export async function downloadAlbum(id: number): Promise<boolean> {
+  mustUse();
+  const key = core.keyOf('album', id);
+  if (find(key)) return false;
+  const my = scope;
+  const a = await api<{ id: number; title: string; artist?: string | null; artistId?: number | null; year?: number | null; cover?: boolean; duration?: number | null; tracks: { id: number; title: string; track?: number | null; disc?: number | null; duration?: number | null; artist?: string | null; url: string }[] }>(`/api/music/albums/${id}/offline?a=${encodeURIComponent(audioCaps())}`);
+  if (!a?.tracks?.length) throw new ApiError(t('Albumet har inga låtar.'));
+  if (my !== scope || find(key)) return false;
+  list = [...list, core.albumEntry(a)];
+  emit(); persist(true);
+  if (a.cover !== false) saveArt(my, key, `${session.server}/api/music/cover/${id}?w=300${session.imgToken ? '&t=' + session.imgToken : ''}`);
   pump();
   return true;
 }
@@ -338,6 +356,16 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
     if (e.files.some((f) => !byId.get(f.id!))) throw new ApiError(t('Boken har ändrats på servern – ta bort den och ladda ner igen.'), 409);
     updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
     for (let i = 0; i < e.files.length; i++) await fetchFile(my, e.key, i, byId.get(e.files[i].id!)!, 0);
+    finish(my, e.key, []);
+    return 'done';
+  }
+  if (e.kind === 'album') {
+    // Nya länkar per låt varje gång (tokenen gäller ett dygn); en låt som tagits bort på servern gör albumet ändrat
+    const a = await api<{ tracks: { id: number; url: string }[] }>(`/api/music/albums/${e.id}/offline?a=${encodeURIComponent(audioCaps())}`);
+    const byId = new Map((a.tracks || []).map((x) => [x.id, x.url]));
+    if (e.files.some((f) => !f.done && !byId.get(f.id!))) throw new ApiError(t('Albumet har ändrats på servern – ta bort det och ladda ner igen.'), 409);
+    updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
+    for (let i = 0; i < e.files.length; i++) if (!e.files[i].done) await fetchFile(my, e.key, i, byId.get(e.files[i].id!)!, 0);
     finish(my, e.key, []);
     return 'done';
   }
@@ -481,6 +509,15 @@ export function localEpisode(id: number): { entry: DlEntry; uri: string; art: st
   } catch { return null; }
 }
 export const nextLocalEpisode = (e: DlEntry) => core.nextLocalEpisode(list, e);
+/** Den nedladdade låten som lokal adress (albumets fil), annars null – musikspelaren spelar den i stället för strömmen */
+export function localTrack(id: number): string | null {
+  if (!supported || !scope) return null;
+  const hit = core.trackFile(list, id);
+  if (!hit) return null;
+  try { const f = new File(dirOf(scope), hit.file.name); return f.exists ? f.uri : null; } catch { return null; }
+}
+/** Omslaget för ett album som fil (nedladdat), annars null */
+export const localAlbumArt = (id: number) => localArt('album', id);
 
 // ---------- positioner ----------
 /** Sparar positionen för en nedladdad titel. sent = servern fick den redan; annars skickas den med at när nätet finns */
@@ -507,10 +544,34 @@ export async function syncPending() {
       if (status === 0 || status === 401) { gone = true; break; } // inget nät eller inte inloggad: nästa gång
       updateIn(my, e.key, (x) => core.ackSent(x, sent, status));
     }
+    if (!gone && scope === my) await syncListens(my);
     if (!gone && scope === my) await syncScreen(my);
   } finally { syncing = false; }
 }
 export const pendingCount = () => core.pendingCount(list);
+/** Lyssningar som väntar på att lämnas in */
+export const listenCount = () => listens.length;
+
+// ---------- lyssningar på nedladdad musik ----------
+/** En låt startade utan kontakt med servern (/played gick inte fram): lämnas in med sin starttid när nätet är tillbaka */
+export function queueListen(id: number, at = Date.now()) {
+  if (!scope) return;
+  const n = core.addListen(listens, id, Math.floor(at / 1000));
+  if (n !== listens) { listens = n; emit(); persist(); }
+}
+async function syncListens(my: string) {
+  for (let round = 0; round < 20; round++) {
+    const req = core.listenRequest(listens);
+    if (!req) return;
+    let status = 0;
+    try { await api(req.path, { method: 'POST', body: req.body, timeout: 10000 }); status = 200; } catch (err: any) { status = err?.status || 0; }
+    if (scope !== my) return;
+    const before = listens.length;
+    listens = core.ackListens(listens, req.body.plays, status);
+    if (listens.length === before) return; // inte fram (inget nät, äldre server): nästa gång
+    emit(); persist(true);
+  }
+}
 
 // ---------- skärmtid ----------
 /** Senaste status från servern (GET /api/screentime eller screenTime i framstegssvaret). Väntar tid utan nät skickas den. */

@@ -42,17 +42,23 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ### 2. Ladda ner musik i apparna
 
-- **Vad:** apparna laddar ner filmer, avsnitt, ljudböcker och poddar men inte musik: Android-appen har bara slagen bok
-  och podd (`AudioDownloadCore.kt`, `OfflineAudio.kt`), Expo-appen `'movie' | 'episode' | 'book'` (`Kind` i
-  `apps/expo/src/offlinecore.ts`) och iPhone-appen böcker och poddar (`OfflineAudio.swift`). Servern har redan
-  `GET /api/music/albums/:aid/offline` (spår med egna mediatoken, kräver rätten att ladda ner) som webbens offline
-  använder (`web/js/offline.js`).
+- **Vad:** Expo-appen laddar ner album sedan 2026-12-01 (*Ladda ner albumet* på albumsidan, *Musik* i Nedladdat,
+  `kind: 'album'` i `apps/expo/src/offlinecore.ts`): låtarna spelas från filen i den vanliga kön (`trackUrl` i
+  `music.ts`), utan nät hoppar kön till nästa nedladdade låt, lyssningar utan nät lämnas in med det nya
+  `POST /api/music/plays` (egen tid, inga dubbletter) och skärmtiden räknas som ljud i telefonen
+  (`test/expo-music-offline.test.js`; inte provat på en riktig telefon). Kvar: Android-appen har bara bok och podd
+  (`AudioDownloadCore.kt`, `OfflineAudio.kt`) och iPhone-appen böcker och poddar (`OfflineAudio.swift`). Spellistor går
+  inte att ladda ner i någon app: servern har bara `GET /api/music/albums/:aid/offline` (spår med egna mediatoken,
+  kräver rätten att ladda ner), ingen motsvarighet för spellistor – `/api/music/tracks/:tid/play` kontrollerar inte
+  rätten att ladda ner.
 - **Varför:** musik i bilen och på resan utan nät är det Plexamp är mest omtyckt för; i dag måste familjen ta en
   Subsonic-app för det.
 - **Filer:** `apps/automotive/app/src/main/java/net/braxhn/tv/AudioDownloadCore.kt`, `OfflineAudio.kt`,
-  `MusicService.kt` (spela nedladdat), sedan `apps/expo/src/offlinecore.ts` och `apps/apple/Shared/OfflineAudio.swift`.
+  `MusicService.kt` (spela nedladdat), sedan `apps/apple/Shared/OfflineAudio.swift`; förebilden är Expo-appens
+  `apps/expo/src/offlinecore.ts` (`albumEntry`, `trackFile`, `nextLocalIndex`, `addListen`) och `music.ts`.
 - **Klart när:** ett album (och gärna en spellista) går att ladda ner i Android-appen och spelas utan nät, även i bilen,
-  med kärntest som `AudioDownloadCoreTest.kt`; Expo- och iPhone-appen följer efter i egna steg.
+  med kärntest som `AudioDownloadCoreTest.kt`, och sedan i iPhone-appen. Lyssningar utan nät lämnas in med
+  `POST /api/music/plays`, som Expo-appen gör.
 
 ### 3. Låttexter i apparna
 

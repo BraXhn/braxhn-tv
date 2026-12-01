@@ -1,6 +1,17 @@
 # Ändringar
 
 ## Ej utgiven
+- **Expo-appen laddar ner musik.** Albumsidan har *Ladda ner albumet*, och Nedladdat en del *Musik* med albumen (omslag,
+  antal låtar, storlek, spela och ta bort). Låtarna hämtas med `GET /api/music/albums/:id/offline` (rätten att ladda
+  ner, ett ljudformat telefonen spelar, nya länkar per låt vid varje försök) och får ändelse efter innehållet som
+  böckerna. En nedladdad låt spelas från telefonen i den vanliga musikspelaren och kön, var den än startas och även med
+  nät – också medan resten av albumet laddas ner. Utan nät hoppar kön över låtar som inte är nedladdade, och finns ingen
+  kvar säger appen det. Lyssningar utan nät sparas med tiden låten startade och lämnas in när servern svarar, med det
+  nya `POST /api/music/plays` (räknas som `/played` men med egen tid och utan "spelas nu", samma lyssning två gånger
+  räknas en gång), så att de syns i historiken och hos ListenBrainz/Last.fm. Skärmtiden för nedladdad musik räknas som
+  ljud i telefonen (servern räknar musik medan strömmen hämtas, en fil hämtas inte) och spelaren pausar när tiden är
+  slut. Spellistor går inte att ladda ner än: servern har ingen väg för det. `test/expo-music-offline.test.js` och
+  `test/scrobble.test.js`. Inte provat på en riktig telefon.
 - **En titel vars fil saknas ger ett begripligt fel i stället för *Internt fel*.** Titelsidan för en film eller ett
   avsnitt utan sökväg gav 500 (`path.basename` på `null`), och uppspelningen, originalfilen och HLS-strömmarna likaså.
   Nu visas titelsidan (`file` är `null`), och uppspelning ger 404 med *Filen finns inte längre – kör en ny skanning av

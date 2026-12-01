@@ -248,7 +248,7 @@ const EN: Record<string, string> = {
   "Ingen kontakt med servern – kontrollera nätet och tryck Spela igen.": "No contact with the server – check the connection and tap Play again.",
   "Ingen kontakt med servern. Det här finns på telefonen och spelas utan nät.": "No contact with the server. This is on the phone and plays without a connection.",
   "Ingen server är vald.": "No server is selected.",
-  "Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt, en ljudbok eller ett poddavsnitt när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.": "Nothing downloaded yet. Tap Download on a movie, an episode, an audiobook or a podcast episode when you have a connection – then you can watch and listen here without one, for example when travelling.",
+  "Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt, ett album, en ljudbok eller ett poddavsnitt när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.": "Nothing downloaded yet. Tap Download on a movie, an episode, an album, an audiobook or a podcast episode when you have a connection – then you can watch and listen here without one, for example when travelling.",
   "Inget spelas just nu.": "Nothing is playing right now.",
   "Inloggningen gäller inte längre – logga in igen.": "The sign-in is no longer valid – sign in again.",
   "Inloggningen misslyckades": "Sign-in failed",
@@ -417,5 +417,13 @@ const EN: Record<string, string> = {
   "Ta bort från Fortsätt lyssna": "Remove from Continue listening",
   "Borttagen från Fortsätt lyssna": "Removed from Continue listening",
   "Ångra": "Undo",
+  // Nedladdad musik (components/download.tsx, screens/Downloads.tsx, offline.ts, music.ts)
+  "Ladda ner albumet": "Download the album",
+  "Albumet har inga låtar.": "The album has no songs.",
+  "Albumet har ändrats på servern – ta bort det och ladda ner igen.": "The album has changed on the server – remove it and download it again.",
+  "Albumet gick inte att spela": "The album could not be played",
+  "En lyssning skickas till servern när nätet är tillbaka.": "One play will be sent to the server when the connection is back.",
+  "{n} lyssningar skickas till servern när nätet är tillbaka.": "{n} plays will be sent to the server when the connection is back.",
+  "Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.": "No contact with the server – only downloaded songs play without a connection.",
 };
 export default EN;
