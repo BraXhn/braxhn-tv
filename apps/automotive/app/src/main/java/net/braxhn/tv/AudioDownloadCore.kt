@@ -11,10 +11,12 @@ import kotlin.math.max
 /**
  * En ljudfil i en nedladdning: offset = var i boken filen börjar (sekunder), name = filens namn i profilens mapp.
  * done = filen är hämtad (false medan nedladdningen pågår; poster från äldre appversioner saknar fältet och är klara).
- * Album: id = låtens id, och title/artist/track/disc behövs för kön utan nät (MusicOfflineCore.kt).
+ * Album: id = låtens id, och title/artist/track/disc behövs för kön utan nät (MusicOfflineCore.kt). tries = försök som
+ * misslyckats, missing = låten gick inte att hämta (albumet är delvis nedladdat, AlbumFetch i MusicOfflineCore.kt).
  */
 @Serializable data class AudioFile(val id: Int, val offset: Double = 0.0, val duration: Double = 0.0, val name: String,
-    val done: Boolean = true, val title: String? = null, val artist: String? = null, val track: Int? = null, val disc: Int? = null)
+    val done: Boolean = true, val title: String? = null, val artist: String? = null, val track: Int? = null, val disc: Int? = null,
+    val tries: Int = 0, val missing: Boolean = false)
 
 /**
  * En nedladdad bok, ett poddavsnitt eller ett album. kind = ProgressQueue.BOOK eller POD (samma slag som kön med

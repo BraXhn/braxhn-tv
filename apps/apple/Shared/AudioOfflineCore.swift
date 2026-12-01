@@ -11,6 +11,8 @@ import Foundation
 /// En ljudfil i en nedladdning: offset = var i boken filen börjar (sekunder), name = filens namn i profilens mapp
 /// (Downloads/<server>-<profil>/<key>.<n>.<ändelse>; tom tills filen är hämtad). Ett albums fil är en låt: id = låtens
 /// id, och titel, artist, nummer, skiva och ljudnivå följer med så att kön kan spelas utan nät (saknas för böcker och poddar).
+/// tries = försök som misslyckats och missing = låten gick inte att hämta (albumet är delvis nedladdat, AlbumFetch i
+/// MusicOfflineCore.swift); valfria, så att äldre audio.json avkodas.
 struct AudioFile: Codable, Equatable, Hashable {
     let id: Int
     var offset: Double = 0
@@ -22,6 +24,8 @@ struct AudioFile: Codable, Equatable, Hashable {
     var disc: Int? = nil
     var gain: Double? = nil
     var peak: Double? = nil
+    var tries: Int? = nil
+    var missing: Bool? = nil
 }
 
 /// En nedladdad bok, ett nedladdat poddavsnitt eller ett album. kind = ProgressQueue.book eller .pod (samma slag som kön

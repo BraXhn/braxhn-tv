@@ -75,6 +75,54 @@ final class MusicOfflineCoreTests: XCTestCase {
         XCTAssertNil(MusicLocal.fileName([pod], trackId: 31), "ett poddavsnitt med samma id är ingen låt")
     }
 
+    // Ett album där en låt inte går att hämta tar inte bort de andra (OfflineAudio.swift fileFailed/relink/settle). Samma
+    // fall som Expo-appen (trackFailed, trackGone, albumTodo, retryAlbum) och Android-appen (delvisNedladdatAlbum).
+    func testDelvisNedladdatAlbum() {
+        XCTAssertEqual(AlbumFetch.tries, 3)
+        var r = MusicDownload.plan(album())!.record
+        XCTAssertEqual(AlbumFetch.todo(r), [0, 1])
+        r = AlbumFetch.failed(r, 0)
+        XCTAssertEqual(r.files[0].tries, 1)
+        XCTAssertNotEqual(r.files[0].missing, true)
+        XCTAssertEqual(AlbumFetch.todo(r), [0, 1], "ett försök till")
+        r = AlbumFetch.failed(AlbumFetch.failed(r, 0), 0)
+        XCTAssertEqual(r.files[0].missing, true, "efter tre försök saknas låten")
+        XCTAssertEqual(AlbumFetch.todo(r), [1])
+        r = MusicDownload.withNames(r, ["", "a3.1.mp3"])
+        XCTAssertEqual(AlbumFetch.failed(r, 1).files[1], r.files[1], "en klar låt ändras inte")
+        XCTAssertEqual(AlbumFetch.todo(r), [])
+        XCTAssertTrue(AlbumFetch.partial(r))
+        XCTAssertEqual(AlbumFetch.doneCount(r), 1)
+        XCTAssertEqual(AlbumFetch.kept(r).map(\.id), [32], "den saknade låten har ingen fil")
+        // Den saknade låten spelas inte från en fil (strömmas med nät, hoppas över utan)
+        XCTAssertNil(MusicLocal.fileName([r], trackId: 31))
+        XCTAssertEqual(MusicLocal.fileName([r], trackId: 32), "a3.1.mp3")
+        // Försök igen: de saknade hämtas igen från början, de klara ligger kvar
+        let again = AlbumFetch.retry(r)
+        XCTAssertEqual(AlbumFetch.todo(again), [0])
+        XCTAssertNil(again.files[0].missing)
+        XCTAssertNil(again.files[0].tries)
+        XCTAssertEqual(again.files[1].name, "a3.1.mp3")
+        XCTAssertFalse(AlbumFetch.partial(again))
+        // Borta från servern: saknas direkt; länkarna för de låtar som finns kvar
+        let p = MusicDownload.plan(album())!.record
+        let a = OfflineAlbum(id: 3, title: "Isola", artist: nil, year: nil, cover: nil, duration: nil, tracks: [
+            OfflineAlbumTrack(id: 32, title: "747", track: 2, disc: 1, duration: 200, artist: nil, gain: nil, peak: nil, url: "/ny")])
+        XCTAssertEqual(AlbumFetch.links(a, p, [0, 1]), [1: "/ny"])
+        XCTAssertEqual(AlbumFetch.gone(p, 0).files[0].missing, true)
+        // Böckerna: alla filer behövs och de har inga saknade
+        let book = AudioRecord(kind: ProgressQueue.book, id: 1, title: "B", files: [AudioFile(id: 5, name: "b1.0.mp3"), AudioFile(id: 6, name: "b1.1.mp3")])
+        XCTAssertEqual(AlbumFetch.kept(book).count, 2)
+        XCTAssertFalse(AlbumFetch.partial(book))
+        XCTAssertEqual(AlbumFetch.retry(book), book)
+        // Sparas och läses tillbaka; en post från en äldre version saknar fälten och är inte delvis
+        let back = try? JSONDecoder().decode(AudioRecord.self, from: JSONEncoder().encode(r))
+        XCTAssertEqual(back, r)
+        let old = try? JSONDecoder().decode(AudioRecord.self, from: Data(#"{"kind":"album","id":3,"title":"V","duration":0,"size":0,"art":false,"files":[{"id":31,"offset":0,"duration":0,"name":"a3.0.mp3"}]}"#.utf8))
+        XCTAssertNotNil(old)
+        XCTAssertFalse(old.map(AlbumFetch.partial) ?? true)
+    }
+
     func testKonUtanNatNastaNedladdadeLat() {
         let ok: (Int) -> Bool = { $0 == 2 }
         XCTAssertEqual(MusicLocal.nextIndex([1, 2, 3], from: 0, isLocal: ok), 1)

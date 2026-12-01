@@ -1,6 +1,23 @@
 # Ändringar
 
 ## Ej utgiven
+- **Ett album som bara delvis gick att ladda ner finns kvar (iPhone, Android och Expo).** I iPhone-appen tog en låt som
+  misslyckades bort hela albumet, även låtar som redan spelades från fil, och avslutades appen medan albumet laddades
+  ner försvann de klara låtarna efter omstarten. I Android-appen tog en låt som misslyckades i nedladdningshanteraren
+  också bort allt, och i Expo-appen stannade albumet med ett fel (en låt som tagits bort på servern stoppade det helt).
+  Nu tar en låt som inte går att hämta inte bort de andra: den försöks igen med nya länkar ur
+  `GET /api/music/albums/:aid/offline` (låtens token är kortlivad) högst tre gånger och räknas sedan som saknad, och en
+  låt som inte finns på servern längre saknas direkt. Albumet blir klart med de låtar som finns och visas i Nedladdat
+  som *Delvis nedladdat: 9 av 10 låtar* med *Försök igen*, som hämtar bara de saknade (albumet och de klara låtarna ligger
+  kvar under tiden). Saknade låtar strömmas med nät och hoppas över utan. Gick ingen låt alls att hämta tas albumet bort
+  (iPhone, Android) eller stannar med *Försök igen* (Expo). Avslutas iPhone-appen mitt i ett album finns de klara
+  låtarna kvar och resten får nya länkar när appen startar (utan nät: när servern svarar igen); Android och Expo
+  fortsatte redan. Böckerna är oförändrade: en bok behöver alla filer. Reglerna är desamma i alla tre (`AlbumFetch` i
+  `MusicOfflineCore.swift` och `MusicOfflineCore.kt`, `trackFailed`/`retryAlbum` i `offlinecore.ts`) och provas med
+  XCTest (`testDelvisNedladdatAlbum`), JVM (`delvisNedladdatAlbum`) och Node (`test/expo-music-offline.test.js` kör
+  nedladdningen med låtsade filer: före ändringen kom den tredje låten aldrig efter att den andra misslyckats).
+  Swift-koden och Android-appen är inte byggda här (bara Android-delarna mot låtsade Android-klasser), och inget är
+  provat på en enhet.
 - **Windows-appens inbyggda spelare frågar *Tittar du fortfarande?*.** Förut startade nästa avsnitt i mpv hur länge som
   helst: webben räknade inte de automatiska starterna där och såg inga tangenter eller musrörelser i spelarens fönster.
   Nu räknas nästa avsnitt som startar av sig självt (när avsnittet tar slut, och när kortets nedräkning under

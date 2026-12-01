@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import * as off from '../offline';
-import { albumTracks, fmtSize, isVideo, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
+import { albumTracks, fmtSize, isPartial, isVideo, partialText, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
 import { fmtDur } from '../api';
 import { downloadState } from '../lengthcore';
 import { playBook, playEpisode, playTracks } from '../music';
@@ -118,7 +118,7 @@ function Art({ e }: { e: DlEntry }) {
 
 function DoneRow({ e, onPlay }: { e: DlEntry; onPlay: () => void }) {
   // Tid kvar som på titelsidan (lengthcore.ts), eller sedd/utläst/lyssnat
-  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, e.kind === 'album' ? tn(e.files.length, '{n} låt', '{n} låtar') : '', fmtDur(e.duration), e.kind === 'album' ? '' : downloadState(e), fmtSize(e.size)].filter(Boolean);
+  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, e.kind === 'album' && !isPartial(e) ? tn(e.files.length, '{n} låt', '{n} låtar') : '', fmtDur(e.duration), e.kind === 'album' ? '' : downloadState(e), fmtSize(e.size)].filter(Boolean);
   return (
     <Pressable onPress={onPlay} onLongPress={() => askRemove(e)} style={({ pressed }) => [st.row, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={t('Spela {title}', { title: e.title })} accessibilityHint={t('Håll inne för att ta bort')}>
       <Art e={e} />
@@ -126,6 +126,9 @@ function DoneRow({ e, onPlay }: { e: DlEntry; onPlay: () => void }) {
         <Text style={st.t} numberOfLines={2}>{e.title}</Text>
         <Text style={st.s} numberOfLines={2}>{facts.join(' · ')}</Text>
         {e.pending ? <Text style={st.s}>{t('Positionen skickas när nätet är tillbaka')}</Text> : null}
+        {/* Albumet laddades bara delvis ner: de låtar som finns spelas, resten strömmas med nät eller hämtas med Försök igen */}
+        {isPartial(e) ? <Text style={[st.s, { color: C.warn }]}>{partialText(e)}</Text> : null}
+        {isPartial(e) ? <Button small icon="refresh" label={t('Försök igen')} style={{ alignSelf: 'flex-start' }} onPress={() => off.retryAlbum(e.key)} /> : null}
       </View>
       <Ionicons name="play-circle" size={32} color={C.accent} />
       <Pressable onPress={() => askRemove(e)} hitSlop={8} style={st.trash} accessibilityRole="button" accessibilityLabel={t('Ta bort {v}', { v: e.title })}>

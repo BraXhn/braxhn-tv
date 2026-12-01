@@ -238,6 +238,14 @@ Kräver att kontot och profilen får ladda ner (rätten ställs in i webbgränss
   servern svarar (`POST /api/music/plays`), så att den syns i historiken, de smarta listorna och hos ListenBrainz/Last.fm
   med rätt tid. Nedladdat visar hur många som väntar. Spellistor går inte att ladda ner än (servern saknar en väg för
   det, som `/api/music/albums/:id/offline` för album).
+- **Delvis nedladdat album:** en låt som inte går att hämta tar inte bort de andra. Den försöks igen med nya länkar
+  (låtens token är kortlivad) högst tre gånger och räknas sedan som saknad; en låt som tagits bort på servern saknas
+  direkt. Albumet blir klart med de låtar som finns och står i Nedladdat som *Delvis nedladdat: 9 av 10 låtar* med
+  *Försök igen* (även på albumsidan), som hämtar bara de saknade. Saknade låtar strömmas med nät och hoppas över utan.
+  Gick ingen låt alls att hämta stannar albumet med *Försök igen*. Inget nät, ett nej från servern (403) eller full
+  telefon stoppar albumet som förut, och de klara låtarna ligger kvar. Stängs appen mitt i fortsätter albumet när servern
+  svarar igen. Reglerna: `trackFault`, `trackFailed`, `trackGone`, `albumTodo` och `retryAlbum` i `offlinecore.ts`
+  (testade i `test/expo-music-offline.test.js`).
 - **Var du är:** med nät skickas positionen till servern som vanligt. Utan nät sparas den i telefonen och skickas med
   tidpunkten (`at`) när servern svarar igen – en senare position från en annan enhet vinner. Nedladdat visar hur många
   som väntar. Ett poddavsnitt med under 45 sekunder kvar räknas som lyssnat och en bok med under 30 sekunder (eller 2 %)

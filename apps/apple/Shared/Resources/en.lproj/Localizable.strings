@@ -374,5 +374,7 @@
 "Inget spelas just nu." = "Nothing is playing right now.";
 "Ladda ner albumet" = "Download album";
 "Albumet har inga låtar att ladda ner." = "The album has no songs to download.";
+"Delvis nedladdat: %lld av %lld låtar" = "Partly downloaded: %lld of %lld songs";
+"Ingen låt i %@ gick att ladda ner. Försök igen senare." = "No song in %@ could be downloaded. Try again later.";
 "Ingen kontakt med servern – spelar nästa nedladdade låt." = "No contact with the server – playing the next downloaded song.";
 "Ingen kontakt med servern – bara nedladdade låtar spelas utan nät." = "No contact with the server – only downloaded songs play offline.";

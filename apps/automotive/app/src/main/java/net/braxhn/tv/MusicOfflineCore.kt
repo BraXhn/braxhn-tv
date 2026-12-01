@@ -46,6 +46,51 @@ object MusicFiles {
         else r.files.map { f -> LocalTrack(f.id, f.title ?: "", f.artist ?: r.author, r.id, r.title, f.track, f.duration, r.art) }
 }
 
+/**
+ * Album som bara delvis gick att ladda ner. En bok behöver alla sina filer, ett album inte: en låt som inte går att hämta
+ * tar inte bort de andra. Den försöks igen med nya länkar (GET /api/music/albums/:id/offline, tokenen är kortlivad) högst
+ * TRIES gånger och markeras sedan som saknad (AudioFile.missing). Albumet blir klart med de låtar som finns – "delvis
+ * nedladdat" – och Försök igen hämtar de saknade. Samma regler som Expo-appen (offlinecore.ts trackFailed, trackGone,
+ * albumTodo, retryAlbum) och iPhone-appen (AlbumFetch i MusicOfflineCore.swift). Nedladdningen sköter OfflineAudio.kt.
+ */
+object AlbumFetch {
+    const val TRIES = 3
+
+    private fun change(r: AudioRecord, i: Int, f: (AudioFile) -> AudioFile) =
+        r.copy(files = r.files.mapIndexed { j, x -> if (j == i && !x.done) f(x) else x })
+
+    /** Låten i gick inte att hämta: ett försök till räknas, och efter TRIES är den saknad */
+    fun failed(r: AudioRecord, i: Int): AudioRecord = change(r, i) { it.copy(tries = it.tries + 1, missing = it.tries + 1 >= TRIES) }
+
+    /** Låten i finns inte längre på servern: saknad direkt */
+    fun gone(r: AudioRecord, i: Int): AudioRecord = change(r, i) { it.copy(missing = true) }
+
+    /** Låtarna som ska hämtas (inte klara och inte saknade), som index i r.files */
+    fun todo(r: AudioRecord): List<Int> = r.files.indices.filter { !r.files[it].done && !r.files[it].missing }
+
+    /** Albumet är klart men några låtar saknas */
+    fun partial(r: AudioRecord) = r.kind == MusicKind.ALBUM && r.files.any { it.missing && !it.done }
+
+    /** Hur många låtar som finns på enheten */
+    fun doneCount(r: AudioRecord) = r.files.count { it.done }
+
+    /** Filerna som ska finnas på enheten för en klar post (en saknad låt har ingen fil; böckerna: alla) */
+    fun kept(r: AudioRecord): List<AudioFile> = r.files.filterNot { it.missing && !it.done }
+
+    /**
+     * De nya länkarna för låtarna idx ur GET /api/music/albums/:id/offline: index → adress. En låt som inte finns i svaret
+     * har tagits bort på servern och saknas (gone).
+     */
+    fun links(a: OfflineAlbum, r: AudioRecord, idx: List<Int>): Map<Int, String> {
+        val byId = a.tracks.associate { it.id to it.url }
+        return idx.mapNotNull { i -> r.files.getOrNull(i)?.let { f -> byId[f.id]?.let { i to it } } }.toMap()
+    }
+
+    /** Försök igen för ett delvis nedladdat album: de saknade låtarna hämtas igen från början, de klara ligger kvar */
+    fun retry(r: AudioRecord): AudioRecord =
+        if (!partial(r)) r else r.copy(files = r.files.map { if (it.done) it else it.copy(missing = false, tries = 0) })
+}
+
 object MusicQueue {
     /**
      * Utan nät: nästa låt i kön från from (from själv först) som finns på enheten, så att en blandad kö spelar det som är

@@ -140,11 +140,12 @@ test('nedladdningen: bara med rätten att ladda ner, per server och profil, boke
   // En bok blir nedladdad först när alla filer är klara; ingen som väntar = filen tas bort
   const done = fn(audio, 'fileDone');
   assert.match(done, /guard var p = pending\[pid\], p\.names\.indices\.contains\(t\.index\) else \{\s*try\? FileManager\.default\.removeItem/);
-  assert.match(done, /if p\.names\.allSatisfy\(\{ !\$0\.isEmpty \}\)/);
-  assert.match(fn(audio, 'complete'), /r\.files\.allSatisfy/);
-  // Samma som Android: en fil som inte går att ladda ner tar bort hela boken
-  assert.match(fn(audio, 'fileFailed'), /drop\(p\)/);
-  assert.match(ktAudio, /if \(status == DownloadManager\.STATUS_FAILED\) throw/);
+  assert.match(done, /settle\(pid\)/);
+  assert.match(fn(audio, 'settle'), /let done = p\.record\.isAlbum \? AlbumFetch\.todo\(p\.record\)\.isEmpty : p\.names\.allSatisfy \{ !\$0\.isEmpty \}/);
+  assert.match(fn(audio, 'complete'), /let k = AlbumFetch\.kept\(r\)[\s\S]*k\.allSatisfy/, 'en bok: alla filer (kept = alla)');
+  // Samma som Android: en fil som inte går att ladda ner tar bort hela boken (ett album bara låten: apple-music-offline)
+  assert.match(fn(audio, 'fileFailed'), /guard p\.record\.isAlbum else \{[\s\S]*drop\(p\)\s*return\s*\}/);
+  assert.match(ktAudio, /if \(status == DownloadManager\.STATUS_FAILED\) \{\s*if \(!album\) throw/);
 });
 
 test('när servern svarar: utan rätten tas allt bort, och böcker/avsnitt som profilen inte får ha (403/404)', () => {

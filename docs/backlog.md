@@ -34,7 +34,9 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
   och utan nedräkning sista minuten.
 - Låttexter: karaokeläget med ordtider finns bara i webben (servern skickar `words`, apparna läser dem inte).
 - Musik: spellistor går inte att ladda ner (ingen `/offline` för spellistor på servern).
-- iPhone-appen: en låt som misslyckas i nedladdningen tar bort hela albumet (`fileFailed`/`drop` i `OfflineAudio.swift`).
+- ~~iPhone-appen: en låt som misslyckas i nedladdningen tar bort hela albumet (`fileFailed`/`drop` i `OfflineAudio.swift`).~~
+  Klart (`team/album-delvis-2026-12-01`): i alla tre apparna försöks låten igen med nya länkar och saknas sedan, och
+  albumet blir *delvis nedladdat* med *Försök igen*; en avslutad app behåller de klara låtarna (iPhone: `findLost`).
 - Server: säkerhetskopian kl. 03 (`VACUUM INTO` i `activity.js` `backupNow`) körs synkront och stoppar händelseslingan
   medan den kopierar.
 - En servermodul som importeras utan `CONFIG_DIR` utanför `node --test` uppgraderar `/config` tyst (skyddet i

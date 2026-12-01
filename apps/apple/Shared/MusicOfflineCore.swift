@@ -83,6 +83,63 @@ enum MusicDownload {
     }
 }
 
+/// Album som bara delvis gick att ladda ner. En bok behöver alla sina filer, ett album inte: en låt som inte går att hämta
+/// tar inte bort de andra. Den försöks igen med nya länkar (GET /api/music/albums/:id/offline, tokenen är kortlivad) högst
+/// `tries` gånger och markeras sedan som saknad (AudioFile.missing). Albumet blir klart med de låtar som finns – "delvis
+/// nedladdat" – och Försök igen hämtar de saknade. En låt är klar när den har ett filnamn. Samma regler som Expo-appen
+/// (offlinecore.ts trackFailed, trackGone, albumTodo, retryAlbum) och Android-appen (AlbumFetch i MusicOfflineCore.kt).
+enum AlbumFetch {
+    static let tries = 3
+
+    private static func change(_ r: AudioRecord, _ i: Int, _ f: (inout AudioFile) -> Void) -> AudioRecord {
+        guard r.files.indices.contains(i), r.files[i].name.isEmpty else { return r }
+        var o = r
+        f(&o.files[i])
+        return o
+    }
+
+    /// Låten i gick inte att hämta: ett försök till räknas, och efter `tries` är den saknad
+    static func failed(_ r: AudioRecord, _ i: Int) -> AudioRecord {
+        change(r, i) { f in
+            let n = (f.tries ?? 0) + 1
+            f.tries = n
+            f.missing = n >= tries
+        }
+    }
+
+    /// Låten i finns inte längre på servern: saknad direkt
+    static func gone(_ r: AudioRecord, _ i: Int) -> AudioRecord { change(r, i) { $0.missing = true } }
+
+    /// Låtarna som ska hämtas (inte klara och inte saknade), som index i r.files
+    static func todo(_ r: AudioRecord) -> [Int] { r.files.indices.filter { r.files[$0].name.isEmpty && r.files[$0].missing != true } }
+
+    /// Albumet är klart men några låtar saknas
+    static func partial(_ r: AudioRecord) -> Bool { r.isAlbum && r.files.contains { $0.missing == true && $0.name.isEmpty } }
+
+    /// Hur många låtar som finns på enheten
+    static func doneCount(_ r: AudioRecord) -> Int { r.files.filter { !$0.name.isEmpty }.count }
+
+    /// Filerna som ska finnas på enheten för en klar post (en saknad låt har ingen fil; böckerna: alla)
+    static func kept(_ r: AudioRecord) -> [AudioFile] { r.files.filter { !($0.missing == true && $0.name.isEmpty) } }
+
+    /// De nya länkarna för låtarna idx: index → adress. En låt som inte finns i svaret har tagits bort på servern (gone).
+    static func links(_ a: OfflineAlbum, _ r: AudioRecord, _ idx: [Int]) -> [Int: String] {
+        var byId: [Int: String] = [:]
+        for t in a.tracks ?? [] where byId[t.id] == nil { byId[t.id] = t.url }
+        var out: [Int: String] = [:]
+        for i in idx where r.files.indices.contains(i) { if let u = byId[r.files[i].id] { out[i] = u } }
+        return out
+    }
+
+    /// Försök igen för ett delvis nedladdat album: de saknade låtarna hämtas igen från början, de klara ligger kvar
+    static func retry(_ r: AudioRecord) -> AudioRecord {
+        guard partial(r) else { return r }
+        var o = r
+        for i in o.files.indices where o.files[i].name.isEmpty { o.files[i].missing = nil; o.files[i].tries = nil }
+        return o
+    }
+}
+
 enum MusicLocal {
     /// Filens namn för en låt: i ett nedladdat album, eller en klar låt i ett album som fortfarande laddas ner. Bara
     /// album räknas (ett poddavsnitt med samma id är ingen låt). nil = inte nedladdad.

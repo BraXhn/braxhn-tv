@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Nedladdning av en bok eller ett avsnitt som pågår (sparas, så att filerna som blir klara efter en omstart av appen
-/// hamnar rätt). names[n] = filens namn när den är hämtad ("" = inte än).
+/// Nedladdning av en bok, ett avsnitt eller ett album som pågår (sparas, så att filerna som blir klara efter en omstart av
+/// appen hamnar rätt). names[n] = filens namn när den är hämtad ("" = inte än). Ett albums record.files har också namnen,
+/// försöken och de saknade låtarna (AlbumFetch).
 struct AudioPending: Codable {
     let scope: String
     var record: AudioRecord
@@ -16,6 +17,9 @@ struct AudioPending: Codable {
 /// albumen med GET /api/music/albums/:id/offline (en fil per låt, kräver rätten att ladda ner). Filerna går i filmernas
 /// bakgrundssession (märkningen AudioTag) och spelas av SpokenPlayer (Listen.swift) respektive MusicPlayer (Music.swift)
 /// utan nät; en låt spelas från filen så fort den är klar, även medan resten av albumet laddas ner (localTrack).
+/// En bok behöver alla filer: misslyckas en tas boken bort. Ett album inte: en låt som misslyckas försöks igen med en ny
+/// länk och saknas efter AlbumFetch.tries försök, och albumet blir delvis nedladdat (Försök igen i Nedladdat). Avslutas
+/// appen medan ett album laddas ner finns de klara låtarna kvar och resten får nya länkar (findLost).
 /// Reglerna står i AudioOfflineCore.swift och MusicOfflineCore.swift; samma som Android-appens OfflineAudio.kt och
 /// Expo-appens offline.ts.
 @MainActor
@@ -43,16 +47,24 @@ final class AudioDownloads: ObservableObject {
     private var preparing: Set<String> = []
     private var checked: [String: Date] = [:]
     private var checking = false
+    /// Appens modell (inloggningen): nya länkar för ett albums låtar hämtas med den
+    private weak var model: AppModel?
+    /// Albumens låtar som väntar på en ny länk (AudioPending.id → index): inget nät, eller en annan profil är inloggad
+    private var waiting: [String: Set<Int>] = [:]
+    /// Album vars länkar hämtas just nu
+    private var relinking: Set<String> = []
 
     private init() {
         if let d = UserDefaults.standard.data(forKey: "audio.pending"), let p = try? JSONDecoder().decode([AudioPending].self, from: d) {
             pending = Dictionary(p.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            // Sparat av en äldre version: albumets klara låtar fanns bara i names
+            for (k, v) in pending where v.record.isAlbum { pending[k]?.record = MusicDownload.withNames(v.record, v.names) }
         }
-        // En nedladdning vars uppgifter inte finns kvar (appen avslutades medan den pågick) tas bort efter en stund,
-        // när systemet hunnit lämna över det som blev klart under tiden
+        // En nedladdning vars uppgifter inte finns kvar (appen avslutades medan den pågick): en bok tas bort, ett album
+        // fortsätter med nya länkar – efter en stund, när systemet hunnit lämna över det som blev klart under tiden
         Task { [weak self] in
             try? await Task.sleep(nanoseconds: 15_000_000_000)
-            self?.dropLost()
+            self?.findLost()
         }
     }
 
@@ -65,8 +77,10 @@ final class AudioDownloads: ObservableObject {
         guard let d = try? Data(contentsOf: listURL(sc)) else { return [] }
         return (try? JSONDecoder().decode([AudioRecord].self, from: d)) ?? []
     }
+    /// Alla filer finns (ett delvis nedladdat album: låtarna som inte saknas, minst en)
     private func complete(_ sc: String, _ r: AudioRecord) -> Bool {
-        !r.files.isEmpty && r.files.allSatisfy { !$0.name.isEmpty && FileManager.default.fileExists(atPath: downloadFolder(sc).appendingPathComponent($0.name).path) }
+        let k = AlbumFetch.kept(r)
+        return !k.isEmpty && k.allSatisfy { !$0.name.isEmpty && FileManager.default.fileExists(atPath: downloadFolder(sc).appendingPathComponent($0.name).path) }
     }
     private func loadList(_ sc: String) -> [AudioRecord] { rawList(sc).filter { complete(sc, $0) } }
     private func saveList(_ sc: String, _ list: [AudioRecord]) {
@@ -90,6 +104,7 @@ final class AudioDownloads: ObservableObject {
     // MARK: Vilken profil som visas
 
     func open(model: AppModel) {
+        self.model = model
         let sc = LoginPrint.scope(server: model.server, token: model.token)
         // En annan profil: den förras nedladdade bok slutar spela (positionen skulle annars sparas hos den nya)
         if let old = scope, old != sc { SpokenPlayer.shared.stopLocal(saving: false) }
@@ -109,7 +124,8 @@ final class AudioDownloads: ObservableObject {
             for id in preparing where id.hasPrefix(sc + "|") { a[String(id.dropFirst(sc.count + 1))] = 0 }
             for p in pending.values where p.scope == sc {
                 let b = bytes[p.id] ?? [:]
-                let parts = p.names.indices.map { i -> (Int64, Int64) in
+                // En saknad låt räknas inte
+                let parts = p.names.indices.filter { !(p.record.files.indices.contains($0) && p.record.files[$0].missing == true) }.map { i -> (Int64, Int64) in
                     if !p.names[i].isEmpty { return (p.sizes[i], max(1, p.sizes[i])) }
                     return b[i] ?? (0, -1)
                 }
@@ -156,10 +172,11 @@ final class AudioDownloads: ObservableObject {
 
     // MARK: För musikspelaren
 
-    /// Album som laddas ner just nu för profilen som är inloggad, med de låtar som redan är klara
+    /// Album som laddas ner just nu för profilen som är inloggad, med de låtar som redan är klara (inte de som redan finns
+    /// i listan och får Försök igen)
     func partialAlbums() -> [AudioRecord] {
         guard let sc = scope else { return [] }
-        return pending.values.filter { $0.scope == sc && $0.record.isAlbum }
+        return pending.values.filter { p in p.scope == sc && p.record.isAlbum && !records.contains { $0.key == p.record.key } }
             .sorted { $0.record.title < $1.record.title }
             .map { MusicDownload.withNames($0.record, $0.names) }
     }
@@ -272,38 +289,106 @@ final class AudioDownloads: ObservableObject {
         }
         p.names[t.index] = name
         p.sizes[t.index] = size
+        if p.record.files.indices.contains(t.index) { p.record.files[t.index].name = name }
         bytes[pid]?[t.index] = nil
-        if p.names.allSatisfy({ !$0.isEmpty }) {
-            var r = p.record
-            for i in r.files.indices where p.names.indices.contains(i) { r.files[i].name = p.names[i] }
-            r.size = p.sizes.reduce(0, +)
-            saveList(p.scope, rawList(p.scope).filter { $0.key != r.key } + [r])
-            pending[pid] = nil
-            bytes[pid] = nil
-            savePending()
-            reload()
-        } else {
-            pending[pid] = p
-            savePending()
-            publish()
+        pending[pid] = p
+        savePending()
+        settle(pid)
+    }
+
+    /// Klart? En bok när alla filer är hämtade, ett album när varje låt är hämtad eller saknas: då hamnar det i profilens
+    /// lista (ett album delvis nedladdat). Ett album där ingen låt gick att hämta tas bort, med ett besked.
+    private func settle(_ pid: String) {
+        guard let p = pending[pid] else { return }
+        let done = p.record.isAlbum ? AlbumFetch.todo(p.record).isEmpty : p.names.allSatisfy { !$0.isEmpty }
+        guard done else { publish(); return }
+        if p.record.isAlbum && AlbumFetch.doneCount(p.record) == 0 {
+            if p.scope == scope { lastError = String(format: L("Ingen låt i %@ gick att ladda ner. Försök igen senare."), p.record.title) }
+            drop(p)
+            return
+        }
+        var r = p.record
+        for i in r.files.indices where p.names.indices.contains(i) { r.files[i].name = p.names[i] }
+        r.size = p.sizes.reduce(0, +)
+        saveList(p.scope, rawList(p.scope).filter { $0.key != r.key } + [r])
+        pending[pid] = nil
+        bytes[pid] = nil
+        waiting[pid] = nil
+        savePending()
+        reload()
+    }
+
+    /// En fil gick inte att ladda ner. En bok tas bort helt (den behöver alla filer, som Android-appen), med beskedet om
+    /// det inte var appen själv som avbröt. Ett albums låt försöks igen med en ny länk och saknas efter AlbumFetch.tries
+    /// försök – de andra låtarna finns kvar.
+    func fileFailed(_ tag: String, message: String?) {
+        guard let t = AudioTag.parse(tag) else { return }
+        let pid = t.scope + "|" + t.key
+        guard var p = pending[pid] else { return }
+        guard p.record.isAlbum else {
+            if let m = message, p.scope == scope { lastError = String(format: L("%@ gick inte att ladda ner: %@"), p.record.title, m) }
+            drop(p)
+            return
+        }
+        bytes[pid]?[t.index] = nil
+        p.record = AlbumFetch.failed(p.record, t.index)
+        pending[pid] = p
+        savePending()
+        if AlbumFetch.todo(p.record).contains(t.index) { relink(pid, [t.index]) } else { settle(pid) }
+    }
+
+    /// Nya länkar för albumets låtar idx (GET /api/music/albums/:id/offline, tokenen är kortlivad) och nya uppgifter för
+    /// dem. En låt som inte finns på servern längre saknas. Inget nät, eller en annan profil är inloggad: låtarna väntar
+    /// tills servern svarar för profilen (online). Ett annat fel från servern räknas som ett försök.
+    private func relink(_ pid: String, _ idx: [Int]) {
+        guard let p = pending[pid] else { return }
+        var all = waiting[pid] ?? []
+        all.formUnion(idx)
+        guard !all.isEmpty else { return }
+        guard let model, scope == p.scope, !relinking.contains(pid) else { waiting[pid] = all; return }
+        waiting[pid] = nil
+        relinking.insert(pid)
+        let want = all.sorted()
+        Task {
+            do {
+                let a: OfflineAlbum = try await model.get("/api/music/albums/\(p.record.id)/offline", [URLQueryItem(name: "a", value: AudioDownloads.caps)])
+                relinking.remove(pid)
+                guard var q = pending[pid] else { return }
+                let links = AlbumFetch.links(a, q.record, want)
+                for i in want where links[i] == nil { q.record = AlbumFetch.gone(q.record, i) }
+                pending[pid] = q
+                savePending()
+                for (i, u) in links {
+                    guard let url = model.savedAbsolute(u) else { continue }
+                    let task = Downloads.shared.session.downloadTask(with: url)
+                    task.taskDescription = AudioTag.make(key: q.record.key, index: i, scope: q.scope)
+                    task.resume()
+                }
+                settle(pid)
+                if let w = waiting[pid], !w.isEmpty { relink(pid, []) } // misslyckades under tiden
+            } catch {
+                relinking.remove(pid)
+                guard var q = pending[pid] else { return }
+                if (error as? APIError)?.status ?? 0 != 0 { for i in want { q.record = AlbumFetch.failed(q.record, i) } }
+                pending[pid] = q
+                savePending()
+                let left = Set(AlbumFetch.todo(q.record)).intersection(want)
+                if !left.isEmpty { waiting[pid, default: []].formUnion(left) }
+                settle(pid)
+            }
         }
     }
 
-    /// En fil gick inte att ladda ner: hela boken tas bort (som Android-appen), med beskedet om det inte var appen själv
-    /// som avbröt
-    func fileFailed(_ tag: String, message: String?) {
-        guard let t = AudioTag.parse(tag), let p = pending[t.scope + "|" + t.key] else { return }
-        if let m = message, p.scope == scope { lastError = String(format: L("%@ gick inte att ladda ner: %@"), p.record.title, m) }
-        drop(p)
-    }
-
-    /// Glömmer en pågående nedladdning: uppgifterna avbryts och filerna som hunnit bli klara tas bort
+    /// Glömmer en pågående nedladdning: uppgifterna avbryts och filerna som hunnit bli klara tas bort (inte de som ett
+    /// album i listan redan har, när Försök igen avbryts)
     private func drop(_ p: AudioPending) {
         pending[p.id] = nil
         bytes[p.id] = nil
+        waiting[p.id] = nil
         savePending()
         let folder = downloadFolder(p.scope)
-        for n in p.names where !n.isEmpty { try? FileManager.default.removeItem(at: folder.appendingPathComponent(n)) }
+        let listed = Set(rawList(p.scope).first(where: { $0.key == p.record.key })?.files.map(\.name) ?? [])
+        for n in p.names where !n.isEmpty && !listed.contains(n) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(n)) }
         if !rawList(p.scope).contains(where: { $0.key == p.record.key }) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(p.record.artName)) }
         let key = p.record.key, sc = p.scope
         Downloads.shared.session.getAllTasks { all in
@@ -312,16 +397,44 @@ final class AudioDownloads: ObservableObject {
         publish()
     }
 
-    /// Nedladdningar vars uppgifter inte finns i bakgrundssessionen längre
-    private func dropLost() {
+    /// Nedladdningar vars uppgifter inte finns i bakgrundssessionen längre (appen avslutades): en bok tas bort, ett albums
+    /// låtar utan uppgift får nya länkar (utan att räknas som ett försök) och de klara ligger kvar
+    private func findLost() {
         guard !pending.isEmpty else { return }
         Downloads.shared.session.getAllTasks { all in
-            let live = Set(all.filter { $0.state == .running || $0.state == .suspended }.compactMap { AudioTag.parse($0.taskDescription).map { $0.scope + "|" + $0.key } })
+            let tags = all.filter { $0.state == .running || $0.state == .suspended }.compactMap { AudioTag.parse($0.taskDescription) }
+            let live = Set(tags.map { $0.scope + "|" + $0.key })
+            let liveFiles = Set(tags.map { $0.scope + "|" + $0.key + "|" + String($0.index) })
             Task { @MainActor in
                 let s = AudioDownloads.shared
-                for p in Array(s.pending.values) where !live.contains(p.id) && p.names.contains(where: { $0.isEmpty }) { s.drop(p) }
+                for p in Array(s.pending.values) {
+                    if p.record.isAlbum {
+                        let lost = AlbumFetch.todo(p.record).filter { !liveFiles.contains(p.id + "|" + String($0)) }
+                        if !lost.isEmpty { s.relink(p.id, lost) } else { s.settle(p.id) }
+                    } else if !live.contains(p.id) && p.names.contains(where: { $0.isEmpty }) { s.drop(p) }
+                }
             }
         }
+    }
+
+    /// Försök igen för ett delvis nedladdat album: de saknade låtarna hämtas med nya länkar. Albumet ligger kvar i listan
+    /// under tiden, och de klara låtarna spelas som förut.
+    func retryAlbum(_ r: AudioRecord) {
+        guard let sc = scope, AlbumFetch.partial(r) else { return }
+        guard model?.user?.canDownload != false else { lastError = L("Ditt konto får inte ladda ner."); return }
+        let pid = sc + "|" + r.key
+        guard pending[pid] == nil else { return }
+        let next = AlbumFetch.retry(r)
+        let folder = downloadFolder(sc)
+        let sizes = next.files.map { f -> Int64 in
+            guard !f.name.isEmpty else { return 0 }
+            return ((try? FileManager.default.attributesOfItem(atPath: folder.appendingPathComponent(f.name).path))?[.size] as? NSNumber)?.int64Value ?? 0
+        }
+        lastError = nil
+        pending[pid] = AudioPending(scope: sc, record: next, names: next.files.map(\.name), sizes: sizes)
+        savePending()
+        publish()
+        relink(pid, AlbumFetch.todo(next))
     }
 
     // MARK: Ta bort
@@ -371,6 +484,7 @@ final class AudioDownloads: ObservableObject {
     /// Servern svarar (AppModel.user satt): får kontot inte ladda ner längre tas allt bort, och böcker/avsnitt som
     /// profilen inte får ha längre (403/404) tas bort – högst var sjätte timme (som filmerna, DownloadAccess)
     func online(model: AppModel) async {
+        self.model = model
         guard let sc = scope, let user = model.user else { return }
         if DownloadAccess.removeAll(canDownload: user.canDownload ?? true, count: records.count + pending.values.filter({ $0.scope == sc }).count) {
             for p in Array(pending.values) where p.scope == sc { drop(p) }
@@ -379,6 +493,8 @@ final class AudioDownloads: ObservableObject {
             lastError = L("Nedladdningarna togs bort eftersom profilen inte får ladda ner längre.")
             return
         }
+        // Albumens låtar som väntade på nät (eller på profilen) får sina länkar
+        for pid in Array(waiting.keys) where pending[pid]?.scope == sc { relink(pid, []) }
         let now = Date()
         guard !checking, DownloadAccess.due(last: checked[sc], now: now) else { return }
         checking = true

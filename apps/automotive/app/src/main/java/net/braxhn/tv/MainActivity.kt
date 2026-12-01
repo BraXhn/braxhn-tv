@@ -700,6 +700,7 @@ fun DownloadRow(item: MediaItem) {
 fun DownloadsList(push: (Screen) -> Unit) {
     val records by Downloads.records.collectAsState()
     val audio by AudioDownloads.records.collectAsState()
+    val audioActive by AudioDownloads.active.collectAsState()
     val notice by Downloads.notice.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -729,7 +730,14 @@ fun DownloadsList(push: (Screen) -> Unit) {
                     val what = tr(when (r.kind) { ProgressQueue.BOOK -> R.string.audiobook; MusicKind.ALBUM -> R.string.music_album; else -> R.string.podcast })
                     Text(listOfNotNull(if (album) what else null, r.author ?: if (album) null else what, "${r.size / 1_000_000} MB").joinToString(" · "),
                         color = Color.Gray, fontSize = 13.sp)
+                    // Albumet laddades bara delvis ner: låtarna som finns spelas, resten strömmas med nät eller hämtas med Försök igen
+                    if (AlbumFetch.partial(r)) {
+                        val p = audioActive[r.key]
+                        Text(if (p != null) tr(R.string.album_downloading, Math.round(p * 100)) else tr(R.string.album_partial, AlbumFetch.doneCount(r), r.files.size),
+                            color = Color(0xFFFFB454), fontSize = 13.sp)
+                    }
                 }
+                if (AlbumFetch.partial(r) && audioActive[r.key] == null) TextButton(onClick = { AudioDownloads.retryAlbum(r) }) { Text(tr(R.string.retry)) }
                 // Ett album spelas från första låten, med hela albumet i kön
                 TextButton(onClick = { scope.launch {
                     if (album) AudioRemote.playAlbum(context, r)

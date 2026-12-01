@@ -148,6 +148,14 @@ Musik laddas ner per album med *Ladda ner albumet* på samma plats när en låt 
   - **Filändelse:** filerna laddas ner som `a<album>.<n>.audio` och får rätt ändelse (`.mp3`, `.flac`, `.m4a`, `.opus`
     …) efter filens första byte, i andra hand svarets Content-Type – som Expo-appen. Detsamma gäller nya nedladdningar
     av ljudböcker och poddavsnitt; äldre nedladdningar behåller `.audio` (ExoPlayer känner igen formatet ändå).
+  - **Delvis nedladdat:** en låt som systemets nedladdningshanterare inte får hem tar inte bort albumet (en bok gör det
+    fortfarande – den behöver alla filer). Låten försöks igen med en ny länk ur `/api/music/albums/:aid/offline`
+    (tokenen är kortlivad) högst tre gånger och saknas sedan; en låt som inte finns på servern längre saknas direkt.
+    Albumet blir klart med de låtar som finns och står under *Inställningar → Nedladdat för offline* som *Delvis
+    nedladdat: 9 av 10 låtar* med *Försök igen*. Gick ingen låt att hämta tas albumet bort. Avslutas appen fortsätter
+    nedladdningshanteraren, och bevakningen tar vid när appen startar; en låt som väntade på en ny länk får den då.
+    Reglerna: `AlbumFetch` i `MusicOfflineCore.kt` (JVM-test `delvisNedladdatAlbum`), appen: `poll`, `relink` och
+    `retryAlbum` i `OfflineAudio.kt`.
   - Spellistor går inte att ladda ner: servern har bara albumets `/offline`.
 - **Ett anrop åt gången:** utan nät tar varje försök upp till 15 s. Spelaren startar inget nytt framstegsanrop medan
   ett pågår (tiden räknas med i nästa), och ljudspelaren lägger positionen direkt i kön då.

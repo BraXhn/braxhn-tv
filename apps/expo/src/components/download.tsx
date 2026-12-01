@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { Ionicons } from '@expo/vector-icons';
 import { C, R } from '../theme';
 import * as off from '../offline';
-import { fmtSize, keyOf, progressOf, qualityLabel, qualityOptions, type DlEntry } from '../offlinecore';
+import { fmtSize, isPartial, keyOf, progressOf, qualityLabel, qualityOptions, type DlEntry } from '../offlinecore';
 import { Button } from './ui';
 import { t, tn } from '../i18n';
 
@@ -36,6 +36,7 @@ export function EntryActions({ e, small = true }: { e: DlEntry; small?: boolean 
       {e.state === 'queued' || e.state === 'preparing' || e.state === 'downloading' ? <Button small={small} icon="pause" label={t('Pausa')} onPress={() => off.pause(e.key)} /> : null}
       {e.state === 'paused' ? <Button small={small} icon="play" label={t('Fortsätt')} onPress={() => off.resume(e.key)} /> : null}
       {e.state === 'error' ? <Button small={small} icon="refresh" label={t('Försök igen')} onPress={() => off.resume(e.key)} /> : null}
+      {isPartial(e) ? <Button small={small} icon="refresh" label={t('Försök igen')} onPress={() => off.retryAlbum(e.key)} /> : null}
       <Button small={small} kind="danger" icon={e.state === 'done' ? 'trash-outline' : 'close'} label={e.state === 'done' ? t('Ta bort') : t('Avbryt')} onPress={() => askRemove(e)} />
     </View>
   );

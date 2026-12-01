@@ -61,7 +61,7 @@ test('MusicOfflineCore.swift är en ren kärna (bara Foundation) och provas med 
   const tests = read('apps', 'apple', 'Tests', 'MusicOfflineCoreTests.swift');
   assert.match(tests, /final class MusicOfflineCoreTests: XCTestCase/);
   for (const f of ['testAlbumetEnFilPerLatMedEgenNyckel', 'testLatensFilBaraKlaraAvenUnderNedladdning', 'testKonUtanNatNastaNedladdadeLat',
-    'testLyssningarUtanNat', 'testLyssningarHogst60DygnGamla', 'testSkarmtidenForNedladdadMusik']) assert.match(tests, new RegExp(`func ${f}\\(\\)`));
+    'testLyssningarUtanNat', 'testLyssningarHogst60DygnGamla', 'testSkarmtidenForNedladdadMusik', 'testDelvisNedladdatAlbum']) assert.match(tests, new RegExp(`func ${f}\\(\\)`));
 });
 
 test('albumet: egen nyckel och märkning, en fil per låt (högst 500) med låtens uppgifter, som Expo-appens albumEntry', () => {
@@ -96,10 +96,54 @@ test('låtens fil: bara klara filer i album, även medan resten av albumet ladda
   const lt = fn(audio, 'localTrack');
   assert.match(lt, /MusicLocal\.fileName\(albums \+ partialAlbums\(\), trackId: id\)/);
   assert.match(lt, /FileManager\.default\.fileExists\(atPath: u\.path\)/);
-  assert.match(fn(audio, 'partialAlbums'), /\$0\.scope == sc && \$0\.record\.isAlbum/);
+  assert.match(fn(audio, 'partialAlbums'), /p\.scope == sc && p\.record\.isAlbum && !records\.contains \{ \$0\.key == p\.record\.key \}/, 'ett album i listan (Försök igen) visas en gång');
   assert.match(fn(audio, 'partialAlbums'), /MusicDownload\.withNames\(\$0\.record, \$0\.names\)/);
   // Filerna får ändelse efter svarets typ (AudioExt) – samma väg som böckerna
   assert.match(fn(off, 'audioFinished'), /let name = AudioExt\.name\(key: a\.key, index: a\.index, mime: task\.response\?\.mimeType\)/);
+});
+
+test('en låt som misslyckas tar inte bort albumet: ny länk, tre försök, sedan delvis nedladdat med Försök igen (Expo: trackFailed, retryAlbum)', () => {
+  const af = block(core, 'enum AlbumFetch');
+  assert.match(af, /static let tries = 3\b/);
+  assert.match(expo, /export const ALBUM_TRIES = 3;/);
+  assert.match(fn(af, 'failed'), /let n = \(f\.tries \?\? 0\) \+ 1\s*f\.tries = n\s*f\.missing = n >= tries/);
+  assert.match(fn(af, 'todo'), /r\.files\[\$0\]\.name\.isEmpty && r\.files\[\$0\]\.missing != true/);
+  // Valfria fält: äldre audio.json avkodas
+  const f = block(audioCore, 'struct AudioFile');
+  assert.match(f, /var tries: Int\? = nil/); assert.match(f, /var missing: Bool\? = nil/);
+  // Appen: bara boken tas bort helt; albumets låt får en ny länk eller saknas
+  const ff = fn(audio, 'fileFailed');
+  assert.match(ff, /guard p\.record\.isAlbum else \{/);
+  assert.match(ff, /p\.record = AlbumFetch\.failed\(p\.record, t\.index\)/);
+  assert.match(ff, /if AlbumFetch\.todo\(p\.record\)\.contains\(t\.index\) \{ relink\(pid, \[t\.index\]\) \} else \{ settle\(pid\) \}/);
+  const rl = fn(audio, 'relink');
+  assert.match(rl, /model\.get\("\/api\/music\/albums\/\\\(p\.record\.id\)\/offline", \[URLQueryItem\(name: "a", value: AudioDownloads\.caps\)\]\)/, 'nya länkar (kortlivad token)');
+  assert.match(rl, /guard let model, scope == p\.scope, !relinking\.contains\(pid\) else \{ waiting\[pid\] = all; return \}/, 'bara med profilens egen token');
+  assert.match(rl, /for i in want where links\[i\] == nil \{ q\.record = AlbumFetch\.gone\(q\.record, i\) \}/);
+  assert.match(fn(audio, 'online'), /for pid in Array\(waiting\.keys\) where pending\[pid\]\?\.scope == sc \{ relink\(pid, \[\]\) \}/, 'låtar som väntade på nät');
+  const se = fn(audio, 'settle');
+  assert.match(se, /if p\.record\.isAlbum && AlbumFetch\.doneCount\(p\.record\) == 0 \{/, 'inget alls: tas bort med ett besked');
+  assert.match(fn(audio, 'complete'), /AlbumFetch\.kept\(r\)/, 'en saknad låt har ingen fil');
+  // Ett avbrutet Försök igen tar inte bort låtarna som albumet i listan redan har
+  assert.match(fn(audio, 'drop'), /for n in p\.names where !n\.isEmpty && !listed\.contains\(n\)/);
+  // Nedladdat: delvis nedladdat och Försök igen
+  assert.match(fn(audio, 'retryAlbum'), /relink\(pid, AlbumFetch\.todo\(next\)\)/);
+  assert.match(off, /onRetry: \{ audio\.retryAlbum\(r\) \}/);
+  const row = block(glue, 'struct AlbumDownloadRow');
+  assert.match(row, /let partial = progress == nil && AlbumFetch\.partial\(record\)/);
+  assert.match(row, /Text\("Delvis nedladdat: \\\(AlbumFetch\.doneCount\(record\)\) av \\\(tracks\.count\) låtar"\)/);
+  assert.match(row, /if partial, let onRetry \{\s*Button\("Försök igen", action: onRetry\)\.buttonStyle\(\.borderless\)/);
+  for (const k of ['Delvis nedladdat: %lld av %lld låtar', 'Ingen låt i %@ gick att ladda ner. Försök igen senare.']) assert.ok(strings.includes(`"${k}" = "`), `engelsk text saknas: ${k}`);
+});
+
+test('appen avslutas mitt i ett album: de klara låtarna finns kvar och resten får nya länkar (findLost)', () => {
+  const fl = fn(audio, 'findLost');
+  assert.match(fl, /if p\.record\.isAlbum \{\s*let lost = AlbumFetch\.todo\(p\.record\)\.filter \{ !liveFiles\.contains/);
+  assert.match(fl, /if !lost\.isEmpty \{ s\.relink\(p\.id, lost\) \} else \{ s\.settle\(p\.id\) \}/);
+  assert.match(fl, /else if !live\.contains\(p\.id\) && p\.names\.contains\(where: \{ \$0\.isEmpty \}\) \{ s\.drop\(p\) \}/, 'en bok tas bort som förut');
+  assert.ok(!/dropLost/.test(audio), 'inget tar bort ett album för att appen avslutades');
+  // Ett album som sparats av en äldre version: de klara låtarna i record.files
+  assert.match(audio, /for \(k, v\) in pending where v\.record\.isAlbum \{ pending\[k\]\?\.record = MusicDownload\.withNames\(v\.record, v\.names\) \}/);
 });
 
 test('nedladdningen: GET /api/music/albums/:id/offline med enhetens ljudformat, omslaget sparas och kontrollen mot servern', () => {
@@ -123,7 +167,7 @@ test('albumsidan har Ladda ner albumet (bara iPhone/iPad, bara med rätten) och 
   const dv = off.slice(off.indexOf('struct DownloadsView'));
   assert.match(dv, /Section\("Ljudböcker och poddar"\) \{\s*ForEach\(audio\.spoken/);
   assert.match(dv, /let albums = audio\.albums \+ audio\.partialAlbums\(\)/);
-  assert.match(dv, /Section\("Musik"\) \{\s*ForEach\(albums, id: \\\.key\) \{ r in AlbumDownloadRow\(record: r, progress:/);
+  assert.match(dv, /Section\("Musik"\) \{[\s\S]{0,120}ForEach\(albums, id: \\\.key\) \{ r in\s*AlbumDownloadRow\(record: r, progress:/);
   assert.match(dv, /for r in list \{ audio\.remove\(r\) \}/);
   assert.match(listen, /ForEach\(dl\.spoken, id: \\\.key\) \{ AudioDownloadRow\(record: \$0\) \}/, 'Lyssna visar inte albumen');
   // Raden spelar albumet i musikspelarens kö

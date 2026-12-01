@@ -140,7 +140,7 @@ export function openScope(serverId: string, user: { id: number; name: string; ki
   let renamed = false;
   list = list.filter((e) => e && e.key && Array.isArray(e.files)).map(core.afterRestart)
     .map((e) => { const n = fixAudioNames(d, e); if (n !== e) renamed = true; return n; });
-  list = list.filter((e) => e.state !== 'done' || e.files.every((f) => { try { return new File(d, f.name).exists; } catch { return false; } }));
+  list = list.filter((e) => e.state !== 'done' || core.keptFiles(e).every((f) => { try { return new File(d, f.name).exists; } catch { return false; } }));
   emit();
   if (renamed) persist(true);
 }
@@ -359,16 +359,7 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
     finish(my, e.key, []);
     return 'done';
   }
-  if (e.kind === 'album') {
-    // Nya länkar per låt varje gång (tokenen gäller ett dygn); en låt som tagits bort på servern gör albumet ändrat
-    const a = await api<{ tracks: { id: number; url: string }[] }>(`/api/music/albums/${e.id}/offline?a=${encodeURIComponent(audioCaps())}`);
-    const byId = new Map((a.tracks || []).map((x) => [x.id, x.url]));
-    if (e.files.some((f) => !f.done && !byId.get(f.id!))) throw new ApiError(t('Albumet har ändrats på servern – ta bort det och ladda ner igen.'), 409);
-    updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
-    for (let i = 0; i < e.files.length; i++) if (!e.files[i].done) await fetchFile(my, e.key, i, byId.get(e.files[i].id!)!, 0);
-    finish(my, e.key, []);
-    return 'done';
-  }
+  if (e.kind === 'album') return workAlbum(e, my);
   if (e.kind === 'podcast') {
     // En ny play-adress varje gång (tokenen gäller ett dygn): fortsätter med Range från filens längd på Android
     const r = await api<{ url: string }>(`/api/podcasts/episodes/${e.id}/play`);
@@ -396,6 +387,41 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
   finish(my, e.key, subs);
   return 'done';
 }
+/**
+ * Ett album, låt för låt. Varje varv hämtar nya länkar (tokenen är kortlivad). En låt som inte går att hämta tar inte
+ * bort de andra: den försöks igen nästa varv, högst core.ALBUM_TRIES gånger, och saknas sedan; en låt som inte finns på
+ * servern längre saknas direkt. Albumet blir klart med de låtar som finns (delvis nedladdat, Försök igen i Nedladdat).
+ * Inget nät eller ett nej från servern stoppar hela albumet som förut – de klara låtarna ligger kvar.
+ */
+async function workAlbum(e: DlEntry, my: string): Promise<'done'> {
+  for (let round = 0; ; round++) {
+    const cur0 = find(e.key);
+    if (!cur0 || scope !== my) throw abortErr();
+    const todo = core.albumTodo(cur0);
+    if (!todo.length) break;
+    if (round) await sleep(timing.wait);
+    const a = await api<{ tracks: { id: number; url: string }[] }>(`/api/music/albums/${e.id}/offline?a=${encodeURIComponent(audioCaps())}`);
+    const byId = new Map((a.tracks || []).map((x) => [x.id, x.url]));
+    updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
+    for (const i of todo) {
+      const url = byId.get(cur0.files[i].id!);
+      if (!url) { updateIn(my, e.key, (x) => core.trackGone(x, i)); continue; }
+      try { await fetchFile(my, e.key, i, url, 0); }
+      catch (err: any) {
+        if (err?.name === 'AbortError' || scope !== my || !find(e.key)) throw err;
+        const status = err instanceof ApiError ? err.status : core.httpStatusOf(msgOf(err));
+        if (core.trackFault(status, msgOf(err)) !== 'track') throw err;
+        updateIn(my, e.key, (x) => core.trackFailed(x, i));
+      }
+    }
+  }
+  const last = find(e.key);
+  if (last && !core.doneTracks(last)) throw new ApiError(t('Ingen låt gick att ladda ner – tryck Försök igen.'), 500);
+  finish(my, e.key, []);
+  return 'done';
+}
+/** Försök igen för ett delvis nedladdat album: de saknade låtarna hämtas igen */
+export function retryAlbum(key: string) { updateIn(scope, key, core.retryAlbum); pump(); }
 function finish(my: string, key: string, subs: DlSub[]) {
   updateIn(my, key, (x) => {
     const size = x.files.reduce((s, f) => s + (f.size || 0), 0);

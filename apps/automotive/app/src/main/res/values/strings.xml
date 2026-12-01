@@ -314,6 +314,8 @@
     <string name="album_downloaded">Album downloaded</string>
     <string name="music_album">Album</string>
     <string name="dl_album_no_tracks">The album has no songs.</string>
+    <string name="album_none_downloaded">No song could be downloaded. Try again later.</string>
+    <string name="album_partial">Partly downloaded: %1$d of %2$d songs</string>
     <string name="music_offline_only_downloaded">No connection to the server – only downloaded songs play offline.</string>
     <string name="downloads_removed_no_right">Your downloads were removed: this account isn\'t allowed to download anymore.</string>
     <string name="downloads_removed_access">Removed from Downloaded: %1$s. This profile can\'t watch them anymore, or they\'re no longer on the server.</string>

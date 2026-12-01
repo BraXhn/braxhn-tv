@@ -144,22 +144,120 @@ test('offline.ts: albumet laddas ner låt för låt, filerna får ändelse efter
   assert.ok(off.localTrack(31));
 });
 
-test('offline.ts: ett album som ändrats på servern stoppar med ett tydligt fel', { skip }, async () => {
-  const realAlbum = ALBUM.tracks;
+test('delvis nedladdat album: regler (offlinecore.ts trackFault, trackFailed, trackGone, albumTodo, retryAlbum)', { skip }, () => {
+  assert.equal(c.ALBUM_TRIES, 3);
+  assert.equal(c.trackFault(0), 'net', 'inget svar: vänta på nätet');
+  assert.equal(c.trackFault(403), 'stop', 'servern nekar: hela albumet stannar');
+  assert.equal(c.trackFault(0, 'ENOSPC: no space left'), 'stop', 'telefonen full');
+  assert.equal(c.trackFault(507), 'stop');
+  for (const s of [401, 404, 410, 500, 502]) assert.equal(c.trackFault(s), 'track', `HTTP ${s} gäller bara låten`);
+  let e = { ...c.albumEntry(ALBUM), state: 'downloading' };
+  assert.deepEqual(c.albumTodo(e), [0, 1]);
+  e = c.trackFailed(e, 0);
+  assert.deepEqual([e.files[0].tries, e.files[0].missing], [1, false], 'ett försök till');
+  assert.deepEqual(c.albumTodo(e), [0, 1]);
+  e = c.trackFailed(c.trackFailed(e, 0), 0);
+  assert.deepEqual([e.files[0].tries, e.files[0].missing], [3, true], 'efter tre försök saknas låten');
+  assert.deepEqual(c.albumTodo(e), [1]);
+  e = { ...e, files: e.files.map((f, i) => (i === 1 ? { ...f, done: true, size: 9 } : f)) };
+  assert.deepEqual(c.trackFailed(e, 1).files[1], e.files[1], 'en klar låt ändras inte');
+  assert.deepEqual(c.albumTodo(e), []);
+  assert.equal(c.isPartial(e), false, 'inte klart än');
+  const done = { ...e, state: 'done' };
+  assert.equal(c.isPartial(done), true);
+  assert.equal(c.doneTracks(done), 1);
+  assert.equal(c.progressOf({ ...done, size: 9 }).text, 'Delvis nedladdat: 1 av 2 låtar · 1 MB', 'visas så i Nedladdat och på albumsidan');
+  assert.deepEqual(c.keptFiles(done).map((f) => f.id), [32], 'den saknade låten har ingen fil');
+  assert.deepEqual(c.keptFiles(c.bookEntry({ id: 1, title: 'B', files: [{ id: 5, url: 'x' }] })).length, 1, 'böckerna oförändrade');
+  // Försök igen: de saknade hämtas igen från början, de klara ligger kvar
+  const again = c.retryAlbum(done);
+  assert.equal(again.state, 'queued');
+  assert.deepEqual(again.files.map((f) => [!!f.done, !!f.missing, f.tries || 0]), [[false, false, 0], [true, false, 0]]);
+  assert.deepEqual(c.albumTodo(again), [0]);
+  assert.equal(c.retryAlbum({ ...done, files: done.files.map((f) => ({ ...f, missing: false, done: true })) }).state, 'done', 'ett helt album ändras inte');
+  assert.equal(c.resumeEntry({ ...e, state: 'error', error: 'x' }).files[0].missing, false, 'Försök igen efter fel nollställer de saknade');
+  assert.equal(c.trackGone({ ...c.albumEntry(ALBUM), state: 'downloading' }, 1).files[1].missing, true, 'borta från servern: saknas direkt');
+});
+
+test('offline.ts: en låt som inte går att hämta tar inte bort de andra – nya länkar, tre försök, sedan delvis nedladdat', { skip }, async () => {
+  let n = 0;
+  const TR = [{ id: 51, title: 'Ett', track: 1, duration: 100 }, { id: 52, title: 'Två', track: 2, duration: 100 }, { id: 53, title: 'Tre', track: 3, duration: 100 }];
   F.fsState.api = async (p, o) => {
-    if (p.startsWith('/api/music/albums/4/offline')) return { id: 4, title: 'B', tracks: realAlbum.map((t) => ({ ...t, id: t.id + 100, url: '/x?t=1' })) };
+    if (p.startsWith('/api/music/albums/5/offline')) { n++; return { id: 5, title: 'Fem', artist: 'K', tracks: TR.map((t) => ({ ...t, url: `/api/music/tracks/${t.id}/stream?t=tok${n}` })) }; }
     return routes(p, o);
   };
+  await off.downloadAlbum(5);
+  (await until(() => lastTask('a5.0.audio'), 'första låten')).finish(100, ID3);
+  const t2 = await until(() => lastTask('a5.1.audio'), 'andra låten');
+  t2.fail('response has status 404'); // låten går inte att hämta
+  (await until(() => lastTask('a5.2.audio'), 'tredje låten trots att andra misslyckades')).finish(100, ID3);
+  // Försök två och tre, varje gång med en ny länk
+  const urls = [t2.url];
+  for (let k = 0; k < 2; k++) {
+    const t = await until(() => lastTask('a5.1.audio'), 'nytt försök');
+    urls.push(t.url);
+    t.fail('response has status 500');
+  }
+  assert.equal(new Set(urls).size, 3, 'nya länkar för varje försök: ' + urls.join(', '));
+  await until(() => entry('a5').state === 'done', 'klart med de låtar som finns');
+  const e = entry('a5');
+  assert.equal(c.isPartial(e), true, 'delvis nedladdat');
+  assert.deepEqual(e.files.map((f) => [!!f.done, !!f.missing]), [[true, false], [false, true], [true, false]]);
+  assert.ok(off.localTrack(51) && off.localTrack(53), 'de klara låtarna finns kvar och spelas från filen');
+  assert.equal(off.localTrack(52), null);
+  assert.equal(e.size, 200);
+  // Finns kvar efter omstart av appen (den saknade låten har ingen fil)
+  off.closeScope(); off.openScope('srvM', { id: 1, name: 'Anna' });
+  assert.equal(c.isPartial(entry('a5')), true, 'delvis nedladdat även efter omstart');
+  // Försök igen: bara den saknade låten hämtas
+  const before = F.fsState.tasks.length;
+  off.retryAlbum('a5');
+  (await until(() => lastTask('a5.1.audio'), 'den saknade låten igen')).finish(100, ID3);
+  await until(() => entry('a5').state === 'done' && !c.isPartial(entry('a5')), 'helt nedladdat');
+  assert.deepEqual(F.fsState.tasks.slice(before).map((t) => t.file.name), ['a5.1.audio'], 'de klara hämtas inte igen');
+  await off.remove('a5');
+  F.fsState.api = routes;
+});
+
+test('offline.ts: en låt som tagits bort på servern saknas, resten laddas ner; ingen låt alls ger ett fel med Försök igen', { skip }, async () => {
+  let tracks = ALBUM.tracks.map((t) => ({ ...t, id: t.id + 100 }));
+  F.fsState.api = async (p, o) => (p.startsWith('/api/music/albums/4/offline') ? { id: 4, title: 'B', tracks: tracks.map((t) => ({ ...t, url: '/x?t=' + t.id })) } : routes(p, o));
   await off.downloadAlbum(4);
-  const t = await until(() => lastTask('a4.0.audio'));
-  t.fail('response has status 404'); // en låt som inte finns längre
+  tracks = tracks.slice(1); // låt 131 togs bort på servern
+  (await until(() => lastTask('a4.0.audio'))).fail('response has status 404');
+  (await until(() => lastTask('a4.1.audio'), 'andra låten')).finish(300, ID3);
+  await until(() => entry('a4').state === 'done', 'klart');
+  assert.deepEqual(entry('a4').files.map((f) => [!!f.done, !!f.missing]), [[false, true], [true, false]]);
+  await off.remove('a4');
+  // Inget gick att hämta: albumet stannar med ett fel (Försök igen), inget tas bort i onödan
+  tracks = ALBUM.tracks.map((t) => ({ ...t, id: t.id + 100 }));
+  await off.downloadAlbum(4);
+  for (let k = 0; k < 6; k++) (await until(() => lastTask(`a4.${k % 2}.audio`), 'försök')).fail('response has status 404');
   await until(() => entry('a4').state === 'error', 'fel');
-  assert.match(entry('a4').error, /Filen finns inte längre/);
-  F.fsState.api = async (p, o) => (p.startsWith('/api/music/albums/4/offline') ? { id: 4, title: 'B', tracks: [] } : routes(p, o));
+  assert.match(entry('a4').error, /Ingen låt/);
   off.resume('a4');
-  await until(() => entry('a4').state === 'error' && /ändrats/.test(entry('a4').error), 'albumet ändrat');
+  (await until(() => lastTask('a4.0.audio'), 'Försök igen')).finish(10, ID3);
+  (await until(() => lastTask('a4.1.audio'))).finish(10, ID3);
+  await until(() => entry('a4').state === 'done', 'klart efter Försök igen');
   await off.remove('a4');
   F.fsState.api = routes;
+});
+
+test('offline.ts: appen avslutas mitt i ett album – klara låtar finns kvar och resten fortsätter', { skip }, async () => {
+  F.fsState.api = routes;
+  await off.remove('a3'); // nedladdat i testet ovan: börja om
+  await off.downloadAlbum(3);
+  (await until(() => lastTask('a3.0.audio'), 'första låten')).finish(300, ID3);
+  await until(() => lastTask('a3.1.audio'), 'andra låten börjar');
+  // Appen dör: listan läses på nytt från filen
+  off.closeScope(); await tick(20); off.openScope('srvM', { id: 1, name: 'Anna' });
+  assert.ok(off.localTrack(31), 'den klara låten finns kvar');
+  assert.equal(entry('a3').state, 'queued', 'resten köas igen');
+  off.pump(); // som online() när servern svarar
+  (await until(() => lastTask('a3.1.audio'), 'resten fortsätter')).finish(500, M4A);
+  await until(() => entry('a3').state === 'done', 'klart');
+  assert.equal(c.isPartial(entry('a3')), false);
+  assert.equal(entry('a3').size, 800); // albumet finns kvar för testerna av musikspelaren nedan
 });
 
 async function fresh() {

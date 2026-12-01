@@ -986,7 +986,11 @@ struct DownloadsView: View {
             let albums = audio.albums + audio.partialAlbums()
             if !albums.isEmpty {
                 Section("Musik") {
-                    ForEach(albums, id: \.key) { r in AlbumDownloadRow(record: r, progress: audio.isDownloaded(AudioKind.album, r.id) ? nil : audio.active[r.key] ?? 0) }
+                    // Förloppet medan albumet laddas ner (även Försök igen för ett delvis nedladdat)
+                    ForEach(albums, id: \.key) { r in
+                        AlbumDownloadRow(record: r, progress: audio.active[r.key] ?? (audio.isDownloaded(AudioKind.album, r.id) ? nil : 0),
+                                         onRetry: { audio.retryAlbum(r) })
+                    }
                         .onDelete { idx in
                             let list = idx.compactMap { albums.indices.contains($0) ? albums[$0] : nil }
                             for r in list { audio.remove(r) }

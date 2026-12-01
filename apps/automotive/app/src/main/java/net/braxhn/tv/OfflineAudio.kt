@@ -63,7 +63,8 @@ object AudioDownloads {
     private fun posKey(sc: String) = "pos.$sc"
     private fun dir(sc: String) = Downloads.audioDir(sc)
 
-    private fun complete(sc: String, r: AudioRecord) = r.files.isNotEmpty() && r.files.all { File(dir(sc), it.name).exists() }
+    /** Alla filer finns (ett delvis nedladdat album: låtarna som inte saknas, minst en) */
+    private fun complete(sc: String, r: AudioRecord) = AlbumFetch.kept(r).let { k -> k.isNotEmpty() && k.all { File(dir(sc), it.name).exists() } }
     private fun loadList(sc: String): List<AudioRecord> =
         runCatching { Api.json.decodeFromString<List<AudioRecord>>(prefs.getString(listKey(sc), "[]") ?: "[]") }.getOrDefault(emptyList())
             .filter { complete(sc, it) }
@@ -233,40 +234,111 @@ object AudioDownloads {
         }
     }
 
+    private fun same(a: Pending, b: Pending) = a.scope == b.scope && a.record.key == b.record.key
+    private fun isPending(p: Pending) = synchronized(lock) { pending.any { same(it, p) } }
+    private fun replace(p: Pending) = synchronized(lock) { pending = pending.map { if (same(it, p)) p else it }; savePending() }
+
     /**
      * Bevakar DownloadManager tills alla filer är klara. Varje fil som blir klar får rätt ändelse och markeras som hämtad
-     * (ett albums låtar spelas då redan). Avbryts eller misslyckas en tas alla bort.
+     * (ett albums låtar spelas då redan). En bok behöver alla filer: misslyckas eller avbryts en tas alla bort. Ett album
+     * gör det bara när det avbryts (Ta bort) eller ingen låt alls gick att hämta: en låt som misslyckas försöks igen med en
+     * ny länk och saknas efter AlbumFetch.TRIES försök, och albumet blir klart med resten (delvis nedladdat). Efter en
+     * omstart av appen fortsätter bevakningen (init), och låtar som väntar på en länk (dlId -1) får en.
      */
     private suspend fun poll(start: Pending) {
         var p = start
         var completed = false
         val t = tag(p.scope, p.record.key)
+        val album = p.record.kind == MusicKind.ALBUM
+        var nextLink = 0L
         try {
             while (true) {
                 delay(1500)
+                if (!isPending(p)) throw ApiException(str(R.string.dl_cancelled)) // Ta bort
                 val parts = ArrayList<Pair<Long, Long>>()
-                var done = 0
-                for ((i, dlId) in p.dlIds.withIndex()) dm.query(DownloadManager.Query().setFilterById(dlId)).use { c ->
-                    if (c == null || !c.moveToFirst()) throw ApiException(str(R.string.dl_cancelled))
-                    val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                    if (status == DownloadManager.STATUS_FAILED) throw ApiException(str(R.string.dl_failed))
-                    if (status == DownloadManager.STATUS_SUCCESSFUL) {
-                        done++
-                        if (p.record.files.getOrNull(i)?.done == false) p = fileDone(p, i, c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE)))
+                val failed = ArrayList<Int>()
+                for ((i, dlId) in p.dlIds.withIndex()) {
+                    val f = p.record.files[i]
+                    if (album && (f.done || f.missing || dlId < 0)) {
+                        if (f.done) File(dir(p.scope), f.name).length().let { parts += it to it }
+                        else if (!f.missing) parts += 0L to -1L
+                        continue
                     }
-                    parts += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)) to
-                        c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    dm.query(DownloadManager.Query().setFilterById(dlId)).use { c ->
+                        if (c == null || !c.moveToFirst()) throw ApiException(str(R.string.dl_cancelled))
+                        val status = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                        if (status == DownloadManager.STATUS_FAILED) {
+                            if (!album) throw ApiException(str(R.string.dl_failed))
+                            failed += i
+                            return@use
+                        }
+                        if (status == DownloadManager.STATUS_SUCCESSFUL && !f.done) p = fileDone(p, i, c.getString(c.getColumnIndexOrThrow(DownloadManager.COLUMN_MEDIA_TYPE)))
+                        parts += c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)) to
+                            c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    }
+                }
+                if (album) {
+                    // Låtarna som misslyckades: ett försök räknas och de väntar på en ny länk (eller saknas)
+                    if (failed.isNotEmpty()) {
+                        failed.forEach { runCatching { dm.remove(p.dlIds[it]) } }
+                        var r = p.record
+                        failed.forEach { r = AlbumFetch.failed(r, it) }
+                        p = p.copy(record = r, dlIds = p.dlIds.mapIndexed { i, id -> if (i in failed) -1L else id })
+                        replace(p)
+                    }
+                    val waiting = AlbumFetch.todo(p.record).filter { p.dlIds[it] < 0 }
+                    if (waiting.isNotEmpty() && System.currentTimeMillis() >= nextLink) {
+                        val next = relink(p, waiting)
+                        if (next == null) nextLink = System.currentTimeMillis() + 30_000 // inget nät: igen om en stund
+                        else p = next
+                    }
                 }
                 change { if (progress.containsKey(t)) progress = progress + (t to AudioProgress.of(parts)) }
-                if (done == p.dlIds.size) { finished(p); completed = true; return }
+                if (AlbumFetch.todo(p.record).isEmpty()) {
+                    if (AlbumFetch.doneCount(p.record) == 0) throw ApiException(str(R.string.album_none_downloaded))
+                    finished(p); completed = true; return
+                }
             }
         } finally {
             if (!completed) {
-                p.dlIds.forEach { runCatching { dm.remove(it) } }
-                p.record.files.forEach { File(dir(p.scope), it.name).delete() }
+                p.dlIds.forEach { if (it >= 0) runCatching { dm.remove(it) } }
+                // Ett album som finns i listan (Försök igen avbröts) behåller sina klara låtar
+                val listed = album && synchronized(lock) { loadList(p.scope).any { it.key == p.record.key } }
+                if (!listed) p.record.files.forEach { File(dir(p.scope), it.name).delete() }
             }
-            synchronized(lock) { pending = pending.filter { it.dlIds != p.dlIds }; savePending() }
+            synchronized(lock) { pending = pending.filter { !same(it, p) }; savePending() }
         }
+    }
+
+    /**
+     * Nya länkar för albumets låtar idx (GET /api/music/albums/:id/offline) och nya nedladdningar för dem. En låt som inte
+     * finns på servern längre saknas. Inget nät: null (försöks igen). Ett annat fel från servern räknas som ett försök.
+     */
+    private suspend fun relink(p: Pending, idx: List<Int>): Pending? {
+        if (scope != p.scope) return null // en annan profil är inloggad: dess token gäller inte – när profilen öppnas igen
+        val a: OfflineAlbum = try { Api.get("/api/music/albums/${p.record.id}/offline", mapOf("a" to AUDIO_CAPS)) }
+            catch (e: CancellationException) { throw e }
+            catch (e: ApiException) {
+                if (e.code == 0) return null
+                var r = p.record
+                idx.forEach { r = AlbumFetch.failed(r, it) }
+                return p.copy(record = r).also { replace(it) }
+            }
+            catch (e: IOException) { return null }
+        if (!isPending(p)) return p
+        val links = AlbumFetch.links(a, p.record, idx)
+        var r = p.record
+        val ids = p.dlIds.toMutableList()
+        for (i in idx) {
+            val u = links[i]
+            if (u == null) { r = AlbumFetch.gone(r, i); continue }
+            val f = r.files[i]
+            val target = File(dir(p.scope), f.name).also { it.delete() }
+            ids[i] = dm.enqueue(DownloadManager.Request(Uri.parse(Api.savedAbsolute(u))).setTitle("${r.title} (${i + 1}/${r.files.size})")
+                .setDescription(ctx.getString(R.string.app_name)).setDestinationUri(Uri.fromFile(target))
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE))
+        }
+        return p.copy(record = r, dlIds = ids).also { replace(it) }
     }
 
     /**
@@ -281,16 +353,15 @@ object AudioDownloads {
         val name = AudioExt.rename(f.name, AudioExt.of(head, mime))
         val renamed = name != f.name && runCatching { File(d, name).delete(); src.renameTo(File(d, name)) }.getOrDefault(false)
         val files = p.record.files.toMutableList().also { it[i] = f.copy(name = if (renamed) name else f.name, done = true) }
-        val next = p.copy(record = p.record.copy(files = files))
-        synchronized(lock) { pending = pending.map { if (it.dlIds == p.dlIds) next else it }; savePending() }
-        return next
+        return p.copy(record = p.record.copy(files = files)).also { replace(it) }
     }
 
     private fun finished(p: Pending) {
         synchronized(lock) {
             val d = dir(p.scope)
-            val size = p.record.files.sumOf { File(d, it.name).length() }
-            val r = p.record.copy(size = size, files = p.record.files.map { it.copy(done = true) })
+            val size = AlbumFetch.kept(p.record).sumOf { File(d, it.name).length() }
+            // En saknad låt (albumet delvis nedladdat) är inte klar; allt annat är det
+            val r = p.record.copy(size = size, files = p.record.files.map { if (it.missing && !it.done) it else it.copy(done = true) })
             saveList(p.scope, loadList(p.scope).filter { it.key != p.record.key } + r)
         }
         open()
@@ -301,10 +372,30 @@ object AudioDownloads {
     fun remove(r: AudioRecord) {
         val sc = scope ?: return
         synchronized(lock) {
-            pending.filter { it.scope == sc && it.record.key == r.key }.forEach { p -> p.dlIds.forEach { runCatching { dm.remove(it) } } }
+            pending.filter { it.scope == sc && it.record.key == r.key }.forEach { p -> p.dlIds.forEach { if (it >= 0) runCatching { dm.remove(it) } } }
+            pending = pending.filter { it.scope != sc || it.record.key != r.key }
+            savePending()
             removeFrom(sc, r.key)
         }
         open()
+    }
+
+    /**
+     * Försök igen för ett delvis nedladdat album: de saknade låtarna hämtas med nya länkar (poll → relink). Albumet ligger
+     * kvar i listan under tiden, och de klara låtarna spelas som förut.
+     */
+    fun retryAlbum(r: AudioRecord) {
+        if (!::ctx.isInitialized || !AlbumFetch.partial(r)) return
+        val sc = scope ?: return
+        if (!Session.canDownload.value) { change { failures = failures + (tag(sc, r.key) to str(R.string.dl_not_allowed)) }; return }
+        val next = AlbumFetch.retry(r)
+        val p = Pending(sc, next, next.files.map { -1L })
+        synchronized(lock) {
+            if (pending.any { same(it, p) }) return
+            pending = pending + p
+            savePending()
+        }
+        launch(sc, r.key) { poll(p) }
     }
 
     private fun removeFrom(sc: String, key: String) {
@@ -322,7 +413,9 @@ object AudioDownloads {
     fun removeServer(server: String) {
         if (!::ctx.isInitialized) return
         synchronized(lock) {
-            pending.filter { DownloadScope.ofServer(it.scope, server) }.forEach { p -> p.dlIds.forEach { runCatching { dm.remove(it) } } }
+            pending.filter { DownloadScope.ofServer(it.scope, server) }.forEach { p -> p.dlIds.forEach { if (it >= 0) runCatching { dm.remove(it) } } }
+            pending = pending.filter { !DownloadScope.ofServer(it.scope, server) }
+            savePending()
             val e = prefs.edit()
             prefs.all.keys.filter { k -> (k.startsWith("list.") || k.startsWith("pos.")) && DownloadScope.ofServer(k.substringAfter('.'), server) }.forEach { e.remove(it) }
             e.apply()
@@ -341,7 +434,9 @@ object AudioDownloads {
         if (DownloadAccess.removeAll(canDownload, records.value.size)) {
             synchronized(lock) {
                 if (scope != sc) return
-                pending.filter { it.scope == sc }.forEach { p -> p.dlIds.forEach { runCatching { dm.remove(it) } } }
+                pending.filter { it.scope == sc }.forEach { p -> p.dlIds.forEach { if (it >= 0) runCatching { dm.remove(it) } } }
+                pending = pending.filter { it.scope != sc }
+                savePending()
                 records.value.forEach { removeFrom(sc, it.key) }
             }
             open()
