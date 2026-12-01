@@ -10,7 +10,19 @@
   hittades, och *Hälsokontroll* visar *Titlar vars fil saknas* med *Ta bort dem nu* och hur många dagar de står kvar
   (förval 30). Nytt: `items.missing_since` (migreras vid start), `POST /api/admin/health/gone/purge`,
   `PUT /api/admin/health/gone/settings` och fältet `gone` i `GET /api/admin/health` (`test/scan-missing.test.js`).
-  Musik, ljudböcker och e-böcker tas fortfarande bort direkt.
+- **Spellistor, favoriter, bokposition och läsposition försvinner inte heller när musik eller böcker är borta en
+  stund.** Samma sak gällde musik, ljudböcker och e-böcker: en låt vars fil saknades togs bort och spellistor,
+  favoriter, lyssningar, betyg och bokmärken i musikappar följde med; en ljudbok tog med sig position och bokmärken, en
+  e-bok läsposition, bokmärken och markeringar. Nu döljs de på samma sätt (inte i listor, sökning, startsidan, *Fortsätt
+  lyssna*, *Fortsätt läsa*, smarta spellistor, radio, DLNA, musikappar via Subsonic eller läsappar via OPDS) och får
+  tillbaka samma id när filen finns igen, på samma plats eller flyttad (samma storlek och filnamn; för ljudböcker
+  mappens namn och filernas storlek). Album och artister vars alla låtar saknas döljs men tas inte bort. En spellista
+  med saknade låtar visar bara dem som finns; ändras den i webben eller i en musikapp står de saknade kvar på sina
+  platser (`songIndexToRemove` gäller listan appen ser). *Hälsokontroll* visar dem under *Titlar vars fil saknas*
+  med antal per sort, och *Ta bort dem nu* och antalet dagar gäller dem också. Nytt: `missing_since` i `tracks`,
+  `albums`, `books` och `ebooks` (migreras vid start), `gone.counts` och sorterna `track`, `book` och `ebook` i
+  `gone.items` (`test/scan-missing-audio.test.js`). Poddavsnitt påverkades inte (de hämtas från flödet, inte från
+  en skannad mapp).
 - **Skärmtid: midnatt som sluttid stoppar inte längre allt.** Gav extra tid en sluttid vid midnatt (till exempel
   23:00 med en timme extra) skickade servern sluttiden `00:00`, och webbens *Nedladdat* och apparna läste det som
   dygnets början: utan nät stoppades all uppspelning resten av dagen. Samma sak för en veckodag med regeln *till 00:00*

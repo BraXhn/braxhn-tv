@@ -3,7 +3,8 @@
 //
 // Skanningen läser metadata ur filerna (ebooks/formats.js) med den egna ZIP-läsaren (ebooks/zip.js, skydd mot
 // zip-bomber och sökvägar ut ur arkivet) och gör ett omslag (e<id>-cover.jpg i /config/images) med ffmpeg. Bara nya och
-// ändrade filer läses; försvunna tas bort med samma raderingsskydd som filmer (per mapp, removable i libpaths.js).
+// ändrade filer läses; försvunna döljs (missing_since) och tas bort efter missing_keep_days, med samma raderingsskydd
+// som filmer (per mapp, removable i libpaths.js). En flyttad fil (samma storlek och filnamn) behåller sitt id.
 //
 // Behörighet (canSee/visible): biblioteksbehörigheten (perms.js), och barnprofiler (åldersgräns) bara i bibliotek där
 // administratören valt "barnprofiler får se" (libraries.kids = 1) – där döljs böcker med en högre åldersgräns ur
@@ -15,12 +16,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { db, get, all, run, tx, now, getSetting, IMAGES, CACHE } from './db.js';
 import { rootsOf, listRoots, removable, relOf, listWarnings } from './libpaths.js';
-import { scanWarning } from './scanner.js';
+import { scanWarning, missingKeepDays } from './scanner.js';
 import { permsOf } from './perms.js';
 import { ranked } from './search.js';
 import { withZip, ZipError } from './ebooks/zip.js';
 import { readEpub, readComic, readPdf, seriesFromName, imageType } from './ebooks/formats.js';
-import { syncAt } from './util.js';
+import { syncAt, underFailed } from './util.js';
 
 const pexec = promisify(execFile);
 export const EXT = new Set(['.epub', '.pdf', '.cbz', '.cbr']);
@@ -102,18 +103,40 @@ const COLS = ['format', 'title', 'sort_title', 'author', 'series', 'series_no', 
   'rtl', 'manga', 'pages', 'spine', 'toc', 'manifest', 'page_names', 'chars'];
 
 /**
- * Skannar ett e-boksbibliotek. Bara nya och ändrade filer läses. Försvunna filer tas bort med raderingsskyddet:
- * en mapp som inte går att läsa, som är tom eller där mer än hälften försvunnit rör inget.
- * @returns {Promise<{ found: number, changed: number, removed: number, failed: number, rar: number }>}
+ * E-böcker vars fil inte finns på sin sökväg. En ny fil med samma storlek och samma filnamn är samma bok på ny plats:
+ * den tar över raden (samma id, läsposition, bokmärken). Filer under en mapp som inte gick att läsa räknas inte.
+ */
+function awayIndex(known, found, failed) {
+  const inList = new Set(found), bySize = new Map();
+  for (const r of known.values()) {
+    if (!(r.size > 0) || inList.has(r.path) || underFailed(r.path, failed)) continue;
+    const a = bySize.get(r.size); a ? a.push(r) : bySize.set(r.size, [r]);
+  }
+  const name = (f) => path.basename(f).normalize('NFC').toLowerCase();
+  return (f, size) => {
+    const list = bySize.get(size);
+    if (!list) return null;
+    const i = list.findIndex(r => name(r.path) === name(f) && !fs.existsSync(r.path));
+    return i < 0 ? null : list.splice(i, 1)[0];
+  };
+}
+
+/**
+ * Skannar ett e-boksbibliotek. Bara nya och ändrade filer läses. Försvunna filer döljs (missing) och tas bort efter
+ * missing_keep_days (removed), med raderingsskyddet: en mapp som inte går att läsa, som är tom eller där mer än
+ * hälften försvunnit rör inget.
+ * @returns {Promise<{ found: number, changed: number, removed: number, missing: number, failed: number, rar: number }>}
  */
 export async function scanEbooks(lib, status = {}) {
   status.phase = 'Söker e-böcker'; status.done = 0; status.total = 0;
   const roots = rootsOf(lib);
   const list = await listRoots(roots, isEbookFile, (n) => SKIP_DIR.test(n));
-  const res = { found: list.files.length, changed: 0, removed: 0, failed: 0, rar: 0 };
+  const res = { found: list.files.length, changed: 0, removed: 0, missing: 0, failed: 0, rar: 0 };
   for (const w of listWarnings(lib.name, list)) scanWarning(w);
   if (!list.rootOk) { scanWarning(`${lib.name}: biblioteksmappen går inte att läsa – inga e-böcker tas bort (är disken/NAS:en monterad?)`); return res; }
-  const known = new Map(all('SELECT id, path, size, mtime FROM ebooks WHERE library_id=?', lib.id).map(r => [r.path, r]));
+  const known = new Map(all('SELECT id, path, size, mtime, missing_since FROM ebooks WHERE library_id=?', lib.id).map(r => [r.path, r]));
+  const movedFrom = awayIndex(known, list.files, list.failed);
+  const present = new Set();
   const failGet = db.prepare('SELECT size, mtime FROM ebook_fail WHERE path=?');
   const seen = new Set();
   status.total = list.files.length; status.phase = 'Läser e-böcker';
@@ -121,9 +144,20 @@ export async function scanEbooks(lib, status = {}) {
   for (const f of list.files) {
     status.done++; seen.add(f);
     let st; try { st = await fs.promises.stat(f); } catch { continue; }
+    present.add(f);
     const mtime = Math.floor(st.mtimeMs / 1000);
-    const k = known.get(f);
-    if (k && k.size === st.size && k.mtime === mtime) continue;
+    let k = known.get(f), moved = false;
+    // Samma fil på ny plats (flyttad mapp, annan disk): den gamla raden tar över sökvägen – samma id, läsposition och bokmärken
+    const was = !k && movedFrom(f, st.size);
+    if (was) {
+      known.delete(was.path);
+      k = { ...was, path: f, missing_since: null };
+      known.set(f, k); moved = true;
+      run('UPDATE ebooks SET path=?, missing_since=NULL WHERE id=?', f, was.id);
+      console.log(`[e-böcker] ${lib.name}: flyttad fil känns igen: ${was.path} → ${f}`);
+    }
+    // (en flyttad fil läses om: serien kan komma från mappens namn)
+    if (k && !moved && k.size === st.size && k.mtime === mtime) continue;
     const fl = failGet.get(f);
     if (fl && fl.size === st.size && fl.mtime === mtime) { if (/RAR/.test(get('SELECT error FROM ebook_fail WHERE path=?', f)?.error || '')) res.rar++; continue; }
     let r;
@@ -150,10 +184,24 @@ export async function scanEbooks(lib, status = {}) {
   if (rejected) scanWarning(`${lib.name}: ${rejected} poster i arkiven hade otillåtna sökvägar (t.ex. "../") och lästes inte`);
   const missing = removable({ name: lib.name, list, rows: [...known.values()], seen, found: list.files,
     allowMass: getSetting('scan_allow_mass_delete', '0') === '1', warn: scanWarning });
+  // Filer som finns igen: boken syns igen med läsposition, bokmärken och markeringar
+  const back = [...known.values()].filter(r => r.missing_since != null && present.has(r.path)).map(r => r.id);
+  if (back.length) tx(() => { for (const id of back) run('UPDATE ebooks SET missing_since=NULL WHERE id=?', id); });
+  // Försvunna filer tas inte bort direkt: de döljs (missing_since) och tas bort efter missing_keep_days (eller i Hälsokontrollen)
   if (missing.length) {
-    tx(() => { for (const r of missing) run('DELETE FROM ebooks WHERE id=?', r.id); });
-    for (const r of missing) fs.rm(coverFile(r.id), { force: true }, () => {});
-    res.removed = missing.length;
+    const t0 = now(), limit = t0 - missingKeepDays() * 86400, drop = [];
+    tx(() => {
+      for (const r of missing) {
+        if (r.missing_since != null && r.missing_since <= limit) drop.push(r);
+        else { if (r.missing_since == null) run('UPDATE ebooks SET missing_since=? WHERE id=?', t0, r.id); res.missing++; }
+      }
+      for (const r of drop) run('DELETE FROM ebooks WHERE id=?', r.id);
+    });
+    for (const r of drop) fs.rm(coverFile(r.id), { force: true }, () => {});
+    res.removed = drop.length;
+    if (res.missing) scanWarning(res.missing === 1
+      ? `${lib.name}: 1 e-bok hittades inte – den döljs men läsposition och bokmärken sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
+      : `${lib.name}: ${res.missing} e-böcker hittades inte – de döljs men läsposition och bokmärken sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
   }
   // Glöm misslyckade filer som inte längre finns i bibliotekets mappar som gick att läsa
   for (const st of list.roots) {
@@ -177,7 +225,8 @@ export const ebookLibs = (uid) => all("SELECT * FROM libraries WHERE type='ebook
 export function visible(uid, a = 'e') {
   if (!/^[a-z]$/.test(a)) throw new Error('ogiltigt alias');
   const ids = ebookLibs(uid).map(l => l.id), max = permsOf(uid).maxAge;
-  return { sql: ` AND ${a}.library_id IN (SELECT value FROM json_each(?))${max == null ? '' : ` AND (${a}.age IS NULL OR ${a}.age <= ?)`}`, params: max == null ? [JSON.stringify(ids)] : [JSON.stringify(ids), max] };
+  // Böcker vars fil saknas (missing_since, scanEbooks) visas inte i listor, sökning, Fortsätt läsa eller OPDS
+  return { sql: ` AND ${a}.missing_since IS NULL AND ${a}.library_id IN (SELECT value FROM json_each(?))${max == null ? '' : ` AND (${a}.age IS NULL OR ${a}.age <= ?)`}`, params: max == null ? [JSON.stringify(ids)] : [JSON.stringify(ids), max] };
 }
 /** Hela raden om profilen får se boken, annars null */
 export function ebookFor(uid, id) {
@@ -289,3 +338,17 @@ export function updateMark(uid, mid, b) {
   return get('SELECT id, kind, locator, text, note, color, created FROM ebook_marks WHERE id=?', m.id);
 }
 export const deleteMark = (uid, mid) => run('DELETE FROM ebook_marks WHERE id=? AND user_id=?', +mid || 0, uid).changes > 0;
+
+// ---------- e-böcker vars fil saknas (Hälsokontrollen) ----------
+export function missingEbooks(limit = 200) {
+  const rows = all(`SELECT e.id, e.title, e.author, e.path, e.missing_since, l.name AS library, l.id AS library_id FROM ebooks e JOIN libraries l ON l.id=e.library_id
+    WHERE e.missing_since IS NOT NULL ORDER BY e.missing_since DESC, e.id LIMIT ?`, limit);
+  return { count: get('SELECT COUNT(*) AS n FROM ebooks WHERE missing_since IS NOT NULL').n, items: rows };
+}
+/** Administratören tar bort e-böckerna vars fil saknas nu (läsposition och bokmärken för dem försvinner). Ger antalet. */
+export function purgeMissingEbooks() {
+  const ids = all('SELECT id FROM ebooks WHERE missing_since IS NOT NULL').map(r => r.id);
+  tx(() => { for (const id of ids) run('DELETE FROM ebooks WHERE id=?', id); });
+  for (const id of ids) fs.rm(coverFile(id), { force: true }, () => {});
+  return ids.length;
+}

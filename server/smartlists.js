@@ -207,7 +207,8 @@ const SELECT_FROM = `SELECT t.id, t.title, t.track_no, t.disc_no, t.duration, t.
  */
 export function compile(def, uid, { at = Math.floor(Date.now() / 1000), seed = 0 } = {}) {
   const P = [uid, uid, uid, uid];
-  const where = `(${groupSql(def.match, def.rules, at, P)})`;
+  // Låtar vars fil saknas (missing_since, music.js) är inte med – de kommer tillbaka när filen gör det
+  const where = `(${groupSql(def.match, def.rules, at, P)}) AND t.missing_since IS NULL`;
   // Bara spår i bibliotek som lyssnaren får se (rättigheter per användare) – även i listor som andra delat
   const lf = libFilter(uid, 't.library_id');
   P.push(...lf.params);

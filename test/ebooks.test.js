@@ -395,7 +395,7 @@ st('OPDS: Basic-inloggning med lösenordet för läsappar, flödena och sidströ
   assert.equal((await req('/api/opds', K)).status, 401);
 });
 
-st('raderingsskyddet: en saknad mapp tar inte bort något, en borttagen fil tas bort', async () => {
+st('raderingsskyddet: en saknad mapp tar inte bort något, en borttagen fil döljs', async () => {
   const count = async () => (await web(`/api/ebooks/lib/${S.L}`)).data.books.length;
   const before = await count();
   fs.renameSync(LIB, LIB + '.borta');
@@ -405,7 +405,9 @@ st('raderingsskyddet: en saknad mapp tar inte bort något, en borttagen fil tas 
   fs.rmSync(path.join(LIB, 'Dokument.pdf'));
   await req(`/api/libraries/${S.L}/scan`, { method: 'POST' }); await waitScan();
   assert.equal(await count(), before - 1);
-  assert.equal((await web(`/api/ebooks/${S.pdf}`)).status, 404);
+  // Boken står kvar dold med läsposition och bokmärken (test/scan-missing-audio.test.js): boksidan finns, filen ger 404
+  assert.equal((await web(`/api/ebooks/${S.pdf}`)).status, 200);
+  assert.equal((await web(`/api/ebooks/${S.pdf}/pdf`)).status, 404);
 });
 
 st('OPDS: för många felaktiga inloggningar spärras (sist – spärren gäller adressen)', async () => {

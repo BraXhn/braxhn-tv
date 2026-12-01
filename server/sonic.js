@@ -145,7 +145,8 @@ let busyCheck = () => false;
 /** app.js kopplar in strömningens belastning: medan den säger "upptagen" väntar analysen. */
 export function setBusyCheck(fn) { busyCheck = fn; }
 const S = { running: false, paused: false, done: 0, failed: 0, lastMs: null, avgMs: null, avgDecodeMs: null, avgAnalyzeMs: null, current: [], error: null, started: null };
-const PENDING = `FROM tracks t LEFT JOIN track_sonic s ON s.track_id=t.id WHERE s.track_id IS NULL OR s.ver<>? OR s.mtime IS NOT t.mtime`;
+// Låtar vars fil saknas (missing_since, music.js) analyseras inte och är inte med i indexet (radio, stationer, liknande)
+const PENDING = `FROM tracks t LEFT JOIN track_sonic s ON s.track_id=t.id WHERE t.missing_since IS NULL AND (s.track_id IS NULL OR s.ver<>? OR s.mtime IS NOT t.mtime)`;
 const sleep = (ms) => new Promise(r => { const t = setTimeout(r, ms); t.unref?.(); });
 const ema = (old, v) => old == null ? v : Math.round(old * 0.9 + v * 0.1);
 let again = false, timer = null;
@@ -226,7 +227,7 @@ export function index(force = false) {
   if (IDX && !force && (!dirty || Date.now() - built < 20e3)) return IDX;
   const rows = all(`SELECT s.track_id, s.vec, t.library_id, t.artist_id, t.album_id, t.title, al.artist_id AS album_artist, al.genre, al.year
     FROM track_sonic s JOIN tracks t ON t.id=s.track_id LEFT JOIN albums al ON al.id=t.album_id
-    WHERE s.ok=1 AND s.ver=? AND s.vec IS NOT NULL AND s.mtime IS t.mtime`, VERSION);
+    WHERE s.ok=1 AND s.ver=? AND s.vec IS NOT NULL AND s.mtime IS t.mtime AND t.missing_since IS NULL`, VERSION);
   const n = rows.length;
   const I = { n, ids: new Int32Array(n), raw: new Float32Array(n * D), z: new Float32Array(n * D), lib: new Int32Array(n), artist: new Int32Array(n),
     albumArtist: new Int32Array(n), album: new Int32Array(n), genre: new Int32Array(n), year: new Int16Array(n), tkey: new Int32Array(n), pos: new Map(),
@@ -323,7 +324,7 @@ function shapeIds(ids, uid) {
   for (let o = 0; o < ids.length; o += 500) {
     const part = ids.slice(o, o + 500);
     for (const r of all(`${TRACK_SQL.replace('SELECT ', 'SELECT s.bpm AS s_bpm, s.energy AS s_energy, s.key AS s_key, ')} LEFT JOIN track_sonic s ON s.track_id=t.id AND s.ok=1
-      WHERE t.id IN (${part.map(() => '?').join(',')})${lf.sql}`, ...part, ...lf.params)) rows.set(r.id, r);
+      WHERE t.id IN (${part.map(() => '?').join(',')}) AND t.missing_since IS NULL${lf.sql}`, ...part, ...lf.params)) rows.set(r.id, r);
   }
   const favs = new Set(all('SELECT track_id FROM favorites WHERE user_id=?', uid).map(r => r.track_id));
   // Fälten är desamma som i resten av musik-API:t; bpm/energy/key är tillägg (null om spåret inte analyserats)
@@ -458,7 +459,7 @@ function metaRadio(s, { trackId, albumId, artistId, history, exclude, count, rnd
   const used = new Set([...history, ...exclude].map(Number));
   const ref = trackId ? get('SELECT t.artist_id, al.genre FROM tracks t LEFT JOIN albums al ON al.id=t.album_id WHERE t.id=?', trackId)
     : albumId ? get('SELECT artist_id, genre FROM albums WHERE id=?', albumId) : { artist_id: artistId, genre: get('SELECT genre FROM albums WHERE artist_id=? AND genre IS NOT NULL LIMIT 1', artistId)?.genre };
-  const rows = all(`SELECT t.id, t.artist_id FROM tracks t LEFT JOIN albums al ON al.id=t.album_id WHERE t.library_id=?
+  const rows = all(`SELECT t.id, t.artist_id FROM tracks t LEFT JOIN albums al ON al.id=t.album_id WHERE t.library_id=? AND t.missing_since IS NULL
     AND (t.artist_id=? OR al.artist_id=? OR (al.genre IS NOT NULL AND al.genre=? COLLATE NOCASE)) LIMIT 5000`, s.lib, ref?.artist_id ?? -1, ref?.artist_id ?? -1, ref?.genre ?? '');
   const pool = rows.filter(r => !used.has(r.id));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }

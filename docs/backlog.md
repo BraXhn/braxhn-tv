@@ -91,11 +91,6 @@ Senast genomgången: 2026-11-29 (version 1.5.0 och det som står under *Ej utgiv
 
 ## Idéer
 
-- Musik, ljudböcker och e-böcker tas fortfarande bort direkt när filerna saknas (kontrollerat 2026-12-01): spellistor,
-  favoriter, lyssningar och betyg (`server/music.js`, CASCADE från `tracks`), bokens position och bokmärken
-  (`server/audiobooks.js` `book_progress`) och läsposition (`server/ebooks.js` `ebook_progress`) följer med. Samma
-  lösning som för film och serier (`missing_since`, dold, samma id när filen kommer tillbaka) behövs där.
-
 - Uppkopplingens mätning i apparna har små skillnader (2026-11-28): Android/Expo väntar upp till 1,5 s på en pågående
   mätning vid start, iOS aldrig; Android räknar okänt läge som utanför hemmet, iOS som hemma; förvärmningens `bw` hålls
   30 s (Android/Expo, titel+position) mot 20 s (iOS, titel). Gör reglerna lika (`BwCore.kt`, `bwcore.ts`, `BwCore.swift`).
@@ -307,6 +302,10 @@ Nyast först, grupperat efter utgåva. Detaljerna står i [CHANGELOG.md](../CHAN
   tur*), gren `team/sedd-kvar-2026-12-01`. Saknade filmer/avsnitt får `items.missing_since`, döljs och får tillbaka samma
   id när filen finns igen (även flyttad), tas bort efter 30 dagar eller med *Ta bort dem nu* i Hälsokontrollen
   (`test/scan-missing.test.js`).
+- 2026-12-01: Samma sak för musik, ljudböcker och e-böcker (förut en rad under *Idéer*), gren
+  `team/sedd-kvar-ljud-2026-12-01`: `missing_since` i `tracks`, `albums`, `books` och `ebooks`; spellistor, favoriter,
+  lyssningar, betyg, bokposition, bokmärken och läsposition finns kvar och kommer tillbaka med samma id, även i
+  musikappar (Subsonic) och OPDS (`test/scan-missing-audio.test.js`).
 - 2026-11-30: *Ångra* med fjärrkontrollen (förut punkt 3 i *Näst på tur*), gren `team/angra-tv-2026-11-30`. I TV-läge
   får kortmenyns *Ångra* fokus när meddelandet visas (`toast(…, { focus: true })` i `web/js/core.js`, `undoToast` i
   `web/js/ui/cardmenu.js`); en pil, Bakåt eller tiden (10 s) lämnar det och fokus går till kortet bredvid. `toast`

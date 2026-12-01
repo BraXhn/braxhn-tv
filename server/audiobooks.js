@@ -9,6 +9,7 @@ import { probe, AUDIO, makeCover } from './music.js';
 import { underFailed, syncAt } from './util.js';
 import { rootsOf, listRoots, relOf, under, listWarnings } from './libpaths.js';
 import { libOk, libFilter } from './perms.js';
+import { missingKeepDays } from './scanner.js';
 
 const pexec = promisify(execFile);
 // Tabellen books skapas i db.js (andra tabeller där har främmande nycklar till den)
@@ -66,6 +67,27 @@ function deletionBlocked(root, knownCount, foundCount, removeCount) {
   return null;
 }
 
+/**
+ * Böcker vars mapp (eller .m4b-fil) inte finns längre. En ny bok med samma mapp- eller filnamn och samma filer
+ * (antal och storlek) är samma bok på ny plats: den tar över raden. Böcker under en mapp som inte gick att läsa
+ * räknas inte som flyttade.
+ */
+function awayIndex(known, groups, failed) {
+  const keys = new Set(groups.map(g => g.key)), cand = [];
+  for (const [key, id] of known) {
+    if (keys.has(key) || underFailed(key, failed)) continue;
+    const sizes = all('SELECT size FROM book_files WHERE book_id=? ORDER BY idx', id).map(r => r.size);
+    if (sizes.length && sizes.every(n => n > 0)) cand.push({ key, id, sizes: sizes.slice().sort((a, b) => a - b).join(',') });
+  }
+  const name = (k) => path.basename(k).normalize('NFC').toLowerCase();
+  return (g, stats) => {
+    if (!cand.length || stats.length !== g.files.length) return null;
+    const sizes = stats.map(x => x.size).sort((a, b) => a - b).join(','), n = name(g.key);
+    const i = cand.findIndex(c => c.sizes === sizes && name(c.key) === n && !fs.existsSync(c.key));
+    return i < 0 ? null : cand.splice(i, 1)[0];
+  };
+}
+
 export async function scanBooks(lib, status) {
   status.phase = 'Söker ljudböcker'; status.done = 0;
   // listFiles läser asynkront och rapporterar mappar som inte gick att läsa – böcker där tas aldrig bort
@@ -76,6 +98,8 @@ export async function scanBooks(lib, status) {
   const groups = groupBooks(found);
   status.total = groups.length; status.phase = 'Läser ljudböcker';
   const known = new Map(all('SELECT id, key FROM books WHERE library_id=?', lib.id).map(r => [r.key, r.id]));
+  const missingSince = new Map(all('SELECT id, missing_since FROM books WHERE library_id=? AND missing_since IS NOT NULL', lib.id).map(r => [r.id, r.missing_since]));
+  const movedFrom = awayIndex(known, groups, failed);
   const seen = new Set(), seenFiles = new Set();
   // Filer som ffprobe inte klarade kommer vi ihåg (med storlek/ändringstid) så att boken inte läses om vid varje skanning
   const failGet = db.prepare('SELECT size, mtime FROM book_probe_fail WHERE path=?');
@@ -85,6 +109,13 @@ export async function scanBooks(lib, status) {
     status.done++; seen.add(g.key);
     const stats = g.files.map(f => { try { const s = fs.statSync(f); return { f, size: s.size, mtime: Math.floor(s.mtimeMs / 1000) }; } catch { return null; } }).filter(Boolean);
     for (const x of stats) seenFiles.add(x.f);
+    // Samma bok på ny plats (flyttad mapp, annan disk): den gamla raden tar över – samma id, position och bokmärken
+    const was = !known.has(g.key) && movedFrom(g, stats);
+    if (was) {
+      known.delete(was.key); known.set(g.key, was.id); missingSince.delete(was.id);
+      run('UPDATE books SET key=?, missing_since=NULL WHERE id=?', g.key, was.id);
+      console.log(`[böcker] ${lib.name || lib.path}: flyttad bok känns igen: ${was.key} → ${g.key}`);
+    }
     const bid = known.get(g.key);
     const prev = bid ? all('SELECT path, size, mtime FROM book_files WHERE book_id=? ORDER BY idx', bid) : [];
     const prevMap = new Map(prev.map(p => [p.path, p]));
@@ -143,9 +174,30 @@ export async function scanBooks(lib, status) {
     }
     gone.push(...g);
   }
+  // Böcker som finns igen (disken tillbaka, mappen flyttad tillbaka): syns igen med position och bokmärken
+  const back = [...known].filter(([k, id]) => seen.has(k) && missingSince.has(id)).map(([, id]) => id);
+  if (back.length) tx(() => { for (const id of back) run('UPDATE books SET missing_since=NULL WHERE id=?', id); });
   if (!gone.length && !list.rootOk) return;
-  tx(() => { for (const [, id] of gone) run('DELETE FROM books WHERE id=?', id); });
-  for (const [, id] of gone) fs.rm(coverFile(id), { force: true }, () => {});
+  // Försvunna böcker tas inte bort direkt: de döljs (missing_since) med position och bokmärken och tas bort efter
+  // missing_keep_days om filerna inte kommer tillbaka (eller i Hälsokontrollen)
+  const t0 = now(), limit = t0 - missingKeepDays() * 86400, drop = [];
+  let marked = 0;
+  tx(() => {
+    for (const [, id] of gone) {
+      const since = missingSince.get(id);
+      if (since != null && since <= limit) drop.push(id);
+      else { if (since == null) run('UPDATE books SET missing_since=? WHERE id=?', t0, id); marked++; }
+    }
+    for (const id of drop) run('DELETE FROM books WHERE id=?', id);
+  });
+  for (const id of drop) fs.rm(coverFile(id), { force: true }, () => {});
+  if (marked) {
+    const name = lib.name || lib.path, days = missingKeepDays();
+    const msg = marked === 1
+      ? `${name}: 1 ljudbok hittades inte – den döljs men position och bokmärken sparas. Den tas bort efter ${days} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
+      : `${name}: ${marked} ljudböcker hittades inte – de döljs men position och bokmärken sparas. De tas bort efter ${days} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`;
+    console.warn('[böcker]', msg); (status.warnings ||= []).push(msg);
+  }
   // Glöm misslyckade prober för filer som inte längre finns
   for (const st of list.roots) {
     if (!st.ok) continue;
@@ -171,6 +223,9 @@ const BOOK = `b.id, b.library_id, b.key, b.cover, b.duration, b.added, b.chapter
   NULLIF(COALESCE(${E('isbn')}, m.isbn), '') AS isbn, NULLIF(COALESCE(${E('asin')}, m.asin), '') AS asin,
   NULLIF(COALESCE(${E('genres')}, m.genres), '') AS genres, m.language AS language`;
 const FROM = 'books b LEFT JOIN book_meta m ON m.book_id=b.id';
+// Böcker vars filer saknas (missing_since, scanBooks) visas inte i listor, sökning eller Fortsätt lyssna – uppslag på id
+// (boksidan) och lyssningsstatistiken hittar dem ändå
+const HERE = ' AND b.missing_since IS NULL';
 const json = (s, def) => { try { return s ? JSON.parse(s) : def; } catch { return def; } };
 const num = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
 // Nya fält (series, seriesNo …) är tillägg – apparna läser bara de gamla
@@ -191,17 +246,17 @@ export const lengthMatches = (a, b) => a > 0 && b > 0 && Math.abs(a - b) <= b * 
 export function listBooks(libId, uid, sort = 'title') {
   const order = { title: 'sort_title', author: 'author COLLATE NOCASE, sort_title', added: 'added DESC', recent: 'updated DESC NULLS LAST, sort_title', series: 'series IS NULL, series COLLATE NOCASE, CAST(series_no AS REAL), sort_title' }[sort] || 'sort_title';
   // I en underfråga: sorteringen gäller de visade fälten (t.ex. ändrad titel), inte kolumnerna med samma namn
-  return all(`SELECT * FROM (SELECT ${BOOK}, p.position, p.finished, p.updated FROM ${FROM} LEFT JOIN book_progress p ON p.book_id=b.id AND p.user_id=? WHERE b.library_id=?) ORDER BY ${order}`, uid, libId).map(shape);
+  return all(`SELECT * FROM (SELECT ${BOOK}, p.position, p.finished, p.updated FROM ${FROM} LEFT JOIN book_progress p ON p.book_id=b.id AND p.user_id=? WHERE b.library_id=?${HERE}) ORDER BY ${order}`, uid, libId).map(shape);
 }
 /** Böcker som matchar titeln, eller författaren/uppläsaren/serien (rankas lägre). Q = parseQuery(…) */
 export function searchBooks(Q, uid, limit = 20) {
   const f = libFilter(uid, 'b.library_id'); // bara bibliotek användaren får se
-  return ranked({ from: 'FROM books b LEFT JOIN book_progress p ON p.book_id=b.id AND p.user_id=?', colParams: [uid], where: '1' + f.sql, params: f.params,
+  return ranked({ from: 'FROM books b LEFT JOIN book_progress p ON p.book_id=b.id AND p.user_id=?', colParams: [uid], where: '1' + HERE + f.sql, params: f.params,
     cols: 'b.*, p.position, p.finished, p.updated, b.title AS _t', key: 'b.skey', key2: 'b.skey2', year: 'b.year' }, Q, limit).map(shape);
 }
 export function continueBooks(uid, limit = 12) {
   const f = libFilter(uid, 'b.library_id');
-  return all(`SELECT ${BOOK}, p.position, p.finished, p.updated FROM ${FROM} JOIN book_progress p ON p.book_id=b.id AND p.user_id=? WHERE p.finished=0 AND p.position > 30 AND p.hidden IS NULL${f.sql}
+  return all(`SELECT ${BOOK}, p.position, p.finished, p.updated FROM ${FROM} JOIN book_progress p ON p.book_id=b.id AND p.user_id=? WHERE p.finished=0 AND p.position > 30 AND p.hidden IS NULL${HERE}${f.sql}
     ORDER BY p.updated DESC LIMIT ?`, uid, ...f.params, limit).map(shape);
 }
 /** En bok med de fält som visas (för bookmeta.js och routes) */
@@ -211,7 +266,7 @@ export function book(id, uid) {
   if (!b || !libOk(uid, b.library_id)) return null;
   const ch = chaptersFor(b);
   const card = (x) => ({ id: x.id, title: x.title, cover: !!x.cover, year: x.year == null ? null : parseInt(x.year) || null, seriesNo: x.series_no == null ? null : String(x.series_no) });
-  const others = (where, ...p) => all(`SELECT * FROM (SELECT ${BOOK} FROM ${FROM} WHERE b.library_id=? AND b.id!=?) WHERE ${where}`, b.library_id, id, ...p);
+  const others = (where, ...p) => all(`SELECT * FROM (SELECT ${BOOK} FROM ${FROM} WHERE b.library_id=? AND b.id!=?${HERE}) WHERE ${where}`, b.library_id, id, ...p);
   return { ...shape(b), description: b.description, speed: b.speed || 1,
     listened: Math.round(get('SELECT SUM(seconds) AS s FROM book_listen WHERE user_id=? AND book_id=?', uid, id)?.s || 0),
     chapters: ch.chapters, chapterSource: ch.source,
@@ -304,3 +359,17 @@ export function listeningStats(uid, days = 30) {
 export const householdStats = () => all(`SELECT u.id, u.name, COALESCE((SELECT SUM(seconds) FROM book_listen WHERE user_id=u.id),0) AS seconds,
   (SELECT COUNT(DISTINCT book_id) FROM book_listen WHERE user_id=u.id) AS books, (SELECT COUNT(*) FROM book_progress WHERE user_id=u.id AND finished=1) AS finished
   FROM users u ORDER BY seconds DESC, u.name`).map(r => ({ ...r, seconds: Math.round(r.seconds) }));
+
+// ---------- böcker vars filer saknas (Hälsokontrollen) ----------
+export function missingBooks(limit = 200) {
+  const rows = all(`SELECT b.id, b.title, b.author, b.key AS path, b.missing_since, l.name AS library, l.id AS library_id FROM books b JOIN libraries l ON l.id=b.library_id
+    WHERE b.missing_since IS NOT NULL ORDER BY b.missing_since DESC, b.id LIMIT ?`, limit);
+  return { count: get('SELECT COUNT(*) AS n FROM books WHERE missing_since IS NOT NULL').n, items: rows };
+}
+/** Administratören tar bort böckerna vars filer saknas nu (position och bokmärken för dem försvinner). Ger antalet. */
+export function purgeMissingBooks() {
+  const ids = all('SELECT id FROM books WHERE missing_since IS NOT NULL').map(r => r.id);
+  tx(() => { for (const id of ids) run('DELETE FROM books WHERE id=?', id); });
+  for (const id of ids) fs.rm(coverFile(id), { force: true }, () => {});
+  return ids.length;
+}

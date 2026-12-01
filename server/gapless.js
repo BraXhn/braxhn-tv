@@ -254,7 +254,7 @@ async function work() {
   for (;;) {
     again = false;
     while (busyCheck()) await sleep(15e3);
-    const rows = all(`SELECT id, path, duration FROM tracks WHERE gl IS NULL OR json_extract(gl, '$.v') IS NOT ? ORDER BY added DESC LIMIT 50`, GL_VERSION);
+    const rows = all(`SELECT id, path, duration FROM tracks WHERE (gl IS NULL OR json_extract(gl, '$.v') IS NOT ?) AND missing_since IS NULL ORDER BY added DESC LIMIT 50`, GL_VERSION);
     if (!rows.length) { if (again) continue; break; }
     for (const r of rows) {
       let g;

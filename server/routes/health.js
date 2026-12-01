@@ -7,7 +7,8 @@
 //   PUT  /api/admin/health/lang                – { item, track, lang } rätta språkmärkningen (lang '' = ta bort rättelsen)
 //   POST /api/admin/health/diagnostics         – skapa diagnostikpaketet för supporten ({ names }) → innehållet och id
 //   GET  /api/admin/health/diagnostics/:id     – ladda ner just det paketet (tar.gz)
-//   POST /api/admin/health/gone/purge          – ta bort titlarna vars fil saknas nu (annars efter missing_keep_days)
+//   POST /api/admin/health/gone/purge          – ta bort titlar, låtar, ljudböcker och e-böcker vars fil saknas nu
+//                                                (annars efter missing_keep_days)
 //   PUT  /api/admin/health/gone/settings       – { keepDays } hur länge en titel vars fil saknas står kvar (1–3650 dagar)
 import path from 'node:path';
 import { route, admin } from '../http/router.js';
@@ -17,6 +18,9 @@ import { all, get, run, now, setSetting } from '../db.js';
 import { audit } from '../auth.js';
 import { tvdbOf, unreadableFiles, missingTitles, purgeMissing, missingKeepDays } from '../scanner.js';
 import * as arr from '../arr.js';
+import { missingTracks, purgeMissingTracks } from '../music.js';
+import { missingBooks, purgeMissingBooks } from '../audiobooks.js';
+import { missingEbooks, purgeMissingEbooks } from '../ebooks.js';
 import * as health from '../health.js';
 import * as libfilter from '../libfilter.js';
 import { streamsOf, subtitlesOf } from '../stream.js';
@@ -40,11 +44,26 @@ route('GET', '/api/admin/health', admin, (c) => {
   const files = get('SELECT COUNT(*) AS n, MAX(checked) AS last FROM health_files');
   // Filer som skanningen inte kunde läsa (ffprobe) – visas för sig, de har ingen rad i biblioteket att länka till
   const unreadable = unreadableFiles().map(r => ({ file: path.basename(r.path), dir: path.dirname(r.path), library: r.library, error: r.error, tries: r.tries, at: r.at, skipped: r.skipped }));
-  // Titlar vars fil saknas (skanningen hittade inte filen): dolda med framsteg och sedd kvar, tas bort efter keepDays
-  const g = missingTitles();
-  const gone = { count: g.count, keepDays: g.keepDays, items: g.items.map(r => ({ id: r.id, kind: r.kind, title: r.title, year: r.year, season: r.season, episode: r.episode,
-    show: r.show_title, library: r.library, libraryId: r.library_id, since: r.missing_since, until: r.missing_since + g.keepDays * 86400,
-    link: r.kind === 'episode' ? r.parent_id : r.id, file: r.path ? path.basename(r.path) : null, dir: r.path ? path.dirname(r.path) : null })) };
+  // Titlar, låtar, ljudböcker och e-böcker vars fil saknas (skanningen hittade inte filen): dolda med framsteg, sedd,
+  // spellistor, favoriter och läsposition kvar, tas bort efter keepDays. counts per sort; items = de 200 senaste totalt.
+  const g = missingTitles(), mt = missingTracks(), mb = missingBooks(), me = missingEbooks();
+  const until = (since) => since + g.keepDays * 86400;
+  const where = (p) => p ? { file: path.basename(p), dir: path.dirname(p) } : { file: null, dir: null };
+  const items = [
+    ...g.items.map(r => ({ id: r.id, kind: r.kind, title: r.title, year: r.year, season: r.season, episode: r.episode,
+      show: r.show_title, library: r.library, libraryId: r.library_id, since: r.missing_since, until: until(r.missing_since),
+      link: r.kind === 'episode' ? r.parent_id : r.id, ...where(r.path) })),
+    // Låtar: album och artist i stället för år; länken går till albumet
+    ...mt.items.map(r => ({ id: r.id, kind: 'track', title: r.title, album: r.album, artist: r.artist, albumId: r.album_id, library: r.library, libraryId: r.library_id,
+      since: r.missing_since, until: until(r.missing_since), ...where(r.path) })),
+    // Ljudböcker: path = bokens mapp (eller .m4b-fil)
+    ...mb.items.map(r => ({ id: r.id, kind: 'book', title: r.title, author: r.author, library: r.library, libraryId: r.library_id,
+      since: r.missing_since, until: until(r.missing_since), ...where(r.path) })),
+    ...me.items.map(r => ({ id: r.id, kind: 'ebook', title: r.title, author: r.author, library: r.library, libraryId: r.library_id,
+      since: r.missing_since, until: until(r.missing_since), ...where(r.path) })),
+  ].sort((a, b) => b.since - a.since || a.id - b.id).slice(0, 200);
+  const gone = { count: g.count + mt.count + mb.count + me.count, keepDays: g.keepDays,
+    counts: { titles: g.count, tracks: mt.count, books: mb.count, ebooks: me.count }, items };
   send(c.res, 200, { issues, unreadable, gone, overrides: health.overrides(), kinds: health.KINDS,
     status: { enabled: health.enabled(), running: health.running(), progress: health.progress(), last: health.lastPass(), files: files.n, checked: files.last },
     settings: { enabled: health.enabled(), samples: health.samples(), maxMbps: health.maxMbps() },
@@ -52,8 +71,9 @@ route('GET', '/api/admin/health', admin, (c) => {
 });
 
 route('POST', '/api/admin/health/gone/purge', admin, (c) => {
-  const n = purgeMissing();
-  if (n) audit('library_purge_missing', { ...ctx(c), detail: `${n} titlar vars fil saknades` });
+  const titles = purgeMissing(), tracks = purgeMissingTracks(), bks = purgeMissingBooks(), ebks = purgeMissingEbooks();
+  const n = titles + tracks + bks + ebks;
+  if (n) audit('library_purge_missing', { ...ctx(c), detail: `${titles} titlar, ${tracks} låtar, ${bks} ljudböcker och ${ebks} e-böcker vars fil saknades` });
   send(c.res, 200, { removed: n });
 });
 route('PUT', '/api/admin/health/gone/settings', admin, async (c) => {

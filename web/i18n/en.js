@@ -4757,4 +4757,10 @@ self.BX_I18N = {
   "Sedd, framsteg, Min lista och betyg för dem försvinner. Kommer filerna tillbaka blir de nya titlar.": "Their watched status, progress, My list and ratings will be lost. If the files come back they become new titles.",
   "Ta bort {n} titlar vars fil saknas?": "Remove {n} titles with missing files?",
   "Ange antal dagar: 1–3650": "Enter a number of days: 1–3650",
+  "Musik, ljudböcker och e-böcker likadant: spellistor, favoriter, lyssningar, bokposition och läsposition sparas.": "Music, audiobooks and e-books the same: playlists, favourites, plays, audiobook position and reading position are kept.",
+  "filmer och avsnitt": "movies and episodes",
+  "Sedd, framsteg, Min lista, betyg, spellistor, favoriter, lyssningar, bokposition och läsposition för dem försvinner. Kommer filerna tillbaka blir de nya.": "Their watched status, progress, My list, ratings, playlists, favourites, plays, audiobook position and reading position will be lost. If the files come back they become new.",
+  "Låt": "Song",
+  "Ljudbok": "Audiobook",
+  "låtar": "songs",
 };

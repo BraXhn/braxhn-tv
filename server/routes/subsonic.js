@@ -129,10 +129,11 @@ const SONG_COLS = `t.id, t.title, t.track_no, t.disc_no, t.duration, t.codec, t.
   (SELECT r.value FROM track_ratings r WHERE r.track_id=t.id AND r.user_id=me.uid) AS urating`;
 const SONG_FROM = `FROM me, tracks t LEFT JOIN albums al ON al.id=t.album_id LEFT JOIN artists ar ON ar.id=t.artist_id
   LEFT JOIN artists aa ON aa.id=al.artist_id LEFT JOIN favorites f ON f.track_id=t.id AND f.user_id=me.uid`;
-// Alla listor över spår, album och artister filtreras på användarens bibliotek (libFilter)
+// Alla listor över spår, album och artister filtreras på användarens bibliotek (libFilter). Låtar och album vars fil
+// saknas (missing_since, music.js) visas inte – appen ser dem som borta tills filen kommer tillbaka med samma id.
 const songs = (uid, where, params = [], order = 't.id', limit = 500, offset = 0) => {
   const f = libFilter(uid, 't.library_id');
-  return all(`${ME}SELECT ${SONG_COLS} ${SONG_FROM} WHERE (${where})${f.sql} ORDER BY ${order} LIMIT ? OFFSET ?`, uid, ...params, ...f.params, limit, offset).map(song);
+  return all(`${ME}SELECT ${SONG_COLS} ${SONG_FROM} WHERE (${where})${music.HERE_T}${f.sql} ORDER BY ${order} LIMIT ? OFFSET ?`, uid, ...params, ...f.params, limit, offset).map(song);
 };
 /** Spår i given ordning (spellistor, smarta listor) */
 function songsByIds(uid, ids) {
@@ -169,7 +170,7 @@ function song(t) {
   };
 }
 const ALBUM_COLS = `al.id, al.title, al.sort_title, al.year, al.genre, al.cover, al.added, al.library_id, al.artist_id, ar.name AS artist, ar.sort_name AS artist_sort,
-  (SELECT COUNT(*) FROM tracks t WHERE t.album_id=al.id) AS songs, (SELECT SUM(duration) FROM tracks t WHERE t.album_id=al.id) AS duration,
+  (SELECT COUNT(*) FROM tracks t WHERE t.album_id=al.id${music.HERE_T}) AS songs, (SELECT SUM(duration) FROM tracks t WHERE t.album_id=al.id${music.HERE_T}) AS duration,
   (SELECT COUNT(*) FROM track_plays p JOIN tracks t ON t.id=p.track_id WHERE t.album_id=al.id AND p.user_id=me.uid) AS plays,
   (SELECT MAX(p.ts) FROM track_plays p JOIN tracks t ON t.id=p.track_id WHERE t.album_id=al.id AND p.user_id=me.uid) AS played,
   s.created AS starred, (SELECT r.value FROM album_ratings r WHERE r.album_id=al.id AND r.user_id=me.uid) AS urating`;
@@ -177,7 +178,7 @@ const ALBUM_FROM = `FROM me, albums al LEFT JOIN artists ar ON ar.id=al.artist_i
 /** Album: where/order gäller den inre frågan (alias al, ar, s) eller, med outer, de beräknade kolumnerna (plays, played, starred …) */
 const albumRows = (uid, { where = '1', params = [], outer = '1', order = 'sort_title', limit = 500, offset = 0 } = {}) => {
   const f = libFilter(uid, 'al.library_id');
-  return all(`${ME}SELECT * FROM (SELECT ${ALBUM_COLS} ${ALBUM_FROM} WHERE (${where})${f.sql}) x WHERE ${outer} ORDER BY ${order} LIMIT ? OFFSET ?`, uid, ...params, ...f.params, limit, offset);
+  return all(`${ME}SELECT * FROM (SELECT ${ALBUM_COLS} ${ALBUM_FROM} WHERE (${where})${music.HERE_AL}${f.sql}) x WHERE ${outer} ORDER BY ${order} LIMIT ? OFFSET ?`, uid, ...params, ...f.params, limit, offset);
 };
 function album(a) {
   return {
@@ -191,8 +192,8 @@ function album(a) {
     genres: a.genre ? [{ name: a.genre }] : [], artists: a.artist_id ? [{ id: 'ar-' + a.artist_id, name: a.artist }] : [],
   };
 }
-const ARTIST_SQL = `SELECT ar.id, ar.name, ar.sort_name, ar.library_id, (SELECT COUNT(*) FROM albums a WHERE a.artist_id=ar.id) AS albums,
-  (SELECT a.id FROM albums a WHERE a.artist_id=ar.id AND a.cover=1 ORDER BY a.year DESC LIMIT 1) AS cover_album, s.created AS starred,
+const ARTIST_SQL = `SELECT ar.id, ar.name, ar.sort_name, ar.library_id, (SELECT COUNT(*) FROM albums a WHERE a.artist_id=ar.id AND a.missing_since IS NULL) AS albums,
+  (SELECT a.id FROM albums a WHERE a.artist_id=ar.id AND a.cover=1 AND a.missing_since IS NULL ORDER BY a.year DESC LIMIT 1) AS cover_album, s.created AS starred,
   (SELECT m.image FROM artist_meta m WHERE m.artist_id=ar.id) AS photo
   FROM me, artists ar LEFT JOIN artist_stars s ON s.artist_id=ar.id AND s.user_id=me.uid`;
 const artist = (a) => ({ id: 'ar-' + a.id, name: a.name, coverArt: a.cover_album || a.photo ? 'ar-' + a.id : undefined, albumCount: a.albums || 0,
@@ -200,7 +201,7 @@ const artist = (a) => ({ id: 'ar-' + a.id, name: a.name, coverArt: a.cover_album
 /** Artister som har album (albumartister), grupperade på första bokstaven */
 function artistIndex(uid, lib) {
   const f = libFilter(uid, 'ar.library_id');
-  const rows = all(`${ME}${ARTIST_SQL} WHERE EXISTS (SELECT 1 FROM albums a WHERE a.artist_id=ar.id)${lib ? ' AND ar.library_id=?' : ''}${f.sql} ORDER BY ar.sort_name COLLATE NOCASE`, uid, ...(lib ? [lib] : []), ...f.params);
+  const rows = all(`${ME}${ARTIST_SQL} WHERE ${music.HAS_ALBUM}${lib ? ' AND ar.library_id=?' : ''}${f.sql} ORDER BY ar.sort_name COLLATE NOCASE`, uid, ...(lib ? [lib] : []), ...f.params);
   const groups = new Map();
   for (const r of rows) { const k = firstLetter(r.sort_name || r.name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(artist(r)); }
   return [...groups].map(([name, list]) => ({ name, artist: list }));
@@ -222,8 +223,9 @@ const ownPlaylist = (uid, v) => {
   return p;
 };
 function playlistInfo(c, p) {
-  const st = get(`SELECT COUNT(*) AS n, SUM(t.duration) AS d FROM playlist_items i JOIN tracks t ON t.id=i.track_id WHERE i.playlist_id=?`, p.id);
-  const cov = get(`SELECT al.id FROM playlist_items i JOIN tracks t ON t.id=i.track_id JOIN albums al ON al.id=t.album_id AND al.cover=1 WHERE i.playlist_id=? ORDER BY i.pos LIMIT 1`, p.id);
+  const f = libFilter(c.user.id, 't.library_id');
+  const st = get(`SELECT COUNT(*) AS n, SUM(t.duration) AS d FROM playlist_items i JOIN tracks t ON t.id=i.track_id WHERE i.playlist_id=?${music.HERE_T}${f.sql}`, p.id, ...f.params);
+  const cov = get(`SELECT al.id FROM playlist_items i JOIN tracks t ON t.id=i.track_id JOIN albums al ON al.id=t.album_id AND al.cover=1 WHERE i.playlist_id=?${music.HERE_T}${f.sql} ORDER BY i.pos LIMIT 1`, p.id, ...f.params);
   return { id: 'pl-' + p.id, name: p.name, comment: p.comment || undefined, owner: c.user.name, public: false, songCount: st.n || 0, duration: Math.round(st.d || 0),
     created: iso(p.created), changed: iso(p.changed || p.created), coverArt: cov ? 'al-' + cov.id : undefined, readonly: false };
 }
@@ -242,12 +244,9 @@ function smartLists(c) {
   if (anyLib) for (const s of listen.smartLists(anyLib, c.user.id)) if (s.custom) out.push(smartInfo(c, 0, s, null));
   return out;
 }
-/** Sätter spellistans spår (i ordning, bara spår som finns och som användaren får se) */
-function setItems(pid, ids, uid) {
-  run('DELETE FROM playlist_items WHERE playlist_id=?', pid);
-  let pos = 0;
-  for (const id of ids.slice(0, 5000)) if (rowOk(uid, 'tracks', id)) run('INSERT INTO playlist_items(playlist_id,track_id,pos) VALUES(?,?,?)', pid, id, pos++);
-}
+/** Sätter spellistans spår (i ordning, bara spår som finns och som användaren får se). Spår som appen inte ser (filen
+ *  saknas, annat bibliotek) står kvar på sin plats – music.setPlaylistTracks. Inuti en transaktion. */
+const setItems = (pid, ids, uid) => music.setPlaylistTracks(pid, uid, ids, (id) => rowOk(uid, 'tracks', id));
 const songIds = (P, key) => P.getAll(key).map(v => { const r = idOf(v, 'tr'); if (!r) throw NOT_FOUND('Låten ' + String(v).slice(0, 30)); return r.id; });
 const nowSec = () => now();
 
@@ -351,7 +350,7 @@ api('getMusicDirectory', (c, P) => {
   throw NOT_FOUND('Mappen');
 });
 api('getGenres', (c) => { const f = libFilter(c.user.id, 'al.library_id'); return { genres: { genre: all(`SELECT al.genre AS g, COUNT(DISTINCT al.id) AS albums, COUNT(t.id) AS songs FROM albums al JOIN tracks t ON t.album_id=al.id
-  WHERE al.genre IS NOT NULL AND al.genre != ''${f.sql} GROUP BY al.genre COLLATE NOCASE ORDER BY al.genre COLLATE NOCASE`, ...f.params).map(g => ({ value: g.g, songCount: g.songs, albumCount: g.albums })) } }; });
+  WHERE al.genre IS NOT NULL AND al.genre != ''${music.HERE_AL}${music.HERE_T}${f.sql} GROUP BY al.genre COLLATE NOCASE ORDER BY al.genre COLLATE NOCASE`, ...f.params).map(g => ({ value: g.g, songCount: g.songs, albumCount: g.albums })) } }; });
 
 // ---------- listor ----------
 function albumList(c, P) {
@@ -414,7 +413,7 @@ api('search3', (c, P) => {
   const libA = lib ? ' AND ar.library_id=?' : '', libAl = lib ? ' AND al.library_id=?' : '', libT = lib ? ' AND t.library_id=?' : '', L = lib ? [lib] : [];
   const fa = libFilter(c.user.id, 'ar.library_id'); // album och låtar filtreras i albumRows/songs
   return { searchResult3: {
-    artist: cnt('artist') ? all(`${ME}${ARTIST_SQL} WHERE EXISTS (SELECT 1 FROM albums a WHERE a.artist_id=ar.id) AND ${ma.sql}${libA}${fa.sql} ORDER BY ar.sort_name COLLATE NOCASE, ar.id LIMIT ? OFFSET ?`,
+    artist: cnt('artist') ? all(`${ME}${ARTIST_SQL} WHERE ${music.HAS_ALBUM} AND ${ma.sql}${libA}${fa.sql} ORDER BY ar.sort_name COLLATE NOCASE, ar.id LIMIT ? OFFSET ?`,
       c.user.id, ...ma.params, ...L, ...fa.params, cnt('artist'), off('artist')).map(artist) : [],
     album: cnt('album') ? albumRows(c.user.id, { where: `${mal.sql}${libAl}`, params: [...mal.params, ...L], order: 'sort_title COLLATE NOCASE, id', limit: cnt('album'), offset: off('album') }).map(album) : [],
     song: cnt('song') ? songs(c.user.id, `${ms.sql}${libT}`, [...ms.params, ...L], words.length ? 't.title COLLATE NOCASE, t.id' : 't.id', cnt('song'), off('song')) : [],
@@ -468,7 +467,8 @@ api('updatePlaylist', (c, P) => {
     if (P.get('name') != null && String(P.get('name')).trim()) run('UPDATE playlists SET name=? WHERE id=?', String(P.get('name')).trim().slice(0, 100), p.id);
     if (P.get('comment') != null) run('UPDATE playlists SET comment=? WHERE id=?', String(P.get('comment')).slice(0, 500) || null, p.id);
     if (add.length || remove.size) {
-      const cur = all('SELECT track_id FROM playlist_items WHERE playlist_id=? ORDER BY pos', p.id).map(r => r.track_id);
+      // songIndexToRemove gäller listan som appen ser (getPlaylist): utan saknade låtar och andra bibliotek
+      const cur = music.shownPlaylistIds(p.id, c.user.id);
       setItems(p.id, [...cur.filter((_, i) => !remove.has(i)), ...add], c.user.id);
     }
     run('UPDATE playlists SET changed=? WHERE id=?', nowSec(), p.id);
@@ -519,7 +519,7 @@ api('setRating', (c, P) => {
 function starred(c, P) {
   const uid = c.user.id, lib = folder(P, uid), fa = libFilter(uid, 'ar.library_id');
   return {
-    artist: all(`${ME}${ARTIST_SQL} WHERE s.created IS NOT NULL${lib ? ' AND ar.library_id=?' : ''}${fa.sql} ORDER BY s.created DESC`, uid, ...(lib ? [lib] : []), ...fa.params).map(artist),
+    artist: all(`${ME}${ARTIST_SQL} WHERE s.created IS NOT NULL AND (${music.HAS_ALBUM} OR EXISTS (SELECT 1 FROM tracks x WHERE x.artist_id=ar.id AND x.missing_since IS NULL))${lib ? ' AND ar.library_id=?' : ''}${fa.sql} ORDER BY s.created DESC`, uid, ...(lib ? [lib] : []), ...fa.params).map(artist),
     album: albumRows(uid, { where: lib ? 'al.library_id=?' : '1', params: lib ? [lib] : [], outer: 'starred IS NOT NULL', order: 'starred DESC', limit: 5000 }).map(album),
     song: songs(uid, `f.track_id IS NOT NULL${lib ? ' AND t.library_id=?' : ''}`, lib ? [lib] : [], 'fav_at DESC, t.id', 5000),
   };

@@ -20,7 +20,12 @@ const SEV = { error: ['warn-badge hb-err', t('Fel')], warn: ['warn-badge', t('Va
 const pad = (n) => String(n).padStart(2, '0');
 const titleOf = (i) => i.itemKind === 'episode' ? `${i.show || ''} S${pad(i.season)}E${pad(i.episode)}` : `${i.title}${i.year ? ` (${i.year})` : ''}`;
 const langName = (c) => (LANGS.find(([k]) => k === c) || [c, c || t('inget')])[1];
-const goneTitle = (g) => g.kind === 'episode' ? `${g.show || ''} S${pad(g.season)}E${pad(g.episode)}` : `${g.title}${g.year ? ` (${g.year})` : ''}`;
+const goneTitle = (g) => g.kind === 'episode' ? `${g.show || ''} S${pad(g.season)}E${pad(g.episode)}`
+  : g.kind === 'track' ? `${g.title}${g.artist ? ` – ${g.artist}` : ''}${g.album ? ` (${g.album})` : ''}`
+    : g.kind === 'book' || g.kind === 'ebook' ? `${g.title}${g.author ? ` – ${g.author}` : ''}` : `${g.title}${g.year ? ` (${g.year})` : ''}`;
+// Länken från listan: titelsidan, albumet (låtar), ljudboken eller e-boken – sidan visas fast filen saknas
+const goneLink = (g) => g.kind === 'track' ? (g.albumId ? `#/album/${+g.albumId}` : '') : g.kind === 'book' ? `#/book/${+g.id}` : g.kind === 'ebook' ? `#/ebook/${+g.id}` : `#/item/${+g.link}`;
+const GONE_KIND = { track: t('Låt'), book: t('Ljudbok'), ebook: t('E-bok') };
 const ACTION = { search: t('Ny version begärd'), blocklist: t('Spärrad, ny version begärd') };
 
 views.health = async (tab = 'all') => {
@@ -55,10 +60,13 @@ views.health = async (tab = 'all') => {
           <button class="ghost small" data-ign="${i.id}">${i.ignored ? t('Visa igen') : t('Ignorera')}</button></div></li>`).join('')}</ul>`
       : emptyState({ compact: true, icon: tab === 'ignored' ? '🙈' : '✅', title: tab === 'ignored' ? t('Inget ignorerat') : s.files ? t('Inga fynd') : t('Inget kontrollerat än'), text: s.files || tab === 'ignored' ? '' : t('Kontrollen startar en stund efter skanningen, eller med Kontrollera nu.') })}</div>
     ${D.gone?.count ? `<div class="panel"><h2>${t('Titlar vars fil saknas')} (${D.gone.count})</h2>
-      <p class="muted small">${t('Skanningen hittade inte filerna – till exempel en disk som inte är ansluten eller en mapp som flyttats. Titlarna syns inte i biblioteket och sökningen, men sedd, framsteg, Min lista och betyg sparas och kommer tillbaka när filen finns igen. De tas bort efter {n} dagar.', { n: D.gone.keepDays })}</p>
+      <p class="muted small">${t('Skanningen hittade inte filerna – till exempel en disk som inte är ansluten eller en mapp som flyttats. Titlarna syns inte i biblioteket och sökningen, men sedd, framsteg, Min lista och betyg sparas och kommer tillbaka när filen finns igen. De tas bort efter {n} dagar.', { n: D.gone.keepDays })}
+        ${D.gone.counts && D.gone.count > D.gone.counts.titles ? t('Musik, ljudböcker och e-böcker likadant: spellistor, favoriter, lyssningar, bokposition och läsposition sparas.') : ''}</p>
+      ${D.gone.counts && D.gone.count > D.gone.counts.titles ? `<p class="muted small">${esc([[D.gone.counts.titles, t('filmer och avsnitt')], [D.gone.counts.tracks, t('låtar')],
+        [D.gone.counts.books, t('ljudböcker')], [D.gone.counts.ebooks, t('e-böcker')]].filter(([n]) => n).map(([n, l]) => `${fmtNum(n)} ${l}`).join(' · '))}</p>` : ''}
       <p><button class="ghost small" id="hpurge">${t('Ta bort dem nu')}</button></p>
-      <ul class="hlist">${D.gone.items.map(g => `<li><span class="warn-badge">${t('Saknas')}</span>
-        <div class="hmain"><a href="#/item/${+g.link}"><b>${esc(goneTitle(g))}</b></a><div>${esc(g.file || '')}</div>
+      <ul class="hlist">${D.gone.items.map(g => `<li><span class="warn-badge">${GONE_KIND[g.kind] ? esc(GONE_KIND[g.kind]) : t('Saknas')}</span>
+        <div class="hmain">${goneLink(g) ? `<a href="${goneLink(g)}"><b>${esc(goneTitle(g))}</b></a>` : `<b>${esc(goneTitle(g))}</b>`}<div>${esc(g.file || '')}</div>
           <div class="muted small">${esc(g.library || '')} · ${esc(g.dir || '')} · ${t('saknas sedan {v}', { v: esc(fmtDate(g.since)) })} · ${t('tas bort {v}', { v: esc(fmtDate(g.until)) })}</div></div></li>`).join('')}</ul>
       ${D.gone.count > D.gone.items.length ? `<p class="muted small">${t('Visar de {n} senaste.', { n: D.gone.items.length })}</p>` : ''}</div>` : ''}
     ${D.unreadable?.length ? `<div class="panel"><h2>${t('Filer som inte gick att läsa')} (${D.unreadable.length})</h2>
@@ -78,7 +86,9 @@ views.health = async (tab = 'all') => {
   $('#hfull').onclick = act(async () => { await api('/admin/health/run', { method: 'POST', body: { full: true } }); toast(t('Alla filer kontrolleras igen i bakgrunden')); later(reload, 1500); });
   $('#hdiag').onclick = () => diagDialog();
   if ($('#hpurge')) $('#hpurge').onclick = act(async () => {
-    if (!await confirmDialog(t('Sedd, framsteg, Min lista och betyg för dem försvinner. Kommer filerna tillbaka blir de nya titlar.'),
+    if (!await confirmDialog(D.gone.counts && D.gone.count > D.gone.counts.titles
+      ? t('Sedd, framsteg, Min lista, betyg, spellistor, favoriter, lyssningar, bokposition och läsposition för dem försvinner. Kommer filerna tillbaka blir de nya.')
+      : t('Sedd, framsteg, Min lista och betyg för dem försvinner. Kommer filerna tillbaka blir de nya titlar.'),
       { title: t('Ta bort {n} titlar vars fil saknas?', { n: D.gone.count }), okLabel: t('Ta bort'), danger: true })) return;
     const r = await api('/admin/health/gone/purge', { method: 'POST', body: {} });
     toast(t('{n} titlar togs bort', { n: r.removed })); reload();
