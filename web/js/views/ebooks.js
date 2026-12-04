@@ -1,7 +1,8 @@
 // Vyer: e-böcker och serietidningar – biblioteket (alla böcker eller per serie) och bokens sida. Läsaren: views/reader.js.
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, fmtDate, libs, main, me, store, t, tn, toast, views } from '../core.js';
+import { $, $$, act, api, esc, fmtDate, libs, main, me, store, t, tn, toast, toastErr, views } from '../core.js';
 import { route } from '../router.js';
+import { need } from '../lazy.js'; // Önska en bok (bookrequest.js) vid klick
 import { ebookCard, ebookCover, ebookFormat, shelfHtml } from '../ui/cards.js';
 import { iconButton } from '../ui/buttons.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -36,12 +37,13 @@ views.ebooks = async (lid, filter) => {
     : group === 'series' ? `<div class="grid">${D.series.map(s => seriesCard(lid, s)).join('')}${D.books.filter(b => !b.series).map(b => ebookCard(b)).join('')}</div>`
     : `<div class="grid">${D.books.map(b => ebookCard(b)).join('')}</div>`;
   main.innerHTML = `<div class="toolbar"><h1>${esc(D.library.name)}</h1><span class="muted">${esc(count(D.books.length))}</span>
-    <div class="row" style="margin-left:auto"><label class="sr-only" for="ebgroup">${t('Visa')}</label><select id="ebgroup">
+    <div class="row" style="margin-left:auto">${me.bookRequests?.length ? `<button class="ghost" id="breq" aria-haspopup="dialog">${t('Önska en bok')}</button>` : ''}<label class="sr-only" for="ebgroup">${t('Visa')}</label><select id="ebgroup">
       <option value="books" ${group === 'books' ? 'selected' : ''}>${t('Alla böcker')}</option><option value="series" ${group === 'series' ? 'selected' : ''}>${t('Per serie')}</option></select>
     <label class="sr-only" for="ebsort">${t('Sortera')}</label><select id="ebsort">${SORTS.map(([v, n]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
     ${D.continue.length ? shelfHtml(t('Fortsätt läsa'), D.continue.map(b => ebookCard(b)).join(''), { row: 'reading' }) : ''}
     ${body}`;
   $('#ebsort').onchange = (e) => { store.set('ebsort', e.target.value); route(); };
+  if ($('#breq')) $('#breq').onclick = () => need('bookrequest.js').then(m => m.openBookRequest({ format: 'ebook' })).catch(toastErr);
   $('#ebgroup').onchange = (e) => { store.set('ebgroup', e.target.value); route(); };
 };
 

@@ -17,6 +17,7 @@ import { revokeHousehold as revokeOpdsHousehold } from '../opds.js';
 import * as invites from '../invites.js';
 import { kidsHaveChannels } from '../iptv/channels.js';
 import { vodAllowed } from '../iptv/vod.js';
+import { requestFormats as bookRequestFormats } from '../readarr.js';
 import * as family from '../familyfilter.js';
 import * as sso from '../sso.js';
 import * as localaddr from '../localaddr.js';
@@ -66,6 +67,8 @@ route('GET', '/api/status', pub, (c) => { learnLocal(c); send(c.res, 200, {
     update: c.user.is_admin && updates.info().available ? updates.state.latest : null,
     streaming: c.user.max_age == null && hasTmdb(), screenTime: screen.inLang(screen.status(c.user.id), reqLang(c.req)),
     liveTv: c.user.max_age == null ? !!get('SELECT 1 FROM channels c JOIN tuners t ON t.id=c.tuner_id WHERE t.enabled=1 AND c.hidden=0 LIMIT 1') : kidsHaveChannels(c.user),
+    // Böcker som går att önska via Readarr (nytt fält): ['ebook', 'audiobook'], tomt för barnprofiler och utan Readarr
+    bookRequests: bookRequestFormats(c.user),
     iptvVod: !!get("SELECT 1 FROM iptv_vod v JOIN tuners t ON t.id=v.tuner_id WHERE t.enabled=1 LIMIT 1") && vodAllowed(c.user) } : null
 }); });
 // Webbklientens språk för profilen (Mitt konto → Språk). Sidan (index.html) väljs efter det, se pageLang i http/router.js.

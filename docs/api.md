@@ -968,6 +968,31 @@ Bara webben (apparna får inte bibliotekstypen `ebook` i `/api/libraries`, och `
 
 **OPDS** (OPDS 1.2/Atom) under `/api/opds`: `/` (navigering), `/continue`, `/recent`, `/search?q=`, `/opensearch.xml`, `/lib/:lib?page=` (50 per sida, `next`/`previous`), `/lib/:lib/series`, `/lib/:lib/series/:name`, `/book/:id/cover`, `/book/:id/file` (kräver nedladdningsrätt) och `/book/:id/page/:n` (OPDS-PSE, `pse:count` i flödet). Inloggning bara med HTTP Basic: profilens namn och lösenordet för läsappar – kaka, Bearer och `?t=` gäller inte där, och lösenordet gäller ingen annanstans (routealternativet `opds`). Utan inloggning 401 med `WWW-Authenticate: Basic`; för många fel ger 429.
 
+## Bokönskningar via Readarr: `/api/book-requests*` och `/api/webhook/readarr`
+
+E-böcker och ljudböcker önskas via Readarr (API v1, eller en fork med samma API). Två valfria instanser: `ebook` och
+`audiobook`. Önskningarna ligger i en egen tabell (`book_requests`) med samma statusar som filmernas och seriernas:
+`pending`, `approved`, `sent`, `available`, `declined`, `failed`, och `note`. Barnprofiler kan inte önska och ser inga
+önskningar; vanliga användare ser sina egna, administratören alla. `user.bookRequests` i `/api/status` (nytt fält) =
+formaten som går att önska (`[]` för barnprofiler, utan Readarr eller med önskningar avstängda).
+
+| Anrop | Svar |
+|---|---|
+| `GET /api/book-requests` | `{ canRequest, formats, autoApprove, items: [{ id, kind, format, bookId, title, author, year, cover, overview, status, note, user, userId, created, progress? }] }` – `kind` = `format` (`ebook`\|`audiobook`), så att listan kan slås ihop med `/api/requests`. `progress` för skickade önskningar ur Readarrs kö (cache 15 s, tolkas av `server/arrqueue.js`): `{ state: searching\|notFound\|queued\|downloading\|paused\|importing\|error, percent?, eta? (sekunder kvar), error?, warning?, reason? }` |
+| `GET /api/book-requests/search?q=&format=` | Readarrs träffar (`/api/v1/search`, för en författare hennes böcker via `/book/lookup`): `[{ id (foreignBookId), title, author, authorId, year, overview, pages, series, cover, inLibrary: { ebook, audiobook }, request: { ebook, audiobook } }]` – `inLibrary` = bokens id i BraXhn TV (bara bibliotek profilen får se) eller `null`, `request` = befintlig önskans status. 403 utan rätt att önska, 502 när Readarr inte svarar |
+| `GET /api/book-requests/cover/:h` | omslaget via servern (bara omslag som en sökning eller önskan gett) |
+| `POST /api/book-requests` | `{ format, bookId, title?, author? }` → önskan (samma bok och format en gång). Administratören eller automatiskt godkännande skickar direkt till Readarr. 400 fel format, 429 vid 20 obesvarade |
+| `POST /api/book-requests/:id/approve`, `…/decline` (`{ note }`) | admin: skicka till Readarr / neka |
+| `DELETE /api/book-requests/:id` | admin, eller den som önskade så länge önskan är obesvarad |
+| `GET\|PUT /api/integrations/readarr` | admin: `{ webhookPath, pathMap, ebook: { url, keySet, profile, meta, root }, audiobook: {…} }`; PUT `{ ebook: { url, key?, profile, meta, root }, audiobook: {…} }`. Nyckeln skickas aldrig tillbaka |
+| `GET /api/integrations/readarr/options?format=` | admin, anslutningstest: `{ app, version, profiles, metaProfiles, roots: [{ path, free }] }` |
+| `POST /api/webhook/readarr?key=&format=` | Readarrs webhook (samma nyckel som `/api/webhook/arr`). `Download`, `Rename`, `Retag`, `BookFileDelete`, `BookDelete` och `AuthorDelete` skannar biblioteket som `bookFiles[].path` (eller `author.path`) pekar på efter sökvägsmappningen (`arr_path_map`); okänd sökväg: alla bibliotek av formatet. Importerade filer sparas på önskan, så att den känns igen efter skanningen även om titeln i filen skiljer sig |
+
+Att skicka en önskan: finns boken redan i Readarr bevakas den och söks (`PUT /book/monitor`, kommandot `BookSearch`);
+annars `POST /api/v1/book` med `monitored: true`, `addOptions.searchForNewBook: true` och författaren – en befintlig
+(`authorId`) eller en ny med vald kvalitetsprofil, metadataprofil och rotmapp, `monitorNewItems: 'none'` och
+`addOptions.monitor: 'none'` (inga andra böcker bevakas).
+
 ## Ljudböckernas verktyg: RSS-flöden, kapitel, statistik och sammanslagning
 
 Bara tillägg – apparna läser inget av det (de nya fälten i `GET /api/audiobooks/book/:id` är valfria).

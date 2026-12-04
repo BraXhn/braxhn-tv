@@ -256,7 +256,7 @@ The server only contacts external services for features you use, and only from t
 | Apple Podcasts search (`itunes.apple.com`) and the podcast feeds you subscribe to | Podcasts |
 | Let's Encrypt | Only if you use built-in HTTPS |
 | Trakt, Last.fm, ListenBrainz | Only when a user connects their account |
-| Sonarr, Radarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` for the guide), IPTV providers, S3 storage, notification services (ntfy, Pushover, Telegram, Gotify …), webhooks, OIDC/LDAP | Only the addresses you configure |
+| Sonarr, Radarr, Readarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` for the guide), IPTV providers, S3 storage, notification services (ntfy, Pushover, Telegram, Gotify …), webhooks, OIDC/LDAP | Only the addresses you configure |
 | Google Cast SDK (`www.gstatic.com`) | Loaded **by the browser** only when you open the player in Chrome, for the Cast button |
 
 YouTube is only opened if you click a trailer link. Images from TMDB are fetched and cached by the server, including
@@ -317,6 +317,8 @@ The server log is under *Administration → Server log* (filter by level and tex
 **How many simultaneous streams?** It depends on the hardware. Direct play and remux cost almost nothing; transcodes are limited by `MAX_TRANSCODES` (4) and `MAX_TRANSCODES_USER` (2).
 
 **Is there an app in the App Store / Google Play?** Not yet. Build the Apple app with Xcode, or sideload the Android APK from GitHub Actions. The web app works on most devices, including TV browsers.
+
+**Can the family request books?** Yes, through Readarr. Under *Administration → Readarr (books)* fill in one Readarr for e-books, one for audiobooks or both (address, API key from *Settings → General*, then *Test and fetch from Readarr* to choose quality profile, metadata profile and root folder). The audiobook and e-book pages and *Requests* then get *Request a book*: search, choose e-book or audiobook and see whether it's already in the library. Requests are approved like movies; Readarr then adds the author if missing, but monitors and searches only the requested book. Add the webhook address shown there in each Readarr (*Settings → Connect → Webhook*, events *On Release Import*, *On Upgrade*, *On Rename*, *On Delete*; append `&format=ebook` or `&format=audiobook` if the paths don't tell the instances apart) – it scans the right library and marks the request as available. If Readarr sees other paths, map them in the same field as Sonarr/Radarr, e.g. `/books=/media/E-books,/audiobooks=/media/Audiobooks`. Note: Readarr is no longer maintained by its developers (since 2025) and may stop working; a fork with the same API (`/api/v1`) works too.
 
 **Can I use it in other languages?** The web app is in English and Swedish. The language of titles and descriptions from TMDB is set separately (*Language for metadata*).
 
@@ -379,6 +381,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `PRIVACY_CONTACT` | – | Contact for questions about personal data, shown to users under Privacy (can also be set in Administration) |
 | `WEBHOOK_INTERVAL` | 10 | Seconds between runs of the webhook queue (0 = off) |
 | `RADARR_URL` / `RADARR_API_KEY` / `SONARR_URL` / `SONARR_API_KEY` | – | Sonarr/Radarr (can also be set in the web UI) |
+| `READARR_URL` / `READARR_API_KEY` / `READARR_AUDIO_URL` / `READARR_AUDIO_API_KEY` | – | Readarr for e-books and for audiobooks (can also be set in the web UI) |
 | `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` | – | Your Trakt app |
 | `LASTFM_API_KEY` / `LASTFM_SECRET` | – | The Last.fm app's API key and shared secret for scrobbling (can also be set in the web UI) |
 | `SUBSONIC` | 1 | 0 = turn off the API for music apps (`/rest`); can also be changed under Administration → Security |

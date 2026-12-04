@@ -380,6 +380,9 @@ iOS/tvOS-appen, Android-appen och Expo-appen finns på svenska och engelska (eft
 
 - **Direkt skanning:** kopiera webhook-adressen under Administration → *Sonarr, Radarr och Trakt* och lägg in den i Sonarr/Radarr under *Settings → Connect → Webhook*. Ser Sonarr filerna under en annan sökväg (t.ex. `/tv`) anger du `/tv=/media/Serier`.
 - **Önskningar:** fyll i adress och API-nyckel till Radarr/Sonarr och välj kvalitetsprofil och rotmapp. Önskningar från andra än administratörer godkänns först (eller automatiskt om du slår på det).
+- **Böcker via Readarr:** under Administration → *Readarr (böcker)* fyller du i en Readarr för e-böcker, en för ljudböcker eller båda (många kör två, eftersom Readarr bara har en sorts bok per instans). Ange adress och API-nyckel (Readarr → *Settings → General*), tryck *Testa och hämta från Readarr* och välj kvalitetsprofil, metadataprofil och rotmapp. Då får ljudboks- och e-bokssidorna och Önskningar knappen *Önska en bok*. En önskan lägger till författaren i Readarr om hon saknas, men bara den önskade boken bevakas och söks. Readarr laddar ner med sitt nedladdningsprogram (t.ex. qBittorrent).
+- **Readarrs webhook:** kopiera adressen under *Readarr (böcker)* och lägg in den i varje Readarr under *Settings → Connect → Webhook* (*On Release Import*, *On Upgrade*, *On Rename*, *On Delete*). Lägg till `&format=ebook` eller `&format=audiobook` sist om sökvägarna inte räcker för att skilja instanserna åt. Ser Readarr filerna under en annan sökväg anger du det i samma fält som för Sonarr/Radarr, t.ex. `/tv=/media/Serier,/books=/media/E-böcker,/audiobooks=/media/Ljudböcker`. Webhooken skannar e-boks- eller ljudboksbiblioteket och önskan blir *Finns i biblioteket*.
+- **Obs:** Readarr underhålls inte längre av sina utvecklare (sedan 2025) och kan sluta fungera, t.ex. om metadatakällan försvinner. En fork med samma API (`/api/v1`) fungerar också – bara adressen och nyckeln är inställda. Nyckeln kan också sättas med `READARR_URL`/`READARR_API_KEY` (e-böcker) och `READARR_AUDIO_URL`/`READARR_AUDIO_API_KEY` (ljudböcker).
 - **Diskrådgivaren och Radarr/Sonarr:** när Diskrådgivaren kodat om en fil till HEVC/AV1 ser Radarr/Sonarr att filen ändrats (namnet är detsamma). Har kvalitetsprofilen *Upgrades Allowed* på och en egen formatregel (*Custom Formats*) som ger x265/HEVC minuspoäng kan de vilja "uppgradera" tillbaka till en H.264-release. Ge HEVC/AV1 samma eller högre poäng (eller ta bort regeln), eller stäng av *Upgrades Allowed* för profilen när kvaliteten redan är den du vill ha. Undvik också att låta Radarr/Sonarr byta namn på filer medan en omkodning pågår.
 
 ### Scrobbling (ListenBrainz och Last.fm)
@@ -441,7 +444,7 @@ Servern kontaktar externa tjänster bara för funktioner du använder:
 | Apple Podcasts sökning (`itunes.apple.com`) och poddarnas egna flöden | Poddar |
 | Let's Encrypt | Bara med inbyggd HTTPS |
 | Trakt, Last.fm, ListenBrainz | Bara när en användare kopplar sitt konto |
-| Sonarr, Radarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` för guiden), IPTV-leverantörer, S3, notistjänster (ntfy, Pushover, Telegram, Gotify, Discord), webhooks, OIDC/LDAP | Bara adresserna du själv anger |
+| Sonarr, Radarr, Readarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` för guiden), IPTV-leverantörer, S3, notistjänster (ntfy, Pushover, Telegram, Gotify, Discord), webhooks, OIDC/LDAP | Bara adresserna du själv anger |
 | Googles Cast-SDK (`www.gstatic.com`) | Laddas **av webbläsaren** när spelaren öppnas i Chrome, för Casta-knappen |
 
 YouTube öppnas bara om du klickar på en trailerlänk. Bilder från TMDB hämtas och cachas av servern, även
@@ -565,6 +568,7 @@ Bra att veta:
 | `PRIVACY_CONTACT` | – | Kontakt för frågor om personuppgifter som visas för användarna under Integritet (kan även sättas i Administration) |
 | `WEBHOOK_INTERVAL` | 10 | Sekunder mellan genomgångar av webhook-kön (0 = av) |
 | `RADARR_URL` / `RADARR_API_KEY` / `SONARR_URL` / `SONARR_API_KEY` | – | Sonarr/Radarr (kan även sättas i webbgränssnittet) |
+| `READARR_URL` / `READARR_API_KEY` / `READARR_AUDIO_URL` / `READARR_AUDIO_API_KEY` | – | Readarr för e-böcker och för ljudböcker (kan även sättas i webbgränssnittet) |
 | `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` | – | Din Trakt-app |
 | `LASTFM_API_KEY` / `LASTFM_SECRET` | – | Last.fm-appens API key och Shared secret för scrobbling (kan även sättas i webbgränssnittet, se *Scrobbling*) |
 | `SUBSONIC` | 1 | 0 = stäng av API:t för musikappar (`/rest`); kan även ändras i Administration → Säkerhet |
