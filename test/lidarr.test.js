@@ -352,7 +352,8 @@ test('uppgradering: music_requests skapas bredvid requests, gamla önskningar r�
   const start = () => { const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { env, encoding: 'utf8', timeout: 30000 }); assert.equal(r.status, 0, r.stderr); };
   start();
   const db = new DatabaseSync(file);
-  assert.equal(db.prepare("SELECT sql FROM sqlite_master WHERE name='requests'").get().sql, reqSql, 'requests byggs inte om');
+  // arr.js lägger till kolumnen arr_id med ALTER TABLE (nedladdningsstatus) – det är tillåtet, men tabellen får inte byggas om
+  assert.equal(db.prepare("SELECT sql FROM sqlite_master WHERE name='requests'").get().sql.replace(/, arr_id INTEGER\)$/, ')'), reqSql, 'requests byggs inte om');
   assert.deepEqual({ ...db.prepare('SELECT kind, tmdb_id, title, status FROM requests').get() }, { kind: 'movie', tmdb_id: 329865, title: 'Arrival', status: 'sent' });
   const cols = db.prepare('PRAGMA table_info(music_requests)').all().map(c => c.name);
   for (const c of ['kind', 'mbid', 'artist_mbid', 'title', 'artist', 'status', 'path', 'user_id']) assert.ok(cols.includes(c), c);
