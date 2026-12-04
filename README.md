@@ -30,7 +30,7 @@ inte fungerar.
 - [Hårdvaruomkodning](#hårdvaruomkodning)
 - [Titta utanför hemmet](#titta-utanför-hemmet)
 - [Appar och andra klienter](#appar-och-andra-klienter)
-- [Sonarr, Radarr och scrobbling](#sonarr-radarr-och-scrobbling)
+- [Sonarr, Radarr, Lidarr och scrobbling](#sonarr-radarr-lidarr-och-scrobbling)
 - [Säkerhet](#säkerhet)
 - [Integritet](#integritet)
 - [Säkerhetskopior och återställning](#säkerhetskopior-och-återställning)
@@ -163,7 +163,7 @@ En översikt. Allt i detalj, med hur det fungerar, finns i [docs/funktioner.md](
 
 **Drift**
 - Installationsguide, uppdateringsnotis, säkerhetskopior varje natt och krypterad extern kopia, diagnostikpaket för buggrapporter.
-- Sonarr och Radarr (även önskningar), Trakt, webhooks, notiser, Prometheus och import och synk av tittarhistorik från Plex och Jellyfin.
+- Sonarr, Radarr och Lidarr (även önskningar av filmer, serier och musik), Trakt, webhooks, notiser, Prometheus och import och synk av tittarhistorik från Plex och Jellyfin.
 
 ## Namnge filer
 
@@ -374,13 +374,21 @@ iOS/tvOS-appen, Android-appen och Expo-appen finns på svenska och engelska (eft
 - **Android (Chrome):** användarmenyn → **📲 Installera som app**, eller Chromes meny → **Installera app**.
 - Fullständig installation på Android (och snabb start utan nät) kräver att servern nås via **HTTPS** – med domännamn via Nginx Proxy Manager eller inbyggd Let's Encrypt (se *Titta utanför hemmet*). Över vanlig http hemma går det ändå att lägga en genväg på hemskärmen.
 
-## Sonarr, Radarr och scrobbling
+## Sonarr, Radarr, Lidarr och scrobbling
 
 ### Sonarr, Radarr och önskningar
 
 - **Direkt skanning:** kopiera webhook-adressen under Administration → *Sonarr, Radarr och Trakt* och lägg in den i Sonarr/Radarr under *Settings → Connect → Webhook*. Ser Sonarr filerna under en annan sökväg (t.ex. `/tv`) anger du `/tv=/media/Serier`.
 - **Önskningar:** fyll i adress och API-nyckel till Radarr/Sonarr och välj kvalitetsprofil och rotmapp. Önskningar från andra än administratörer godkänns först (eller automatiskt om du slår på det).
 - **Diskrådgivaren och Radarr/Sonarr:** när Diskrådgivaren kodat om en fil till HEVC/AV1 ser Radarr/Sonarr att filen ändrats (namnet är detsamma). Har kvalitetsprofilen *Upgrades Allowed* på och en egen formatregel (*Custom Formats*) som ger x265/HEVC minuspoäng kan de vilja "uppgradera" tillbaka till en H.264-release. Ge HEVC/AV1 samma eller högre poäng (eller ta bort regeln), eller stäng av *Upgrades Allowed* för profilen när kvaliteten redan är den du vill ha. Undvik också att låta Radarr/Sonarr byta namn på filer medan en omkodning pågår.
+
+### Lidarr och önskningar av musik
+
+- **Inställning:** under Administration → *Sonarr, Radarr och Trakt* → *Lidarr (musik)* fyller du i adressen (t.ex. `http://192.168.1.10:8686`) och API-nyckeln (Lidarr: *Settings → General*). Tryck *Testa och hämta från Lidarr* och välj kvalitetsprofil, metadataprofil och rotmapp (*Rotmappens* = det som rotmappen har som standard i Lidarr). API-nyckeln visas aldrig igen i webben eller API:t. Det går också att sätta `LIDARR_URL` och `LIDARR_API_KEY`.
+- **Önska:** på musiksidan (*+ Önska musik*, eller *Önska* när en sökning inte hittar något) och under *Önskningar* (typ *Album* eller *Artist*) söker du i Lidarr. Det som redan finns i musikbiblioteket visas med *Finns – lyssna*. Ett album läggs till i Lidarr med artisten om den saknas – då bevakas bara det albumet – och Lidarr söker direkt. En artist läggs till med alla album bevakade. Önskningar från andra än administratörer godkänns först (eller automatiskt, samma inställning som för filmer). Barnprofiler kan inte önska.
+- **Nedladdning:** Lidarr laddar ner med sin egen nedladdningsklient (t.ex. qBittorrent, inställd i Lidarr). Under *Önskningar* syns läget ur Lidarrs kö: *Lidarr söker*, *Laddas ner 42 % · klar om 7 min*, *Importeras till biblioteket* eller felet.
+- **Direkt skanning:** kopiera webhook-adressen under *Lidarr (musik)* och lägg in den i Lidarr under *Settings → Connect → + → Webhook* med händelserna *On Release Import*, *On Upgrade*, *On Rename* och *On Retag*. Efter en import skannas musikbiblioteket och önskan blir *Finns att lyssna på*. Webhooken använder samma nyckel som Sonarr/Radarr (*Ny nyckel* byter alla).
+- **Sökvägar:** ser Lidarr musiken under en annan sökväg än BraXhn TV (t.ex. `/music` i Lidarr och `/media/Musik` här) lägger du till `/music=/media/Musik` i fältet för sökvägar (samma som `ARR_PATH_MAP`, t.ex. `/tv=/media/Serier,/movies=/media/Filmer,/music=/media/Musik`). Utan rätt sökväg skannas alla musikbibliotek, och önskan känns igen på artistens namn och albumets titel.
 
 ### Scrobbling (ListenBrainz och Last.fm)
 
@@ -441,7 +449,7 @@ Servern kontaktar externa tjänster bara för funktioner du använder:
 | Apple Podcasts sökning (`itunes.apple.com`) och poddarnas egna flöden | Poddar |
 | Let's Encrypt | Bara med inbyggd HTTPS |
 | Trakt, Last.fm, ListenBrainz | Bara när en användare kopplar sitt konto |
-| Sonarr, Radarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` för guiden), IPTV-leverantörer, S3, notistjänster (ntfy, Pushover, Telegram, Gotify, Discord), webhooks, OIDC/LDAP | Bara adresserna du själv anger |
+| Sonarr, Radarr, Lidarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` för guiden), IPTV-leverantörer, S3, notistjänster (ntfy, Pushover, Telegram, Gotify, Discord), webhooks, OIDC/LDAP | Bara adresserna du själv anger |
 | Googles Cast-SDK (`www.gstatic.com`) | Laddas **av webbläsaren** när spelaren öppnas i Chrome, för Casta-knappen |
 
 YouTube öppnas bara om du klickar på en trailerlänk. Bilder från TMDB hämtas och cachas av servern, även
@@ -565,6 +573,8 @@ Bra att veta:
 | `PRIVACY_CONTACT` | – | Kontakt för frågor om personuppgifter som visas för användarna under Integritet (kan även sättas i Administration) |
 | `WEBHOOK_INTERVAL` | 10 | Sekunder mellan genomgångar av webhook-kön (0 = av) |
 | `RADARR_URL` / `RADARR_API_KEY` / `SONARR_URL` / `SONARR_API_KEY` | – | Sonarr/Radarr (kan även sättas i webbgränssnittet) |
+| `LIDARR_URL` / `LIDARR_API_KEY` | – | Lidarr för önskningar av musik (kan även sättas i webbgränssnittet) |
+| `ARR_PATH_MAP` | – | Sökvägar i Sonarr/Radarr/Lidarr → här, t.ex. `/tv=/media/Serier,/music=/media/Musik` (kan även sättas i webbgränssnittet) |
 | `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` | – | Din Trakt-app |
 | `LASTFM_API_KEY` / `LASTFM_SECRET` | – | Last.fm-appens API key och Shared secret för scrobbling (kan även sättas i webbgränssnittet, se *Scrobbling*) |
 | `SUBSONIC` | 1 | 0 = stäng av API:t för musikappar (`/rest`); kan även ändras i Administration → Säkerhet |

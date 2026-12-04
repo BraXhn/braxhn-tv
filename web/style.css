@@ -531,6 +531,8 @@ dialog.wide{width:min(760px,94vw)}
 .matchgrid .mcard:hover,.matchgrid .mcard:focus-visible{border-color:var(--accent,#ffc857)}
 .matchgrid .mcard.on{border-color:var(--ok,#4cc38a)}
 .matchgrid .mcard img,.matchgrid .mcard .ph{width:62px;height:93px;object-fit:cover;border-radius:6px;flex:0 0 62px;background:#222}
+.matchgrid .mcard img.sq,.matchgrid .mcard .ph.sq{height:62px;flex-basis:62px}
+.matchgrid .mrov{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .pgs{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
 .pgs img{position:absolute}
 .sub2{position:absolute;top:7%;left:0;right:0;text-align:center;pointer-events:none;z-index:3}

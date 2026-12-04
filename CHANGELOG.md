@@ -1,6 +1,20 @@
 # Ändringar
 
 ## Ej utgiven
+- **Önska musik med Lidarr.** Album och artister kan nu önskas som filmer och serier. På musiksidan (*+ Önska musik*,
+  eller *Önska* när sökningen inte hittar något) och under *Önskningar* (typ *Album* eller *Artist*) söker du i Lidarr;
+  det som redan finns i musikbiblioteket visas med *Finns – lyssna*. Efter godkännande (direkt för administratörer
+  eller med automatiskt godkännande) läggs albumet till i Lidarr – med artisten om den saknas, utan att artistens
+  andra album bevakas – eller artisten med alla album, och Lidarr söker och laddar ner med sin nedladdningsklient.
+  *Önskningar* visar läget ur Lidarrs kö (söker, laddas ner med procent och tid kvar, pausad, importeras, hittades
+  inte än, fel – tolkat av `server/arrqueue.js` som för Radarr/Sonarr); var och en ser sina egna musikönskningar,
+  administratören alla. Lidarrs
+  webhook (`/api/webhook/lidarr`, samma nyckel som Sonarr/Radarr) skannar musikbiblioteket direkt, och önskan blir
+  *Finns att lyssna på* när albumet finns där. Inställningen (adress, API-nyckel som aldrig visas igen,
+  kvalitetsprofil, metadataprofil och rotmapp hämtade från Lidarr, anslutningstest) finns under Administration →
+  *Sonarr, Radarr och Trakt*, eller `LIDARR_URL`/`LIDARR_API_KEY`; sökvägar översätts som för Sonarr/Radarr
+  (`/music=/media/Musik`). Musikönskningarna ligger i en ny tabell (`music_requests`) – de befintliga önskningarna
+  rörs inte. Barnprofiler kan inte önska. Testat mot ett låtsas-Lidarr (`test/lidarr.test.js`), inte mot ett riktigt.
 
 ## 1.5.4 – 2026-12-01
 - **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade

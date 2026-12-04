@@ -1,8 +1,9 @@
 // Vyer: musik – bibliotek, album, artister, spellistor och smarta spellistor
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, cardW, coverImg, esc, fmtDur, fmtTime, hue, imgSrc, keyClick, later, libs, main, me, routeGen, store, toast, views, t, tn } from '../core.js';
+import { $, $$, act, api, cardW, coverImg, esc, fmtDur, fmtTime, hue, imgSrc, keyClick, later, libs, main, me, routeGen, store, toast, toastErr, views, t, tn } from '../core.js';
 import { M, playQueue, startRadio } from '../audio.js';
 import { route } from '../router.js';
+import { need } from '../lazy.js';
 import { emptyState, noLib } from '../ui/states.js';
 import { iconButton } from '../ui/buttons.js';
 import { confirmDialog, openDialog, promptDialog } from '../ui/dialog.js';
@@ -61,13 +62,15 @@ views.music = async (lid, tab) => {
   if (tab === 'home') {
     const d = await api(`/music/${lid}/home`);
     const smartOnly = (d.smart || []).filter(x => !x.station); // stationerna har en egen hylla
-    body = `<p class="muted">${[tn(d.stats.artists, '{n} artist', '{n} artister'), tn(d.stats.albums, '1 album', '{n} album'), tn(d.stats.tracks, '{n} låt', '{n} låtar')].join(' · ')}</p>
+    canReqMusic = !!d.canRequest;
+    body = `<div class="row" style="align-items:center;justify-content:space-between"><p class="muted">${[tn(d.stats.artists, '{n} artist', '{n} artister'), tn(d.stats.albums, '1 album', '{n} album'), tn(d.stats.tracks, '{n} låt', '{n} låtar')].join(' · ')}</p>${canReqMusic ? `<button class="ghost small" id="mreq" aria-haspopup="dialog">${t('+ Önska musik')}</button>` : ''}</div>
       ${d.recentlyPlayed.length ? `<section class="section"><h2>${t('Spelat nyligen')}</h2><div class="shelf">${d.recentlyPlayed.map(albumCard).join('')}</div></section>` : ''}
       ${stationsHtml(lid, d.smart || [], d.sonic)}
       <section class="section"><h2>${t('Smarta listor <a class="btn ghost small" href="#/smartedit/{lid}/new">+ Ny smart spellista</a>', { lid: +lid })}</h2>${smartOnly.length ? `<div class="shelf">${smartOnly.map(x => smartCard(lid, x)).join('')}</div>` : t('<p class="muted">Inga smarta listor med låtar ännu.</p>')}</section>
       <section class="section"><h2>${t('Nytt i biblioteket')}</h2><div class="shelf">${d.recentAlbums.map(albumCard).join('') || t('<p class="muted">Inga album ännu.</p>')}</div></section>
       ${d.favorites.length ? `<section class="section"><h2>${t('Favoriter')} <button class="ghost small" id="playfav">${t('▶ Spela')}</button> <button class="ghost small" id="shufav">${t('⤨ Blanda')}</button></h2>${trackRows(d.favorites, { showCover: true })}</section>` : ''}`;
     main.innerHTML = musicHeader(lid, tabs, tab) + body;
+    if ($('#mreq')) $('#mreq').onclick = () => requestMusic();
     if (d.favorites.length) { bindTracks(d.favorites); $('#playfav').onclick = () => playQueue(d.favorites, 0); $('#shufav').onclick = () => playQueue(shuffle(d.favorites), 0); }
     return;
   }
@@ -103,6 +106,9 @@ function musicHeader(lid, tabs, tab) {
     ${tabsHtml({ label: t('Musik'), current: tab, items: tabs.map(([k, n]) => ({ key: k, label: n, href: `#/music/${lid}/${k}` })) })}`;
 }
 let msearchSeq = 0;
+// Önska musik via Lidarr (views/musicrequest.js laddas först när någon trycker)
+let canReqMusic = false;
+const requestMusic = (q = '') => need('views/musicrequest.js').then(m => m.musicRequestDialog(q)).catch(toastErr);
 document.addEventListener('keydown', act(async (e) => {
   if (e.target.id !== 'msearch' || e.key !== 'Enter') return;
   const lid = location.hash.split('/')[2], q = e.target.value.trim(); if (!q) return;
@@ -115,9 +121,11 @@ document.addEventListener('keydown', act(async (e) => {
   box.innerHTML = `<section class="section"><h2>${t('Sökresultat för ”{q}”', { q: esc(q) })}</h2>
     ${r.artists.length ? `<div class="row" style="margin-bottom:10px">${r.artists.map(a => `<a class="btn small" href="#/artist/${a.id}">${esc(a.name)}</a>`).join('')}</div>` : ''}
     ${r.albums.length ? `<div class="shelf" style="margin-bottom:14px">${r.albums.map(albumCard).join('')}</div>` : ''}
-    ${r.tracks.length ? trackRows(r.tracks, { showCover: true }) : ''}${!r.artists.length && !r.albums.length && !r.tracks.length ? t('<p class="muted">Inga träffar.</p>') : ''}</section>`;
+    ${r.tracks.length ? trackRows(r.tracks, { showCover: true }) : ''}${!r.artists.length && !r.albums.length && !r.tracks.length ? t('<p class="muted">Inga träffar.</p>') : ''}
+    ${canReqMusic ? `<p class="muted small">${t('Saknas något?')} <button class="ghost small" data-mreqq>${t('Önska ”{q}”', { q: esc(q) })}</button></p>` : ''}</section>`;
   $$('.msearchres').forEach(x => x.remove()); box.className = 'msearchres';
   tabs.after(box); bindTracks(r.tracks, box);
+  const rq = box.querySelector('[data-mreqq]'); if (rq) rq.onclick = () => requestMusic(q);
 }));
 
 views.album = async (id) => {

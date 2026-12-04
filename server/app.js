@@ -12,6 +12,7 @@ import * as act from './activity.js';
 import * as trick from './trickplay.js';
 import * as music from './music.js';
 import * as arr from './arr.js';
+import * as lidarr from './lidarr.js';
 import * as books from './audiobooks.js';
 import * as bookmeta from './bookmeta.js';
 import * as booktools from './booktools.js';
@@ -57,6 +58,7 @@ import './routes/social.js';
 import './routes/parents.js'; // Föräldraöversikt: barnprofilernas tittande och skärmtid för huvudkontot (/api/parents*)
 import './routes/books.js';
 import './routes/integrations.js';
+import './routes/lidarr.js'; // Lidarr: önskningar av album/artister, webhook och nedladdningsstatus (server/lidarr.js)
 import './routes/livetv.js';
 import './routes/iptv.js'; // IPTV: kanaler per profil, rutnätsguide, catch-up, VOD, källor (efter livetv.js)
 import './routes/calendar.js';
@@ -104,6 +106,7 @@ hooks.afterScan = () => {
   // Hälsokontrollen: nya och ändrade filer kontrolleras i bakgrunden, hela biblioteket räknas om ur databasen
   health.kick(30000);
   webhooks.emit('library.scan.done', { scan: { libraries: scanStatus.scanned || [], started: scanStatus.started, seconds: Math.max(0, (scanStatus.last || 0) - (scanStatus.started || 0)), warnings: scanStatus.warnings || [] } });
+  try { lidarr.markAvailable(); } catch (e) { console.warn('[lidarr] markAvailable:', e.message); }
   return arr.markAvailable();
 };
 // Metadata och kapitel från nätet hämtas i bakgrunden efter skanningen (väntar inte – skanningskön går vidare)
