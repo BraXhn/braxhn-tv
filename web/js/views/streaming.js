@@ -3,6 +3,7 @@
 import { $, $$, act, api, esc, tmdbImg, main, me, store, toast, views, t } from '../core.js';
 import { route } from '../router.js';
 import { REQ_STATUS } from './requests.js';
+import { dlHtml, fetchProgress } from '../reqstatus.js';
 import { provBlock } from './item.js';
 import { openDialog } from '../ui/dialog.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
@@ -57,13 +58,15 @@ async function streamDialog(x) {
   const h = openDialog({ title: `${x.title}${x.year ? ` (${x.year})` : ''}`,
     body: `<div class="row" style="align-items:flex-start;gap:16px;flex-wrap:nowrap">${x.poster ? `<img src="${esc(tmdbImg(x.poster))}" alt="" width="110" style="width:110px;height:auto;border-radius:8px">` : ''}
     <p class="small" style="margin:0">${esc(x.overview || '')}</p></div>
-    <div id="sdp" aria-live="polite">${loadingState({ kind: 'inline' })}</div>
+    <div id="sdq"></div><div id="sdp" aria-live="polite">${loadingState({ kind: 'inline' })}</div>
     ${x.inLibrary ? `<p>${t('<a class="btn primary" href="#/item/{inLibrary}">▶ Finns hemma – spela</a>', { inLibrary: +x.inLibrary })}</p>` : ''}`,
     actions: [...(x.inLibrary ? [] : [{ label: t('Önska till biblioteket'), onClick: async () => {
       const r = await api('/requests', { method: 'POST', body: { kind: x.kind, tmdbId: x.id, title: x.title, year: x.year, poster: x.poster, overview: x.overview }, bg: true });
       toast(REQ_STATUS[r.status]?.[0] || t('Önskad'));
     } }]), { label: t('Stäng') }] });
   const d = h.el;
+  // Önskad men inte hemma än: nedladdningsstatusen från Radarr/Sonarr (bara den egna önskan, administratören alla)
+  if (!x.inLibrary && !me.kid) fetchProgress(`kind=${x.kind === 'show' ? 'show' : 'movie'}&tmdbId=${+x.id}`).then(got => { const s = Object.values(got)[0]; if (s && $('#sdq', d)) $('#sdq', d).innerHTML = dlHtml(s); });
   const w = await api(`/streaming/title/${x.kind}/${x.id}?title=${encodeURIComponent(x.title)}`, { bg: true }).catch(() => null);
   if ($('#sdp', d)) $('#sdp', d).innerHTML = provBlock(w) || t('<p class="muted small">Inga tjänster hittades.</p>');
 }

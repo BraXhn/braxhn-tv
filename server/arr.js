@@ -5,11 +5,15 @@ import { db, get, all, run, now, getSetting, setSetting } from './db.js';
 import { notify } from './notify.js';
 import { msg } from './i18n.js';
 import { librariesWithRoots } from './libpaths.js';
+import { itemStatus, isSearching } from './arrqueue.js';
+import { notifyUser } from './follows.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, user_name TEXT,
   kind TEXT NOT NULL CHECK(kind IN('movie','show')), tmdb_id INTEGER NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, overview TEXT,
   status TEXT NOT NULL DEFAULT 'pending', note TEXT, created INTEGER NOT NULL, updated INTEGER);
 CREATE UNIQUE INDEX IF NOT EXISTS requests_tmdb ON requests(kind, tmdb_id);`);
+// arr_id: filmens/seriens id i Radarr/Sonarr (sparas när önskan skickas, annars slås det upp första gången statusen hämtas)
+if (!all('PRAGMA table_info(requests)').some(c => c.name === 'arr_id')) db.exec('ALTER TABLE requests ADD COLUMN arr_id INTEGER');
 
 // ---------- webhook ----------
 export function webhookKey() {
@@ -35,11 +39,14 @@ export function parseWebhook(body) {
   const folder = body?.series?.path || body?.movie?.folderPath || body?.movie?.path || null;
   const file = body?.episodeFile?.relativePath || body?.movieFile?.relativePath || null;
   const mapped = mapPath(folder && file ? path.posix.join(folder, file) : folder);
+  const title = body?.series?.title || body?.movie?.title || null;
+  return { event: ev, libIds: libIdsFor(mapped), title, path: mapped, tmdbId: body?.movie?.tmdbId || body?.series?.tmdbId || null };
+}
+/** Biblioteken som en (redan översatt) sökväg ligger i. Okänd sökväg: alla videobibliotek (skanningen är inkrementell och snabb) */
+export function libIdsFor(mapped) {
   const libs = librariesWithRoots("type IN ('movie','show')");
   const hit = mapped ? libs.filter(l => l.roots.some(r => mapped === r || mapped.startsWith(r + '/'))) : [];
-  const title = body?.series?.title || body?.movie?.title || null;
-  // Okänd sökväg: skanna alla video-bibliotek (skanningen är inkrementell och snabb)
-  return { event: ev, libIds: (hit.length ? hit : libs).map(l => l.id), title, path: mapped, tmdbId: body?.movie?.tmdbId || body?.series?.tmdbId || null };
+  return (hit.length ? hit : libs).map(l => l.id);
 }
 export const SCAN_EVENTS = /^(Download|Rename|MovieFileDelete|EpisodeFileDelete|MovieDelete|SeriesDelete|MovieAdded|SeriesAdd)$/;
 
@@ -49,16 +56,16 @@ const conf = (kind) => kind === 'movie'
   : { url: getSetting('sonarr_url', process.env.SONARR_URL || ''), key: getSetting('sonarr_key', process.env.SONARR_API_KEY || ''), profile: +getSetting('sonarr_profile', '0'), root: getSetting('sonarr_root', '') };
 export const configured = (kind) => { const c = conf(kind); return !!(c.url && c.key); };
 
-async function arr(kind, p, { method = 'GET', body } = {}) {
+async function arr(kind, p, { method = 'GET', body, timeout = 20000 } = {}) {
   const c = conf(kind);
   if (!c.url || !c.key) throw new Error(`${kind === 'movie' ? 'Radarr' : 'Sonarr'} är inte inställt`);
   const r = await fetch(c.url.replace(/\/+$/, '') + '/api/v3' + p, {
     method, headers: { 'X-Api-Key': c.key, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000)
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout)
   });
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = t; }
-  if (!r.ok) throw new Error(`${kind === 'movie' ? 'Radarr' : 'Sonarr'} ${r.status}: ${Array.isArray(j) ? j.map(e => e.errorMessage).join(', ') : j?.message || String(t).slice(0, 160)}`);
+  if (!r.ok) throw Object.assign(new Error(`${kind === 'movie' ? 'Radarr' : 'Sonarr'} ${r.status}: ${Array.isArray(j) ? j.map(e => e.errorMessage).join(', ') : j?.message || String(t).slice(0, 160)}`), { status: r.status });
   return j;
 }
 
@@ -68,30 +75,31 @@ export async function options(kind) {
   return { profiles: profiles.map(p => ({ id: p.id, name: p.name })), roots: roots.map(r => ({ path: r.path, free: r.freeSpace })) };
 }
 
-/** Skicka en godkänd önskan till Radarr/Sonarr. tvdbOf hämtar TVDB-id från TMDB för serier. */
+/** Skicka en godkänd önskan till Radarr/Sonarr. tvdbOf hämtar TVDB-id från TMDB för serier.
+ *  Returnerar { added | already, id } – id är filmens/seriens id i Radarr/Sonarr (sparas med setArrId). */
 export async function send(reqRow, tvdbOf) {
   const c = conf(reqRow.kind);
   if (reqRow.kind === 'movie') {
     const m = await arr('movie', `/movie/lookup/tmdb?tmdbId=${+reqRow.tmdb_id}`);
-    if (m.id) return { already: true };
+    if (m.id) return { already: true, id: m.id };
     const profile = c.profile || (await arr('movie', '/qualityprofile'))[0]?.id;
     const root = c.root || (await arr('movie', '/rootfolder'))[0]?.path;
     if (!profile || !root) throw new Error('Välj kvalitetsprofil och rotmapp för Radarr');
-    await arr('movie', '/movie', { method: 'POST', body: { ...m, qualityProfileId: profile, rootFolderPath: root, monitored: true, minimumAvailability: 'released', addOptions: { searchForMovie: true } } });
-    return { added: true };
+    const made = await arr('movie', '/movie', { method: 'POST', body: { ...m, qualityProfileId: profile, rootFolderPath: root, monitored: true, minimumAvailability: 'released', addOptions: { searchForMovie: true } } });
+    return { added: true, id: +made?.id || null };
   }
   const tvdb = await tvdbOf(reqRow.tmdb_id);
   if (!tvdb) throw new Error('Serien saknar TVDB-id (krävs av Sonarr)');
   const found = await arr('show', `/series/lookup?term=${encodeURIComponent('tvdb:' + tvdb)}`);
   const s = found[0];
   if (!s) throw new Error('Sonarr hittade inte serien');
-  if (s.id) return { already: true };
+  if (s.id) return { already: true, id: s.id };
   const profile = c.profile || (await arr('show', '/qualityprofile'))[0]?.id;
   const root = c.root || (await arr('show', '/rootfolder'))[0]?.path;
   if (!profile || !root) throw new Error('Välj kvalitetsprofil och rotmapp för Sonarr');
-  await arr('show', '/series', { method: 'POST', body: { ...s, qualityProfileId: profile, languageProfileId: 1, rootFolderPath: root, monitored: true, seasonFolder: true,
+  const made = await arr('show', '/series', { method: 'POST', body: { ...s, qualityProfileId: profile, languageProfileId: 1, rootFolderPath: root, monitored: true, seasonFolder: true,
     seasons: (s.seasons || []).map(x => ({ ...x, monitored: x.seasonNumber > 0 })), addOptions: { monitor: 'all', searchForMissingEpisodes: true } } });
-  return { added: true };
+  return { added: true, id: +made?.id || null };
 }
 
 // ---------- kalender och saknade avsnitt (server/calendar.js) ----------
@@ -167,6 +175,7 @@ export function create(user, { kind, tmdbId, title, year, poster, overview }) {
   return { row: get('SELECT * FROM requests WHERE id=?', id), existing: false };
 }
 export const setStatus = (id, status, note = null) => run('UPDATE requests SET status=?, note=?, updated=? WHERE id=?', status, note, now(), id);
+export const setArrId = (id, arrId) => { if (+arrId > 0) run('UPDATE requests SET arr_id=? WHERE id=?', +arrId, id); };
 
 /** Efter skanning: markera önskemål som finns i biblioteket */
 export function markAvailable() {
@@ -174,7 +183,116 @@ export function markAvailable() {
     const hit = get('SELECT id FROM items WHERE tmdb_id=? AND kind=?', r.tmdb_id, r.kind);
     if (hit) {
       setStatus(r.id, 'available');
-      notify('request', msg('Finns nu att titta på'), msg('{title} som {name} önskade finns nu i biblioteket.', { title: `${r.title}${r.year ? ` (${r.year})` : ''}`, name: r.user_name || msg('någon') }));
+      const title = `${r.title}${r.year ? ` (${r.year})` : ''}`;
+      notify('request', msg('Finns nu att titta på'), msg('{title} som {name} önskade finns nu i biblioteket.', { title, name: r.user_name || msg('någon') }));
+      // Den som önskade får en egen notis (ntfy/webhook under Mitt konto), om hen har en notisadress
+      if (r.user_id) notifyUser(r.user_id, msg('Finns nu att titta på'), msg('{title} som du önskade finns nu i biblioteket.', { title }));
     }
   }
+}
+
+// ---------- nedladdningsstatus (kön i Radarr/Sonarr) ----------
+// Hämtas när någon tittar på önskningarna (cache 15 s, samma svar till alla) och av en lätt bakgrundskontroll
+// (watch) var 90:e sekund så länge det finns önskningar som är skickade men inte finns i biblioteket än.
+// Tolkningen av köposterna är rena funktioner i arrqueue.js (används även för musik).
+const TTL = 15e3, STATUS_TIMEOUT = 8000, SEARCH_GRACE = 120, SHOW_DAYS = 14;
+const cache = new Map(); // nyckel → { p: Promise, until }
+function cached(key, fn, ttl = TTL) {
+  const hit = cache.get(key);
+  if (hit && hit.until > Date.now()) return hit.p;
+  if (cache.size > 300) for (const [k, v] of cache) if (v.until <= Date.now()) cache.delete(k);
+  const p = fn();
+  p.catch(() => {}); // ett fel cachas också (15 s) – en Radarr som inte svarar frågas inte om och om igen
+  cache.set(key, { p, until: Date.now() + ttl });
+  return p;
+}
+/** Töm statuscachen (test, och efter att en önskan skickats) */
+export const clearStatusCache = () => cache.clear();
+const svc = (kind) => kind === 'movie' ? 'Radarr' : 'Sonarr';
+const queueOf = (kind) => cached('q:' + kind, async () => {
+  const j = await arr(kind, kind === 'movie' ? '/queue?page=1&pageSize=500&includeUnknownMovieItems=false&includeMovie=false'
+    : '/queue?page=1&pageSize=1000&includeUnknownSeriesItems=false&includeSeries=false&includeEpisode=false', { timeout: STATUS_TIMEOUT });
+  return Array.isArray(j) ? j : Array.isArray(j?.records) ? j.records : [];
+});
+const commandsOf = (kind) => cached('c:' + kind, () => arr(kind, '/command', { timeout: STATUS_TIMEOUT }).then(j => Array.isArray(j) ? j : []).catch(() => []));
+// Filmen/serien i *arr (null = finns inte där)
+const detailOf = (kind, id) => cached(`i:${kind}:${id}`, () => arr(kind, `/${kind === 'movie' ? 'movie' : 'series'}/${+id}`, { timeout: STATUS_TIMEOUT })
+  .catch(e => { if (e.status === 404) return null; throw e; }));
+// Äldre önskningar saknar arr_id: slå upp det på TMDB-id
+async function resolveArrId(r) {
+  if (r.kind === 'movie') {
+    const list = await arr('movie', `/movie?tmdbId=${+r.tmdb_id}`, { timeout: STATUS_TIMEOUT });
+    return (Array.isArray(list) ? list : []).find(x => x.tmdbId === +r.tmdb_id)?.id || null;
+  }
+  const list = await cached('all:show', () => arr('show', '/series', { timeout: STATUS_TIMEOUT }), 60e3);
+  return (Array.isArray(list) ? list : []).find(x => x.tmdbId === +r.tmdb_id)?.id || null;
+}
+/** Önskningar som har en status att visa: skickade, och serier som finns men kan ha avsnitt kvar (14 dagar) */
+export const tracked = (r) => configured(r.kind) && (r.status === 'sent'
+  || (r.status === 'available' && r.kind === 'show' && now() - (r.updated || r.created) < SHOW_DAYS * 86400));
+
+/**
+ * Nedladdningsstatus för önskningar (rader ur requests). Returnerar Map(id → status) med arrqueue.itemStatus()s fält och
+ * service ('Radarr'/'Sonarr'), libraryId (titeln i biblioteket, null om den inte finns), seasons (serier:
+ * [{ season, have, total, downloading }]) och path (mappen i *arr, bara för servern). state 'offline' = *arr svarar inte.
+ */
+export async function progress(rows, nowMs = Date.now()) {
+  const out = new Map();
+  for (const kind of ['movie', 'show']) {
+    const list = rows.filter(r => r.kind === kind && tracked(r)).slice(0, 60);
+    if (!list.length) continue;
+    let queue, commands;
+    try { [queue, commands] = await Promise.all([queueOf(kind), commandsOf(kind)]); }
+    catch (e) { for (const r of list) out.set(r.id, { state: 'offline', service: svc(kind), libraryId: libraryIdOf(r) }); continue; }
+    await Promise.all(list.map(async (r) => {
+      try {
+        let id = r.arr_id;
+        if (!id) { id = await resolveArrId(r); if (id) { setArrId(r.id, id); r.arr_id = id; } }
+        const it = id ? await detailOf(kind, id) : null;
+        const libraryId = libraryIdOf(r);
+        const recent = r.status === 'sent' && nowMs / 1000 - (r.updated || r.created) < SEARCH_GRACE;
+        if (kind === 'movie') {
+          const st = itemStatus({ exists: !!it, inLibrary: !!libraryId, released: it?.isAvailable !== false, have: it?.hasFile ? 1 : 0, total: 1,
+            queue: it ? queue.filter(q => q.movieId === it.id) : [], searching: recent || (!!it && isSearching(commands, b => (b.movieIds || []).includes(it.id))) }, nowMs);
+          out.set(r.id, { ...st, service: 'Radarr', libraryId, path: it?.path || it?.folderName || null });
+          return;
+        }
+        const q = it ? queue.filter(x => x.seriesId === it.id) : [];
+        const stats = it?.statistics || {};
+        const st = itemStatus({ exists: !!it, inLibrary: !!libraryId, released: (stats.episodeCount || 0) > 0, have: stats.episodeFileCount || 0, total: stats.episodeCount || 0,
+          queue: q, searching: recent || (!!it && isSearching(commands, b => b.seriesId === it.id)) }, nowMs);
+        const seasonOf = (x) => x.seasonNumber ?? x.episode?.seasonNumber;
+        const seasons = (it?.seasons || []).filter(s => s.seasonNumber > 0 && s.statistics?.episodeCount > 0)
+          .map(s => ({ season: s.seasonNumber, have: s.statistics.episodeFileCount || 0, total: s.statistics.episodeCount, downloading: q.filter(x => seasonOf(x) === s.seasonNumber).length }));
+        out.set(r.id, { ...st, service: 'Sonarr', libraryId, seasons, path: it?.path || null });
+      } catch { out.set(r.id, { state: 'offline', service: svc(kind), libraryId: libraryIdOf(r) }); }
+    }));
+  }
+  return out;
+}
+const libraryIdOf = (r) => get('SELECT id FROM items WHERE tmdb_id=? AND kind=? AND version_of IS NULL', r.tmdb_id, r.kind)?.id || null;
+
+// Bakgrundskontrollen: håller cachen varm och skannar biblioteket när *arr har filen men webhooken inte hörts av
+// (t.ex. när den inte är inställd). Högst en skanning per önskan och 10 minuter.
+const scanned = new Map();
+export async function watchOnce(onFile) {
+  const rows = all("SELECT * FROM requests WHERE status='sent' ORDER BY id DESC LIMIT 60");
+  if (!rows.some(tracked)) return 0;
+  const dl = await progress(rows);
+  let n = 0;
+  for (const r of rows) {
+    const d = dl.get(r.id);
+    if (!d || d.libraryId || !(d.have > 0) || (scanned.get(r.id) || 0) > Date.now()) continue;
+    scanned.set(r.id, Date.now() + 600e3);
+    n++;
+    try { await onFile(mapPath(d.path), r); } catch (e) { console.warn('[arr] skanning efter nedladdning:', e.message); }
+  }
+  return n;
+}
+let watchTimer = null;
+/** Starta bakgrundskontrollen (var 90:e sekund). onFile(sökväg, önskan) skannar biblioteket. */
+export function startWatch(onFile, ms = 90e3) {
+  if (watchTimer) return;
+  watchTimer = setInterval(() => { watchOnce(onFile).catch(() => {}); }, ms);
+  watchTimer.unref?.();
 }

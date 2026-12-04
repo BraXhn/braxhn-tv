@@ -124,6 +124,10 @@ A short overview. Everything in detail (Swedish): [docs/funktioner.md](docs/funk
 - **Live TV:** HDHomeRun and IPTV (M3U and Xtream Codes) with a TV guide, catch-up, timeshift, recordings and series recordings.
 - **Accounts and operations:** two-step verification, passkeys, single sign-on (OIDC/LDAP), sign-in on the TV with a code, sharing and permissions per user, remote access through your own relay, a setup guide, nightly and encrypted external backups, a diagnostics bundle, Sonarr/Radarr, Trakt, webhooks, notifications, Prometheus, and importing and syncing watch history from Plex and Jellyfin.
 
+### Sonarr, Radarr and requests
+
+Add the address and API key of Radarr/Sonarr under Administration → *Sonarr, Radarr and Trakt* and pick a quality profile and root folder; requests from non-admins are approved first (or automatically). BraXhn TV only talks to Radarr and Sonarr, never to qBittorrent directly: add qBittorrent in Radarr and Sonarr under *Settings → Download Clients* and an indexer under *Settings → Indexers* (or via Prowlarr). Someone requests a title → Radarr/Sonarr search → qBittorrent downloads → Radarr/Sonarr import the file → the webhook (*Settings → Connect → Webhook*, address in Administration) scans the library → the request becomes *Available*. The Requests page shows where each request is: *Searching…*, *Waiting to download*, *Downloading – 64 %, done in 12 min*, *Adding to the library…*, *Not found yet – Radarr keeps looking*, *Not released yet* or *Error: …*, and for shows *3 of 10 episodes done, 2 downloading* per season (also on the show's page). Everyone sees their own requests, admins see all, and the person who asked gets a notification on their own notification address when it's available.
+
 ## Libraries and file naming
 
 Add libraries in the setup guide or under **Administration → Libraries**: movies, TV shows, music, audiobooks, photos, e-books/comics or home videos. A library can have several folders (e.g. movies on two disks). New files are picked up immediately by file watching, with a periodic scan as a fallback. **If a folder cannot be read (an unmounted disk), nothing is removed.**

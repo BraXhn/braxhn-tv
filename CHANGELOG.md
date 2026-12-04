@@ -1,6 +1,23 @@
 # Ändringar
 
 ## Ej utgiven
+- **Önskningarna visar nedladdningen.** En önskan gick från *Laddas ner* direkt till *Finns att titta på*, utan att
+  man såg om något hände. Nu hämtas statusen från Radarrs och Sonarrs egen kö och titel (ingen koppling direkt till
+  qBittorrent): *Söker…*, *Väntar på nedladdning*, *Laddas ner – 64 %, klar om 12 min*, *Nedladdningen är pausad*,
+  *Läggs in i biblioteket…*, *Hittades inte än – Radarr letar vidare*, *Inte utgiven än*, *Fel: …* (kort text från
+  Radarr/Sonarr, eller att nedladdningsprogrammet inte svarar) och *Finns nu* med länk. Serier visar *3 av 10 avsnitt
+  klara, 2 laddas ner* och ofärdiga säsonger, även på seriens sida medan avsnitt fortfarande laddas ner, och i dialogen
+  i Strömmande för en önskad titel. Sidan uppdateras var 20:e sekund medan den syns; servern cachar svaren 15 s och en
+  lätt kontroll var 90:e sekund (bara när något är på väg) skannar biblioteket om Radarr/Sonarr har filen men webhooken
+  inte hörts av. Radarrs/Sonarrs id sparas med önskan (ny kolumn `requests.arr_id`, äldre önskningar slås upp på
+  TMDB-id). Tolkningen av köposterna är rena funktioner i `server/arrqueue.js` (kan användas för Lidarr).
+  `test/arr-status.test.js` (låtsad Radarr/Sonarr) och `test/web-requests-status.test.js` (riktig Chrome, 1280×800 och
+  390×844). Nytt API: `GET /api/requests/progress` (docs/api.md).
+- **Var och en ser bara sina egna önskningar.** Önskningssidan visade alla önskningar för alla vuxna (med namn). Nu ser
+  administratören alla (*Alla önskemål*) och andra sina egna (*Mina önskemål*); sökningen visar fortfarande om en
+  titel redan är önskad.
+- **Den som önskade får en notis när titeln finns.** Tidigare gick notisen bara till administratören. Nu får den som
+  önskade också en, till sin egen notisadress (ntfy eller webhook under Mitt konto), på sitt språk.
 
 ## 1.5.4 – 2026-12-01
 - **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade

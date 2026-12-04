@@ -1122,6 +1122,27 @@ blir aktiv (scenePhase, högst var 30:e s) och när nätet byts (NWPathMonitor);
 slutar gälla innan nästa förfrågan byggs. Filmen som spelas byter till den sparade adressen (samma ström-URL) där den
 var. Nedladdningar (bakgrundssessionen) använder den sparade adressen.
 
+## Önskningarnas nedladdningsstatus: `/api/requests/progress`
+
+`GET /api/requests/progress?ids=1,2` (eller `?kind=movie|show&tmdbId=`, utan parametrar: alla man ser) →
+`{ items: { <id>: status }, at }`. Bara önskningar man ser: administratören alla, andra sina egna, barnprofiler inga.
+Bara skickade önskningar (`status = 'sent'`) och serier som blivit tillgängliga de senaste 14 dagarna får en status.
+Hämtas från Radarr/Sonarr (`/api/v3/queue`, `/movie/:id`, `/series/:id`, `/command`); svaret cachas 15 s på servern.
+
+`status` = `{ state, percent, eta, error, warning, reason, have, total, downloading, queued, missing, service, libraryId, seasons? }`:
+`state` är `searching`, `queued`, `downloading`, `paused`, `importing`, `notFound`, `unreleased`, `error`, `gone`
+(finns inte längre i Radarr/Sonarr), `available` eller `offline` (Radarr/Sonarr svarar inte). `percent` 0–100,
+`eta` sekunder (null = okänd), `error`/`warning` kort text från Radarr/Sonarr (engelska), `reason: 'client'` =
+nedladdningsprogrammet (qBittorrent) svarar inte. `have`/`total` = filer som finns/ska finnas (film 0–1 av 1, serie
+avsnitt), `downloading`/`queued`/`missing` antal. `libraryId` = titeln i biblioteket (null om den inte finns eller inte
+får visas). Serier: `seasons: [{ season, have, total, downloading }]` (säsong 0 räknas inte).
+
+Tillägg: `GET /api/requests` har `all` (true = alla önskningar, administratören) och ger andra än administratören bara
+deras egna önskningar (förut alla). `GET /api/requests/search` har `requestId` (den egna önskan, administratören alla).
+`GET /api/items/:id` för en serie har `request` (önskans id) när den som frågar önskat serien och den är skickad eller
+tillgänglig – webben visar då statusen på seriens sida. Den som önskade får en personlig notis (ntfy/webhook under
+Mitt konto) när titeln finns i biblioteket.
+
 ## Kontraktstestet
 
 `test/contracts/apps.json` beskriver för varje endpoint vad varje app skickar och vilka fält den avkodar, med

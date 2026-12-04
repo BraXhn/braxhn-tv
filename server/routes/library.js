@@ -303,6 +303,12 @@ route('GET', '/api/items/:id', user, (c) => {
   if (it.kind !== 'episode') out.similar = similarTo(uid, it, 12);
   if (it.kind === 'show') {
     Object.assign(out, follows.followInfo(uid, it.id));
+    // Önskad serie som Sonarr fortfarande laddar ner avsnitt till (nytt fält): webben hämtar statusen med /api/requests/progress.
+    // Bara den som önskade (och administratören) ser den.
+    if (it.tmdb_id && c.user.max_age == null) {
+      const rq = get("SELECT id, user_id FROM requests WHERE kind='show' AND tmdb_id=? AND status IN ('sent','available')", it.tmdb_id);
+      if (rq && (c.user.is_admin || rq.user_id === uid)) out.request = rq.id;
+    }
     out.children = listItems(uid, 'i.parent_id=?', [it.id], 'i.season, i.episode', 5000);
     // Säsonger med lokal affisch (nytt fält): /api/image/:id/season<N>
     const sp = seasonPosters(it);

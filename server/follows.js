@@ -5,7 +5,7 @@
 // i Min lista eller ser klart ett avsnitt. Avföljer man en serie följs den inte automatiskt igen.
 import { db, get, all, run, tx, now } from './db.js';
 import { sendPersonal, PERSONAL_KINDS, userLang } from './notify.js';
-import { tr, msg } from './i18n.js';
+import { tr, msg, resolve } from './i18n.js';
 import { safePost } from './podcasts.js';
 import { startedSql } from './resume.js';
 
@@ -140,6 +140,18 @@ async function flush(uid) {
   const { title, message } = compose(eps, userLang(uid));
   try { await sendPersonal(c, title, message, poster); outbox.push({ uid, title, message, at: Date.now() }); if (outbox.length > 50) outbox.shift(); }
   catch (e) { console.warn(`[notis] kunde inte skicka till användare ${uid}:`, e.message); }
+}
+
+/** En personlig notis till en användare (t.ex. att en önskad film finns nu, server/arr.js). title/message: text eller msg().
+ *  Gör inget utan notisadress. Returnerar true när den skickats; ett fel loggas och ger false. */
+export async function notifyUser(uid, title, message) {
+  const c = personalOf(uid); if (!c) return false;
+  const lang = userLang(uid);
+  try {
+    await sendPersonal(c, title, message, poster, lang);
+    outbox.push({ uid, title: resolve(lang, title), message: resolve(lang, message), at: Date.now() }); if (outbox.length > 50) outbox.shift();
+    return true;
+  } catch (e) { console.warn(`[notis] kunde inte skicka till användare ${uid}:`, e.message); return false; }
 }
 
 // ---------- personlig notisadress ----------

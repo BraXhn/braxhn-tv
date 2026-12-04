@@ -139,6 +139,18 @@ views.item = async (id, season) => {
 };
 
 // season = säsong från länken (#/item/:id/:säsong, t.ex. från "Nyligen tillagda"), annars den man sist valde
+/** Önskad serie som Sonarr fortfarande laddar ner: "3 av 10 avsnitt klara, 2 laddas ner" (uppdateras medan sidan är öppen) */
+function reqBox(id) {
+  need('reqstatus.js').then(m => m.keepFresh(async () => {
+    const el = $('#reqdl'); if (!el) return false;
+    const d = (await m.fetchProgress('ids=' + +id))[id];
+    if (!el.isConnected) return false;
+    if (!d || (d.state === 'available' && !(d.total > d.have))) { el.hidden = true; return false; }
+    el.innerHTML = `<h3 style="font-size:.9375rem;margin:14px 0 6px">${t('Din önskan')}</h3>${m.dlHtml(d, { link: false })}`;
+    el.hidden = false;
+    return d.state !== 'gone';
+  })).catch(() => {});
+}
 function showView(it, season) {
   const seasons = [...new Set(it.children.map(e => e.season))].sort((a, b) => a - b);
   let cur = season != null && season !== '' && seasons.includes(+season) ? +season : store.get('season.' + it.id, it.next?.season ?? seasons[0]);
@@ -151,7 +163,7 @@ function showView(it, season) {
     <button class="ghost" id="follow" title="${t('Få besked när nya avsnitt kommer')}">${it.following ? t('🔔 Följer') : t('🔕 Följ')}</button>
     <select id="fsync" title="${t('Håll nästa osedda avsnitt nedladdade i appen')}" ${it.following ? '' : 'hidden'}>${[['', t('Appen: standard')], ['0', t('Appen: ladda inte ner')], ...[1, 2, 3, 5].map(n => [String(n), t('Appen: håll {n} nedladdade', { n })])].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     ${me.curateHere || me.adminHere ? `<button class="ghost" id="refresh">${t('Uppdatera metadata')}</button>${it.kind !== 'episode' ? t('<button class="ghost" id="match">Fel titel?</button>') : ''}<button class="ghost" id="edit">${t('Redigera')}</button>` : me.curateBlocked ? `<button class="ghost" id="curatehelp">${t('Uppdatera metadata')}</button>` : ''}</div>`;
-  main.innerHTML = heroHtml(it, actions + ratingHtml(it) + '<div id="missing" hidden></div>') + tabsHtml({ id: 'tabs', label: t('Säsonger'), panel: 'eps', current: cur,
+  main.innerHTML = heroHtml(it, actions + ratingHtml(it) + '<div id="missing" hidden></div><div id="reqdl" hidden aria-live="polite"></div>') + tabsHtml({ id: 'tabs', label: t('Säsonger'), panel: 'eps', current: cur,
     items: seasons.map(s => ({ key: s, label: s === 0 ? t('Specialavsnitt') : t('Säsong ') + s })) }) + '<div id="eps" role="tabpanel"></div>';
   const renderEps = () => {
     const eps = it.children.filter(e => e.season === cur);
@@ -172,6 +184,7 @@ function showView(it, season) {
   };
   renderEps();
   missingBox($('#missing'), it.id).catch(() => {});
+  if (it.request) reqBox(it.request);
   bindWatchlist(it);
   bindCollections(it);
   bindTrailers(it);

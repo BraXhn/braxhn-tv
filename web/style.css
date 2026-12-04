@@ -193,6 +193,11 @@ td.r{text-align:right;white-space:nowrap}
 .fsb div:hover{background:var(--bg3)}
 .prog{height:6px;background:var(--bg3);border-radius:3px;overflow:hidden;margin-top:8px}
 .prog i{display:block;height:100%;background:var(--accent);transition:width .3s}
+/* Önskningarnas nedladdningsstatus (js/reqstatus.js) */
+.dlstat{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0}
+.dlstat .prog{width:100%;max-width:260px;margin-top:2px}
+.dlstat .warn-badge,.dlstat .ok-badge{white-space:normal}
+@media (max-width:600px){.reqtable td:first-child{display:none}.reqtable td{padding-left:4px;padding-right:4px}}
 dialog{background:var(--bg2);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:24px;width:min(520px,92vw)}
 dialog::backdrop{background:rgba(0,0,0,.6)}
 

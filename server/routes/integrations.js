@@ -68,22 +68,50 @@ route('GET', '/api/requests/search', user, async (c) => {
     const mine = streaming.myProviders().length > 0;
     send(c.res, 200, await Promise.all(res.map(async r => {
       const lib = { id: visibleId(c.user.id, get('SELECT id FROM items WHERE tmdb_id=? AND kind=? AND version_of IS NULL', r.id, kind)?.id) };
-      const rq = get('SELECT status FROM requests WHERE tmdb_id=? AND kind=?', r.id, kind);
+      const rq = get('SELECT id, status, user_id FROM requests WHERE tmdb_id=? AND kind=?', r.id, kind);
       // Finns den redan på en tjänst ni har? Då behöver den inte laddas ner.
       const streams = mine && !lib.id ? (await streaming.providersFor(kind, r.id, r.title).catch(() => null))?.onMine || [] : [];
-      return { ...r, kind, inLibrary: lib?.id || null, request: rq?.status || null, streaming: streams };
+      // requestId (nytt): bara för den egna önskan (administratören: alla) – nedladdningsstatusen hämtas med /api/requests/progress
+      return { ...r, kind, inLibrary: lib?.id || null, request: rq?.status || null, requestId: rq && seesRequest(c.user, rq) ? rq.id : null, streaming: streams };
     })));
   } catch (e) { fail(c.res, 502, 'TMDB: ' + e.message); }
 });
 async function sendRequest(row) {
   if (!arr.configured(row.kind)) { arr.setStatus(row.id, 'approved', 'Godkänd – lägg till manuellt (Radarr/Sonarr är inte inställt)'); return; }
-  try { const r = await arr.send(row, tvdbOf); arr.setStatus(row.id, 'sent', r.already ? 'Fanns redan i ' + (row.kind === 'movie' ? 'Radarr' : 'Sonarr') : null); }
+  try {
+    const r = await arr.send(row, tvdbOf);
+    arr.setArrId(row.id, r.id);
+    arr.setStatus(row.id, 'sent', r.already ? 'Fanns redan i ' + (row.kind === 'movie' ? 'Radarr' : 'Sonarr') : null);
+    arr.clearStatusCache();
+  }
   catch (e) { arr.setStatus(row.id, 'failed', e.message); throw e; }
 }
+// Administratören ser alla önskningar, andra bara sina egna (barnprofiler inga)
+const seesRequest = (u, r) => u.max_age == null && (!!u.is_admin || r.user_id === u.id);
+const visibleRequests = (u, where = '1', p = []) => u.max_age != null ? []
+  : u.is_admin ? all(`SELECT * FROM requests WHERE ${where} ORDER BY created DESC LIMIT 300`, ...p)
+  : all(`SELECT * FROM requests WHERE user_id=? AND ${where} ORDER BY created DESC LIMIT 300`, u.id, ...p);
 route('GET', '/api/requests', user, (c) => send(c.res, 200, {
   canRequest: canRequest(c.user), radarr: arr.configured('movie'), sonarr: arr.configured('show'), autoApprove: getSetting('requests_auto', '0') === '1',
-  items: c.user.max_age != null ? [] : all('SELECT * FROM requests ORDER BY created DESC LIMIT 300').map(reqShape)
+  all: !!c.user.is_admin, items: visibleRequests(c.user).map(reqShape)
 }));
+// Nedladdningsstatus från Radarr/Sonarr (kön, filmen/serien) för de önskningar man ser. ?ids=1,2 eller ?kind=&tmdbId=
+route('GET', '/api/requests/progress', user, async (c) => {
+  const ids = String(c.q.get('ids') || '').split(',').map(Number).filter(n => n > 0).slice(0, 100);
+  const tmdb = +c.q.get('tmdbId') || 0, kind = c.q.get('kind') === 'show' ? 'show' : 'movie';
+  let rows = visibleRequests(c.user, "status IN ('sent','available')");
+  if (ids.length) rows = rows.filter(r => ids.includes(r.id));
+  else if (tmdb) rows = rows.filter(r => r.tmdb_id === tmdb && r.kind === kind);
+  const dl = await arr.progress(rows);
+  const items = {};
+  for (const [id, d] of dl) {
+    const { path: _p, libraryId, ...rest } = d;
+    items[id] = { ...rest, libraryId: visibleId(c.user.id, libraryId) };
+  }
+  send(c.res, 200, { items, at: Date.now() });
+});
+// Bakgrundskontrollen (server/arr.js watch): har Radarr/Sonarr filen men webhooken inte hörts skannas biblioteket
+arr.startWatch((p) => { for (const id of arr.libIdsFor(p)) scan(id); });
 route('POST', '/api/requests', user, async (c) => {
   if (!canRequest(c.user)) return fail(c.res, 403, 'Önskemål är inte tillgängliga');
   const { kind, tmdbId, title, year, poster, overview } = await readJson(c.req);
