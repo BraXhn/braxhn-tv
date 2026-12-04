@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.5 – 2026-12-04
 - **Önskningarna visar nedladdningen.** En önskan gick från *Laddas ner* direkt till *Finns att titta på*, utan att
   man såg om något hände. Nu hämtas statusen från Radarrs och Sonarrs egen kö och titel (ingen koppling direkt till
   qBittorrent): *Söker…*, *Väntar på nedladdning*, *Laddas ner – 64 %, klar om 12 min*, *Nedladdningen är pausad*,
