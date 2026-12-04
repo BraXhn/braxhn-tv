@@ -7,6 +7,7 @@ import { EVENTS } from './account.js';
 import { adminOps } from './admin-ops.js';
 import { adminLocal, adminRelay } from './admin-relay.js';
 import { adminApiKeys } from './admin-apikeys.js';
+import { adminReadarr } from './admin-readarr.js';
 import { adminSupport } from './admin-support.js';
 import { adminHwProbe } from './admin-hwprobe.js';
 import { bindLidarr, lidarrHtml, saveLidarr } from './admin-lidarr.js';
@@ -281,6 +282,7 @@ views.admin = async (sec) => {
       <div style="flex:1;min-width:180px"><label for="lfsec">Shared secret</label><input id="lfsec" type="password" autocomplete="off" placeholder="${IN.lastfmSecretSet ? t('•••••• (sparad)') : ''}"></div></div>
       <div class="row" style="margin-top:12px"><button class="primary">${t('Spara')}</button></div></form>
   </div>
+  <div class="panel" id="adm-readarr">${loadingState()}</div>
   <div class="panel"><h2>${t('Notiser till mobilen')}</h2>
     <p class="muted small">${t('Få larm vid t.ex. attacker, spärrade konton, certifikatproblem och misslyckade säkerhetskopior. Enklast är <b>ntfy</b>: installera ntfy-appen, hitta på ett långt hemligt ämnesnamn och ange <code>https://ntfy.sh/ditt-ämne</code> (eller din egen ntfy-server).')}</p>
     <form id="noform"><div class="row"><div><label for="nok">${t('Tjänst')}</label><select id="nok">${NO.kinds.map(k => `<option value="${k}" ${k === NO.kind ? 'selected' : ''}>${{ none: t('Av'), ntfy: 'ntfy', pushover: 'Pushover', gotify: 'Gotify', discord: 'Discord', telegram: 'Telegram', webhook: 'Webhook (JSON)' }[k]}</option>`).join('')}</select></div>
@@ -519,6 +521,7 @@ views.admin = async (sec) => {
   adminHwProbe().catch(e => { const r = $('#hwp'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
   adminSupport().catch(e => { const r = $('#adm-support'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
   adminApiKeys().catch(e => { const r = $('#adm-apikeys'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
+  adminReadarr().catch(e => { const r = $('#adm-readarr'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
   // #/admin/security, #/admin/acme (länkar från installationsguiden): visa avsnittet
   // (efter att route() skrollat till toppen)
   if (sec && /^[a-z]+$/.test(sec)) later(() => $('#adm-' + sec)?.scrollIntoView(), 50);

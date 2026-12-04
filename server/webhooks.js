@@ -131,7 +131,7 @@ export function summary(event, p) {
     case 'media.scrobble': return { title: 'Sedd', message: `${who} har sett ${what}` };
     case 'library.new': return { title: 'Nytt i biblioteket', message: p.metadata?.newEpisodes > 1 ? `${p.metadata.newEpisodes} nya avsnitt av ${p.metadata.show}` : `${what} finns nu att titta på` };
     case 'library.scan.done': return { title: 'Skanningen är klar', message: `${(p.scan?.libraries || []).join(', ') || 'Biblioteken'} skannades på ${clock(p.scan?.seconds)}${p.scan?.warnings?.length ? ` – ${p.scan.warnings.length} varningar` : ''}` };
-    case 'request.new': return { title: 'Ny önskan', message: `${who} önskar ${({ show: 'serien', album: 'albumet', artist: 'artisten' })[p.request?.kind] || 'filmen'} ${p.request?.title || '?'}${p.request?.year ? ` (${p.request.year})` : ''}` };
+    case 'request.new': return { title: 'Ny önskan', message: `${who} önskar ${({ show: 'serien', album: 'albumet', artist: 'artisten', ebook: 'e-boken', audiobook: 'ljudboken' })[p.request?.kind] || 'filmen'} ${p.request?.title || '?'}${p.request?.year ? ` (${p.request.year})` : ''}` };
     case 'recording.done': return { title: 'Inspelning klar', message: `${p.recording?.title || '?'}${p.recording?.subtitle ? ' – ' + p.recording.subtitle : ''}${p.recording?.channel ? ` (${p.recording.channel})` : ''} finns att titta på` };
     case 'server.update': return { title: 'Ny version', message: `BraXhn TV ${p.update?.latest || ''} finns (du kör ${p.update?.current || VERSION()})` };
     case 'test': return { title: 'Test', message: 'Det fungerar! Så här ser webhooks från BraXhn TV ut.' };

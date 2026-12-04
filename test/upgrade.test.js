@@ -191,6 +191,9 @@ for (const v of FIXTURES) {
       assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
       assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), [], 'inga brutna främmande nycklar efter servern');
       assertSchema(db, ref, 'efter servern');
+      // Bokönskningarna (Readarr, server/readarr.js) får en egen tom tabell – filmernas och seriernas önskningar rörs inte
+      assert.deepEqual(db.prepare('PRAGMA table_info(book_requests)').all().map(c => c.name).filter(c => ['format', 'foreign_book_id', 'status', 'note', 'files'].includes(c)).sort(), ['files', 'foreign_book_id', 'format', 'note', 'status']);
+      assert.equal(db.prepare('SELECT COUNT(*) AS n FROM book_requests').get().n, 0);
       const s = snapshot(db);
       for (const k of ['users', 'progress', 'items', 'libraries']) assert.deepEqual(s[k], before[k], `efter servern: ${k}`);
       for (const [t, n] of Object.entries(before.counts)) {

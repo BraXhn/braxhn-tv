@@ -32,6 +32,20 @@
   *Sonarr, Radarr och Trakt*, eller `LIDARR_URL`/`LIDARR_API_KEY`; sökvägar översätts som för Sonarr/Radarr
   (`/music=/media/Musik`). Musikönskningarna ligger i en ny tabell (`music_requests`) – de befintliga önskningarna
   rörs inte. Barnprofiler kan inte önska. Testat mot ett låtsas-Lidarr (`test/lidarr.test.js`), inte mot ett riktigt.
+- **Önska böcker via Readarr.** Familjen kan nu önska e-böcker och ljudböcker som filmerna och serierna. Under
+  Administration → *Readarr (böcker)* fyller du i en eller två Readarr-instanser (en för e-böcker, en för
+  ljudböcker): adress, API-nyckel (visas aldrig igen), kvalitetsprofil, metadataprofil och rotmapp, som hämtas från
+  Readarr med *Testa och hämta från Readarr*. Knappen *Önska en bok* finns på ljudboks- och e-bokssidorna och på
+  Önskningar: man söker (Readarr slår upp böcker och författare), väljer e-bok eller ljudbok och ser om boken redan
+  finns. Önskan godkänns som filmerna (direkt för administratören eller med automatiskt godkännande) och skickas då
+  till Readarr: författaren läggs till om hon saknas, men bara den önskade boken bevakas och söks. Bokönskningarna
+  visas i samma lista med status ur Readarrs kö (söker, laddas ner med procent och tid kvar, läggs in, fel), och
+  Readarrs webhook (`/api/webhook/readarr`, samma nyckel och sökvägsmappning som Sonarr/Radarr) skannar rätt bibliotek
+  så att önskan blir *Finns i biblioteket*. Barnprofiler kan inte önska böcker. Readarr underhålls inte längre av sina
+  utvecklare och kan sluta fungera; en fork med samma API (`/api/v1`) fungerar också. Ny kod i `server/readarr.js`,
+  `server/routes/readarr.js`, `web/js/bookrequest.js` och `web/js/views/admin-readarr.js`; önskningarna sparas i
+  tabellen `book_requests`. Köstatusen tolkas med `server/arrqueue.js` (samma som Radarr/Sonarr). Testat mot en
+  låtsad Readarr (`test/readarr.test.js`, `test/web-bookrequest.test.js` i Chrome), inte mot en riktig Readarr.
 
 ## 1.5.4 – 2026-12-01
 - **Windows-appens sovtimer tonar ner och räknar ner som webben.** Sovtimern i den inbyggda spelaren (mpv) pausade

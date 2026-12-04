@@ -2,7 +2,7 @@
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, coverImg, esc, fmtDate, fmtDur, fmtTime, hue, keyClick, later, libs, main, me, store, toast, views, toastErr, t } from '../core.js';
 import { M, bookSpoken, episodeSpoken, playSpoken, spokenPos, spokenSeek } from '../audio.js';
-import { stopSpoken } from '../lazy.js'; // ljudspelaren här och Chromecast
+import { need, stopSpoken } from '../lazy.js'; // ljudspelaren här och Chromecast; need: Önska en bok (bookrequest.js)
 import { downloadBook, stateOf, supported as offlineOk } from '../offline.js';
 import { loadLibs, route } from '../router.js';
 import { emptyState, errorState, loadingState, noLib } from '../ui/states.js';
@@ -43,11 +43,12 @@ views.books = async (lid, filter) => {
   main.innerHTML = `<div class="toolbar">${f ? `<a class="ghost" href="#/books/${+lid}">← ${esc(B.library.name)}</a><h1>${esc(f.name)}</h1><span class="muted">${f.kind === 'serie' ? t('Serie') : t('Författare')} · ${count(list.length)}</span>
     ${f.kind === 'serie' && list.length ? `<button class="ghost" id="bsfeed" style="margin-left:auto" aria-haspopup="dialog">${t('Lyssna i poddapp')}</button>` : ''}`
     : `<h1>${esc(B.library.name)}</h1><span class="muted">${count(B.books.length)}</span>
-    <div class="row" style="margin-left:auto"><button class="ghost" id="bstats" aria-haspopup="dialog">${t('Statistik')}</button><label class="sr-only" for="bgroup">${t('Gruppera')}</label><select id="bgroup">${GROUPS.map(([v, n]) => `<option value="${v}" ${v === group ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <div class="row" style="margin-left:auto">${me.bookRequests?.length ? `<button class="ghost" id="breq" aria-haspopup="dialog">${t('Önska en bok')}</button>` : ''}<button class="ghost" id="bstats" aria-haspopup="dialog">${t('Statistik')}</button><label class="sr-only" for="bgroup">${t('Gruppera')}</label><select id="bgroup">${GROUPS.map(([v, n]) => `<option value="${v}" ${v === group ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <label class="sr-only" for="bsort">${t('Sortera')}</label><select id="bsort">${[['title', t('Titel')], ['author', t('Författare')], ['series', t('Serie')], ['added', t('Senast tillagda')], ['recent', t('Senast lyssnade')]].map(([v, n]) => `<option value="${v}" ${v === sort ? 'selected' : ''}>${n}</option>`).join('')}</select></div>`}</div>
     ${!f && B.continue.length ? shelfHtml(t('Fortsätt lyssna'), B.continue.map(b => listenCard({ type: 'book', ...b })).join(''), { row: 'listening' }) : ''}
     ${body}`;
   if ($('#bstats')) $('#bstats').onclick = () => statsDialog();
+  if ($('#breq')) $('#breq').onclick = () => need('bookrequest.js').then(m => m.openBookRequest({ format: 'audiobook' })).catch(toastErr);
   if ($('#bsfeed')) $('#bsfeed').onclick = () => feedDialog({ library: +lid, series: list[0].series || f.name });
   if ($('#bsort')) $('#bsort').onchange = (e) => { store.set('booksort', e.target.value); route(); };
   if ($('#bgroup')) $('#bgroup').onchange = (e) => { store.set('bookgroup', e.target.value); route(); };
