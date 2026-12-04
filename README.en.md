@@ -19,6 +19,7 @@ It's a hobby project that I maintain in my spare time. Most of it is well tested
 - [Updating](#updating)
 - [Features](#features)
 - [Libraries and file naming](#libraries-and-file-naming)
+- [Requests: Radarr, Sonarr and Lidarr](#requests-radarr-sonarr-and-lidarr)
 - [Hardware transcoding](#hardware-transcoding)
 - [Watching away from home](#watching-away-from-home)
 - [Apps and other clients](#apps-and-other-clients)
@@ -122,7 +123,7 @@ A short overview. Everything in detail (Swedish): [docs/funktioner.md](docs/funk
 - **Family:** profiles with PIN, kids profiles with age limits enforced on the server, screen time and a parents' overview, a household vote for tonight's movie, watch together, a family filter that mutes swearing, a "previously on" recap cut from your own files, short clips to share in the household, and language learning with dual subtitles.
 - **Music, audiobooks and podcasts:** gapless music player with lyrics, music videos, audio analysis and song radio, scrobbling to ListenBrainz and Last.fm, a Subsonic API, audiobooks with chapters and bookmarks, podcasts.
 - **Live TV:** HDHomeRun and IPTV (M3U and Xtream Codes) with a TV guide, catch-up, timeshift, recordings and series recordings.
-- **Accounts and operations:** two-step verification, passkeys, single sign-on (OIDC/LDAP), sign-in on the TV with a code, sharing and permissions per user, remote access through your own relay, a setup guide, nightly and encrypted external backups, a diagnostics bundle, Sonarr/Radarr, Trakt, webhooks, notifications, Prometheus, and importing and syncing watch history from Plex and Jellyfin.
+- **Accounts and operations:** two-step verification, passkeys, single sign-on (OIDC/LDAP), sign-in on the TV with a code, sharing and permissions per user, remote access through your own relay, a setup guide, nightly and encrypted external backups, a diagnostics bundle, Sonarr/Radarr, Lidarr (requests for movies, shows and music), Trakt, webhooks, notifications, Prometheus, and importing and syncing watch history from Plex and Jellyfin.
 
 ### Sonarr, Radarr and requests
 
@@ -154,6 +155,15 @@ Name files the way Plex, Jellyfin and Sonarr/Radarr do:
 - **Kodi/Jellyfin/tinyMediaManager:** `movie.nfo`, `tvshow.nfo`, `<episode>.nfo`, `poster.jpg`, `fanart.jpg`, `season01-poster.jpg` and `<episode>-thumb.jpg` are read automatically and take precedence over TMDB (*Use NFO* can be turned off per library).
 - A copied Blu-ray folder (`BDMV`) becomes one title (the main movie).
 - Anything that wasn't found is listed under **Administration → Unmatched titles**; low-confidence matches under **Uncertain matches**. *Wrong title?* on a title page lets you choose the right one, and the match is locked.
+
+## Requests: Radarr, Sonarr and Lidarr
+
+Users can request movies and shows (Radarr/Sonarr) and albums and artists (Lidarr). Requests from anyone but an administrator are approved first (or automatically, if you turn that on). Kids profiles can't request.
+
+- **Lidarr setup:** under Administration → *Sonarr, Radarr and Trakt* → *Lidarr (music)*, enter the address (e.g. `http://192.168.1.10:8686`) and the API key (Lidarr: *Settings → General*), press *Test and load from Lidarr* and choose the quality profile, metadata profile and root folder. The API key is never shown again in the web UI or the API. `LIDARR_URL` and `LIDARR_API_KEY` work too.
+- **Requesting music:** on the music page (*+ Request music*) or under *Requests* (type *Album* or *Artist*) you search Lidarr. Anything already in the music library shows *Available – listen*. An album is added to Lidarr together with its artist if needed – only that album is monitored – and Lidarr searches right away. An artist is added with all albums monitored. Lidarr downloads with its own download client (e.g. qBittorrent); *Requests* shows the state from Lidarr's queue (searching, downloading with percent and time left, importing, or the error).
+- **Instant scanning:** copy the webhook address under *Lidarr (music)* and add it in Lidarr under *Settings → Connect → + → Webhook* with *On Release Import*, *On Upgrade*, *On Rename* and *On Retag*. After an import the music library is scanned and the request becomes available. The same key is used as for Sonarr/Radarr.
+- **Paths:** if Lidarr sees the music under another path (e.g. `/music` in Lidarr, `/media/Music` here), add `/music=/media/Music` to the path field (same as `ARR_PATH_MAP`, e.g. `/tv=/media/TV,/movies=/media/Movies,/music=/media/Music`).
 
 ## Hardware transcoding
 
@@ -260,7 +270,7 @@ The server only contacts external services for features you use, and only from t
 | Apple Podcasts search (`itunes.apple.com`) and the podcast feeds you subscribe to | Podcasts |
 | Let's Encrypt | Only if you use built-in HTTPS |
 | Trakt, Last.fm, ListenBrainz | Only when a user connects their account |
-| Sonarr, Radarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` for the guide), IPTV providers, S3 storage, notification services (ntfy, Pushover, Telegram, Gotify …), webhooks, OIDC/LDAP | Only the addresses you configure |
+| Sonarr, Radarr, Lidarr, Plex, Jellyfin/Emby, HDHomeRun (`api.hdhomerun.com` for the guide), IPTV providers, S3 storage, notification services (ntfy, Pushover, Telegram, Gotify …), webhooks, OIDC/LDAP | Only the addresses you configure |
 | Google Cast SDK (`www.gstatic.com`) | Loaded **by the browser** only when you open the player in Chrome, for the Cast button |
 
 YouTube is only opened if you click a trailer link. Images from TMDB are fetched and cached by the server, including
@@ -383,6 +393,8 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `PRIVACY_CONTACT` | – | Contact for questions about personal data, shown to users under Privacy (can also be set in Administration) |
 | `WEBHOOK_INTERVAL` | 10 | Seconds between runs of the webhook queue (0 = off) |
 | `RADARR_URL` / `RADARR_API_KEY` / `SONARR_URL` / `SONARR_API_KEY` | – | Sonarr/Radarr (can also be set in the web UI) |
+| `LIDARR_URL` / `LIDARR_API_KEY` | – | Lidarr for music requests (can also be set in the web UI) |
+| `ARR_PATH_MAP` | – | Paths in Sonarr/Radarr/Lidarr → here, e.g. `/tv=/media/TV,/music=/media/Music` (can also be set in the web UI) |
 | `TRAKT_CLIENT_ID` / `TRAKT_CLIENT_SECRET` | – | Your Trakt app |
 | `LASTFM_API_KEY` / `LASTFM_SECRET` | – | The Last.fm app's API key and shared secret for scrobbling (can also be set in the web UI) |
 | `SUBSONIC` | 1 | 0 = turn off the API for music apps (`/rest`); can also be changed under Administration → Security |

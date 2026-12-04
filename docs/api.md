@@ -526,6 +526,44 @@ Bara tillägg – apparna kan läsa dem när de vill (alla kan saknas eller vara
 - `GET /api/music/:lib/artists`: `image` (Bool) per artist.
 - `GET /api/music/tracks/:tid/lyrics`: `source` kan nu vara `lrclib` (hämtad från nätet), och `instrumental: true` när låten saknar text.
 
+## Önskningar av musik (Lidarr): `/api/music-requests*`
+
+Bara tillägg; filmernas och seriernas `/api/requests` är oförändrade. Musikönskningar ligger i en egen tabell
+(`music_requests`) med egna id:n och nås med egna adresser. Kräver Lidarr (Administration → *Lidarr (musik)*);
+barnprofiler får 403 vid sökning/önskan och tomma listor.
+
+- `GET /api/music-requests` → `{ canRequest, lidarr, autoApprove, items: [{ id, kind: 'album'|'artist', mbid, title,
+  artist, year, poster, overview, status, note, user, userId, created }] }`. `status` som för filmer (`pending`,
+  `approved`, `sent`, `available`, `declined`, `failed`). Vanliga användare ser sina egna önskningar,
+  administratören alla (samma för `/status`). `poster` är `null` eller en adress på servern
+  (`/api/lidarr/cover?u=…`, kräver inloggning).
+- `GET /api/music-requests/search?kind=album|artist&q=` → `[{ kind, mbid, title, artist, artistMbid, year, type,
+  overview, poster, inLidarr, monitored, inLibrary: null | { album } | { artist }, request: null | status }]`. `q` kan
+  vara ett MusicBrainz-id (releasegrupp för album, artist-id för artister). `inLibrary` = id i musikbiblioteket
+  (`/api/music/albums/:id`, `/api/music/artists/:id`), bara i bibliotek som användaren får se.
+- `POST /api/music-requests` `{ kind, mbid }` → raden ovan. Titel, artist och omslag hämtas från Lidarr. Samma
+  önskan igen ger samma rad. Administratörer och *Godkänn automatiskt* skickar direkt till Lidarr; finns albumet
+  redan i biblioteket blir önskan `available` direkt. Högst 20 obesvarade önskningar per person (filmer och musik
+  tillsammans), annars 429.
+- `POST /api/music-requests/:id/approve` (admin), `POST /api/music-requests/:id/decline` (admin, `{ note }`),
+  `DELETE /api/music-requests/:id` (admin, eller egen väntande).
+- `GET /api/music-requests/status` → `{ [id]: { state, percent, eta, message, reason } }` för skickade önskningar, ur
+  Lidarrs kö (hämtas högst var 10:e s, tolkas av `server/arrqueue.js` som för Radarr/Sonarr). `state`: `searching`
+  (skickad de senaste 3 min, inget i kön än), `queued`, `downloading` (`percent` 0–100, `eta` i sekunder),
+  `paused`, `importing`, `error` (`message`; `reason: 'client'` = nedladdningsprogrammet svarar inte) eller
+  `notFound` (Lidarr har inte hittat någon release än). En artist räknar ihop alla sina album i kön.
+- `GET /api/lidarr/cover?u=` – omslag via servern, bara från Lidarr (`/MediaCoverProxy/…`) och kända bildtjänster
+  (coverartarchive.org/archive.org, fanart.tv, theaudiodb.com, Last.fm), högst 5 MB.
+- Admin: `GET/PUT /api/integrations/lidarr` (`{ url, key, profile, metaProfile, root }`; svaret har `keySet` i
+  stället för nyckeln, och `webhookPath`), `GET /api/integrations/lidarr/options` (anslutningstest: `{ version,
+  profiles, metaProfiles, roots }`).
+- Webhook från Lidarr: `POST /api/webhook/lidarr?key=` (samma nyckel som `/api/webhook/arr`). `Download`,
+  `AlbumDownload`, `Rename`, `Retag`, `TrackRetag`, `ArtistDelete`, `AlbumDelete` och `TrackFileDelete` skannar
+  musikbiblioteket som sökvägen (`artist.path`, `trackFiles[].path`, översatt med `arr_path_map`) ligger i, annars
+  alla musikbibliotek. Svar `{ ok, event, scanned }`.
+- `webhooks`-händelsen `request.new` får `request.kind` `album`/`artist` med `artist` och `mbid`.
+- `GET /api/music/:lib/home` har `canRequest` (Bool): får profilen önska musik.
+
 ## Musikvideor och låttexter
 
 Bara tillägg (server/musicvideos.js, server/lyricstags.js, server/listening.js):

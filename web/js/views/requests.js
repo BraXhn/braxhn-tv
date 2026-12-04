@@ -1,29 +1,37 @@
-// Vy: önskningar (filmer och serier som användarna vill ha)
+// Vy: önskningar (filmer och serier som användarna vill ha, och album/artister via Lidarr – views/musicrequest.js)
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, esc, tmdbImg, fmtDate, main, me, store, toast, views, toastErr, t } from '../core.js';
 import { route } from '../router.js';
 import { promptDialog } from '../ui/dialog.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { dlHtml, fetchProgress, keepFresh } from '../reqstatus.js';
+import { MUSIC_KIND, fillProgress, kindOptions, renderMusicResults, statusBadge } from './musicrequest.js';
 
 export const REQ_STATUS = { pending: [t('Väntar på godkännande'), 'warn-badge'], approved: [t('Godkänd'), 'ok-badge'], sent: [t('Skickad för nedladdning'), 'ok-badge'],
   available: [t('Finns att titta på'), 'ok-badge'], declined: [t('Nekad'), 'warn-badge'], failed: [t('Misslyckades'), 'warn-badge'] };
 views.requests = async () => {
-  const R = await api('/requests');
-  const kind = store.get('reqkind', 'movie');
-  main.innerHTML = `<div class="toolbar"><h1>${t('Önskningar')}</h1><span class="muted">${t('Önska filmer och serier som saknas{v}', { v: R.radarr || R.sonarr ? t(' – de laddas ner automatiskt när de godkänts') : '' })}</span></div>
-    ${R.canRequest ? `<form id="rqf" class="row panel" style="align-items:flex-end"><div><label for="rqk">${t('Typ')}</label><select id="rqk"><option value="movie">Film</option><option value="show">${t('Serie')}</option></select></div>
+  // Musikönskningar (Lidarr) har en egen tabell och egna adresser (/api/music-requests)
+  const [R, MR] = await Promise.all([api('/requests'), api('/music-requests').catch(e => { if (e.aborted) throw e; return null; })]);
+  const music = !!MR?.canRequest, canReq = R.canRequest || music;
+  const items = [...R.items.map(r => ({ ...r, base: '/requests' })), ...(MR?.items || []).map(r => ({ ...r, base: '/music-requests' }))].sort((a, b) => b.created - a.created);
+  const kinds = [...(R.canRequest ? ['movie', 'show'] : []), ...(music ? ['album', 'artist'] : [])];
+  const kind = kinds.includes(store.get('reqkind', 'movie')) ? store.get('reqkind', 'movie') : kinds[0];
+  const isMusic = (k) => k === 'album' || k === 'artist';
+  const kindLabel = (k) => k === 'movie' ? 'Film' : k === 'show' ? t('Serie') : MUSIC_KIND[k] || k;
+  main.innerHTML = `<div class="toolbar"><h1>${t('Önskningar')}</h1><span class="muted">${music ? t('Önska filmer, serier och musik som saknas{v}', { v: t(' – de laddas ner automatiskt när de godkänts') }) : t('Önska filmer och serier som saknas{v}', { v: R.radarr || R.sonarr ? t(' – de laddas ner automatiskt när de godkänts') : '' })}</span></div>
+    ${canReq ? `<form id="rqf" class="row panel" style="align-items:flex-end"><div><label for="rqk">${t('Typ')}</label><select id="rqk">${R.canRequest ? `<option value="movie">Film</option><option value="show">${t('Serie')}</option>` : ''}${music ? kindOptions() : ''}</select></div>
       <div style="flex:1;min-width:200px"><label for="rqq">${t('Sök')}</label><input id="rqq" placeholder="${t('Titel…')}" autocomplete="off"></div><button class="primary">${t('Sök')}</button></form>
       <div id="rqres" class="matchgrid" style="max-height:none"></div>` : t('<p class="muted">Önskemål är avstängda.</p>')}
-    <div class="panel"><h2>${R.all ? t('Alla önskemål') : t('Mina önskemål')}</h2><table class="reqtable">${R.items.map(r => `<tr><td style="width:48px">${r.poster ? `<img src="${esc(tmdbImg(r.poster))}" alt="" style="width:40px;border-radius:4px">` : ''}</td>
-      <td><b>${esc(r.title)}</b> ${r.year ? `<span class="muted">(${r.year})</span>` : ''}<div class="muted small">${r.kind === 'movie' ? 'Film' : t('Serie')} · ${esc(r.user || '')} · ${fmtDate(r.created)}${r.note ? ' · ' + esc(r.note) : ''}</div></td>
-      <td data-dl="${r.id}"><span class="${REQ_STATUS[r.status]?.[1] || ''}">${REQ_STATUS[r.status]?.[0] || esc(r.status)}</span></td>
-      <td class="r">${me.adminHere && ['pending', 'failed', 'approved'].includes(r.status) ? `<button class="primary small" data-rqok="${r.id}">${r.status === 'failed' ? t('Försök igen') : r.status === 'approved' ? t('Skicka') : t('Godkänn')}</button>` : ''}
-        ${me.adminHere && r.status === 'pending' ? `<button class="ghost small" data-rqno="${r.id}">${t('Neka')}</button>` : ''}
-        ${me.adminHere || (r.userId === me.id && r.status === 'pending') ? `<button class="ghost small" data-rqdel="${r.id}">${t('Ta bort')}</button>` : ''}</td></tr>`).join('') || t('<tr><td class="muted">Inga önskemål ännu.</td></tr>')}</table></div>`;
-  $$('[data-rqok]').forEach(b => b.onclick = async () => { try { await api(`/requests/${b.dataset.rqok}/approve`, { method: 'POST' }); toast(t('Skickad')); } catch (e) { toastErr(e); } route(); });
-  $$('[data-rqno]').forEach(b => b.onclick = act(async () => { const note = await promptDialog(t('Anledning (valfritt)'), { title: t('Neka önskemålet'), type: 'textarea', maxlength: 300, okLabel: t('Neka') }); if (note === null) return; await api(`/requests/${b.dataset.rqno}/decline`, { method: 'POST', body: { note } }); route(); }));
-  $$('[data-rqdel]').forEach(b => b.onclick = act(async () => { await api(`/requests/${b.dataset.rqdel}`, { method: 'DELETE' }); route(); }));
+    <div class="panel"><h2>${R.all ? t('Alla önskemål') : t('Mina önskemål')}</h2><table class="reqtable">${items.map(r => `<tr><td style="width:48px">${r.poster ? `<img src="${esc(tmdbImg(r.poster))}" alt="" style="width:40px;border-radius:4px">` : ''}</td>
+      <td><b>${esc(r.title)}</b> ${r.year ? `<span class="muted">(${r.year})</span>` : ''}${r.kind === 'album' && r.artist ? ` <span class="muted">– ${esc(r.artist)}</span>` : ''}<div class="muted small">${kindLabel(r.kind)} · ${esc(r.user || '')} · ${fmtDate(r.created)}${r.note ? ' · ' + esc(r.note) : ''}</div></td>
+      <td${isMusic(r.kind) ? '' : ` data-dl="${r.id}"`}>${isMusic(r.kind) ? (r.status === 'sent' ? `<span class="ok-badge" data-mrprog="${r.id}">${t('Laddas ner')}</span>` : statusBadge(r.status)) : `<span class="${REQ_STATUS[r.status]?.[1] || ''}">${REQ_STATUS[r.status]?.[0] || esc(r.status)}</span>`}</td>
+      <td class="r">${me.adminHere && ['pending', 'failed', 'approved'].includes(r.status) ? `<button class="primary small" data-rqok="${r.base}/${r.id}">${r.status === 'failed' ? t('Försök igen') : r.status === 'approved' ? t('Skicka') : t('Godkänn')}</button>` : ''}
+        ${me.adminHere && r.status === 'pending' ? `<button class="ghost small" data-rqno="${r.base}/${r.id}">${t('Neka')}</button>` : ''}
+        ${me.adminHere || (r.userId === me.id && r.status === 'pending') ? `<button class="ghost small" data-rqdel="${r.base}/${r.id}">${t('Ta bort')}</button>` : ''}</td></tr>`).join('') || t('<tr><td class="muted">Inga önskemål ännu.</td></tr>')}</table></div>`;
+  $$('[data-rqok]').forEach(b => b.onclick = async () => { try { await api(`${b.dataset.rqok}/approve`, { method: 'POST' }); toast(t('Skickad')); } catch (e) { toastErr(e); } route(); });
+  $$('[data-rqno]').forEach(b => b.onclick = act(async () => { const note = await promptDialog(t('Anledning (valfritt)'), { title: t('Neka önskemålet'), type: 'textarea', maxlength: 300, okLabel: t('Neka') }); if (note === null) return; await api(`${b.dataset.rqno}/decline`, { method: 'POST', body: { note } }); route(); }));
+  $$('[data-rqdel]').forEach(b => b.onclick = act(async () => { await api(b.dataset.rqdel, { method: 'DELETE' }); route(); }));
+  fillProgress(main); // nedladdningsstatus för skickade musikönskningar (Lidarrs kö)
   // Nedladdningsstatus från Radarr/Sonarr för skickade önskningar (och serier som fortfarande får avsnitt)
   const live = R.items.filter(r => r.status === 'sent' || (r.status === 'available' && r.kind === 'show')).map(r => r.id);
   if (live.length && (R.radarr || R.sonarr)) keepFresh(async () => {
@@ -39,6 +47,7 @@ views.requests = async () => {
   $('#rqf').onsubmit = async (e) => {
     e.preventDefault();
     const k = $('#rqk').value, q = $('#rqq').value.trim(); if (!q) return;
+    if (isMusic(k)) return renderMusicResults($('#rqres'), k, q);
     $('#rqres').innerHTML = loadingState({ kind: 'inline', label: t('Söker…') });
     try {
       const res = await api(`/requests/search?kind=${k}&q=${encodeURIComponent(q)}`);

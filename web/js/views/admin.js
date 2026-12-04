@@ -9,6 +9,7 @@ import { adminLocal, adminRelay } from './admin-relay.js';
 import { adminApiKeys } from './admin-apikeys.js';
 import { adminSupport } from './admin-support.js';
 import { adminHwProbe } from './admin-hwprobe.js';
+import { bindLidarr, lidarrHtml, saveLidarr } from './admin-lidarr.js';
 import { confirmDialog, openDialog, promptDialog } from '../ui/dialog.js';
 import { adminInvites, editPerms, permsSummary } from './admin-users.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
@@ -149,7 +150,7 @@ async function unmatchedAdmin(panel) {
 views.admin = async (sec) => {
   if (!me.is_admin) { location.hash = '#/'; return; }
   if (!me.adminHere) { main.innerHTML = emptyState({ icon: '🔒', title: t('Administration är spärrad härifrån'), text: t('Av säkerhetsskäl kan servern bara administreras från hemnätverket eller via VPN (t.ex. NetBird).') }); return; }
-  const [IN, LT, L, U, S, SC, AU, AC, NO, UP] = await Promise.all([api('/integrations'), api('/live/tuners'), api('/libraries'), api('/users'), api('/settings'), api('/security-check'), api('/audit?limit=60'), api('/acme'), api('/notify'), api('/updates')]);
+  const [IN, LT, L, U, S, SC, AU, AC, NO, UP, LI] = await Promise.all([api('/integrations'), api('/live/tuners'), api('/libraries'), api('/users'), api('/settings'), api('/security-check'), api('/audit?limit=60'), api('/acme'), api('/notify'), api('/updates'), api('/integrations/lidarr')]);
   const lvl = { ok: '✓', info: 'ℹ', warn: '!', bad: '✕' };
   main.innerHTML = `
   <div class="panel row" style="justify-content:space-between"><div><b>${t('Installationsguiden')}</b><div class="muted small">${t('Bibliotek, metadata, omkodning, åtkomst utanför hemmet och hushållet – steg för steg.')}</div></div>
@@ -261,13 +262,14 @@ views.admin = async (sec) => {
     <p class="muted small">${t('<b>Direkt skanning:</b> lägg till en webhook i Sonarr och Radarr (Settings → Connect → + → Webhook, händelser <i>On Import</i>, <i>On Upgrade</i>, <i>On Rename</i> och <i>On Delete</i>) med adressen nedan. Då dyker nya avsnitt upp direkt efter nedladdning.')}</p>
     <div class="row"><input id="whurl" readonly aria-label="${t('Webhook-adress för Sonarr och Radarr')}" value="${esc((S.publicUrl || location.origin) + IN.webhookPath)}" style="flex:1"><button type="button" class="ghost small" id="whcopy">${t('Kopiera')}</button><button type="button" class="ghost small" id="whnew">${t('Ny nyckel')}</button></div>
     <form id="inform">
-      <label for="inpm">${t('Sökvägar i Sonarr/Radarr → här (om de skiljer sig), t.ex. <code>/tv=/media/Serier,/movies=/media/Filmer</code>')}</label><input id="inpm" value="${esc(IN.pathMap)}">
+      <label for="inpm">${t('Sökvägar i Sonarr/Radarr/Lidarr → här (om de skiljer sig), t.ex. <code>/tv=/media/Serier,/movies=/media/Filmer,/music=/media/Musik</code>')}</label><input id="inpm" value="${esc(IN.pathMap)}">
       ${['radarr', 'sonarr'].map(k => `<h3 style="margin:18px 0 0;font-size:.9375rem">${k === 'radarr' ? t('Radarr (filmer)') : t('Sonarr (serier)')}</h3>
       <div class="row"><div style="flex:2;min-width:200px"><label>${t('Adress')}</label><input id="${k}u" value="${esc(IN[k + 'Url'])}" placeholder="http://192.168.1.10:${k === 'radarr' ? 7878 : 8989}"></div>
       <div style="flex:1;min-width:160px"><label>${t('API-nyckel')}</label><input id="${k}k" type="password" autocomplete="off" placeholder="${IN[k + 'KeySet'] ? t('•••••• (sparad)') : 'Settings → General'}"></div></div>
       <div class="row"><div style="flex:1"><label for="${k}p">${t('Kvalitetsprofil')}</label><select id="${k}p"><option value="0">${t('Första')}</option></select></div>
       <div style="flex:1"><label for="${k}r">${t('Rotmapp')}</label><select id="${k}r"><option value="">${t('Första')}</option></select></div><button type="button" class="ghost small" data-arrload="${k}">${t('Hämta från {v}', { v: k === 'radarr' ? 'Radarr' : 'Sonarr' })}</button></div>`).join('')}
-      <label class="switch"><input type="checkbox" id="inre" ${IN.requestsEnabled ? 'checked' : ''}> ${t('Användare kan önska filmer och serier')}</label>
+      ${lidarrHtml(LI, S.publicUrl || location.origin)}
+      <label class="switch"><input type="checkbox" id="inre" ${IN.requestsEnabled ? 'checked' : ''}> ${t('Användare kan önska filmer, serier och musik')}</label>
       <label class="switch"><input type="checkbox" id="inra" ${IN.requestsAuto ? 'checked' : ''}> ${t('Godkänn önskemål automatiskt (annars godkänner en administratör)')}</label>
       <h3 style="margin:18px 0 0;font-size:.9375rem">Trakt</h3>
       <p class="muted small">${t('Skapa en gratis app på <a href="https://trakt.tv/oauth/applications" target="_blank" rel="noopener">trakt.tv/oauth/applications</a> (Redirect URI: <code>urn:ietf:wg:oauth:2.0:oob</code>). Varje användare kopplar sedan sitt konto under Mitt konto.')}</p>
@@ -457,8 +459,9 @@ views.admin = async (sec) => {
     if ($('#trsec').value) body.traktSecret = $('#trsec').value;
     body.lastfmApiKey = $('#lfkey').value; if ($('#lfsec').value) body.lastfmSecret = $('#lfsec').value;
     for (const k of ['radarr', 'sonarr']) { body[k + 'Url'] = $('#' + k + 'u').value; if ($('#' + k + 'k').value) body[k + 'Key'] = $('#' + k + 'k').value; body[k + 'Profile'] = $('#' + k + 'p').value; body[k + 'Root'] = $('#' + k + 'r').value; }
-    try { await api('/integrations', { method: 'PUT', body }); toast(t('Sparat')); } catch (er) { toastErr(er); }
+    try { await api('/integrations', { method: 'PUT', body }); await saveLidarr(); toast(t('Sparat')); } catch (er) { toastErr(er); }
   };
+  bindLidarr(LI);
   const acSave = () => api('/acme', { method: 'PUT', body: { domain: $('#acd').value, email: $('#ace').value, staging: $('#acs').checked, auto: $('#aca').checked } });
   $('#acmeform').onsubmit = async (e) => { e.preventDefault(); try { await acSave(); toast(t('Sparat')); } catch (er) { toastErr(er); } };
   let cancelAc = null;
