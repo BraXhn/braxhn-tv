@@ -422,8 +422,9 @@ class Spelare(unittest.TestCase):
         self.assertTrue(any(x["t"] == "native-progress" for x in self.msgs))   # framsteg vid paus
 
     def test_tillbaka_stanger(self):
-        self.player.play({"t": "native-play", "id": 6, "url": self.film, "title": "Testfilm", "start": 1})
+        self.player.play({"t": "native-play", "id": 6, "url": self.film, "title": "Testfilm", "start": 0})
         self.wait("native-started")
+        time.sleep(1.2)  # braxhn.lua läser in tangenterna strax efter starten (långsamma maskiner i CI)
         self.player._send(["keypress", "BACK"])
         m = self.wait("native-closed")
         self.assertEqual(m["id"], 6)
