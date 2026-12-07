@@ -3,12 +3,12 @@ name: Raspberry Pi-avbild
 # Skrivs till ett minneskort med Raspberry Pi Imager ("Use custom").
 #  - Run workflow (Actions → Raspberry Pi-avbild): bygger och lägger avbilden under Artifacts. Med "utgava"
 #    (t.ex. v1.6.0) läggs den också i den utgåvan.
-#  - Push till main som ändrar apps/pi: bara Artifacts.
+#  - Push till main (eller en gren team/pi…) som ändrar apps/pi: bara Artifacts.
 #  - Utgåva: Docker-flödet skapar utgåvan; när det är klart byggs avbilden och läggs i utgåvan (workflow_run).
 # Bygget körs på GitHubs arm64-maskiner (ingen emulering) med pi-gen låst till en bestämd version.
 on:
   push:
-    branches: [main]
+    branches: [main, 'team/pi*']
     tags: ['v*']
     paths: ['apps/pi/**', '.github/workflows/pi-image.yml']
   release:
