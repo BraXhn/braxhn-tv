@@ -21,6 +21,8 @@ WORKDIR /app
 COPY package.json ./
 COPY server ./server
 COPY web ./web
+# Raspberry Pi-skärmens agent: skärmarna hämtar nya versioner från servern (server/routes/pi.js)
+COPY apps/pi/agent ./apps/pi/agent
 COPY docker/entrypoint.sh /entrypoint.sh
 # hls.js och qrcode-generator ligger i web/vendor (se VENDOR.md) – inga nedladdningar vid bygget
 RUN chmod 755 /entrypoint.sh && node server/verify.js --manifest && chmod 444 integrity.json

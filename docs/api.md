@@ -1268,3 +1268,13 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
   `trailers > 0` eller `preroll` är på (och `prerollAvailable` inte är `false`). Svarar servern inte (äldre server)
   är bio-läget av. Endpointen saknas i kontraktet tills den finns i servern som testet startar; lägg då till den
   (`Home.swift:76`, `AppModel.swift:275-278`).
+
+## Raspberry Pi-skärmen: `vmax=` och `/api/pi/agent`
+
+- `vmax=h264:1080,vp9:1080,…` i `/api/items/:id/playback`: största bildhöjd per videoformat som klienten avkodar.
+  Högre bild (bredden räknas som höjd × 16/9, 5 % marginal) spelas inte direkt eller remuxas, utan kodas om; skälet
+  är `vsize` (*enheten spelar {codec} bara upp till {q}p*). Saknas parametern gäller ingen gräns. Pi-skärmen skickar
+  den via `native-ready { caps }`.
+- `GET /api/pi/agent` (ingen inloggning): `{ agent: "1.0.0", files: [{ name, size, sha256 }] }` – Pi-skärmens
+  program som det ser ut i den här serverversionen. `GET /api/pi/agent/<fil>` lämnar ut en av filerna. Startaren
+  (`launcher.py`) lämnas aldrig ut. Filerna är desamma som i förrådet och innehåller inget hemligt.

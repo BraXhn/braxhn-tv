@@ -1,0 +1,16 @@
+# BraXhn TV – inställningar för skärmen
+#
+# Du behöver inte fylla i något här: skärmen frågar efter wifi och server första gången den startar, och den
+# letar själv efter servern i hemnätet. Men vill du förbereda minneskortet från datorn kan du skriva här.
+# Ta bort # framför en rad och fyll i efter =. Filen läses vid varje start när den har ändrats.
+#
+# Serverns adress, t.ex. 192.168.1.10 (hemnätet) eller tv.exempel.se
+#server=
+#
+# Wifi (skärmen fungerar också med nätverkskabel). Lösenordet tas bort ur filen när nätverket har sparats.
+#wifi_ssid=
+#wifi_password=
+#wifi_country=SE
+#
+# Skärmens namn i nätverket (bokstäver, siffror och bindestreck), t.ex. braxhn-vardagsrum
+#hostname=

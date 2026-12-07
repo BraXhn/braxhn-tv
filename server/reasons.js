@@ -20,6 +20,7 @@ export const REASONS = {
   gopApp: 'öppen GOP – spelaren kan inte börja spela mitt i filen utan omkodning',
   h264bit10: 'H.264 i 10 bitar stöds inte av enheten',
   vcodec: 'videoformatet {codec} stöds inte av enheten',
+  vsize: 'enheten spelar {codec} bara upp till {q}p',
   keyframes: 'nyckelbilder ej indexerade än',
   format: 'formatet stöds inte direkt',
   nightDialog: 'nattläge och tydligare dialog',

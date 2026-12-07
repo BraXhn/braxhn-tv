@@ -1,0 +1,18 @@
+{
+  "LocalNetworkAccessAllowedForUrls": ["*"],
+  "TranslateEnabled": false,
+  "PasswordManagerEnabled": false,
+  "AutofillAddressEnabled": false,
+  "AutofillCreditCardEnabled": false,
+  "BrowserSignin": 0,
+  "SyncDisabled": true,
+  "MetricsReportingEnabled": false,
+  "DefaultBrowserSettingEnabled": false,
+  "PromotionsEnabled": false,
+  "SpellcheckEnabled": false,
+  "AudioCaptureAllowed": false,
+  "VideoCaptureAllowed": false,
+  "DownloadRestrictions": 3,
+  "DefaultNotificationsSetting": 2,
+  "BackgroundModeEnabled": false
+}

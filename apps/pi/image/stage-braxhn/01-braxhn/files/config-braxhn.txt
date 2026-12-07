@@ -1,0 +1,8 @@
+
+# ---- BraXhn TV ----
+[pi4]
+# 4K i 60 Hz över HDMI
+hdmi_enable_4kp60=1
+[all]
+# Ingen regnbågsbild vid start
+disable_splash=1

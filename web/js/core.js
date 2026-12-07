@@ -194,12 +194,13 @@ export function keyClick(el) {
   return el;
 }
 // ---------- fjärrkontroll ----------
-// TV-läge: en TV-webbläsare (Google TV, Fire TV, LG, Samsung, Sony …) eller ?tv=1 i adressen (sparas, ?tv=0 tar bort).
+// TV-läge: en TV-webbläsare (Google TV, Fire TV, LG, Samsung, Sony …), BraXhn TV:s Raspberry Pi-skärm (BraXhnTV-Pi)
+// eller ?tv=1 i adressen (sparas, ?tv=0 tar bort).
 // Pilarna styr då alltid med rumslig navigering (ui/spatial.js), fokus är tydligare och Bakåt går till förra sidan.
 export const tvMode = (() => {
   const q = /[?&]tv=([01])/.exec(globalThis.location?.search || '')?.[1];
   if (q) store.set('tv', q === '1' ? 1 : null);
-  return /SMART-TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|\bAFT[A-Z]|Android TV|GoogleTV|CrKey|HbbTV|NetCast|Viera|AQUOS|PhilipsTV|Roku/i.test(globalThis.navigator?.userAgent || '') || store.get('tv', null) === 1;
+  return /SMART-TV|SmartTV|Tizen|Web0S|webOS|BRAVIA|\bAFT[A-Z]|Android TV|GoogleTV|CrKey|HbbTV|NetCast|Viera|AQUOS|PhilipsTV|Roku|BraXhnTV-Pi/i.test(globalThis.navigator?.userAgent || '') || store.get('tv', null) === 1;
 })();
 const root = globalThis.document?.documentElement; // (core.js importeras även av testerna i Node)
 root?.classList.toggle('tv', tvMode);

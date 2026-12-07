@@ -1,6 +1,7 @@
 // Integritetskontroll av programfilerna.
 //   node server/verify.js             kontrollerar inbäddade tredjepartsfiler mot web/vendor/checksums.json
-//   node server/verify.js --manifest  skriver integrity.json (SHA-256 för alla filer i server/ och web/) – körs i Docker-bygget
+//   node server/verify.js --manifest  skriver integrity.json (SHA-256 för alla filer i server/, web/ och Pi-agenten i
+//                                     apps/pi/agent/) – körs i Docker-bygget
 // Servern jämför filerna mot integrity.json vid start och i säkerhetskontrollen, så att ändrade filer i en
 // körande container upptäcks.
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ export const MANIFEST = path.join(ROOT, 'integrity.json');
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
 
 function* files(dir) {
+  if (!fs.existsSync(dir)) return;
   for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) yield* files(p); else if (e.isFile()) yield p;
@@ -28,7 +30,7 @@ export function checkVendor() {
 
 export function buildManifest() {
   const out = {};
-  for (const d of ['server', 'web']) for (const f of files(path.join(ROOT, d))) out[path.relative(ROOT, f).split(path.sep).join('/')] = sha(f);
+  for (const d of ['server', 'web', 'apps/pi/agent']) for (const f of files(path.join(ROOT, d))) out[path.relative(ROOT, f).split(path.sep).join('/')] = sha(f);
   out['package.json'] = sha(path.join(ROOT, 'package.json'));
   return out;
 }

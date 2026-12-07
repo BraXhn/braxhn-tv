@@ -1,0 +1,19 @@
+# pi-gen: BraXhn TV för Raspberry Pi 4 (byggs av .github/workflows/pi-image.yml)
+# Raspberry Pi OS Lite (Trixie, 64 bitar) + stage-braxhn. Lösenordet för användaren braxhn slumpas vid varje bygge
+# och låses sedan (stage-braxhn/01-braxhn/01-run.sh) – ingen kan logga in med det.
+IMG_NAME=braxhn-tv-pi4
+RELEASE=trixie
+PI_GEN_RELEASE="BraXhn TV"
+TARGET_HOSTNAME=braxhn-tv
+LOCALE_DEFAULT=sv_SE.UTF-8
+KEYBOARD_KEYMAP=se
+KEYBOARD_LAYOUT="Swedish"
+TIMEZONE_DEFAULT=Europe/Stockholm
+WPA_COUNTRY=SE
+FIRST_USER_NAME=braxhn
+DISABLE_FIRST_BOOT_USER_RENAME=1
+ENABLE_SSH=0
+ENABLE_CLOUD_INIT=1
+STAGE_LIST="stage0 stage1 stage2 stage-braxhn"
+DEPLOY_COMPRESSION=xz
+COMPRESSION_LEVEL=6

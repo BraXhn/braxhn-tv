@@ -43,6 +43,7 @@ import './routes/sso.js'; // enkel inloggning: OIDC, bekräftad koppling, Mitt k
 import './routes/admin.js';
 import './routes/health.js'; // hälsokontroll av biblioteket (admin)
 import './routes/shrink.js'; // diskrådgivaren: analys och omkodning till HEVC/AV1 (admin)
+import './routes/pi.js'; // Raspberry Pi-skärmen: agentens filer för självuppdatering (apps/pi)
 import './routes/setup.js';
 import './routes/library.js';
 import './routes/metadata.js'; // Redigera: fält med lås och bilder
