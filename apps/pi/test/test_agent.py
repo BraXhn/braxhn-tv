@@ -425,7 +425,8 @@ class Spelare(unittest.TestCase):
         self.player.play({"t": "native-play", "id": 6, "url": self.film, "title": "Testfilm", "start": 0})
         self.wait("native-started")
         time.sleep(1.2)  # braxhn.lua läser in tangenterna strax efter starten (långsamma maskiner i CI)
-        self.player._send(["keypress", "BACK"])
+        keys = subprocess.run(["mpv", "--input-keylist"], capture_output=True, text=True).stdout.split()
+        self.player._send(["keypress", "GO_BACK" if "GO_BACK" in keys else "BACK"])  # namnet bytt i nyare mpv
         m = self.wait("native-closed")
         self.assertEqual(m["id"], 6)
         self.assertGreaterEqual(m["pos"], 1)
