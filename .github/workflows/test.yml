@@ -15,3 +15,12 @@ jobs:
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: npm run verify
       - run: npm test
+  # Raspberry Pi-skärmens agent (apps/pi): Python-testerna, med riktig mpv utan bild, och Lua-skriptet
+  pi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg mpv lua5.4
+      - run: python3 apps/pi/agent/braxhn_pi.py --selftest
+      - run: luac5.4 -p apps/pi/agent/braxhn.lua
+      - run: python3 -W error::SyntaxWarning -m unittest discover -s apps/pi/test -p 'test_*.py' -v

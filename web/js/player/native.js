@@ -1,37 +1,55 @@
-// Windows-appens inbyggda spelare (mpv): webben frågar appen om den vill spela filmen, hämtar en strömlänk med token
-// och lämnar över. Medan mpv spelar sköter webben det som rör servern – framsteg (Fortsätt titta, historik, skärmtid),
-// stopp och nästa avsnitt – från appens meddelanden. Kan appen inte spela (av, mpv saknas, fel) spelar webbspelaren
-// som vanligt. Utanför Windows-appen gör modulen ingenting.
-// "Tittar du fortfarande?": appen skickar native-activity när någon rör tangentbord, mus eller fjärrkontroll i mpv:s
+// Den inbyggda spelaren (mpv) i Windows-appen och på Raspberry Pi-skärmen (apps/pi): webben frågar värden om den vill
+// spela filmen, hämtar en strömlänk med token och lämnar över. Medan mpv spelar sköter webben det som rör servern –
+// framsteg (Fortsätt titta, historik, skärmtid), stopp och nästa avsnitt – från värdens meddelanden. Kan värden inte
+// spela (av, mpv saknas, fel) spelar webbspelaren som vanligt. I en vanlig webbläsare gör modulen ingenting.
+// Meddelandena är desamma för båda värdarna; bara vägen skiljer: WebView2:s postMessage i Windows-appen, och på
+// Pi-skärmen agentens lokala adress (POST http://127.0.0.1:<port>/msg och händelser från /events).
+// "Tittar du fortfarande?": värden skickar native-activity när någon rör tangentbord, mus eller fjärrkontroll i mpv:s
 // fönster (webben ser dem inte), och nästa avsnitt som startar av sig självt räknas som i webbspelaren (nativeNext).
 import { api, esc, postProgress, status, t, toast, toastErr } from '../core.js';
 import { openDialog } from '../ui/dialog.js';
 import { lastBandwidth, measureBandwidth, saveData } from './caps.js';
 import { screenBadge, timeUp } from '../screentime.js';
 import { route } from '../router.js';
-import { inWindowsApp, nativeNext, nativePlan, nativeQuery, progressBody, skipMessage } from './nativeplan.js';
+import { nativeHost, nativeNext, nativePlan, nativeQuery, piPort, progressBody, skipMessage } from './nativeplan.js';
 
 /** pid i strömlänken (just den här uppspelningen), eller '' */
 const pidIn = (url) => { try { return new URL(url || '', location.origin).searchParams.get('pid') || ''; } catch { return ''; } };
 let N = null;          // { id, it, nextId, autoNext, onNext } – det mpv spelar just nu
 let still = null;      // { count, since } – AUTO i video.js ("Tittar du fortfarande?")
 let activity = null;   // noteActivity i video.js
-let waiters = [];      // svar från appen som väntas på: { type, resolve }
+let waiters = [];      // svar från värden som väntas på: { type, resolve }
 let listening = false;
+let piEvents = null;   // EventSource mot Pi-agenten
 
+function onMessage(m) {
+  if (!m || typeof m.t !== 'string' || !m.t.startsWith('native-')) return;
+  const w = waiters.find(x => x.type === m.t || (x.alt && x.alt === m.t));
+  if (w) { waiters = waiters.filter(x => x !== w); w.resolve(m); return; }
+  onHost(m);
+}
+const piBase = () => `http://127.0.0.1:${piPort()}`;
 function listen() {
+  if (nativeHost() === 'pi') {
+    // EventSource återansluter själv om agenten startas om
+    if (!piEvents || piEvents.readyState === 2) {
+      piEvents = new EventSource(piBase() + '/events');
+      piEvents.onmessage = (e) => { try { onMessage(JSON.parse(e.data)); } catch {} };
+    }
+    return;
+  }
   if (listening) return;
   listening = true;
-  window.chrome.webview.addEventListener('message', (e) => {
-    const m = e.data || {};
-    if (typeof m.t !== 'string' || !m.t.startsWith('native-')) return;
-    const w = waiters.find(x => x.type === m.t || (x.alt && x.alt === m.t));
-    if (w) { waiters = waiters.filter(x => x !== w); w.resolve(m); return; }
-    onHost(m);
-  });
+  window.chrome.webview.addEventListener('message', (e) => onMessage(e.data || {}));
 }
-const send = (m) => window.chrome.webview.postMessage(m);
-/** Svar från appen (type eller alt) – null efter ms millisekunder */
+function send(m) {
+  if (nativeHost() === 'pi') {
+    fetch(piBase() + '/msg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m), keepalive: true }).catch(() => {});
+    return;
+  }
+  window.chrome.webview.postMessage(m);
+}
+/** Svar från värden (type eller alt) – null efter ms millisekunder */
 function reply(type, ms, alt) {
   return new Promise((resolve) => {
     const w = { type, alt, resolve };
@@ -44,18 +62,20 @@ function reply(type, ms, alt) {
 export const nativePlaying = () => !!N;
 
 /**
- * Försök spela i Windows-appens inbyggda spelare. true = den spelar (eller uppspelningen nekades av skärmtiden),
+ * Försök spela i den inbyggda spelaren (Windows-appen eller Pi-skärmen). true = den spelar (eller uppspelningen nekades av skärmtiden),
  * false = webbspelaren ska spela som vanligt.
  * o: { start, audio, version, q, cinema, sub, onNext(nextId, auto), still: { count, since }, onActivity() }
  */
 export async function playNative(it, o = {}) {
-  if (!inWindowsApp()) return false;
+  if (!nativeHost()) return false;
   listen();
   if (o.still) still = o.still;
   if (o.onActivity) activity = o.onActivity;
   // Är den inbyggda spelaren på och finns mpv? (appen svarar direkt; inget svar = äldre app eller annat fel)
+  // Pi-skärmen: anslutningen till agenten öppnas nyss – svaret kan ta lite längre tid första gången
+  const wait = reply('native-ready', nativeHost() === 'pi' ? 3000 : 1500);
   send({ t: 'native-check' });
-  const ready = await reply('native-ready', 1500);
+  const ready = await wait;
   if (!ready?.ok) return false;
   const q = { start: o.start, audio: o.audio, version: o.version || it.version, q: o.q, cinema: o.cinema };
   // Utanför hemmet: samma mätning som webbspelaren – räcker inte uppkopplingen kodar servern om, och då spelar webben
@@ -64,7 +84,7 @@ export async function playNative(it, o = {}) {
     q.save = saveData();
   }
   let pb;
-  try { pb = await api(`/items/${it.id}/playback?${nativeQuery(q)}`, { bg: true }); }
+  try { pb = await api(`/items/${it.id}/playback?${nativeQuery(q, ready.caps)}`, { bg: true }); }
   catch (e) {
     if (e.code === 'screen_time') { timeUp(); return true; }
     send(skipMessage(it, { reasons: [String(e.message || e)] }, { why: 'fel' }));

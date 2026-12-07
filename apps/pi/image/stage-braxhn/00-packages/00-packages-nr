@@ -1,0 +1,13 @@
+cage
+mpv
+wlr-randr
+v4l-utils
+pipewire
+pipewire-pulse
+wireplumber
+fonts-dejavu-core
+fonts-noto-color-emoji
+python3
+network-manager
+unattended-upgrades
+ca-certificates

@@ -798,8 +798,27 @@ export function parseCaps(q, ua = '') {
     // HDR-typer som skärmen visar (hdr10,hlg,dovi,hdr10plus). Saknas = alla (hdr=1 räcker som förut)
     hdrTypes: q.get('hdrt') ? list('hdrt', '') : null,
     // Codecs som klienten kan avkoda i HLS med fMP4 vid omkodning (tillägg; utan = H.264 som förut)
-    tc: new Set([...list('tc', '')].filter(c => c === 'hevc' || c === 'av1'))
+    tc: new Set([...list('tc', '')].filter(c => c === 'hevc' || c === 'av1')),
+    // Högsta höjd per videoformat som enheten avkodar (Raspberry Pi 4: H.264 i hårdvara bara till 1080p, HEVC till 4K):
+    // vmax=h264:1080,av1:1080. Saknas = ingen gräns.
+    vmax: parseVmax(q.get('vmax'))
   };
+}
+/** "h264:1080,av1:1080" → Map { h264 → 1080, av1 → 1080 } (felaktiga delar hoppas över) */
+export function parseVmax(s) {
+  const m = new Map();
+  for (const part of String(s || '').split(',').slice(0, 20)) {
+    const r = /^([a-z0-9_]{2,20}):(\d{3,4})$/.exec(part.trim().toLowerCase());
+    if (r) m.set(r[1], +r[2]);
+  }
+  return m;
+}
+/** Är bilden högre än enhetens gräns för formatet? Bredden räknas också (2,39:1-film i 4K är 3840×1608). */
+export function overVmax(v, vmax) {
+  const lim = v && vmax?.get(v.codec);
+  if (!lim) return false;
+  const h = Math.max(+v.height || 0, Math.round((+v.width || 0) * 9 / 16));
+  return h > lim * 1.05;
 }
 // Kan skärmen visa källans HDR? Dolby Vision med HDR10-baslager räcker med HDR10 (profil 5 kräver dv=1, se decide)
 function hdrShown(hdr, o) {
@@ -829,7 +848,8 @@ export function decide(it, o) {
   if (tonemap) reasons.push(reason('tonemap', { hdr: it.hdr.toUpperCase() }));
   // Dolby Vision profil 5 saknar HDR10-baslager – kräver en enhet med Dolby Vision
   const dv5 = v?.dovi && v?.dvProfile === 5;
-  const vOk = v && o.vcodecs.has(v.codec) && !(v.codec === 'h264' && is10bit(v)) && !(dv5 && !o.dv);
+  const big = overVmax(v, o.vmax);
+  const vOk = v && o.vcodecs.has(v.codec) && !(v.codec === 'h264' && is10bit(v)) && !(dv5 && !o.dv) && !big;
   const aOk = !aSel || o.acodecs.has(aSel.codec);
   const audioDefault = !aSel || aSel === defAudio || o.localAudio;
   let mode, fmt = 'ts', tag = '';
@@ -857,7 +877,7 @@ export function decide(it, o) {
   const kf2 = (keyframesReady(it) || [])[1] ?? 0;
   const gopTc = (gopKind === 'tc' || avTc) && (o.start || 0) >= kf2 - 0.05;
   if (!comfort && !fam && !burn && !scale && !tonemap && vOk && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
-  else if (!burn && !scale && !tonemap && !gopTc && o.force !== 'transcode' && v?.codec === 'h264' && !is10bit(v) && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
+  else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !is10bit(v) && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
   else if (!burn && !scale && !tonemap && o.force !== 'transcode' && v?.codec === 'hevc' && vOk && (o.assumeKf || remuxBounds(it, 'fmp4'))) {
     mode = 'remux'; fmt = 'fmp4'; tag = dv5 ? 'dvh1' : 'hvc1';
   } else mode = 'transcode';
@@ -878,7 +898,8 @@ export function decide(it, o) {
   if (mode !== 'direct' && am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)) reasons.push(reason(aSel.codec === 'eac3' ? 'ddp' : 'dd'));
   if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(reason(gopKind === 'tc' ? 'gopWeb' : 'gopApp'));
   if (mode === 'transcode' && !reasons.length) {
-    if (!vOk) reasons.push(v?.codec === 'h264' && is10bit(v) ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
+    if (!vOk) reasons.push(big && o.vcodecs.has(v.codec) ? reason('vsize', { codec: VC_LABEL[v.codec] || v.codec, q: o.vmax.get(v.codec) })
+      : v?.codec === 'h264' && is10bit(v) ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
     else if (['h264', 'hevc'].includes(v?.codec) && !keyframesReady(it)) reasons.push(reason('keyframes'));
     else reasons.push(reason('format'));
   }

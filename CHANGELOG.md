@@ -1,6 +1,20 @@
 # Ändringar
 
 ## Ej utgiven
+- **Raspberry Pi 4 som TV-box.** En egen avbild för minneskortet (`BraXhnTV-Pi4-<version>.img.xz`, byggs av flödet
+  *Raspberry Pi-avbild* med pi-gen på Raspberry Pi OS Lite Trixie, 64 bitar) gör en Pi 4 till en TV-box: Chromium i
+  kioskläge (cage) med webbappens TV-läge, TV:ns fjärrkontroll via HDMI-CEC (OK, Tillbaka, pilar, play/paus, siffror
+  för inloggningskoden; blå knappen öppnar skärmens inställningar), och en egen spelare (mpv) för filmer och serier
+  med hårdvaruavkodning – 4K HEVC direkt, H.264 upp till 1080p. Spelaren har en egen spelarrad (spola, ljud och
+  undertext, nästa avsnitt med nedräkning, *Spela i webbläsarens spelare*), byter TV:ns upplösning och bildfrekvens
+  efter filmen och kan skicka Dolby Digital/DTS/TrueHD orört till förstärkaren. Första starten frågar efter wifi
+  (tangentbord på skärmen) och server, som skärmen letar efter själv i hemnätet; allt kan också skrivas i förväg i
+  `braxhn.txt` på startpartitionen. Skärmens program hämtas från servern (`GET /api/pi/agent`), provas och läggs
+  tillbaka till förra versionen om det inte startar. Webben pratar med skärmen över samma `native-*`-meddelanden som
+  Windows-appen (`native.js`, nu via `http://127.0.0.1:8771` på Pi:n). Servern förstår en ny förmåga, `vmax=` (största
+  bildhöjd per format), så att 4K H.264 kodas om till 1080p för Pi:n med skälet *enheten spelar H.264 bara upp till
+  1080p*. HDR tonmappas till SDR. Inte provad på en riktig Raspberry Pi än. `apps/pi/README.md`,
+  `test/pi-native.test.js` och `apps/pi/test/test_agent.py` (riktig mpv utan bild).
 
 ## 1.5.5 – 2026-12-04
 - **Önskningarna visar nedladdningen.** En önskan gick från *Laddas ner* direkt till *Finns att titta på*, utan att

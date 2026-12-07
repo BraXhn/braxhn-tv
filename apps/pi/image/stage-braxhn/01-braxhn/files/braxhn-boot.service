@@ -1,0 +1,12 @@
+[Unit]
+Description=BraXhn TV: läs braxhn.txt på startpartitionen
+After=NetworkManager.service local-fs.target
+Before=braxhn-kiosk.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/braxhn/braxhn-boot.py
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

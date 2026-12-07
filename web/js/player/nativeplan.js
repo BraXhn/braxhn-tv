@@ -1,10 +1,27 @@
-// Windows-appens inbyggda spelare (mpv): när får den spela, och vad får den veta? Rena funktioner utan sidan –
-// testas i test/windows-native.test.js. Själva överlämningen sköts av player/native.js.
+// Den inbyggda spelaren (mpv) i Windows-appen och på Raspberry Pi-skärmen: när får den spela, och vad får den veta?
+// Rena funktioner utan sidan – testas i test/windows-native.test.js och test/pi-native.test.js. Själva överlämningen
+// sköts av player/native.js.
 import { stillWatchingDue } from './autoskip.js';
 
 /** Kör webbappen i Windows-appen? (user agent "… BraXhnTV-Windows/<version>" och WebView2:s meddelandekanal) */
 export function inWindowsApp(ua = globalThis.navigator?.userAgent || '', w = globalThis.window) {
   return /\bBraXhnTV-Windows\/\d/.test(ua) && !!w?.chrome?.webview?.postMessage;
+}
+/**
+ * Raspberry Pi-skärmen (apps/pi): Chromium med user agent "… BraXhnTV-Pi/<version> (<port>)". Agenten på skärmen tar
+ * emot meddelanden på http://127.0.0.1:<port> (standard 8771). Returnerar porten, eller 0 utanför Pi-skärmen.
+ */
+export function piPort(ua = globalThis.navigator?.userAgent || '') {
+  const m = /\bBraXhnTV-Pi\/\d[\w.-]*(?: \((\d{4,5})\))?/.exec(ua);
+  if (!m) return 0;
+  const p = +(m[1] || 8771);
+  return p >= 1024 && p <= 65535 ? p : 0;
+}
+/** Vilken värd kan spela i mpv: 'windows', 'pi' eller null (vanlig webbläsare) */
+export function nativeHost(ua = globalThis.navigator?.userAgent || '', w = globalThis.window) {
+  if (inWindowsApp(ua, w)) return 'windows';
+  if (piPort(ua)) return 'pi';
+  return null;
 }
 
 // mpv spelar i stort sett allt: originalfilen skickas direkt så länge servern inte behöver ändra något (familjefilter,
@@ -18,12 +35,24 @@ export const NATIVE_CAPS = {
   atrack: '1', hdr: '1', dv: '1', cast: '1', buf: '1'
 };
 
+// Det värden får säga om sig själv i native-ready (caps): vad mpv avkodar på just den enheten. Raspberry Pi 4 avkodar
+// HEVC i hårdvara till 4K men H.264 bara till 1080p (vmax), och skärmen visar inte HDR (hdr=0 – servern tonmappar).
+const HOST_CAPS = { c: /^[a-z0-9,]{1,80}$/, v: /^[a-z0-9_,]{1,200}$/, a: /^[a-z0-9_,]{1,300}$/, hdr: /^[01]$/, dv: /^[01]$/,
+  hdrt: /^[a-z0-9,]{0,60}$/, vmax: /^[a-z0-9_:,]{0,200}$/ };
+/** Värdens egna caps ovanpå standardvärdena – okända nycklar och konstiga värden hoppas över */
+export function hostCaps(caps) {
+  const out = { ...NATIVE_CAPS };
+  if (caps && typeof caps === 'object') for (const [k, re] of Object.entries(HOST_CAPS)) if (typeof caps[k] === 'string' && re.test(caps[k])) out[k] = caps[k];
+  return out;
+}
+
 /**
  * Frågan till GET /api/items/:id/playback för den inbyggda spelaren.
  * o: { start, audio, version, q ('auto' = kontots val), bw (kbit/s, utanför hemmet), save ('Spara data'), cinema }
+ * caps: värdens svar i native-ready (Pi-skärmen), annars NATIVE_CAPS.
  */
-export function nativeQuery(o = {}) {
-  const p = new URLSearchParams(NATIVE_CAPS);
+export function nativeQuery(o = {}, caps = null) {
+  const p = new URLSearchParams(hostCaps(caps));
   if (o.q && o.q !== 'auto') p.set('q', o.q);
   if (o.version) p.set('version', String(o.version));
   if (o.audio !== undefined && o.audio !== '' && o.audio !== null) p.set('audio', String(o.audio));

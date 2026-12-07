@@ -3,4 +3,7 @@ config
 node_modules
 *.zip
 apps
+# Raspberry Pi-skärmens agent lämnas ut av servern (server/routes/pi.js)
+!apps/pi/agent
+apps/pi/agent/__pycache__
 .github

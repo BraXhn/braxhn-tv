@@ -1,0 +1,41 @@
+/* Raspberry Pi-skärmens egna sidor – samma färger som webbappen (web/style.css), stort för TV-avstånd */
+:root { --bg:#1b1c1f; --bg2:#232427; --bg3:#2e2f33; --line:#38393e; --text:#ececec; --dim:#a3a3a3; --accent:#ff6b4a; --err:#ff6b78; --ok:#4cc38a; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 26px/1.45 "DejaVu Sans", system-ui, sans-serif; cursor: none; }
+main { max-width: 1500px; margin: 0 auto; padding: 56px 80px; }
+header { display: flex; align-items: center; gap: 20px; margin-bottom: 40px; }
+header h1 { font-size: 40px; margin: 0; }
+.logo { width: 64px; height: 64px; }
+h2 { font-size: 44px; margin: 0 0 16px; }
+p { margin: 0 0 18px; max-width: 1100px; }
+.big { font-size: 38px; }
+.dim { color: var(--dim); }
+.err { color: var(--err); min-height: 1.4em; }
+.center { text-align: center; padding-top: 160px; }
+.center p { margin-left: auto; margin-right: auto; }
+.row { display: flex; flex-wrap: wrap; gap: 18px; margin: 28px 0; }
+button { font: inherit; color: var(--text); background: var(--bg3); border: 3px solid transparent; border-radius: 12px; padding: 16px 30px; }
+button.primary { background: var(--accent); color: #fff; }
+:focus { outline: none; }
+button:focus, .item:focus, input:focus { border-color: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .25); transform: scale(1.03); }
+.list { display: flex; flex-direction: column; gap: 10px; max-width: 1200px; }
+.item, .opt { display: flex; align-items: center; gap: 18px; width: 100%; text-align: left; background: var(--bg2); }
+.item .grow { flex: 1; }
+.item .tag { color: var(--dim); font-size: 22px; }
+.opt { flex-direction: column; align-items: flex-start; gap: 4px; padding-right: 150px; position: relative; }
+.opt span { color: var(--dim); font-size: 22px; }
+.opt::after { content: "Av"; position: absolute; right: 28px; top: 50%; transform: translateY(-50%); padding: 4px 16px; border-radius: 20px; background: var(--bg3); color: var(--dim); }
+.opt[aria-pressed="true"]::after { content: "På"; background: var(--ok); color: #111; }
+.bars { font-size: 22px; letter-spacing: 2px; color: var(--dim); }
+input[type=text], input[type=password] { font: inherit; font-size: 34px; width: 100%; max-width: 1200px; padding: 14px 20px; color: var(--text); background: var(--bg2); border: 3px solid var(--line); border-radius: 12px; }
+.check { display: block; margin: 14px 0; color: var(--dim); }
+.osk { display: grid; grid-template-columns: repeat(12, 1fr); gap: 8px; max-width: 1200px; margin-top: 22px; }
+.osk button { padding: 12px 0; font-size: 28px; }
+.osk .w2 { grid-column: span 2; } .osk .w3 { grid-column: span 3; } .osk .w4 { grid-column: span 4; }
+.osk .ok { background: var(--accent); color: #fff; }
+.about { display: grid; grid-template-columns: max-content 1fr; gap: 6px 30px; color: var(--dim); font-size: 22px; margin-top: 30px; }
+.about dt { color: var(--text); }
+.about dd { margin: 0; }
+.spinner { width: 72px; height: 72px; border: 7px solid var(--bg3); border-top-color: var(--accent); border-radius: 50%; margin: 0 auto 36px; animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+#toast { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); background: var(--bg3); border: 1px solid var(--line); padding: 18px 32px; border-radius: 14px; }

@@ -1,0 +1,136 @@
+name: Raspberry Pi-avbild
+# Bygger BraXhnTV-Pi4-<version>.img.xz: Raspberry Pi OS Lite (Trixie, 64 bitar) med BraXhn TV-skärmen (apps/pi).
+# Skrivs till ett minneskort med Raspberry Pi Imager ("Use custom").
+#  - Run workflow (Actions → Raspberry Pi-avbild): bygger och lägger avbilden under Artifacts. Med "utgava"
+#    (t.ex. v1.6.0) läggs den också i den utgåvan.
+#  - Push till main (eller en gren team/pi…) som ändrar apps/pi: bara Artifacts.
+#  - Utgåva: Docker-flödet skapar utgåvan; när det är klart byggs avbilden och läggs i utgåvan (workflow_run).
+# Bygget körs på GitHubs arm64-maskiner (ingen emulering) med pi-gen låst till en bestämd version.
+on:
+  push:
+    branches: [main, 'team/pi*']
+    tags: ['v*']
+    paths: ['apps/pi/**', '.github/workflows/pi-image.yml']
+  release:
+    types: [published]
+  workflow_run:
+    workflows: ['Bygg och publicera Docker-image']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      utgava:
+        description: 'Lägg också avbilden i den här utgåvan (t.ex. v1.6.0). Tomt = bara Artifacts.'
+        type: string
+        default: ''
+permissions:
+  contents: write        # lägga avbilden i utgåvan
+concurrency:
+  group: pi-image-${{ github.event.workflow_run.head_sha || github.ref }}
+  cancel-in-progress: false
+env:
+  # pi-gen (Raspberry Pis eget byggverktyg) – taggen 2026-12-07-raspios-trixie-arm64
+  PIGEN_REPO: https://github.com/RPi-Distro/pi-gen
+  PIGEN_SHA: ac7da68984dee90bee0e581a3dd2af067ec824bd
+jobs:
+  test:
+    if: >-
+      (github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'workflow_dispatch')) &&
+      (github.event_name != 'release' || startsWith(github.event.release.tag_name, 'v'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg mpv lua5.4
+      - run: python3 apps/pi/agent/braxhn_pi.py --selftest
+      - run: luac5.4 -p apps/pi/agent/braxhn.lua
+      - run: python3 -m unittest discover -s apps/pi/test -p 'test_*.py' -v
+      - run: bash -n apps/pi/image/stage-braxhn/01-braxhn/01-run.sh && bash -n apps/pi/image/stage-braxhn/00-packages/01-run-chroot.sh
+
+  build:
+    needs: test
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Version och utgåva
+        id: v
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UTGAVA: ${{ inputs.utgava }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          REL_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          TAG=""
+          case "$GITHUB_EVENT_NAME" in
+            workflow_dispatch) TAG="$UTGAVA" ;;
+            release) TAG="$REL_TAG" ;;
+            push) if [[ "$GITHUB_REF" == refs/tags/v* ]]; then TAG="$GITHUB_REF_NAME"; fi ;;
+            workflow_run)
+              for i in $(seq 1 10); do
+                TAG=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=30" --jq ".[] | select(.target_commitish == \"$RUN_SHA\" and (.tag_name | startswith(\"v\"))) | .tag_name" | head -1)
+                [ -n "$TAG" ] && break; sleep 15
+              done
+              [ -n "$TAG" ] || { echo "::error::Hittade ingen utgåva för $RUN_SHA."; exit 1; } ;;
+          esac
+          if [ -n "$TAG" ]; then V="${TAG#v}"; else V=$(node -p "require('./package.json').version"); fi
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then echo "::error::Konstig version: $V"; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Version: $V, utgåva: ${TAG:-ingen}"
+      - name: Hämta pi-gen
+        run: |
+          git init -q pi-gen && cd pi-gen
+          git fetch -q --depth 1 "$PIGEN_REPO" "$PIGEN_SHA" && git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$PIGEN_SHA"
+      - name: Förbered bygget
+        run: |
+          cp -r apps/pi/image/stage-braxhn pi-gen/
+          mkdir -p pi-gen/stage-braxhn/01-braxhn/files/agent
+          cp apps/pi/agent/* pi-gen/stage-braxhn/01-braxhn/files/agent/
+          rm -rf pi-gen/stage-braxhn/01-braxhn/files/agent/__pycache__
+          # Bara avbilden med BraXhn TV – inte Raspberry Pi OS Lite för sig
+          touch pi-gen/stage2/SKIP_IMAGES
+          cp apps/pi/image/config pi-gen/config
+          # Användaren braxhn får ett slumpat lösenord som låses i avbilden (pi-gen kräver ett)
+          echo "FIRST_USER_PASS=$(openssl rand -hex 24)" >> pi-gen/config
+          echo "IMG_DATE=$(date -u +%Y-%m-%d)" >> pi-gen/config
+      - name: Bygg avbilden
+        working-directory: pi-gen
+        run: sudo ./build-docker.sh
+      - name: Döp om och räkna kontrollsumma
+        id: out
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          mkdir -p ut
+          IMG=$(ls pi-gen/deploy/*.img.xz | head -1)
+          [ -n "$IMG" ] || { echo "::error::Ingen avbild byggdes"; ls -la pi-gen/deploy || true; exit 1; }
+          NAME="BraXhnTV-Pi4-$V.img.xz"
+          sudo mv "$IMG" "ut/$NAME"
+          sudo chown "$(id -u):$(id -g)" "ut/$NAME"
+          (cd ut && sha256sum "$NAME" > "$NAME.sha256")
+          ls -la ut
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.out.outputs.name }}
+          path: |
+            ut/*.img.xz
+            ut/*.img.xz.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Lägg avbilden i utgåvan
+        if: steps.v.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          for i in $(seq 1 40); do gh release view "$TAG" >/dev/null 2>&1 && break; echo "Väntar på utgåvan $TAG …"; sleep 30; done
+          gh release view "$TAG" >/dev/null 2>&1 || { echo "::warning::Utgåvan $TAG finns inte. Avbilden finns under Artifacts."; exit 0; }
+          gh release upload "$TAG" ut/*.img.xz.sha256 --clobber
+          gh release upload "$TAG" ut/*.img.xz --clobber

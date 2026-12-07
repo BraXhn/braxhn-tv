@@ -110,7 +110,7 @@ test('framsteget: samma kropp som webbspelaren skickar', () => {
 test('webbspelaren frågar bara den inbyggda spelaren i Windows-appen och inte i Titta tillsammans', () => {
   const src = fs.readFileSync(new URL('../web/js/player/video.js', import.meta.url), 'utf8');
   const hook = src.slice(src.indexOf('const partyId = opts.party'), src.indexOf('const keepParty'));
-  assert.match(hook, /if \(!partyId && !opts\.noNative && inWindowsApp\(\)\)/);
+  assert.match(hook, /if \(!partyId && !opts\.noNative && nativeHost\(\)\)/);
   assert.match(hook, /playNative\(/);
   const sw = fs.readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8');
   assert.ok(sw.includes("'player/native.js'") && sw.includes("'player/nativeplan.js'"), 'modulerna finns i MODULES');

@@ -26,7 +26,7 @@ import { ICON } from '../ui/icons.js';
 import { need, provide } from '../lazy.js';
 import { audioLabel } from '../ui/tracklabel.js';
 import { playNative, stopNative } from './native.js';
-import { inWindowsApp } from './nativeplan.js';
+import { nativeHost } from './nativeplan.js';
 import * as self from './video.js';
 provide('video', self); // fasaderna i lazy.js når modulen härifrån
 
@@ -89,9 +89,9 @@ export async function play(id, start = 0, opts = {}) {
   }
   catch (e) { dropEarly(early, id); if (seq === playSeq) toastErr(e); return; }
   if (seq !== playSeq) return dropEarly(early, id); // ett nyare play() eller en navigering har tagit över
-  // Windows-appen: den inbyggda spelaren (mpv) spelar originalfilen när servern kan skicka den orörd (player/native.js).
-  // Inte i Titta tillsammans; annars spelar webbspelaren som vanligt.
-  if (!partyId && !opts.noNative && inWindowsApp()) {
+  // Windows-appen och Pi-skärmen: den inbyggda spelaren (mpv) spelar originalfilen när servern kan skicka den orörd
+  // (player/native.js). Inte i Titta tillsammans; annars spelar webbspelaren som vanligt.
+  if (!partyId && !opts.noNative && nativeHost()) {
     const defA = it.audio.find(a => it.defaultAudio != null && a.index === it.defaultAudio) || it.audio.find(a => a.default) || it.audio[0];
     const ok = await playNative(it, { start, audio: defA ? defA.index : '', version: it.version, q: quality, sub: it.defaultSub || '',
       cinema: it.kind === 'movie' && !(start > 0) && !opts.noCinema, still: AUTO, onActivity: noteActivity,
@@ -429,11 +429,11 @@ function pidOf(pb) { try { return new URL(pb?.url || '', location.origin).search
  * /playback innan titelns uppgifter har kommit (play()): allt som skickas är känt redan nu utom spårvalen – utan dem
  * väljer servern samma förvalda ljudspår som titelns uppgifter anger (kontots språk). load() tar svaret bara om
  * ljudet blev det spelaren väljer och ingen bildundertext ska brännas in (earlyFits); annars frågar den igen, och
- * servern stoppar den första strömmen (prev). Inte i Windows-appen (den inbyggda spelaren frågar själv) och inte
+ * servern stoppar den första strömmen (prev). Inte i Windows-appen eller på Pi-skärmen (den inbyggda spelaren frågar själv) och inte
  * utanför hemmet utan en uppmätt uppkoppling (load() mäter först).
  */
 function earlyPlayback(id, start, { want, partyId, opts }) {
-  if (!partyId && !opts.noNative && inWindowsApp()) return null;
+  if (!partyId && !opts.noNative && nativeHost()) return null;
   const extra = playbackBase({ q: quality, version: want, forceTc: noRemux.has(+id), cinema: !(start > 0) && !partyId && !opts.noCinema, start });
   if (status.remote) { const bw = lastBandwidth(); if (!bw) return null; extra.bw = String(bw); if (saveData()) extra.save = '1'; }
   const pb = api(`/items/${id}/playback?${capsQuery(extra)}`, { bg: true });

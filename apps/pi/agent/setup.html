@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BraXhn TV – skärmen</title>
+<link rel="stylesheet" href="/setup.css">
+</head>
+<body>
+<!-- Raspberry Pi-skärmens egna sidor (apps/pi): start, wifi, serverns adress och inställningar. Agenten
+     (braxhn_pi.py) visar dem på http://127.0.0.1:8771. Allt går att sköta med TV:ns fjärrkontroll. -->
+<main>
+  <header><img src="/logo.svg" alt="" class="logo"><h1>BraXhn TV</h1><span id="ver" class="dim"></span></header>
+
+  <section id="v-start" hidden>
+    <div class="center">
+      <div class="spinner" aria-hidden="true"></div>
+      <p id="start-msg" class="big">Startar…</p>
+      <p id="start-sub" class="dim"></p>
+    </div>
+  </section>
+
+  <section id="v-problem" hidden>
+    <h2 id="problem-title">Hittar inte servern</h2>
+    <p id="problem-text" class="dim"></p>
+    <div class="row">
+      <button data-act="retry" class="primary">Försök igen</button>
+      <button data-go="server">Byt server</button>
+      <button data-go="wifi">Wifi</button>
+      <button data-go="settings">Inställningar</button>
+    </div>
+  </section>
+
+  <section id="v-welcome" hidden>
+    <h2>Välkommen!</h2>
+    <p>Skärmen behöver nätverk och adressen till din BraXhn TV-server. Det tar en minut.</p>
+    <p class="dim">Styr med TV:ns fjärrkontroll: pilarna flyttar, OK väljer och Tillbaka går tillbaka.</p>
+    <div class="row"><button data-act="welcome-next" class="primary">Börja</button></div>
+  </section>
+
+  <section id="v-wifi" hidden>
+    <h2>Wifi</h2>
+    <p id="wifi-status" class="dim"></p>
+    <div id="wifi-list" class="list" role="list"></div>
+    <div class="row">
+      <button data-act="wifi-scan">Sök igen</button>
+      <button data-act="wifi-skip" id="wifi-skip">Jag använder nätverkskabel</button>
+    </div>
+  </section>
+
+  <section id="v-wifi-pw" hidden>
+    <h2 id="wifi-pw-title">Lösenord</h2>
+    <input id="wifi-pw" type="password" autocomplete="off" spellcheck="false" aria-label="Lösenord">
+    <label class="check"><input type="checkbox" id="wifi-show"> Visa lösenordet</label>
+    <div class="osk" data-for="wifi-pw"></div>
+    <p id="wifi-pw-err" class="err" role="alert"></p>
+  </section>
+
+  <section id="v-server" hidden>
+    <h2>Välj server</h2>
+    <p id="server-status" class="dim">Letar efter BraXhn TV i hemnätet…</p>
+    <div id="server-list" class="list" role="list"></div>
+    <div class="row">
+      <button data-act="server-manual">Skriv adressen</button>
+      <button data-act="server-scan">Leta igen</button>
+    </div>
+  </section>
+
+  <section id="v-server-addr" hidden>
+    <h2>Serverns adress</h2>
+    <p class="dim">Till exempel <b>192.168.1.10</b> (i hemnätet) eller <b>tv.exempel.se</b>.</p>
+    <input id="server-addr" type="text" autocomplete="off" spellcheck="false" aria-label="Serverns adress">
+    <div class="osk" data-for="server-addr"></div>
+    <p id="server-err" class="err" role="alert"></p>
+  </section>
+
+  <section id="v-settings" hidden>
+    <h2>Inställningar för skärmen</h2>
+    <div class="list">
+      <button class="opt" data-set="matchMode"><b>Byt upplösning och frekvens efter filmen</b><span>4K för 4K-filmer och samma bildfrekvens som filmen (23,976 Hz för film, 50 Hz för svensk tv). Ger jämnast bild.</span></button>
+      <button class="opt" data-set="native"><b>Spela filmer med skärmens egen spelare</b><span>Bästa bilden: 4K HEVC utan omkodning. Stäng av bara om något krånglar – då spelar webbläsaren, i högst 1080p.</span></button>
+      <button class="opt" data-set="passthrough"><b>Ljud orört till förstärkaren</b><span>Dolby Digital, DTS och TrueHD skickas som de är. Bara om du har en förstärkare eller soundbar som klarar det.</span></button>
+      <button class="opt" data-set="tvOn"><b>Slå på TV:n när skärmen startar</b><span>TV:n slås på och byter till rätt ingång (HDMI-CEC).</span></button>
+      <button class="opt" data-set="cec"><b>Styr med TV:ns fjärrkontroll</b><span>HDMI-CEC. Gäller efter omstart.</span></button>
+      <button class="opt" data-set="autoUpdate"><b>Uppdatera skärmen automatiskt</b><span>Hämtar nya versioner från din server.</span></button>
+    </div>
+    <div class="row">
+      <button data-go="wifi">Wifi</button>
+      <button data-go="server">Byt server</button>
+      <button data-act="update">Sök efter uppdatering</button>
+      <button data-act="reboot">Starta om skärmen</button>
+    </div>
+    <dl id="about" class="about"></dl>
+    <div class="row"><button data-act="open" class="primary">Till BraXhn TV</button></div>
+  </section>
+</main>
+<div id="toast" role="status" hidden></div>
+<script src="/setup.js"></script>
+</body>
+</html>

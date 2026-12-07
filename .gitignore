@@ -11,3 +11,4 @@ apps/automotive/local.properties
 .DS_Store
 
 vakt-resultat.json
+__pycache__/

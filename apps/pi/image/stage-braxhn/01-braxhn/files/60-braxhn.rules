@@ -1,0 +1,3 @@
+# Fjärrkontrollen: agenten gör om HDMI-CEC till tangenter via uinput och pratar med TV:n via /dev/cec*
+KERNEL=="uinput", SUBSYSTEM=="misc", GROUP="input", MODE="0660", OPTIONS+="static_node=uinput"
+KERNEL=="cec[0-9]*", SUBSYSTEM=="cec", GROUP="video", MODE="0660"

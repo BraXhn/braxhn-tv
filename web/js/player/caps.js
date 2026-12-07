@@ -2,6 +2,7 @@
 // ---------- uppspelning: vad klarar den här webbläsaren? ----------
 import { t } from '../core.js';
 import { rateOf } from './hlsconfig.js';
+import { piPort } from './nativeplan.js';
 let CAPS = null;
 // AV1 som omkodningsmål bara när webbläsaren avkodar det jämnt (ofta hårdvara) – mäts i bakgrunden när modulen
 // laddas; tills svaret kommit (eller utan Media Capabilities) blir det HEVC eller H.264
@@ -38,6 +39,9 @@ export function capsQuery(extra = {}) {
     const hdr = !!(window.matchMedia && matchMedia('(dynamic-range: high)').matches) && vc.includes('hevc');
     CAPS = { c: cont.join(','), v: vc.join(','), a: ac.join(','), hdr: hdr ? '1' : '0' };
   }
+  // Raspberry Pi-skärmen när webbspelaren spelar (mpv tog inte filmen): Chromium avkodar H.264 i hårdvara bara till 1080p
+  // och orkar inte mer i programvara – större filer kodas om, och kvaliteten stannar på 1080p om inget annat valts
+  if (piPort()) { extra = { vmax: 'h264:1080,vp9:1080,vp8:1080,av1:1080', ...extra }; if (!extra.q) extra.q = '1080'; }
   // Omkodning till HEVC/AV1 i fMP4 (tc): det webbläsaren kan avkoda. Safaris egen HLS-spelare bara HEVC.
   // extra.tc = '' (efter ett avkodningsfel) ger H.264.
   const v = CAPS.v.split(',');
