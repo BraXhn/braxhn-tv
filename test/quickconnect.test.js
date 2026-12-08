@@ -165,6 +165,18 @@ test('webben: inloggningskaka bara för anrop från sidan själv', async () => {
   assert.equal(st.data.user.id, MAMMA);
 });
 
+test('ett godkännande som inte hämtats gäller inte när godkännarens inloggning tagits bort', async () => {
+  const t = auth.createSession(HEMMA, 'app');
+  const s = await start();
+  const ok = await req('/api/quickconnect/approve', { method: 'POST', token: t, body: { code: s.data.code, confirm: true }, headers: lan() });
+  assert.equal(ok.data.approved, true);
+  // Godkännaren loggas ut (t.ex. nytt lösenord eller "logga ut överallt") innan enheten hämtat sin inloggning
+  auth.endSessions('token=?', [auth.sha(t)]);
+  const p = await req('/api/quickconnect/' + s.data.secret, { headers: lan() });
+  assert.equal(p.data.status, 'expired');
+  assert.equal(p.data.token, undefined);
+});
+
 test('inställningen stänger av funktionen helt', async () => {
   const s = await start();
   assert.equal((await req('/api/status')).data.quickConnect, true);

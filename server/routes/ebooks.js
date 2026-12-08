@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { get, run } from '../db.js';
-import { send, fail, readJson, clientIp, streamFile } from '../util.js';
+import { send, fail, readJson, clientIp, rateIp, streamFile } from '../util.js';
 import { audit, checkPw, ipBlocked, noteFail, verifyTotp } from '../auth.js';
 import * as eb from '../ebooks.js';
 import * as opds from '../opds.js';
@@ -161,16 +161,16 @@ route('GET', '/api/me/opds', user, (c) => send(c.res, 200, accountInfo(c)));
 // Kräver kontots lösenord (huvudkontots för profiler); utanför hemmet dessutom en kod från autentiseringsappen –
 // lösenordet ger långvarig åtkomst utan tvåstegsverifiering (som musikappens lösenord)
 route('POST', '/api/me/opds', user, async (c) => {
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
   const { password, code } = await readJson(c.req);
   const root = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', householdRoot(c.user));
-  if (!root || !await checkPw(String(password || ''), root.pass)) { noteFail(ip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (!root || !await checkPw(String(password || ''), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
   const trusted = isTrusted(c.req);
   if (!trusted) {
     if (!root.totp_enabled) return fail(c.res, 403, 'Utanför hemmet kan lösenord för läsappar bara skapas om kontot har tvåstegsverifiering med autentiseringsapp. Skapa det hemifrån.');
     const step = verifyTotp(root.totp_secret, code, root.totp_last);
-    if (step < 0) { noteFail(ip, root.name); return send(c.res, 401, { error: code ? 'Fel kod' : 'Ange koden från din autentiseringsapp', need2fa: true }); }
+    if (step < 0) { noteFail(rip, root.name); return send(c.res, 401, { error: code ? 'Fel kod' : 'Ange koden från din autentiseringsapp', need2fa: true }); }
     run('UPDATE users SET totp_last=? WHERE id=?', step, root.id);
   }
   const secret = opds.createPassword(c.user.id, { ip, trusted });
@@ -189,9 +189,9 @@ const PER_PAGE = 50;
 const atom = (c, kind, body) => send(c.res, 200, body, { 'Content-Type': `${kind}; charset=utf-8` });
 /** Inloggad profil eller null (svaret är då skickat: 401 med Basic-utmaning, 403 eller 429) */
 function opdsLogin(c) {
-  const ip = clientIp(c.req);
+  const ip = clientIp(c.req), rip = rateIp(c.req);
   try {
-    const u = opds.authenticate(c.req.headers.authorization, { ip, trusted: isTrusted(c.req), client: c.req.headers['user-agent'] });
+    const u = opds.authenticate(c.req.headers.authorization, { ip, rip, trusted: isTrusted(c.req), client: c.req.headers['user-agent'] });
     const why = remoteDenied(u, c.req, true);
     if (why) { audit('opds_denied', { ip, user: u, detail: why }); fail(c.res, 403, why + (why.includes('Tvåsteg') ? ' – aktivera den under Mitt konto' : '')); return null; }
     return u;

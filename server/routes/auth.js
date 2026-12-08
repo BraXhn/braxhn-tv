@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { get, getSetting, setSetting, run, now, all, tx } from '../db.js';
 import * as privacy from '../privacy.js';
-import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, isLocalReq } from '../util.js';
+import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, isLocalReq, viaPortForward } from '../util.js';
 import { weakPassword, hashPw, audit, cookieHeader, createSession, ipBlocked, userLocked, noteFail, checkPw, dummyCheck, require2faRemote, verifyTotp, useRecoveryCode, clearFails, clearCookies, newTotpSecret, totpUri, newRecoveryCodes, listSessions, ipKey, endSessions,
   quickConnectOn, qcCreate, qcFind, qcFindCode, qcApprove, qcRemove, QC_TTL } from '../auth.js';
 import { hasTmdb } from '../scanner.js';
@@ -81,6 +81,8 @@ route('PUT', '/api/me/lang', user, async (c) => {
 route('POST', '/api/setup', pub, async (c) => {
   // Förhindra att någon utifrån hinner skapa adminkontot på en nyinstallerad server
   if (!isTrusted(c.req)) return fail(c.res, 403, 'Det första kontot kan bara skapas från hemnätverket');
+  // Via Dockers vidarebefordran (t.ex. IPv6 från internet) ser alla ut att komma från värden – kan vara vem som helst
+  if (viaPortForward(c.req)) return fail(c.res, 403, 'Det första kontot kan inte skapas via den här adressen. Öppna servern med dess IPv4-adress i hemnätet, t.ex. http://192.168.1.10:8420.');
   if (get('SELECT 1 FROM users LIMIT 1')) return fail(c.res, 403, 'Redan konfigurerad');
   const { name, password } = await readJson(c.req);
   if (!name?.trim()) return fail(c.res, 400, 'Namn krävs');
@@ -162,18 +164,18 @@ route('POST', '/api/login', pub, async (c) => {
 // ogiltig, använd och utgången inbjudan ger samma svar. Kontot får inbjudans rättigheter och blir aldrig administratör.
 const inviteGone = (c, ip) => { noteFail(ip); audit('invite_invalid', { ip }); return fail(c.res, 404, 'Inbjudan är ogiltig, redan använd eller har gått ut'); };
 route('GET', '/api/invite/:token', pub, (c) => {
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
   const r = invites.find(c.p.token);
-  if (!r) return inviteGone(c, ip);
+  if (!r) return inviteGone(c, rip);
   const p = invites.normPerms(JSON.parse(r.perms || '{}'));
   send(c.res, 200, { valid: true, expires: r.expires, name: 'BraXhn TV', homeOnly: !p.remoteAllowed, atHome: isTrusted(c.req) });
 });
 route('POST', '/api/invite/:token', pub, async (c) => {
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
   const r = invites.find(c.p.token);
-  if (!r) return inviteGone(c, ip);
+  if (!r) return inviteGone(c, rip);
   const { name, password, app, remember } = await readJson(c.req);
   const nm = String(name || '').replace(/[\u0000-\u001f]/g, '').trim();
   if (!nm || nm.length > 64) return fail(c.res, 400, 'Ange ett namn (högst 64 tecken)');
@@ -184,7 +186,7 @@ route('POST', '/api/invite/:token', pub, async (c) => {
   if (remote && require2faRemote()) return fail(c.res, 403, 'Servern kräver tvåstegsverifiering utanför hemmet – öppna länken hemma och aktivera den under Mitt konto');
   let uid;
   try { uid = invites.accept(c.p.token, nm, await hashPw(String(password))); }
-  catch (e) { if (e.status === 410) return inviteGone(c, ip); return fail(c.res, e.status || 400, e.message); }
+  catch (e) { if (e.status === 410) return inviteGone(c, rip); return fail(c.res, e.status || 400, e.message); }
   audit('invite_used', { ip, user: { id: uid, name: nm }, detail: r.note || null });
   const meta = { ua: c.req.headers['user-agent'], ip };
   if (app) return send(c.res, 200, { ok: true, token: createSession(uid, 'app', meta), user: { id: uid, name: nm, is_admin: 0 } });
@@ -203,11 +205,20 @@ route('POST', '/api/media-token', user, (c) => send(c.res, 200, { token: createS
 
 // Kalenderlänken behålls: den visar bara kalendern och kan inte logga in (docs/sakerhet.md)
 const revokeAppPasswords = (u) => { const root = u.parent_id || u.id; revokeSubsonicHousehold(root); revokeOpdsHousehold(root); };
+// Ändringar som kräver lösenordet (nytt lösenord, tvåstegsverifiering, passkeys): spärren per IP-adress OCH per konto
+// (utom hemma, som vid inloggning) – annars kunde någon med en stulen session gissa lösenordet från många adresser
+const meBlocked = (c, name) => ipBlocked(rateIp(c.req)) || (userLocked(name) && !isTrusted(c.req));
+/** Tvåstegskoden med skydd mot återanvändning (samma kod två gånger inom 30 s) – sparar använd tidsstegning */
+function useTotp(u, code) {
+  const step = verifyTotp(u.totp_secret, code, u.totp_last || 0);
+  if (step > 0) run('UPDATE users SET totp_last=? WHERE id=?', step, u.id);
+  return step > 0;
+}
 route('POST', '/api/me/password', user, async (c) => {
   const { current, password } = await readJson(c.req);
-  if (ipBlocked(clientIp(c.req))) return fail(c.res, 429, 'För många försök – vänta en stund');
   const u = get('SELECT pass,name FROM users WHERE id=?', c.user.id);
-  if (!await checkPw(String(current || ''), u.pass)) { noteFail(clientIp(c.req), u.name); return fail(c.res, 400, 'Nuvarande lösenord stämmer inte'); }
+  if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  if (!await checkPw(String(current || ''), u.pass)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, 'Nuvarande lösenord stämmer inte'); }
   const weak = weakPassword(password, u.name); if (weak) return fail(c.res, 400, weak);
   run('UPDATE users SET pass=?, pw_changed=? WHERE id=?', await hashPw(password), now(), c.user.id);
   // Logga ut alla andra enheter
@@ -232,13 +243,13 @@ route('POST', '/api/me/2fa/setup', user, (c) => {
 });
 route('POST', '/api/me/2fa/enable', user, async (c) => {
   const { code, password, currentCode } = await readJson(c.req);
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  const ip = clientIp(c.req), rip = rateIp(c.req);
   const u = get('SELECT * FROM users WHERE id=?', c.user.id);
+  if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
   if (!u.totp_pending) return fail(c.res, 400, 'Starta inställningen först');
   // Kräv lösenord – annars kan någon med en stulen session byta ut din tvåstegsverifiering
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(ip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
-  if (u.totp_enabled && verifyTotp(u.totp_secret, currentCode, 0) < 0) return fail(c.res, 400, 'Ange en kod från din nuvarande autentiseringsapp');
+  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (u.totp_enabled && !useTotp(u, currentCode)) { noteFail(rip, u.name); return fail(c.res, 400, 'Ange en kod från din nuvarande autentiseringsapp'); }
   const step = verifyTotp(u.totp_pending, code, 0);
   if (step < 0) return fail(c.res, 400, 'Koden stämmer inte – kontrollera att klockan i telefonen går rätt');
   const rc = newRecoveryCodes();
@@ -251,11 +262,11 @@ route('POST', '/api/me/2fa/enable', user, async (c) => {
 });
 route('POST', '/api/me/2fa/disable', user, async (c) => {
   const { password, code } = await readJson(c.req);
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  const ip = clientIp(c.req), rip = rateIp(c.req);
   const u = get('SELECT * FROM users WHERE id=?', c.user.id);
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(ip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
-  if (u.totp_enabled && verifyTotp(u.totp_secret, code, 0) < 0 && !useRecoveryCode(u, code)) return fail(c.res, 400, 'Fel kod');
+  if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (u.totp_enabled && !useTotp(u, code) && !useRecoveryCode(u, code)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel kod'); }
   run('UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_pending=NULL, recovery=NULL WHERE id=?', c.user.id);
   audit('2fa_disabled', ctx(c));
   send(c.res, 200, { ok: true });
@@ -264,8 +275,8 @@ route('POST', '/api/me/2fa/recovery', user, async (c) => {
   const { password } = await readJson(c.req);
   const u = get('SELECT * FROM users WHERE id=?', c.user.id);
   if (!u.totp_enabled) return fail(c.res, 400, 'Tvåstegsverifiering är inte aktiverad');
-  if (ipBlocked(clientIp(c.req))) return fail(c.res, 429, 'För många försök – vänta en stund');
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(clientIp(c.req), u.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, 'Fel lösenord'); }
   const rc = newRecoveryCodes();
   run('UPDATE users SET recovery=? WHERE id=?', JSON.stringify(rc.hashes), u.id);
   audit('2fa_recovery_regenerated', ctx(c));
@@ -295,12 +306,12 @@ route('GET', '/api/me/passkeys', user, (c) => send(c.res, 200, pk.list(c.user.id
 route('POST', '/api/me/passkeys/options', user, async (c) => {
   if (c.user.parent_id) return fail(c.res, 400, 'Passkeys läggs till på huvudkontot');
   const { password, code } = await readJson(c.req);
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund');
-  const u = get('SELECT name, pass, totp_enabled, totp_secret FROM users WHERE id=?', c.user.id);
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(ip, u.name); return fail(c.res, 401, 'Fel lösenord'); }
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  const u = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', c.user.id);
+  if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rip, u.name); return fail(c.res, 401, 'Fel lösenord'); }
   // En passkey loggar in utan tvåstegskod – kräv koden när den läggs till, annars kringgår en stulen session 2FA
-  if (u.totp_enabled && verifyTotp(u.totp_secret, code, 0) < 0) { noteFail(ip, u.name); return send(c.res, 401, { error: 'Ange koden från din autentiseringsapp', need2fa: true }); }
+  if (u.totp_enabled && !useTotp(u, code)) { noteFail(rip, u.name); return send(c.res, 401, { error: 'Ange koden från din autentiseringsapp', need2fa: true }); }
   send(c.res, 200, pk.registrationOptions(c.user, rpFor(c.req)));
 });
 route('POST', '/api/me/passkeys', user, async (c) => {
@@ -319,21 +330,21 @@ const pkRate = new Map(); // ip → { n, t }
 setInterval(() => pkRate.clear(), 60e3).unref();
 route('POST', '/api/passkey/options', pub, (c) => {
   // Räkna per /64 för IPv6; en full tabell rensas i stället för att neka alla
-  const ip = clientIp(c.req), k = ipKey(ip);
+  const rip = rateIp(c.req), k = ipKey(clientIp(c.req));
   if (!pkRate.has(k) && pkRate.size >= 10000) pkRate.clear();
   const r = pkRate.get(k) || { n: 0 };
   if (++r.n > 30) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
   pkRate.set(k, r);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
   send(c.res, 200, pk.loginOptions(rpFor(c.req)));
 });
 route('POST', '/api/passkey/login', pub, async (c) => {
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
   const b = await readJson(c.req, 64 * 1024);
   let uid;
   try { uid = pk.verifyLogin(b, rpFor(c.req)); }
-  catch (e) { noteFail(ip); audit('login_fail', { ip, detail: 'passkey: ' + e.message }); return fail(c.res, 401, e.message); }
+  catch (e) { noteFail(rip); audit('login_fail', { ip, detail: 'passkey: ' + e.message }); return fail(c.res, 401, e.message); }
   const u = get('SELECT * FROM users WHERE id=?', uid);
   if (!u || u.parent_id) return fail(c.res, 401, 'Okänd passkey');
   if (!isTrusted(c.req) && !u.remote_allowed) { audit('login_denied', { ip, user: u, detail: 'fjärråtkomst ej tillåten' }); return fail(c.res, 403, 'Ditt konto får bara användas på hemnätverket'); }
@@ -365,8 +376,9 @@ function qcDenied(u, trusted) {
 const qcInfo = (r) => ({ name: r.name, device: r.device, ip: r.ip, created: r.created, expires: r.expires });
 route('POST', '/api/quickconnect', pub, async (c) => {
   if (!quickConnectOn()) return fail(c.res, 403, QC_OFF);
-  const ip = clientIp(c.req), k = ipKey(ip);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  // Gissningsspärren räknar på avsändaren (rip); takten för nya koder per klient, så att ett hushåll bakom en proxy inte delar den
+  const ip = clientIp(c.req), rip = rateIp(c.req), k = ipKey(ip);
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
   if (!qcRate.has(k) && qcRate.size >= 10000) qcRate.clear();
   const n = (qcRate.get(k) || 0) + 1;
   if (n > 20) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
@@ -378,16 +390,16 @@ route('POST', '/api/quickconnect', pub, async (c) => {
 });
 route('POST', '/api/quickconnect/approve', user, async (c) => {
   if (!quickConnectOn()) return fail(c.res, 403, QC_OFF);
-  const ip = clientIp(c.req);
+  const ip = clientIp(c.req), rip = rateIp(c.req);
   const tooMany = () => fail(c.res, 429, 'För många felaktiga koder – vänta en stund och försök igen');
-  if (ipBlocked(ip)) return tooMany();
+  if (ipBlocked(rip)) return tooMany();
   const fails = (qcFails.get(c.user.id) || []).filter(t => Date.now() - t < 600e3);
   if (fails.length >= 5) return tooMany();
   const { code, confirm } = await readJson(c.req);
   const r = qcFindCode(code);
   if (!r) {
     // Felaktiga koder räknas både per användare och per IP (skydd mot att gissa sex siffror)
-    qcFails.set(c.user.id, [...fails, Date.now()]); noteFail(ip);
+    qcFails.set(c.user.id, [...fails, Date.now()]); noteFail(rip);
     audit('quickconnect_fail', { ...ctx(c), detail: 'fel eller utgången kod' });
     return fail(c.res, 404, 'Koden finns inte eller har gått ut – kontrollera siffrorna på TV:n');
   }
@@ -395,7 +407,7 @@ route('POST', '/api/quickconnect/approve', user, async (c) => {
   const denied = qcDenied(u, r.trusted);
   if (denied) { audit('quickconnect_denied', { ...ctx(c), detail: `${r.name || 'okänd enhet'} från ${r.ip}: ${denied}` }); return fail(c.res, 403, denied); }
   if (confirm !== true) return send(c.res, 200, { ok: true, approved: false, ...qcInfo(r), profile: u.name });
-  qcApprove(r, u.id, ip);
+  qcApprove(r, u.id, ip, c.user.sid);
   qcFails.delete(c.user.id);
   audit('quickconnect_approved', { ...ctx(c), detail: `${r.name || 'okänd enhet'}${r.device ? ' (' + r.device + ')' : ''} från ${r.ip}` });
   send(c.res, 200, { ok: true, approved: true, ...qcInfo(r), profile: u.name });
@@ -482,39 +494,43 @@ route('DELETE', '/api/profiles/:pid', user, (c) => {
   send(c.res, 200, { ok: true });
 });
 // Felaktig PIN (eller huvudkontots lösenord från en barnprofil) vid profilbyte, per målprofil: 5 fel → 5 min spärr,
-// därefter dubbelt så länge (högst 24 h); räkningen börjar om efter en timme utan fel. Gäller även på hemnätet.
+// därefter dubbelt så länge (högst 24 h); räkningen börjar om efter en timme utan spärr och utan fel. Gäller även på hemnätet.
 const switchFails = new Map(); // målprofilens id → { n, until, last }
 const switchLocked = (id) => (switchFails.get(id)?.until || 0) > Date.now();
 function switchFail(id) {
   const f = switchFails.get(id) || { n: 0, until: 0, last: 0 };
-  if (Date.now() - f.last > 3600e3) f.n = 0;
+  if (Date.now() - Math.max(f.last, f.until) > 3600e3) f.n = 0; // en timme utan spärr och utan fel
   f.n++; f.last = Date.now();
   if (f.n >= 5) f.until = Date.now() + Math.min(24 * 3600e3, 5 * 60e3 * 2 ** (f.n - 5));
   switchFails.set(id, f);
 }
 route('POST', '/api/profiles/switch', user, async (c) => {
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  // Adresspärren räknar per klient: profilen har en egen spärr (switchFail) som gäller även hemma, och räknat på
+  // proxyns adress skulle ett barn som gissar PIN låsa ute hela hushållet
+  const ip = clientIp(c.req), rip = ip;
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
   const me = get('SELECT * FROM users WHERE id=?', c.user.id), root = householdRoot(me);
   const { id, pin, password } = await readJson(c.req);
   const t = get('SELECT * FROM users WHERE id=?', +id);
   if (!t || (t.id !== root && t.parent_id !== root)) return fail(c.res, 404, 'Profilen finns inte');
   if (t.id !== me.id) {
-    if (userLocked(t.name) && !isTrusted(c.req)) { noteFail(ip); return fail(c.res, 429, 'För många försök – vänta en stund'); }
+    if (userLocked(t.name) && !isTrusted(c.req)) { noteFail(rip); return fail(c.res, 429, 'För många försök – vänta en stund'); }
     // Egen spärr per målprofil som gäller även på hemnätet: där är det en familjemedlem som gissar (fyrsiffrig PIN),
     // och kontospärren ovan gäller bara utifrån. Egen tabell (inte kontospärrens namn), så att ingen kan spärra
     // profilbytet genom att logga in fel med ett påhittat användarnamn.
-    const needs = !!t.pin || (me.max_age != null && (t.max_age == null || t.max_age > me.max_age));
+    // Till en administratör från en profil som inte är det krävs alltid PIN eller huvudkontots lösenord: annars blev
+    // varje vuxen profil i hushållet administratör med ett klick
+    const needs = !!t.pin || (me.max_age != null && (t.max_age == null || t.max_age > me.max_age)) || (!!t.is_admin && !me.is_admin);
     if (needs && switchLocked(t.id)) { audit('profile_pin_fail', { ip, user: t, detail: 'spärrad efter för många fel' }); return fail(c.res, 429, 'För många felaktiga försök – vänta en stund'); }
     if (t.pin) {
       // Utan PIN (appen frågar först) räknas inte som ett fel
       if (!pin) return send(c.res, 401, { error: 'Fel PIN', needPin: true });
-      if (!await checkPw(String(pin), t.pin)) { noteFail(ip); switchFail(t.id); audit('profile_pin_fail', { ip, user: t }); return send(c.res, 401, { error: 'Fel PIN', needPin: true }); }
+      if (!await checkPw(String(pin), t.pin)) { noteFail(rip); switchFail(t.id); audit('profile_pin_fail', { ip, user: t }); return send(c.res, 401, { error: 'Fel PIN', needPin: true }); }
     } else if (needs) {
-      // Från en barnprofil till en profil med högre åldersgräns utan PIN: kräv huvudkontots lösenord
+      // Från en barnprofil till en profil med högre åldersgräns, eller till en administratör, utan PIN: kräv huvudkontots lösenord
       const r = get('SELECT * FROM users WHERE id=?', root);
       if (!password) return send(c.res, 401, { error: 'Ange huvudkontots lösenord', needPassword: true });
-      if (!await checkPw(String(password), r.pass)) { noteFail(ip, isTrusted(c.req) ? null : r.name); switchFail(t.id); return send(c.res, 401, { error: 'Ange huvudkontots lösenord', needPassword: true }); }
+      if (!await checkPw(String(password), r.pass)) { noteFail(rip, isTrusted(c.req) ? null : r.name); switchFail(t.id); return send(c.res, 401, { error: 'Ange huvudkontots lösenord', needPassword: true }); }
     }
     if (needs) switchFails.delete(t.id);
   }

@@ -2,7 +2,7 @@
 // skrapan skickar den som "Authorization: Bearer <token>".
 import crypto from 'node:crypto';
 import { get, all, getSetting, setSetting } from './db.js';
-import { send, fail, clientIp } from './util.js';
+import { send, fail, rateIp } from './util.js';
 import { auditHooks, ipBlocked, noteFail } from './auth.js';
 import * as act from './activity.js';
 import * as st from './stream.js';
@@ -117,7 +117,7 @@ export function render() {
 export function serve(req, res) {
   if (!enabled()) return fail(res, 404, 'Okänd endpoint');
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'Endast GET');
-  const ip = clientIp(req);
+  const ip = rateIp(req);
   if (ipBlocked(ip)) return fail(res, 429, 'För många försök – vänta en stund');
   if (!checkToken(req.headers.authorization)) {
     noteFail(ip, null);

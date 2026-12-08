@@ -262,7 +262,9 @@ export function noteFail(ip, name) {
       for (const [x, v] of userFails) if (v.until < Date.now()) { userFails.delete(x); break; }
     }
     const u = userFails.get(k) || { n: 0, until: 0, last: 0 };
-    if (Date.now() - u.last > 3600e3) u.n = 0;
+    // Räkningen börjar om efter en timme UTAN SPÄRR och utan fel (räknat från spärrens slut) – annars nollställdes den
+    // när en spärr över en timme gick ut, och spärren växte aldrig över 80 minuter
+    if (Date.now() - Math.max(u.last, u.until) > 3600e3) u.n = 0;
     u.n++; u.last = Date.now();
     // 5 fel → 5 min spärr, därefter dubbleras spärren (max 24 h)
     if (u.n >= 5) u.until = Date.now() + Math.min(24 * 3600e3, 5 * 60e3 * 2 ** (u.n - 5));
@@ -272,9 +274,11 @@ export function noteFail(ip, name) {
   return false;
 }
 export function clearFails(name) { userFails.delete(userKey(name)); }
+/** För tester: spärrens tillstånd för ett namn */
+export const failState = (name) => ({ ...(userFails.get(userKey(name)) || { n: 0, until: 0, last: 0 }) });
 setInterval(() => {
   for (const [k, v] of ipFails) if (!v.some(t => Date.now() - t < WINDOW)) ipFails.delete(k);
-  for (const [k, v] of userFails) if (v.until < Date.now() && Date.now() - v.last > 3600e3) userFails.delete(k);
+  for (const [k, v] of userFails) if (Date.now() - Math.max(v.last, v.until) > 3600e3) userFails.delete(k);
 }, 600e3).unref();
 
 // ---------------- tvåstegsverifiering (TOTP, RFC 6238) ----------------
@@ -379,7 +383,10 @@ export function qcFindCode(code) {
   return r && !r.userId ? r : null;
 }
 /** Godkänn för en användare (profil). Koden kan inte användas igen. */
-export function qcApprove(r, userId, approvedBy) { r.userId = userId; r.approvedBy = approvedBy; qcByCode.delete(r.code); }
+export function qcApprove(r, userId, approvedBy, sid = null) { r.userId = userId; r.approvedBy = approvedBy; r.sid = sid; qcByCode.delete(r.code); }
+// Ett godkännande som inte hämtats än följer inloggningen som gav det: loggas den ut (nytt lösenord, "logga ut
+// överallt", spärrad) får enheten ingen inloggning
+onSessionsEnded((gone) => { for (const r of [...qcBySecret.values()]) if (r.sid != null && gone.has(r.sid)) qcDrop(r); });
 /** Tar bort begäran (token utlämnad eller enheten nekad) – synkront, så att två pollningar aldrig båda får en token. */
 export const qcRemove = (r) => qcDrop(r);
 setInterval(qcSweep, 60e3).unref();

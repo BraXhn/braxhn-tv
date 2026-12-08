@@ -3536,6 +3536,7 @@ self.BX_I18N = {
   "Du kan använda ditt konto från {name}.": "You can use your account from {name}.",
   "Reservinloggning för administratörer": "Fallback sign-in for administrators",
   "Länken har gått ut – logga in igen": "The link has expired – sign in again",
+  "Det första kontot kan inte skapas via den här adressen. Öppna servern med dess IPv4-adress i hemnätet, t.ex. http://192.168.1.10:8420.": "The first account cannot be created through this address. Open the server with its IPv4 address on the home network, e.g. http://192.168.1.10:8420.",
   "Podden uppdaterades nyss – vänta en minut": "The podcast was just updated – wait a minute",
   "Inloggad hos {provider} som {identity}. Koppla bara om det är du.": "Signed in at {provider} as {identity}. Only link if this is you.",
   "Tvåstegsverifiering": "Two-step verification",

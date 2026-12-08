@@ -121,14 +121,60 @@ export function clientIp(req) {
   const relayed = req.socket?.[RELAY];
   if (relayed) return relayed.ip; // BraXhn Relay: adressen reläet uppgav, aldrig X-Forwarded-For
   let ip = norm(req.socket.remoteAddress);
-  const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(norm).filter(Boolean);
+  const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(hopIp).filter(Boolean);
   while (isProxy(ip) && hops.length) {
     const next = hops.pop();
-    if (!net.isIP(next)) break;
+    // Ett hopp som inte går att tolka (t.ex. "unknown") räknas aldrig som hemma: förut blev adressen kvar på proxyns
+    // egen (privata) adress, och då räknades alla som kom via en sådan proxy som hemnätet
+    if (!net.isIP(next)) return UNKNOWN_IP;
     ip = next;
   }
+  if (ip === peerIp(req)) notePortForward(req);
   return ip;
 }
+// Adressen för en klient vars adress inte går att avgöra: inte privat, så den räknas aldrig som hemma
+export const UNKNOWN_IP = '0.0.0.0';
+/** Ett hopp i X-Forwarded-For: "1.2.3.4", "1.2.3.4:5678", "[2001:db8::1]:443" eller "2001:db8::1" → adressen */
+function hopIp(h) {
+  h = String(h || '').trim();
+  const v6 = /^\[([0-9a-f:.]+)\](?::\d{1,5})?$/i.exec(h);
+  if (v6) return norm(v6[1]);
+  h = norm(h);
+  const v4 = /^(\d{1,3}(?:\.\d{1,3}){3}):\d{1,5}$/.exec(h);
+  return v4 ? v4[1] : h;
+}
+
+// ---- Dockers vidarebefordran av portar (docker-proxy) ----
+// Ansluter någon till en publicerad port via IPv6 (eller via värdens egen adress) kopplar docker-proxy vidare och
+// containern ser värdens adress i bryggnätet (standardvägens gateway, t.ex. 172.17.0.1) – även för en klient på internet.
+// En sådan förfrågan utan X-Forwarded-For kan alltså komma varifrån som helst. Den räknas fortfarande som hemma (annars
+// slutar IPv6 i hemnätet fungera), men det första kontot kan inte skapas så, och säkerhetskontrollen varnar.
+let gw;
+export function dockerGateway(text) {
+  if (text === undefined && gw !== undefined) return gw;
+  let found = null;
+  try {
+    for (const line of String(text ?? fs.readFileSync('/proc/net/route', 'utf8')).split('\n').slice(1)) {
+      const f = line.trim().split(/\s+/);
+      if (f[1] !== '00000000' || !/^[0-9A-F]{8}$/i.test(f[2] || '') || f[2] === '00000000') continue;
+      const n = parseInt(f[2], 16);
+      found = [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, n >>> 24].join('.');
+      break;
+    }
+  } catch {}
+  if (text === undefined) gw = found;
+  return found;
+}
+let portForwardAt = 0;
+/** Förfrågan kom direkt från Dockers vidarebefordran (värdens adress i bryggnätet, ingen proxy-rubrik) */
+export function viaPortForward(req) {
+  if (viaRelay(req) || req.headers['x-forwarded-for']) return false;
+  const g = dockerGateway();
+  return !!g && peerIp(req) === g;
+}
+function notePortForward(req) { if (!portForwardAt || Date.now() - portForwardAt > 60e3) { if (viaPortForward(req)) portForwardAt = Date.now(); } }
+/** När en förfrågan senast kom via Dockers vidarebefordran (ms, 0 = aldrig sedan start) */
+export const lastPortForward = () => portForwardAt;
 export const peerIp = (req) => norm(req.socket.remoteAddress);
 /**
  * Adressen som gissningsspärren (auth.js ipBlocked/noteFail) räknar på. Normalt klientens (clientIp), men en adress i

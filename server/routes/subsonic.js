@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { route, user, subsonic as sub, isTrusted, remoteDenied, has2fa } from '../http/router.js';
 import { get, all, run, later, now, tx, getSetting } from '../db.js';
-import { send, fail, clientIp, readJson, streamFile, isHttps, isPrivate } from '../util.js';
+import { send, fail, clientIp, rateIp, readJson, streamFile, isHttps, isPrivate } from '../util.js';
 import { audit, checkPw, ipBlocked, noteFail, verifyTotp } from '../auth.js';
 import { ctx, householdRoot, libOk, libFilter, canDownload } from '../http/context.js';
 import * as S from '../subsonic.js';
@@ -79,9 +79,9 @@ function api(name, fn, opts) {
   for (const m of METHODS) route(m, `/rest/${name}(?:\\.view)?`, sub, h);
 }
 function login(c, P) {
-  const ip = clientIp(c.req), trusted = isTrusted(c.req);
+  const ip = clientIp(c.req), rip = rateIp(c.req), trusted = isTrusted(c.req);
   let u;
-  try { u = S.authenticate(P, { ip, trusted, client: P.get('c') }); }
+  try { u = S.authenticate(P, { ip, rip, trusted, client: P.get('c') }); }
   catch (e) {
     if (e.code === 40 || e.code === 44) audit('subsonic_login_fail', { ip, user: { name: String(P.get('u') || '').slice(0, 64) || null }, detail: `${P.get('c') || 'okänd app'}: kod ${e.code}` });
     throw e;
@@ -714,17 +714,17 @@ route('GET', '/api/me/subsonic', user, (c) => send(c.res, 200, accountInfo(c)));
 // bara en stulen session eller ett läckt kontolösenord.
 route('POST', '/api/me/subsonic', user, async (c) => {
   if (!S.enabled()) return fail(c.res, 403, 'Musikappar är avstängda av administratören');
-  const ip = clientIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
   const { password, code } = await readJson(c.req);
   const root = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', householdRoot(c.user));
-  if (!root || !await checkPw(String(password || ''), root.pass)) { noteFail(ip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (!root || !await checkPw(String(password || ''), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
   const trusted = isTrusted(c.req);
   if (!trusted) {
     if (!root.totp_enabled) return fail(c.res, 403, 'Utanför hemmet kan lösenord för musikappar bara skapas om kontot har tvåstegsverifiering med autentiseringsapp. Skapa det hemifrån.');
     const fresh = get('SELECT totp_secret, totp_last FROM users WHERE id=?', root.id);
     const step = verifyTotp(fresh.totp_secret, code, fresh.totp_last);
-    if (step < 0) { noteFail(ip, root.name); return send(c.res, 401, { error: code ? 'Fel kod' : 'Ange koden från din autentiseringsapp', need2fa: true }); }
+    if (step < 0) { noteFail(rip, root.name); return send(c.res, 401, { error: code ? 'Fel kod' : 'Ange koden från din autentiseringsapp', need2fa: true }); }
     run('UPDATE users SET totp_last=? WHERE id=?', step, root.id);
   }
   const secret = S.createPassword(c.user.id, { ip, trusted });

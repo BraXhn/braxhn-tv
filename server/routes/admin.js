@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE } from '../db.js';
-import { send, readJson, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate } from '../util.js';
+import { send, readJson, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
 import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
 import * as st from '../stream.js';
@@ -408,6 +408,11 @@ route('GET', '/api/security-check', admin, (c) => {
   const cip = clientIp(c.req), pip = peerIp(c.req);
   add('info', L(`Din adress enligt servern: ${cip}`, `Your address according to the server: ${cip}`), pip !== cip ? L(`Via proxy ${pip}. Stämmer inte adressen? Kontrollera att proxyn skickar X-Forwarded-For.`, `Via proxy ${pip}. Is the address wrong? Check that the proxy sends X-Forwarded-For.`) :
     (isPrivate(pip) && pub ? L('Om du ansluter utifrån och ändå ser en lokal adress här skickar proxyn/NAT inte klientens adress – då räknas alla som "hemma". Se README.', 'If you connect from outside and still see a local address here, the proxy/NAT does not pass on the client\'s address – then everyone counts as "at home". See README.') : ''));
+  const pf = lastPortForward();
+  if (pf && Date.now() - pf < 7 * 86400e3 && !String(process.env.TRUSTED_PROXIES || '').trim()) add(pub ? 'bad' : 'warn',
+    L('Anslutningar via Dockers vidarebefordran räknas som hemma', 'Connections through Docker port forwarding count as home'),
+    L(`Förfrågningar kommer från värdens adress i Docker-nätet (${dockerGateway()}) utan proxy-rubrik. Det händer när någon ansluter via IPv6 eller via värdens egen adress – även från internet. Öppna inte porten för IPv6 i routern, eller kör servern bakom en omvänd proxy och ange TRUSTED_PROXIES.`,
+      `Requests come from the host's address in the Docker network (${dockerGateway()}) without a proxy header. This happens when someone connects over IPv6 or through the host's own address – even from the internet. Do not open the port for IPv6 in the router, or run the server behind a reverse proxy and set TRUSTED_PROXIES.`));
   const admins = all('SELECT name, totp_enabled FROM users WHERE is_admin=1');
   const no2fa = admins.filter(a => !a.totp_enabled).map(a => a.name);
   if (no2fa.length) add(pub ? 'bad' : 'warn', L('Administratörer utan tvåstegsverifiering', 'Administrators without two-step verification'), no2fa.join(', ') + L(' – aktivera under Mitt konto.', ' – enable it under My account.'));

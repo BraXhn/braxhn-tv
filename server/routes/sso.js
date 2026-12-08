@@ -59,7 +59,7 @@ route('GET', '/api/sso/providers', pub, (c) => {
 const startRate = new Map(); // ip → antal starter senaste minuten
 setInterval(() => startRate.clear(), 60e3).unref();
 route('GET', '/api/sso/oidc/:id/start', pub, async (c) => {
-  const ip = clientIp(c.req), k = ipKey(ip);
+  const ip = clientIp(c.req), rip = rateIp(c.req), k = ipKey(ip);
   const p = sso.provider(c.p.id);
   if (!p || p.kind !== 'oidc' || !p.enabled || !p.redirectBase) return redirect(c, '/#/login/sso/disabled');
   const base = new URL(p.redirectBase);
@@ -67,7 +67,7 @@ route('GET', '/api/sso/oidc/:id/start', pub, async (c) => {
   if (hostOf(c.req).toLowerCase() !== base.host.toLowerCase()) return redirect(c, `${base.origin}/api/sso/oidc/${p.id}/start?${new URLSearchParams({ remember: c.q.get('remember') === '0' ? '0' : '1' })}`);
   if (!startRate.has(k) && startRate.size >= 10000) startRate.clear();
   const n = (startRate.get(k) || 0) + 1; startRate.set(k, n);
-  if (n > 30 || ipBlocked(ip)) return redirect(c, '/#/login/sso/blocked');
+  if (n > 30 || ipBlocked(rip)) return redirect(c, '/#/login/sso/blocked');
   // Koppla till det inloggade kontot (Mitt konto): bara med webbens kaka och på huvudkontot
   const link = c.q.get('link') === '1';
   if (link && (!c.user || c.user.kind !== 'web' || c.user.parent_id)) return redirect(c, '/#/login/sso/state');
@@ -81,9 +81,9 @@ route('GET', '/api/sso/oidc/:id/start', pub, async (c) => {
 });
 
 route('GET', '/api/sso/oidc/:id/callback', pub, async (c) => {
-  const ip = clientIp(c.req);
+  const ip = clientIp(c.req), rip = rateIp(c.req);
   const back = (code) => redirect(c, '/#/login/sso/' + code, { 'Set-Cookie': CLEAR });
-  if (ipBlocked(ip)) return back('blocked');
+  if (ipBlocked(rip)) return back('blocked');
   const st = sso.takeState(c.q.get('state'));
   const bind = cookies(c.req).bxsso;
   if (!st || st.pid !== +c.p.id || !bind || !/^[a-f0-9]{64}$/.test(bind) || sso.bindHash(bind) !== st.bind) {
@@ -99,7 +99,7 @@ route('GET', '/api/sso/oidc/:id/callback', pub, async (c) => {
   let claims;
   try { claims = await oidc.exchange({ issuer: p.issuer, clientId: p.clientId, clientSecret: p.clientSecret, redirectUri: sso.redirectUri(p), groupsClaim: p.groupsClaim }, { code, verifier: st.verifier, nonce: st.nonce }); }
   catch (e) {
-    if (e.oidc === 'token') noteFail(ip);
+    if (e.oidc === 'token') noteFail(rip);
     audit(e.oidc === 'token' ? 'login_fail' : 'sso_error', { ip, detail: `${p.name}: ${e.oidc ? e.message : 'internt fel'}` });
     if (!e.oidc) console.error(e);
     return back(e.oidc === 'token' ? 'token' : 'provider');
@@ -138,8 +138,8 @@ route('GET', '/api/sso/link/:ticket', pub, (c) => {
   send(c.res, 200, { provider: p.name, account: u.name, identity: who, canCreate: !!p.autoCreate, need2fa: !!u.totp_enabled, expires: r.expires });
 });
 route('POST', '/api/sso/link/:ticket', pub, async (c) => {
-  const ip = rateIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, TOO_MANY);
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, TOO_MANY);
   const t = c.p.ticket, r = sso.ticketFor(t, cookies(c.req).bxsso);
   if (!r) return fail(c.res, 404, EXPIRED);
   const p = sso.provider(r.pid);
@@ -156,7 +156,7 @@ route('POST', '/api/sso/link/:ticket', pub, async (c) => {
     const u = get('SELECT * FROM users WHERE id=?', r.uid);
     if (!u) return fail(c.res, 404, 'Länken har gått ut – logga in igen');
     if (!await checkPw(String(b.password || ''), u.pass)) {
-      noteFail(ip, u.name); sso.ticketFail(t);
+      noteFail(rip, u.name); sso.ticketFail(t);
       audit('login_fail', { ip, user: u, detail: `koppling till ${p.name}: fel lösenord` });
       return fail(c.res, 401, 'Fel lösenord');
     }
@@ -165,7 +165,7 @@ route('POST', '/api/sso/link/:ticket', pub, async (c) => {
       const fresh = get('SELECT totp_secret, totp_last, recovery FROM users WHERE id=?', u.id);
       const step = verifyTotp(fresh.totp_secret, b.code, fresh.totp_last);
       if (step > 0) run('UPDATE users SET totp_last=? WHERE id=?', step, u.id);
-      else if (!useRecoveryCode({ ...u, ...fresh }, b.code)) { noteFail(ip, u.name); sso.ticketFail(t); return send(c.res, 401, { error: 'Fel kod', need2fa: true }); }
+      else if (!useRecoveryCode({ ...u, ...fresh }, b.code)) { noteFail(rip, u.name); sso.ticketFail(t); return send(c.res, 401, { error: 'Fel kod', need2fa: true }); }
       mfa = true;
     }
     if (!sso.ticket(t)) return fail(c.res, 404, 'Länken har gått ut – logga in igen'); // två samtidiga bekräftelser
@@ -185,8 +185,8 @@ route('GET', '/api/sso/mfa/:ticket', pub, (c) => {
   send(c.res, 200, { provider: p.name, account: u.name, expires: r.expires });
 });
 route('POST', '/api/sso/mfa/:ticket', pub, async (c) => {
-  const ip = rateIp(c.req);
-  if (ipBlocked(ip)) return fail(c.res, 429, TOO_MANY);
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, TOO_MANY);
   const t = c.p.ticket, r = sso.ticketFor(t, cookies(c.req).bxsso, 'mfa');
   const p = r && sso.provider(r.pid);
   if (!p?.enabled) return fail(c.res, 404, EXPIRED);
@@ -199,7 +199,7 @@ route('POST', '/api/sso/mfa/:ticket', pub, async (c) => {
   const step = u.totp_enabled ? verifyTotp(u.totp_secret, code, u.totp_last) : 0;
   if (step > 0) run('UPDATE users SET totp_last=? WHERE id=?', step, u.id);
   else if (!useRecoveryCode(u, code)) {
-    noteFail(ip, u.name); sso.ticketFail(t);
+    noteFail(rip, u.name); sso.ticketFail(t);
     audit('login_fail', { ip, user: u, detail: `${p.name}: fel tvåstegskod` });
     return send(c.res, 401, { error: 'Fel kod', need2fa: true });
   }

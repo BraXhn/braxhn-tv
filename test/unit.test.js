@@ -67,8 +67,50 @@ test('klient-IP: X-Forwarded-For läses från höger och kan inte förfalskas', 
   assert.equal(util.clientIp(req('172.17.0.2', '192.168.1.20, 81.2.3.4')), '81.2.3.4');
   // Lokal klient via proxy
   assert.equal(util.clientIp(req('172.17.0.2', '192.168.1.50')), '192.168.1.50');
-  // Skräp i headern
-  assert.equal(util.clientIp(req('172.17.0.2', 'skräp')), '172.17.0.2');
+  // Skräp i headern: aldrig proxyns egen (privata) adress – då hade alla bakom proxyn räknats som hemma
+  assert.equal(util.clientIp(req('172.17.0.2', 'skräp')), util.UNKNOWN_IP);
+  assert.equal(util.clientIp(req('172.17.0.2', 'unknown')), util.UNKNOWN_IP);
+  assert.equal(util.isPrivate(util.UNKNOWN_IP), false);
+  // Hopp med port (vissa proxyer skickar det)
+  assert.equal(util.clientIp(req('172.17.0.2', '81.2.3.4:5678')), '81.2.3.4');
+  assert.equal(util.clientIp(req('172.17.0.2', '[2001:db8::1]:443')), '2001:db8::1');
+});
+
+test('Dockers gateway läses ur routingtabellen', () => {
+  const t = 'Iface\tDestination\tGateway \tFlags\n'
+    + 'eth0\t00000000\t010011AC\t0003\n'
+    + 'eth0\t000011AC\t00000000\t0001\n';
+  assert.equal(util.dockerGateway(t), '172.17.0.1');
+  assert.equal(util.dockerGateway('Iface\tDestination\tGateway\n'), null);
+  assert.equal(util.dockerGateway('trasig'), null);
+});
+
+test('spärren för ett konto växer efter en lång spärr i stället för att börja om', () => {
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  try {
+    const name = 'spärrtest-' + now;
+    for (let i = 0; i < 5; i++) auth.noteFail('81.2.3.' + i, name);
+    let s = auth.failState(name);
+    assert.equal(s.n, 5);
+    assert.equal(s.until - now, 5 * 60e3);
+    // Fortsätt försöka tills spärren är över en timme
+    for (let i = 0; i < 5; i++) { now = auth.failState(name).until + 1000; auth.noteFail('81.2.4.' + i, name); }
+    s = auth.failState(name);
+    assert.equal(s.n, 10);
+    assert.equal(s.until - now, 160 * 60e3);
+    // Ett nytt fel strax efter att den långa spärren gått ut: spärren fortsätter växa
+    now = s.until + 60e3;
+    auth.noteFail('81.2.5.1', name);
+    s = auth.failState(name);
+    assert.equal(s.n, 11);
+    assert.equal(s.until - now, 320 * 60e3);
+    // Över en timme utan fel efter spärren: börjar om
+    now = s.until + 3601e3;
+    auth.noteFail('81.2.5.2', name);
+    assert.equal(auth.failState(name).n, 1);
+  } finally { Date.now = real; }
 });
 
 test('loggtext rensas från kontrolltecken', () => {

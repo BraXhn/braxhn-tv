@@ -118,24 +118,24 @@ export class SubsonicError extends Error {
  * Stöder u+t+s (md5 med salt), u+p (klartext/enc:hex) och apiKey (OpenSubsonic). Kastar SubsonicError.
  * Fjärrreglerna (fjärråtkomst, 2FA utifrån) kontrolleras av routen med remoteDenied i http/router.js.
  */
-export function authenticate(P, { ip, trusted, client }) {
-  if (ipBlocked(ip)) throw new SubsonicError(0, 'För många misslyckade inloggningar – vänta en stund och försök igen', 429);
+export function authenticate(P, { ip, rip = ip, trusted, client }) {
+  if (ipBlocked(rip)) throw new SubsonicError(0, 'För många misslyckade inloggningar – vänta en stund och försök igen', 429);
   const apiKey = P.get('apiKey'), name = P.get('u'), p = P.get('p'), t = P.get('t'), s = P.get('s');
   let u = null;
   if (apiKey != null) {
     if (name != null || p != null || t != null || s != null) throw new SubsonicError(43, 'Ange antingen apiKey eller användarnamn och lösenord, inte båda');
     u = apiKey ? get(`SELECT ${USER_COLS} FROM subsonic_passwords s JOIN users u ON u.id=s.user_id WHERE s.key_hash=?`, sha(apiKey)) : null;
-    if (!u) { noteFail(ip, null, trusted); throw new SubsonicError(44, 'Ogiltig API-nyckel'); }
+    if (!u) { noteFail(rip, null, trusted); throw new SubsonicError(44, 'Ogiltig API-nyckel'); }
   } else {
     if (!name) throw new SubsonicError(10, 'Parametern u (användarnamn) saknas');
     if (p != null && (t != null || s != null)) throw new SubsonicError(43, 'Ange antingen p eller t och s, inte båda');
     if (p == null && (!t || !s)) throw new SubsonicError(10, 'Lösenord saknas (p, eller t och s)');
-    if (!trusted && userLocked(name)) { noteFail(ip, null, trusted); throw new SubsonicError(40, 'Fel användarnamn eller lösenord'); }
+    if (!trusted && userLocked(name)) { noteFail(rip, null, trusted); throw new SubsonicError(40, 'Fel användarnamn eller lösenord'); }
     const row = get(`SELECT ${USER_COLS} FROM subsonic_passwords s JOIN users u ON u.id=s.user_id WHERE u.name=?`, String(name).slice(0, 64));
     let ok = false;
     if (row && p != null) { const pw = plainPassword(p); ok = pw != null && eq(sha(pw), row.key_hash); }
     else if (row) { const pw = decrypt(row.id, row.enc); ok = pw != null && /^[0-9a-f]{32}$/i.test(t) && eq(md5(pw + s), String(t).toLowerCase()); }
-    if (!ok) { noteFail(ip, name, trusted); throw new SubsonicError(40, 'Fel användarnamn eller lösenord'); }
+    if (!ok) { noteFail(rip, name, trusted); throw new SubsonicError(40, 'Fel användarnamn eller lösenord'); }
     u = row;
     userFails.delete(String(name).toLowerCase());
   }

@@ -44,19 +44,19 @@ export class OpdsAuthError extends Error { constructor(msg, status = 401) { supe
  * Basic-inloggningen i Authorization-rubriken → profilen. Kastar OpdsAuthError (401 = fel/saknas, 429 = spärrad).
  * Fjärrreglerna kontrolleras av routen (remoteDenied i http/router.js).
  */
-export function authenticate(header, { ip, trusted, client }) {
+export function authenticate(header, { ip, rip = ip, trusted, client }) {
   const m = /^Basic\s+([A-Za-z0-9+/=]{1,400})$/.exec(String(header || '').trim());
   if (!m) throw new OpdsAuthError('Inloggning krävs');
-  if (ipBlocked(ip)) throw new OpdsAuthError('För många misslyckade inloggningar – vänta en stund och försök igen', 429);
+  if (ipBlocked(rip)) throw new OpdsAuthError('För många misslyckade inloggningar – vänta en stund och försök igen', 429);
   const dec = Buffer.from(m[1], 'base64').toString('utf8');
   const i = dec.indexOf(':');
   const name = i < 0 ? '' : dec.slice(0, i).slice(0, 64), pw = i < 0 ? '' : dec.slice(i + 1);
   if (!name || !pw) throw new OpdsAuthError('Inloggning krävs');
-  if (!trusted && userLocked(name)) { noteFail(ip, null); throw new OpdsAuthError('Fel användarnamn eller lösenord'); }
+  if (!trusted && userLocked(name)) { noteFail(rip, null); throw new OpdsAuthError('Fel användarnamn eller lösenord'); }
   const u = get(`SELECT ${USER_COLS} FROM opds_passwords o JOIN users u ON u.id=o.user_id WHERE u.name=?`, name);
   // Samma arbete oavsett om kontot finns (ingen tidsskillnad som avslöjar namnen)
   const ok = eq(sha(pw), u ? u.key_hash : sha('\u0000ingen'));
-  if (!u || !ok) { noteFail(ip, name); throw new OpdsAuthError('Fel användarnamn eller lösenord'); }
+  if (!u || !ok) { noteFail(rip, name); throw new OpdsAuthError('Fel användarnamn eller lösenord'); }
   clearFails(name);
   if (now() - (u.last_used || 0) > 600) run('UPDATE opds_passwords SET last_used=?, last_ip=?, client=? WHERE user_id=?', now(), ip,
     client ? String(client).replace(/[\u0000-\u001f]/g, '').slice(0, 80) : null, u.id);
