@@ -116,9 +116,10 @@ route('POST', '/api/login', pub, async (c) => {
   if (!ok && uname && password && sso.ldapProviders().length) {
     const l = await sso.ldapLogin(uname, String(password));
     if (l?.id) {
-      const r = await sso.resolve(l.p, l.id, { hashPw: () => hashPw(crypto.randomBytes(24).toString('hex')), remember: remember !== false, app: !!app });
+      const bc = sso.bindCookie(); // biljetten gäller bara i den här webbläsaren
+      const r = await sso.resolve(l.p, l.id, { hashPw: () => hashPw(crypto.randomBytes(24).toString('hex')), remember: remember !== false, app: !!app, bind: bc.bind });
       if (r.deny) { audit('login_denied', { ip, user: { name: uname }, detail: `${l.p.name}: ${r.deny}` }); return fail(c.res, 403, r.deny); }
-      if (r.ticket) { audit('sso_link_pending', { ip, user: { name: r.account }, detail: l.p.name }); return send(c.res, 409, { error: 'Det finns redan ett konto med samma namn', needLink: true, ticket: r.ticket, account: r.account, provider: l.p.name }); }
+      if (r.ticket) { audit('sso_link_pending', { ip, user: { name: r.account }, detail: l.p.name }); return send(c.res, 409, { error: 'Det finns redan ett konto med samma namn', needLink: true, ticket: r.ticket, account: r.account, provider: l.p.name }, { 'Set-Cookie': sso.ticketCookie(bc.value, isHttps(c.req)) }); }
       if (r.created) audit('sso_user_created', { ip, user: get('SELECT id, name FROM users WHERE id=?', r.uid), detail: l.p.name });
       u = get('SELECT * FROM users WHERE id=?', r.uid); ok = !!u; via = l.p.name;
     } else if (l?.error) ldapDown = true;

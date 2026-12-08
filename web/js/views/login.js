@@ -32,6 +32,7 @@ views.login = async (arg, arg2) => {
   // Tillbaka från enkel inloggning: inloggad (kakan är satt) – vidare som efter en vanlig inloggning
   if (arg === 'done' && me) { location.hash = me.profiles > 1 ? '#/profiles' : pageAfterLogin(); return; }
   if (arg === 'link' && /^[a-f0-9]{64}$/.test(arg2 || '')) return linkView(arg2);
+  if (arg === 'sso2fa' && /^[a-f0-9]{64}$/.test(arg2 || '')) return ssoCodeView(arg2);
   if (arg === 'home' && /^[a-f0-9]{64}$/.test(arg2 || '')) return homeLogin(arg2);
   const [st, sso] = await Promise.all([api('/status'), api('/sso/providers').catch(() => ({ providers: [], ldap: [], localLogin: 'all' }))]);
   const setup = st.needsSetup;
@@ -122,6 +123,7 @@ async function linkView(tk) {
     <div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
     <h1 style="font-size:1.25rem">${t('Koppla till ditt konto')}</h1>
     <p>${t('Det finns redan ett konto som heter {account}. Är det ditt? Ange lösenordet för {account} så kopplas det till {provider} – sedan loggar du in med {provider}.', { account: `<b>${esc(d.account)}</b>`, provider: esc(d.provider) })}</p>
+    ${d.identity ? `<p class="muted small">${t('Inloggad hos {provider} som {identity}. Koppla bara om det är du.', { provider: esc(d.provider), identity: `<b>${esc(d.identity)}</b>` })}</p>` : ''}
     <label for="p">${t('Lösenord för {account}', { account: esc(d.account) })}</label><input id="p" type="password" autocomplete="current-password" required>
     <div id="codebox" ${d.need2fa ? '' : 'hidden'}><label for="code">${t('Kod från autentiseringsappen (eller reservkod)')}</label>
       <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"></div>
@@ -143,6 +145,40 @@ async function linkView(tk) {
   };
   $('#f').onsubmit = (ev) => { ev.preventDefault(); const body = { password: $('#p').value }; if (!$('#codebox').hidden) body.code = $('#code').value.trim(); submit(body); };
   if ($('#newacc')) $('#newacc').onclick = () => submit({ create: true });
+}
+
+// ---------- Enkel inloggning: kontots egen tvåstegskod (#/login/sso2fa/<biljett>) ----------
+// Leverantören sköter inte tvåstegsverifieringen (administratören har inte markerat det), så kontots kod krävs som vid
+// inloggning med lösenord. Biljetten gäller bara i webbläsaren som loggade in hos leverantören (server/sso.js ticketFor).
+async function ssoCodeView(tk) {
+  $('#top').hidden = true;
+  const r = await fetch('/api/sso/mfa/' + tk).catch(() => null);
+  const d = r ? await r.json().catch(() => ({})) : {};
+  if (!r?.ok) {
+    main.innerHTML = `<div class="auth"><div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
+      <p>${esc(d.error ? t(d.error) : t('Länken har gått ut – logga in igen'))}</p><a class="btn ghost" href="#/login">${t('Till inloggningen')}</a></div>`;
+    return;
+  }
+  main.innerHTML = `<form class="auth" id="f">
+    <div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
+    <h1 style="font-size:1.25rem">${t('Tvåstegsverifiering')}</h1>
+    <p>${t('Du är inloggad hos {provider} som {account}. Ange koden från din autentiseringsapp för att fortsätta.', { provider: esc(d.provider), account: `<b>${esc(d.account)}</b>` })}</p>
+    <label for="code">${t('Kod från autentiseringsappen (eller reservkod)')}</label>
+    <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" required>
+    <div class="err" id="e"></div>
+    <button class="primary">${t('Logga in')}</button>
+    <a class="btn ghost" href="#/login" style="width:100%;margin-top:10px">${t('Avbryt')}</a></form>`;
+  $('#code').focus();
+  $('#f').onsubmit = async (ev) => {
+    ev.preventDefault();
+    try {
+      const res = await fetch('/api/sso/mfa/' + tk, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('#code').value.trim() }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error ? t(j.error) : t('Fel {status}', { status: res.status }));
+      await boot();
+      location.hash = me.profiles > 1 ? '#/profiles' : pageAfterLogin();
+    } catch (e) { $('#e').textContent = e.message; $('#code').select(); }
+  };
 }
 
 // ---------- Inbjudan (#/invite/<token>): mottagaren skapar ett eget konto ----------

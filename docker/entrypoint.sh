@@ -47,15 +47,18 @@ mkdir -p "$CONFIG_DIR" "$TRANSCODE_DIR" 2>/dev/null || true
 GROUPS_ARG="--clear-groups"
 if [ "$MODE" = drop ]; then
   # Bara filer med fel ägare (chown -R på hela /config tar minuter med många bilder på /mnt/user)
-  find "$CONFIG_DIR" "$TRANSCODE_DIR" \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown "$PUID:$PGID" {} + 2>/dev/null || true
+  # Aldrig genom symboliska länkar (! -type l, chown -h): servern kan skapa länkar i /config, och chown följer annars
+  # länken – en länk till t.ex. /entrypoint.sh skulle ge servern skrivrätt till en fil som körs som root vid nästa start
+  find "$CONFIG_DIR" "$TRANSCODE_DIR" ! -type l \( ! -user "$PUID" -o ! -group "$PGID" \) -exec chown -h "$PUID:$PGID" {} + 2>/dev/null || true
   # Inspelningar, extern säkerhetskopia och startcachen (bara översta mappen – kan innehålla mycket)
-  for d in /recordings /backup /prestart; do [ -d "$d" ] && chown "$PUID:$PGID" "$d" 2>/dev/null || true; done
+  for d in /recordings /backup /prestart; do [ -d "$d" ] && [ ! -L "$d" ] && chown -h "$PUID:$PGID" "$d" 2>/dev/null || true; done
 
   # Åtkomst till GPU-enheter (/dev/dri, NVIDIA) för hårdvaruomkodning: enheternas grupper läggs till
   EXTRA=""
   for dev in /dev/dri/renderD* /dev/dri/card* /dev/nvidia0; do
     [ -e "$dev" ] || continue
     gid=$(stat -c %g "$dev")
+    [ "$gid" = 0 ] && continue  # aldrig gruppen root (NVIDIA-enheten är oftast root:root 666 och behöver ingen grupp)
     case ",$EXTRA," in *",$gid,"*) ;; *) EXTRA="${EXTRA:+$EXTRA,}$gid";; esac
   done
   [ -n "$EXTRA" ] && GROUPS_ARG="--groups $EXTRA"

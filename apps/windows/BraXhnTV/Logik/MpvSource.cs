@@ -128,6 +128,11 @@ public static class MpvSource
             var md5 = Convert.ToHexString(MD5.HashData(f)).ToLowerInvariant();
             if (md5 != b.Md5) throw new MpvSourceException("Filen stämmer inte med kontrollsumman i listan. Försök igen.", "The file does not match the checksum in the list. Please try again.");
         }
+        else
+        {
+            // Utan kontrollsumma laddas filen aldrig in i appen (den körs som en del av programmet)
+            throw new MpvSourceException("Listan saknar kontrollsumma för filen, så den används inte. Försök igen senare.", "The list has no checksum for the file, so it is not used. Please try again later.");
+        }
     }
 
     sealed record Entry(string Key, long Size, Func<Stream> Open);

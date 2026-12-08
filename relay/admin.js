@@ -2,7 +2,10 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtB = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : b >= 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.round(b / 1e3) + ' kB';
-let token = sessionStorage.getItem('bxrelay') || '';
+// Nyckeln bara i minnet: sidan delar ursprung med hushållens webbappar som reläet förmedlar, så sessionStorage
+// kunde läsas av skript från ett hushåll (samma flik). Efter omladdning loggar man in igen.
+let token = '';
+try { sessionStorage.removeItem('bxrelay'); } catch {}
 
 async function api(p, opts = {}) {
   const r = await fetch('/_relay/api/' + p, { ...opts, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' } });
@@ -30,7 +33,7 @@ async function refresh() {
     if (/token|avstängd/i.test(e.message)) { $('#login').hidden = false; $('#app').hidden = true; }
   }
 }
-$('#login').onsubmit = (e) => { e.preventDefault(); token = $('#tok').value.trim(); sessionStorage.setItem('bxrelay', token); refresh(); };
+$('#login').onsubmit = (e) => { e.preventDefault(); token = $('#tok').value.trim(); refresh(); };
 $('#newcode').onsubmit = async (e) => {
   e.preventDefault();
   try {

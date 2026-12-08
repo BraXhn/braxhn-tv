@@ -239,7 +239,7 @@ export const mfaTrusted = (uid) => !!get('SELECT 1 FROM sso_links l JOIN sso_pro
 export const managedOnly = (uid) => !!get('SELECT 1 FROM sso_links WHERE user_id=? AND managed=1 LIMIT 1', uid);
 
 // ---------- väntande koppling (biljett) ----------
-const tickets = new Map(); // sha(biljett) → { pid, id, uid, expires, tries, remember, app }
+const tickets = new Map(); // sha(biljett) → { kind, pid, id, uid, expires, tries, remember, app, bind (sha av kakan bxsso) }
 const TICKET_TTL = 600;
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const sweep = (m) => { for (const [k, v] of m) if (v.expires <= now()) m.delete(k); };
@@ -256,6 +256,24 @@ export function ticket(t) {
   if (!r || r.expires <= now()) { tickets.delete(sha(t)); return null; }
   return r;
 }
+/**
+ * Biljetten för förfrågan: rätt sort ('link' = koppla till ett befintligt konto, 'mfa' = kontots tvåstegskod efter
+ * inloggning hos leverantören) och samma webbläsare som fick den (kakan bxsso, se bindCookie). En biljett som någon
+ * skickar vidare som länk gäller alltså inte hos mottagaren – annars kunde en angripare med en användare hos
+ * leverantören som heter som offret lura offret att koppla angriparens inloggning till offrets konto.
+ */
+export function ticketFor(t, cookie, kind = 'link') {
+  const r = ticket(t);
+  if (!r || (r.kind || 'link') !== kind) return null;
+  if (!r.bind || !/^[a-f0-9]{64}$/.test(String(cookie || '')) || !crypto.timingSafeEqual(Buffer.from(sha(cookie)), Buffer.from(r.bind))) return null;
+  return r;
+}
+/** Kakan som binder en biljett (koppling eller tvåstegskod) till webbläsaren som loggade in hos leverantören */
+export const ticketCookie = (value, https) => `bxsso=${value}; Path=/api/sso/; HttpOnly; SameSite=Lax; Max-Age=600${https ? '; Secure' : ''}`;
+/** Ny slumpad kaka för biljetten: { value (till Set-Cookie), bind (sparas med biljetten) } */
+export function bindCookie() { const value = crypto.randomBytes(32).toString('hex'); return { value, bind: sha(value) }; }
+/** Biljett för kontots egen tvåstegskod efter inloggning hos en leverantör som inte sköter 2FA (trustMfa av) */
+export const mfaTicket = ({ pid, uid, remember, bind }) => newTicket({ kind: 'mfa', pid, uid, remember, bind });
 export const dropTicket = (t) => tickets.delete(sha(t));
 /** Fel lösenord på biljetten: efter 5 försök gäller den inte längre */
 export function ticketFail(t) { const r = ticket(t); if (r && ++r.tries >= 5) dropTicket(t); }
@@ -285,7 +303,7 @@ export async function createFromTicket(t, hashPw) {
  * hashPw() = lösenordshash för nya konton (ett slumpat lösenord: kontot loggar bara in via leverantören).
  * Returnerar { uid } | { ticket, account } (befintligt konto med samma namn/e-post – bekräftelse krävs) | { deny, code }.
  */
-export async function resolve(p, id, { hashPw, linkUid = null, remember = true, app = false } = {}) {
+export async function resolve(p, id, { hashPw, linkUid = null, remember = true, app = false, bind = null } = {}) {
   const groups = id.groups || [];
   const role = roleFor(p, groups);
   if (!role) return { deny: 'Ditt konto är inte med i någon grupp som får använda BraXhn TV', code: 'groups' };
@@ -307,7 +325,7 @@ export async function resolve(p, id, { hashPw, linkUid = null, remember = true, 
   const nm = nameOf(id);
   const cand = get('SELECT id, name FROM users WHERE parent_id IS NULL AND name=?', nm)
     || (id.email && id.emailVerified !== false ? get('SELECT id, name FROM users WHERE parent_id IS NULL AND (lower(email)=lower(?) OR lower(name)=lower(?)) ORDER BY id LIMIT 1', String(id.email), String(id.email)) : null);
-  if (cand) return { ticket: newTicket({ pid: p.id, id, uid: cand.id, remember, app }), account: cand.name, canCreate: !!p.autoCreate };
+  if (cand) return { ticket: newTicket({ kind: 'link', pid: p.id, id, uid: cand.id, remember, app, bind }), account: cand.name, canCreate: !!p.autoCreate };
   if (!p.autoCreate) return { deny: 'Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto', code: 'noaccount' };
   const hash = await hashPw();
   const again = linkOf(p.id, id.subject); // en samtidig inloggning hann skapa kontot

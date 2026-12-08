@@ -123,7 +123,7 @@ async function oidcLogin(pid, user, { mode = 'ok', ip = lan(), cookie, tamper } 
   if (tamper) cb = tamper(cb);
   const r = await req(new URL(cb).pathname + new URL(cb).search, { token: null, ip, cookie: [bx, cookie].filter(Boolean).join('; ') });
   assert.equal(r.status, 302);
-  return { location: r.headers.get('location'), kt: cookieOf(r, 'kt'), start: s, bx };
+  return { location: r.headers.get('location'), kt: cookieOf(r, 'kt'), start: s, bx, tc: cookieOf(r, 'bxsso') };
 }
 const statusWith = async (kt) => (await req('/api/status', { token: null, cookie: kt })).data.user;
 
@@ -339,19 +339,25 @@ test('OIDC: ett befintligt konto med samma namn tas inte över – kopplingen kr
   assert.ok(m, r.location);
   assert.equal(r.kt, undefined, 'ingen inloggning utan bekräftelse');
   assert.equal(D.get('SELECT COUNT(*) AS n FROM sso_links WHERE user_id=?', PAPPA).n, 0);
-  const t = m[1];
-  const info = await req('/api/sso/link/' + t, { token: null });
-  assert.deepEqual([info.data.account, info.data.provider], ['pappa', 'Authentik']);
+  const t = m[1], tc = r.tc;
+  assert.match(tc || '', /^bxsso=[a-f0-9]{64}$/, 'biljetten binds till webbläsaren');
+  // Biljetten som länk i en annan webbläsare (utan kakan, eller med en annan) gäller inte – annars kunde någon med en
+  // användare hos leverantören som heter som offret lura offret att koppla den till sitt konto
+  assert.equal((await req('/api/sso/link/' + t, { token: null })).status, 404);
+  assert.equal((await req('/api/sso/link/' + t, { token: null, cookie: 'bxsso=' + 'b'.repeat(64) })).status, 404);
+  assert.equal((await req('/api/sso/link/' + t, { method: 'POST', token: null, body: { password: pw } })).status, 404);
+  const info = await req('/api/sso/link/' + t, { token: null, cookie: tc });
+  assert.deepEqual([info.data.account, info.data.provider, info.data.identity], ['pappa', 'Authentik', 'pappa']);
   // Från en annan webbplats nekas bekräftelsen (CSRF)
-  assert.equal((await req('/api/sso/link/' + t, { method: 'POST', token: null, body: { password: pw }, headers: { origin: 'https://evil.example' } })).status, 403);
-  assert.equal((await req('/api/sso/link/' + t, { method: 'POST', token: null, body: { password: 'fel' } })).status, 401);
-  const ok = await req('/api/sso/link/' + t, { method: 'POST', token: null, body: { password: pw } });
+  assert.equal((await req('/api/sso/link/' + t, { method: 'POST', token: null, cookie: tc, body: { password: pw }, headers: { origin: 'https://evil.example' } })).status, 403);
+  assert.equal((await req('/api/sso/link/' + t, { method: 'POST', token: null, cookie: tc, body: { password: 'fel' } })).status, 401);
+  const ok = await req('/api/sso/link/' + t, { method: 'POST', token: null, cookie: tc, body: { password: pw } });
   assert.equal(ok.status, 200);
   const kt = cookieOf(ok, 'kt');
   assert.equal((await statusWith(kt)).id, PAPPA);
   assert.equal(D.get('SELECT managed FROM sso_links WHERE user_id=?', PAPPA).managed, 0);
   // Biljetten gäller bara en gång
-  assert.equal((await req('/api/sso/link/' + t, { method: 'POST', token: null, body: { password: pw } })).status, 404);
+  assert.equal((await req('/api/sso/link/' + t, { method: 'POST', token: null, cookie: tc, body: { password: pw } })).status, 404);
   // Kopplat befintligt konto: grupperna ändrar inte rollen (admingruppen gör inte pappa till administratör)
   const again = await oidcLogin(OIDC, { sub: 'u-20', name: 'pappa', groups: ['bx-admins'] });
   assert.equal((await statusWith(again.kt)).id, PAPPA);
@@ -361,9 +367,36 @@ test('OIDC: ett befintligt konto med samma namn tas inte över – kopplingen kr
   assert.match(mail.location, /^\/#\/login\/link\//);
   // "Det är inte mitt konto": nytt konto med eget namn
   const t2 = mail.location.split('/').pop();
-  const created = await req('/api/sso/link/' + t2, { method: 'POST', token: null, body: { create: true } });
+  const created = await req('/api/sso/link/' + t2, { method: 'POST', token: null, cookie: mail.tc, body: { create: true } });
   assert.equal(created.status, 200);
   assert.equal((await statusWith(cookieOf(created, 'kt'))).name, 'pappa2');
+});
+
+test('OIDC: kontot har egen tvåstegsverifiering – koden krävs om leverantören inte sköter den', async () => {
+  const pw = 'Fasters-lösen-321';
+  const secret = auth.newTotpSecret();
+  const FASTER = Number(D.run("INSERT INTO users(name,pass,is_admin,created,totp_enabled,totp_secret) VALUES('faster',?,0,0,1,?)", await auth.hashPw(pw), secret).lastInsertRowid);
+  D.run("INSERT INTO sso_links(provider_id,subject,user_id,managed,created) VALUES(?,?,?,0,0)", OIDC, 'u-40', FASTER);
+  const r = await oidcLogin(OIDC, { sub: 'u-40', name: 'faster', groups: ['bx-users'] });
+  const m = /^\/#\/login\/sso2fa\/([a-f0-9]{64})$/.exec(r.location);
+  assert.ok(m, r.location);
+  assert.equal(r.kt, undefined, 'ingen session utan koden');
+  const t = m[1];
+  assert.equal((await req('/api/sso/mfa/' + t, { token: null })).status, 404, 'inte i en annan webbläsare');
+  assert.equal((await req('/api/sso/link/' + t, { token: null, cookie: r.tc })).status, 404, 'en kodbiljett är ingen kopplingsbiljett');
+  assert.equal((await req('/api/sso/mfa/' + t, { token: null, cookie: r.tc })).data.account, 'faster');
+  assert.equal((await req('/api/sso/mfa/' + t, { method: 'POST', token: null, cookie: r.tc, body: { code: '000000' } })).status, 401);
+  const code = auth.hotp(secret, Math.floor(Date.now() / 30000));
+  const ok = await req('/api/sso/mfa/' + t, { method: 'POST', token: null, cookie: r.tc, body: { code } });
+  assert.equal(ok.status, 200, JSON.stringify(ok.data));
+  assert.equal((await statusWith(cookieOf(ok, 'kt'))).id, FASTER);
+  assert.equal((await req('/api/sso/mfa/' + t, { method: 'POST', token: null, cookie: r.tc, body: { code } })).status, 404, 'engångs');
+  // Leverantören sköter tvåstegsverifieringen: ingen egen kod
+  await req(`/api/sso/providers/${OIDC}`, { method: 'PUT', body: { trustMfa: true } });
+  try {
+    const r2 = await oidcLogin(OIDC, { sub: 'u-40', name: 'faster', groups: ['bx-users'] });
+    assert.equal((await statusWith(r2.kt)).id, FASTER);
+  } finally { await req(`/api/sso/providers/${OIDC}`, { method: 'PUT', body: { trustMfa: false } }); }
 });
 
 test('OIDC: koppla från Mitt konto och ta bort kopplingen', async () => {
@@ -456,7 +489,8 @@ test('LDAP: lokalt konto med samma namn tas inte över – koppling kräver det 
   assert.equal(l.data.account, 'pappa');
   // Det lokala lösenordet fungerar som förut
   assert.equal((await ldapLogin('pappa', 'Pappas-lösen-456')).status, 200);
-  const ok = await req('/api/sso/link/' + l.data.ticket, { method: 'POST', token: null, body: { password: 'Pappas-lösen-456' } });
+  assert.equal((await req('/api/sso/link/' + l.data.ticket, { method: 'POST', token: null, body: { password: 'Pappas-lösen-456' } })).status, 404, 'bara i webbläsaren som fick biljetten');
+  const ok = await req('/api/sso/link/' + l.data.ticket, { method: 'POST', token: null, cookie: cookieOf(l, 'bxsso'), body: { password: 'Pappas-lösen-456' } });
   assert.equal(ok.status, 200, JSON.stringify(ok.data));
   // Nu loggar LDAP-lösenordet in på det lokala kontot
   const again = await ldapLogin('pappa', 'LDAP-pappa-4');
