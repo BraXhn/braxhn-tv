@@ -3536,6 +3536,7 @@ self.BX_I18N = {
   "Du kan använda ditt konto från {name}.": "You can use your account from {name}.",
   "Reservinloggning för administratörer": "Fallback sign-in for administrators",
   "Länken har gått ut – logga in igen": "The link has expired – sign in again",
+  "Podden uppdaterades nyss – vänta en minut": "The podcast was just updated – wait a minute",
   "Inloggad hos {provider} som {identity}. Koppla bara om det är du.": "Signed in at {provider} as {identity}. Only link if this is you.",
   "Tvåstegsverifiering": "Two-step verification",
   "Du är inloggad hos {provider} som {account}. Ange koden från din autentiseringsapp för att fortsätta.": "You are signed in at {provider} as {account}. Enter the code from your authenticator app to continue.",

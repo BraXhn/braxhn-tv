@@ -236,8 +236,15 @@ route('PUT', '/api/podcasts/:pid', user, async (c) => {
   if (keep != null) run('UPDATE podcasts SET keep=? WHERE id=?', Math.max(0, Math.min(50, parseInt(keep) || 0)), +c.p.pid);
   send(c.res, 200, { ok: true });
 });
+// Uppdatera nu: alla vuxna i hushållet får, men högst en gång per minut och podd (servern hämtar och tolkar hela flödet)
+const lastRefresh = new Map();
 route('POST', '/api/podcasts/:pid/refresh', user, async (c) => {
-  if (c.user.max_age != null) return fail(c.res, 403, 'Inte tillgängligt i barnprofiler'); try { send(c.res, 200, await pods.refresh(+c.p.pid)); } catch (e) { fail(c.res, 502, e.message); } });
+  if (c.user.max_age != null) return fail(c.res, 403, 'Inte tillgängligt i barnprofiler');
+  const pid = +c.p.pid, at = lastRefresh.get(pid) || 0;
+  if (Date.now() - at < 60e3) return fail(c.res, 429, 'Podden uppdaterades nyss – vänta en minut');
+  if (lastRefresh.size > 5000) lastRefresh.clear();
+  lastRefresh.set(pid, Date.now());
+  try { send(c.res, 200, await pods.refresh(pid)); } catch (e) { fail(c.res, 502, e.message); } });
 route('DELETE', '/api/podcasts/:pid', user, (c) => {
   const p = get('SELECT * FROM podcasts WHERE id=?', +c.p.pid); if (!p) return fail(c.res, 404, 'Finns inte');
   if (!c.user.is_admin && p.added_by !== c.user.id) return fail(c.res, 403, 'Bara den som lade till podden eller en administratör kan ta bort den');

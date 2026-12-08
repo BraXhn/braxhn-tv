@@ -17,6 +17,7 @@ import { searchKey } from './searchkey.js';
 import { ebookFor } from './ebooks.js';
 import { libOk } from './perms.js';
 import { itemStatus } from './arrqueue.js';
+import { safeFetch } from './podcasts.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS book_requests(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, user_name TEXT,
   format TEXT NOT NULL CHECK(format IN('ebook','audiobook')), foreign_book_id TEXT NOT NULL, foreign_author_id TEXT, title TEXT NOT NULL, author TEXT,
@@ -100,11 +101,24 @@ export async function cover(h) {
   const rel = ref.src.startsWith('/');
   const c = rel ? conf(ref.f) : null;
   if (rel && !(c.url && c.key)) return null;
-  const r = await fetch(rel ? c.url.replace(/\/+$/, '') + ref.src : ref.src, { headers: rel ? { 'X-Api-Key': c.key } : {}, signal: AbortSignal.timeout(15000), redirect: 'follow' });
+  // Relativ adress: Readarr själv (med nyckeln). Absolut adress: kommer från bokens metadata på internet – hämtas med
+  // samma skydd som poddar (inga adresser i hemnätet eller på servern, varje omdirigering kontrolleras), utan nyckel.
+  let r;
+  if (rel) r = await fetch(c.url.replace(/\/+$/, '') + ref.src, { headers: { 'X-Api-Key': c.key }, signal: AbortSignal.timeout(15000), redirect: 'follow' });
+  else {
+    try { r = (await safeFetch(ref.src, { timeout: 15000, signal: AbortSignal.timeout(20000) })).r; } catch { return null; }
+  }
   const type = String(r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-  if (!r.ok || !IMG_TYPES.test(type)) return null;
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (buf.length > 5 * 1048576) return null;
+  if (!r.ok || !IMG_TYPES.test(type)) { try { rel ? await r.body?.cancel() : r.body.resume(); } catch {} return null; }
+  const MAX = 5 * 1048576, chunks = []; let n = 0;
+  try {
+    for await (const ch of r.body) {
+      n += ch.length;
+      if (n > MAX) { try { rel ? await r.body.cancel() : r.body.destroy(); } catch {} return null; } // läses aldrig in helt
+      chunks.push(ch);
+    }
+  } catch { return null; }
+  const buf = Buffer.concat(chunks.map(x => Buffer.from(x)));
   hit = { buf, type };
   imgCache.set(h, hit); imgBytes += buf.length;
   for (const [k, v] of imgCache) { if (imgBytes <= 16 * 1048576) break; imgCache.delete(k); imgBytes -= v.buf.length; }

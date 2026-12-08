@@ -44,6 +44,15 @@ try { for (const f of fs.readdirSync(DIR)) if (f.endsWith('.part')) fs.rmSync(pa
 // Adressen kontrolleras i samma uppslag som anslutningen görs (skydd mot DNS-rebinding), och alla
 // interna, lokala och "inbäddade" IPv4-i-IPv6-adresser spärras.
 const MAX_FEED = 10 * 1024 ** 2, MAX_EP = 2 * 1024 ** 3;
+// Nedladdade avsnitt får inte fylla /config (då slutar databasen fungera): högst MAX_TOTAL sammanlagt, och minst
+// MIN_FREE ledigt kvar på disken. Avsnittets adress styrs av den som gör flödet, så storleken går inte att lita på.
+const MAX_TOTAL = 50 * 1024 ** 3, MIN_FREE = 5 * 1024 ** 3;
+let reserved = 0; // byte som pågående nedladdningar får använda
+/** Hur många byte nästa nedladdning får skriva (0 = ingen plats) */
+export function downloadBudget({ used = get('SELECT COALESCE(SUM(size),0) AS n FROM podcast_episodes WHERE file IS NOT NULL').n, free } = {}) {
+  if (free === undefined) { free = Infinity; try { const st = fs.statfsSync(DIR); free = st.bavail * st.bsize; } catch {} }
+  return Math.max(0, Math.min(MAX_EP, MAX_TOTAL - used - reserved, free - MIN_FREE - reserved));
+}
 const BLOCK4 = new net.BlockList(), BLOCK6 = new net.BlockList(); // separata: IPv6-regler som ::ffff:0:0/96 matchar annars alla IPv4
 for (const [a, n] of [['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12], ['192.0.0.0', 24],
   ['192.168.0.0', 16], ['198.18.0.0', 15], ['224.0.0.0', 4], ['240.0.0.0', 4]]) BLOCK4.addSubnet(a, n, 'ipv4');
@@ -140,20 +149,36 @@ export const artOk = (u) => { try { const x = new URL(u); return x.protocol === 
 // ---------- RSS-tolkning ----------
 // Tolkas med indexOf och begränsade mönster (inga regex som kan ta exponentiell/kvadratisk tid på skadliga flöden)
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
-const decode = (s) => String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+/** CDATA-block ut med indexOf (ett regex med [\s\S]*? tar kvadratisk tid när ]]> saknas i ett skadligt flöde) */
+function uncdata(s) {
+  let out = '', i = 0;
+  for (;;) {
+    const a = s.indexOf('<![CDATA[', i);
+    if (a < 0) return out + s.slice(i);
+    const b = s.indexOf(']]>', a + 9);
+    if (b < 0) return out + s.slice(i); // oavslutat: lämnas som det är
+    out += s.slice(i, a) + s.slice(a + 9, b);
+    i = b + 3;
+  }
+}
+const decode = (s) => uncdata(String(s || ''))
   .replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|\w{1,10});/gi, (m, e) => { try { return e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e.toLowerCase()] ?? m; } catch { return m; } });
 const stripHtml = (s) => decode(s).replace(/<br\s*\/?>|<\/p>/gi, '\n').replace(/<[^<>]{0,2000}>/g, '').replace(/&(#x?[0-9a-f]{1,7}|\w{1,10});/gi, (m) => decode(m)).replace(/\n{3,}/g, '\n\n').trim();
-/** Hitta öppningstaggen <name ...> (inte <namex>) och returnera { start, end (efter >), attrs } */
-function openTag(x, name, from = 0) {
-  const lx = x.toLowerCase(), ln = '<' + name.toLowerCase();
+/**
+ * Hitta öppningstaggen <name ...> (inte <namex>) och returnera { start, end (efter >), attrs }.
+ * lx = x.toLowerCase(), räknad en gång av den som letar många gånger i samma text (parseFeed) – annars blir tolkningen
+ * kvadratisk och ett skadligt flöde låser servern. Slutet (>) letas bara inom 4000 tecken av samma skäl.
+ */
+function openTag(x, name, from = 0, lx = x.toLowerCase()) {
+  const ln = '<' + name.toLowerCase();
   let i = from;
   for (;;) {
     i = lx.indexOf(ln, i);
     if (i < 0) return null;
     const ch = lx[i + ln.length];
     if (ch === '>' || ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r' || ch === '/') {
-      const e = x.indexOf('>', i);
-      if (e < 0 || e - i > 4000) { i += ln.length; continue; }
+      const w = x.slice(i, i + 4001).indexOf('>'), e = w < 0 ? -1 : i + w;
+      if (e < 0) { i += ln.length; continue; }
       return { start: i, end: e + 1, attrs: x.slice(i + ln.length, e), selfClosing: x[e - 1] === '/' };
     }
     i += ln.length;
@@ -179,9 +204,13 @@ export function parseFeed(xml) {
     image: attr(head, 'itunes:image', 'href') || tag(tag(head, 'image') || '', 'url') };
   const items = [];
   const lx = xml.toLowerCase();
-  for (let o = first; o && items.length < 3000; o = openTag(xml, 'item', o.end)) {
+  // Varje <item> räknas (även de som hoppas över) och sökningen fortsätter efter </item>, så att tiden växer linjärt
+  // med flödets storlek – ett skadligt flöde med tusentals tomma eller orimligt stora avsnitt låser inte servern
+  let seen = 0;
+  for (let o = first, next; o && items.length < 3000 && seen++ < 20000; o = openTag(xml, 'item', next, lx)) {
     const close = lx.indexOf('</item>', o.end);
     if (close < 0) break;
+    next = close + 7;
     if (close - o.end > 300000) continue; // orimligt stora avsnitt hoppas över
     const x = xml.slice(o.start, close + 7);
     const url = attr(x, 'enclosure', 'url');
@@ -261,13 +290,20 @@ export function download(epId) {
   run('UPDATE podcast_episodes SET downloading=1 WHERE id=?', epId);
   queue.push(async () => {
     const out = epFile(ep), tmp = out + '.part';
+    const max = downloadBudget();
+    if (max < 1024 ** 2) {
+      run('UPDATE podcast_episodes SET downloading=0 WHERE id=?', epId);
+      console.warn('[podd] ingen plats för fler nedladdade avsnitt – hoppar över:', ep.title);
+      return;
+    }
+    reserved += max;
     const jb = jobs.track('download', `Laddar ner: ${ep.title}`, { detail: 'podd' });
     try {
       // Total tidsgräns: en server som droppar en byte i taget får inte hålla en nedladdningsplats i dagar
       const { r } = await safeFetch(ep.url, { timeout: 30 * 60e3, signal: AbortSignal.timeout(3 * 3600e3) });
       if (!r.ok) throw new Error(`Avsnittet svarade ${r.status}`);
       let n = 0;
-      const limit = new Transform({ transform(c, _e, cb) { n += c.length; cb(n > MAX_EP ? new Error('Filen är för stor') : null, c); } });
+      const limit = new Transform({ transform(c, _e, cb) { n += c.length; cb(n > max ? new Error('Filen är för stor') : null, c); } });
       await pipeline(r.body, limit, fs.createWriteStream(tmp));
       fs.renameSync(tmp, out);
       run('UPDATE podcast_episodes SET file=?, downloading=0, size=? WHERE id=?', path.basename(out), fs.statSync(out).size, epId);
@@ -275,7 +311,7 @@ export function download(epId) {
       fs.rmSync(tmp, { force: true });
       run('UPDATE podcast_episodes SET downloading=0 WHERE id=?', epId);
       console.warn('[podd] nedladdning misslyckades:', ep.title, e.message);
-    } finally { jb.end(); }
+    } finally { reserved -= max; jb.end(); }
   });
   pump();
 }
