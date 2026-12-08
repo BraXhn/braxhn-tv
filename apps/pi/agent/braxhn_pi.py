@@ -34,7 +34,7 @@ import time
 import urllib.parse
 import urllib.request
 
-AGENT_VERSION = "1.0.0"
+AGENT_VERSION = "1.0.1"
 PORT = int(os.environ.get("BRAXHN_PORT", "8771"))
 STATE_DIR = os.environ.get("BRAXHN_STATE", "/var/lib/braxhn")
 # Agenten körs från en kopia i STATE_DIR/agent (launcher.py kopierar fabriksversionen från /opt/braxhn/agent)
@@ -1120,6 +1120,12 @@ def make_handler(agent):
                 return True
             return not page_only and o == origin_of(agent.cfg.get("server") or "")
 
+        def _host_ok(self):
+            """Bara 127.0.0.1/localhost med rätt port: en webbsida som pekar sitt eget namn mot 127.0.0.1
+            (DNS-rebinding) får annars samma ursprung som skärmens sidor och kan läsa svaren utan Origin."""
+            h = (self.headers.get("Host") or "").strip().lower()
+            return h in ("127.0.0.1:%d" % PORT, "localhost:%d" % PORT)
+
         def _cors(self):
             o = self.headers.get("Origin")
             if o:
@@ -1147,6 +1153,8 @@ def make_handler(agent):
                 return None
 
         def do_OPTIONS(self):
+            if not self._host_ok():
+                return self._json(403, {"error": "Nekad"})
             if not self._origin_ok():
                 self.send_response(403)
                 self.send_header("Content-Length", "0")
@@ -1161,6 +1169,8 @@ def make_handler(agent):
             self.end_headers()
 
         def do_GET(self):
+            if not self._host_ok():
+                return self._json(403, {"error": "Nekad"})
             path = urllib.parse.urlsplit(self.path).path
             if path in STATIC:
                 if self.headers.get("Origin") and not self._origin_ok(page_only=True):
@@ -1186,6 +1196,8 @@ def make_handler(agent):
             return self._json(404, {"error": "Finns inte"})
 
         def do_POST(self):
+            if not self._host_ok():
+                return self._json(403, {"error": "Nekad"})
             path = urllib.parse.urlsplit(self.path).path
             body = self._body()
             if body is None:

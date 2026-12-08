@@ -234,6 +234,16 @@ class Bro(unittest.TestCase):
         self.assertEqual(r.status, 400)
         self.assertIn("Adressen ser inte rätt ut", json.loads(data)["error"])
 
+    def test_dns_rebinding_nekas(self):
+        # En sida på ond.example som pekar sitt namn mot 127.0.0.1 skickar Host: ond.example:<port> och ingen Origin
+        for path in ("/api/state", "/api/wifi", "/setup"):
+            r, _ = self.req("GET", path, headers={"Host": "ond.example:%d" % pi.PORT})
+            self.assertEqual(r.status, 403, path)
+        r, _ = self.req("POST", "/msg", {"t": "native-stop", "id": 9}, headers={"Host": "ond.example:%d" % pi.PORT})
+        self.assertEqual(r.status, 403)
+        r, _ = self.req("GET", "/api/state", headers={"Host": "localhost:%d" % pi.PORT})
+        self.assertEqual(r.status, 200)
+
     def test_handelser(self):
         c = http.client.HTTPConnection("127.0.0.1", pi.PORT, timeout=10)
         c.request("GET", "/events", headers={"Origin": "http://192.168.1.10:8420"})
