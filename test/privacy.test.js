@@ -60,6 +60,8 @@ function seed(uid, name) {
 }
 seed(ZEB, NAME); seed(ZKID, KID); seed(OTHER, 'Annan');
 D.run("INSERT INTO scrobble_accounts(user_id,service,secret,username,connected) VALUES(?,'lastfm',?,'zeb_fm',?)", ZEB, SECRET, T);
+D.run('INSERT OR REPLACE INTO trakt(user_id,access,refresh,expires,username) VALUES(?,?,?,?,?)', ZEB, 'trakt-access-hemlig', 'trakt-refresh-hemlig', T + 86400, 'zeb_trakt');
+D.run('UPDATE users SET notify_personal=? WHERE id=?', JSON.stringify({ kind: 'ntfy', url: 'https://ntfy.sh/zeb-hemligt-amne', token: 'ntfy-token-hemlig' }), ZEB);
 D.run("INSERT INTO invites(token_hash,created_by,used_by,created,expires,perms) VALUES('abc123hash',?,?,?,?,'{}')", OWNER, ZEB, T, T + 86400);
 
 /** Alla rader i alla tabeller som nämner något av orden (text) – raderingen ska inte lämna något */
@@ -91,10 +93,12 @@ test('exporten: kontot och dess profiler, med titlar – inga hemligheter och in
   assert.ok(E.tables.audit.some(a => a.event === 'login_ok' && a.ip === IP), 'säkerhetsloggen med IP');
   assert.equal(E.tables.scrobble_accounts[0].username, 'zeb_fm');
   assert.equal(E.tables.invites.length, 1);
+  assert.equal(E.tables.trakt[0].username, 'zeb_trakt');
+  assert.equal(JSON.parse(E.users.find(u => u.name === NAME).notify_personal).kind, 'ntfy');
   assert.equal(E.items[ITEM].title, 'Testfilmen', 'titlarna raderna pekar på');
   // Inga hemligheter: lösenordshash, scrobble-nyckel, inloggningstoken, inbjudans hash
   const hash = D.get('SELECT pass FROM users WHERE id=?', ZEB).pass;
-  for (const s of [hash, SECRET, tok.zeb, 'abc123hash']) assert.ok(!r.text.includes(s), `exporten innehåller inte ${s.slice(0, 12)}…`);
+  for (const s of [hash, SECRET, tok.zeb, 'abc123hash', 'trakt-access-hemlig', 'trakt-refresh-hemlig', 'ntfy-token-hemlig', 'zeb-hemligt-amne']) assert.ok(!r.text.includes(s), `exporten innehåller inte ${s.slice(0, 12)}…`);
   for (const u of E.users) for (const k of ['pass', 'pin', 'totp_secret', 'recovery']) assert.ok(!(k in u), k);
   assert.ok(!E.tables.sessions || E.tables.sessions.every(s => !('token' in s)));
   // Inget om andra

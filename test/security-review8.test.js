@@ -59,3 +59,40 @@ test('klientadress: "unknown" i X-Forwarded-For från en proxy i hemnätet räkn
   assert.equal(util.isLocalReq(r('unknown')), false);
   assert.equal(util.isLocalReq(r('192.168.1.4')), true);
 });
+
+test('önskningar: samma önskan en gång till visar inte vem som önskade den först', async () => {
+  const A = Number(D.run("INSERT INTO users(name,pass,is_admin,created,remote_allowed) VALUES('anna','x',0,0,1)").lastInsertRowid);
+  const Bb = Number(D.run("INSERT INTO users(name,pass,is_admin,created,remote_allowed) VALUES('bertil','x',0,0,1)").lastInsertRowid);
+  const ta = auth.createSession(A, 'app'), tb = auth.createSession(Bb, 'app');
+  const body = { kind: 'movie', tmdbId: 4711, title: 'Hemlig film', year: 2020 };
+  const first = await req('/api/requests', { method: 'POST', token: ta, body, headers: { 'x-forwarded-for': '192.168.60.20' } });
+  assert.equal(first.status, 200);
+  assert.equal(first.data.userId, A);
+  D.run("UPDATE requests SET note='privat anteckning' WHERE id=?", first.data.id);
+  const again = await req('/api/requests', { method: 'POST', token: tb, body, headers: { 'x-forwarded-for': '192.168.60.21' } });
+  assert.equal(again.status, 200);
+  assert.equal(again.data.title, 'Hemlig film');
+  assert.equal(again.data.status, first.data.status);
+  for (const k of ['user', 'userId', 'note']) assert.equal(again.data[k], null, k);
+  // Den som önskade ser sin egen
+  const own = await req('/api/requests', { method: 'POST', token: ta, body, headers: { 'x-forwarded-for': '192.168.60.20' } });
+  assert.equal(own.data.userId, A);
+  assert.equal(own.data.note, 'privat anteckning');
+});
+
+test('skanningen: andra än administratören får inte varningarna (sökvägar)', async () => {
+  const t = auth.createSession(ADULT, 'app');
+  const s = await req('/api/scan', { token: t, headers: { 'x-forwarded-for': '192.168.60.30' } });
+  assert.equal(s.status, 200);
+  assert.ok(!('warnings' in s.data) && !('scanned' in s.data));
+  assert.ok('running' in s.data);
+});
+
+test('filer från biblioteket sparas aldrig i en delad cache', async () => {
+  const util = await import('../server/util.js');
+  const f = path.join(ROOT, 'fil.bin'); fs.writeFileSync(f, 'abc');
+  const out = {};
+  const res = { writeHead: (code, h) => { out.code = code; out.h = h; }, on() {}, once() {}, emit() {}, end() {}, write() { return true; }, removeListener() {} };
+  try { util.streamFile({ headers: {}, method: 'HEAD', on() {} }, res, f, 3); } catch {}
+  assert.equal(out.h?.['Cache-Control'], 'private');
+});

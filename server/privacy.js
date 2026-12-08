@@ -9,7 +9,12 @@ import { pruneClosed } from './support.js';
 /** Kolumner som pekar på en användare utan att vara en främmande nyckel */
 const REF_COLS = ['user_id', 'owner_id', 'created_by', 'used_by'];
 /** Hemligheter som aldrig lämnar servern, inte ens till kontots ägare (lösenord, nycklar, token) */
-const SECRET = /^(pass|pin|token|token_hash|secret|enc|key_hash|totp_secret|totp_pending|totp_last|recovery|xt_pass)$/;
+const SECRET = /^(pass|pin|token|token_hash|secret|enc|key_hash|totp_secret|totp_pending|totp_last|recovery|xt_pass|access|refresh|api_key|apikey|password|cookie)$/;
+// Fält som innehåller en nyckel inbäddad i JSON eller en adress: bara det som inte är hemligt tas med
+const MASK = {
+  notify_personal: (v) => { try { const o = JSON.parse(v); return o && typeof o === 'object' ? JSON.stringify({ kind: o.kind || null }) : null; } catch { return null; } },
+  url: (v) => { try { const u = new URL(String(v)); return u.origin; } catch { return null; } }
+};
 
 /** Säkerhetsloggen sparas så här många dagar (standard 180, minst 30) */
 export const AUDIT_DAYS_DEFAULT = 180;
@@ -45,7 +50,7 @@ export function householdIds(userId) {
   return u.parent_id ? [u.id] : [u.id, ...all('SELECT id FROM users WHERE parent_id=?', u.id).map(r => r.id)];
 }
 
-const strip = (row) => { const o = {}; for (const [k, v] of Object.entries(row)) if (!SECRET.test(k)) o[k] = typeof v === 'bigint' ? Number(v) : v; return o; };
+const strip = (row) => { const o = {}; for (const [k, v] of Object.entries(row)) if (!SECRET.test(k)) o[k] = typeof v === 'bigint' ? Number(v) : MASK[k] && v != null ? MASK[k](v) : v; return o; };
 const inList = (ids) => ids.map(() => '?').join(',');
 
 /** Allt servern har sparat om kontot (och dess profiler) som ett JSON-objekt – utan lösenord, nycklar och token */

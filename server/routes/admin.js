@@ -325,7 +325,7 @@ route('GET', '/api/backups/:name', admin, (c) => {
   const f = act.listBackups().find(b => b.name === c.p.name);
   if (!f) return fail(c.res, 404, 'Finns inte');
   audit('backup_downloaded', { ...ctx(c), detail: f.name });
-  c.res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${f.name}"`, 'Content-Length': f.size });
+  c.res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${f.name}"`, 'Content-Length': f.size, 'Cache-Control': 'no-store' });
   pipeline(fs.createReadStream(path.join(act.BACKUP_DIR, f.name)), c.res, () => {});
 });
 

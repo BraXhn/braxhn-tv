@@ -14,7 +14,7 @@ import * as screen from '../screentime.js';
 import * as pace from '../pace.js';
 import { reqLang } from '../i18n.js';
 import { sendSized } from '../imgsize.js';
-import { route, user, img, admin, feed, remoteDenied, isTrusted } from '../http/router.js';
+import { route, user, img, admin, feed, remoteDenied, isTrusted, adminHere } from '../http/router.js';
 import { screenBlock, ctx, libOk, canDownload, otherProfile } from '../http/context.js';
 import { libraryView } from '../libpaths.js';
 
@@ -24,7 +24,7 @@ const bookLib = (c) => { const l = get("SELECT * FROM libraries WHERE id=? AND t
 const bookOk = (c, id) => { const b = get('SELECT library_id FROM books WHERE id=?', +id); return !!b && libOk(c.user.id, b.library_id); };
 // Före /api/audiobooks/:lib (första matchande route vinner)
 // Lyssningsstatistik för profilen; administratören ser dessutom hushållets profiler
-route('GET', '/api/audiobooks/stats', user, (c) => send(c.res, 200, { ...books.listeningStats(c.user.id), ...(c.user.is_admin ? { profiles: books.householdStats() } : {}) }));
+route('GET', '/api/audiobooks/stats', user, (c) => send(c.res, 200, { ...books.listeningStats(c.user.id), ...(adminHere(c) ? { profiles: books.householdStats() } : {}) }));
 // Privata RSS-flöden (poddappar): adressen med nyckeln visas bara när flödet skapas
 route('GET', '/api/audiobooks/feeds', user, (c) => send(c.res, 200, { allowed: !feeds.feedDenied(c.user.id), reason: feeds.feedDenied(c.user.id),
   feeds: feeds.listFeeds(c.user.id, { book: c.q.get('book'), library: c.q.get('lib'), series: c.q.get('series') }) }));

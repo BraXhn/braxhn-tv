@@ -587,6 +587,7 @@ api('getCoverArt', async (c, P) => {
   if (r?.kind === 'al') alb = r.id;
   else if (r?.kind === 'tr') alb = get('SELECT album_id FROM tracks WHERE id=?', r.id)?.album_id;
   else if (r?.kind === 'ar') {
+    if (!rowOk(c.user.id, 'artists', r.id)) throw E(70, 'Omslaget finns inte', 404);
     // Artistbilden (från nätet eller artist.jpg) går före albumomslaget
     const photo = mmeta.photoPath(r.id);
     if (photo && await sendSized(c.res, photo, size ? String(size) : null, 'private, max-age=604800')) return;

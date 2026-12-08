@@ -321,6 +321,8 @@ export const syncAt = (at) => Number.isFinite(+at) && +at > 0 ? Math.min(Math.fl
  * datan går genom (takten för /direct) – anropas bara när data faktiskt skickas.
  */
 export function streamFile(req, res, file, size, headers = {}, { ranges = true, through = null } = {}) {
+  // Filer från biblioteket och inspelningar är privata: aldrig i en delad cache (proxy, CDN) om anroparen inte valt annat
+  if (!Object.keys(headers).some(k => k.toLowerCase() === 'cache-control')) headers = { ...headers, 'Cache-Control': 'private' };
   let start = 0, end = size - 1, code = 200;
   const m = ranges && size > 0 ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim()) : null;
   if (m && (m[1] !== '' || m[2] !== '')) {

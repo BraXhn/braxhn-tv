@@ -10,8 +10,8 @@ import * as arr from '../arr.js';
 import * as trakt from '../trakt.js';
 import * as scrobble from '../scrobble.js';
 import * as streaming from '../streaming.js';
-import { route, user, admin, pub } from '../http/router.js';
-import { ctx, allowedFor } from '../http/context.js';
+import { route, user, admin, pub, adminHere } from '../http/router.js';
+import { ctx, allowedFor, mineOnly } from '../http/context.js';
 
 // Titel i biblioteket som användaren får se (annars null – en titel i ett otillåtet bibliotek ska inte avslöjas)
 const visibleId = (uid, id) => { if (!id) return null; const it = get('SELECT id, library_id, age, parent_id, version_of FROM items WHERE id=?', id); return it && allowedFor(uid, it) ? id : null; };
@@ -88,18 +88,18 @@ async function sendRequest(row) {
 }
 // Administratören ser alla önskningar, andra bara sina egna (barnprofiler inga)
 const seesRequest = (u, r) => u.max_age == null && (!!u.is_admin || r.user_id === u.id);
-const visibleRequests = (u, where = '1', p = []) => u.max_age != null ? []
-  : u.is_admin ? all(`SELECT * FROM requests WHERE ${where} ORDER BY created DESC LIMIT 300`, ...p)
-  : all(`SELECT * FROM requests WHERE user_id=? AND ${where} ORDER BY created DESC LIMIT 300`, u.id, ...p);
+const visibleRequests = (c, where = '1', p = []) => { const u = c.user; return u.max_age != null ? []
+  : adminHere(c) ? all(`SELECT * FROM requests WHERE ${where} ORDER BY created DESC LIMIT 300`, ...p)
+  : all(`SELECT * FROM requests WHERE user_id=? AND ${where} ORDER BY created DESC LIMIT 300`, u.id, ...p); };
 route('GET', '/api/requests', user, (c) => send(c.res, 200, {
   canRequest: canRequest(c.user), radarr: arr.configured('movie'), sonarr: arr.configured('show'), autoApprove: getSetting('requests_auto', '0') === '1',
-  all: !!c.user.is_admin, items: visibleRequests(c.user).map(reqShape)
+  all: adminHere(c), items: visibleRequests(c).map(reqShape)
 }));
 // Nedladdningsstatus från Radarr/Sonarr (kön, filmen/serien) för de önskningar man ser. ?ids=1,2 eller ?kind=&tmdbId=
 route('GET', '/api/requests/progress', user, async (c) => {
   const ids = String(c.q.get('ids') || '').split(',').map(Number).filter(n => n > 0).slice(0, 100);
   const tmdb = +c.q.get('tmdbId') || 0, kind = c.q.get('kind') === 'show' ? 'show' : 'movie';
-  let rows = visibleRequests(c.user, "status IN ('sent','available')");
+  let rows = visibleRequests(c, "status IN ('sent','available')");
   if (ids.length) rows = rows.filter(r => ids.includes(r.id));
   else if (tmdb) rows = rows.filter(r => r.tmdb_id === tmdb && r.kind === kind);
   const dl = await arr.progress(rows);
@@ -120,7 +120,7 @@ route('POST', '/api/requests', user, async (c) => {
   const open = get("SELECT COUNT(*) AS n FROM requests WHERE user_id=? AND status='pending'", c.user.id).n;
   if (open >= 20 && !c.user.is_admin) return fail(c.res, 429, 'Du har redan 20 obesvarade önskemål');
   const { row, existing } = arr.create(c.user, { kind, tmdbId: +tmdbId, title, year: +year || null, poster, overview });
-  if (existing) return send(c.res, 200, reqShape(row));
+  if (existing) return send(c.res, 200, mineOnly(c, reqShape(row)));
   audit('request_created', { ...ctx(c), detail: `${title} (${kind})` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind, title, year: +year || null, tmdbId: +tmdbId, status: row.status || 'pending' } }, { userId: c.user.id });
   if (c.user.is_admin || getSetting('requests_auto', '0') === '1') { try { await sendRequest(row); } catch (e) { return fail(c.res, 502, e.message); } }

@@ -96,6 +96,8 @@ export const trustVpn = () => getSetting('trust_vpn_range', process.env.TRUST_VP
 export const isTrusted = (req) => { if (viaRelay(req)) return false; const ip = clientIp(req); return isPrivate(ip) || (trustVpn() && inCidr(ip, '100.64.0.0/10')) || trustedNets().some(n => inCidr(ip, n)); };
 /** Får administratörer administrera utanför betrott nät? (avstängt som standard) */
 export const adminAnywhere = () => getSetting('admin_anywhere', process.env.ADMIN_ANYWHERE || '0') === '1';
+/** Är användaren administratör HÄR (hemma, eller administration utifrån påslagen)? För hushållets data i vanliga vägar */
+export const adminHere = (c) => !!c.user?.is_admin && (adminAnywhere() || isTrusted(c.req));
 /** Får administratörer med tvåstegsverifiering rätta matchning/metadata utifrån? (på som standard) */
 export const curateAnywhere = () => getSetting('curate_anywhere', process.env.CURATE_ANYWHERE || '1') === '1';
 /** Kräv tvåstegsverifiering (eller passkey) för att rätta matchning utanför hemmet – standard av, ägaren väljer */

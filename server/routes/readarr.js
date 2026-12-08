@@ -11,7 +11,7 @@ import * as webhooks from '../webhooks.js';
 import * as arr from '../arr.js';
 import * as readarr from '../readarr.js';
 import { route, user, admin, pub } from '../http/router.js';
-import { ctx } from '../http/context.js';
+import { ctx, mineOnly } from '../http/context.js';
 
 // ---------- webhook ----------
 // Samma nyckel som Sonarr/Radarr (/api/webhook/arr). ?format=ebook|audiobook (valfritt) säger vilken instans som skickar.
@@ -75,7 +75,7 @@ route('POST', '/api/book-requests', user, async (c) => {
   let row, existing;
   try { ({ row, existing } = await readarr.create(c.user, { format, bookId, title: String(title || '').slice(0, 300), author: String(author || '').slice(0, 200) })); }
   catch (e) { return fail(c.res, e.status || 502, e.message); }
-  if (existing) return send(c.res, 200, readarr.shape(row));
+  if (existing) return send(c.res, 200, mineOnly(c, readarr.shape(row)));
   audit('request_created', { ...ctx(c), detail: `${row.title} (${format})` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind: format, title: row.title, author: row.author, year: row.year, status: 'pending' } }, { userId: c.user.id });
   if (c.user.is_admin || getSetting('requests_auto', '0') === '1') { try { await readarr.sendAndMark(row); } catch (e) { return fail(c.res, 502, e.message); } }

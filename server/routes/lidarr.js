@@ -9,8 +9,8 @@ import { msg } from '../i18n.js';
 import * as webhooks from '../webhooks.js';
 import * as arr from '../arr.js';
 import * as lidarr from '../lidarr.js';
-import { route, user, admin, pub } from '../http/router.js';
-import { ctx, libOk } from '../http/context.js';
+import { route, user, admin, pub, adminHere } from '../http/router.js';
+import { ctx, libOk, mineOnly } from '../http/context.js';
 
 // ---------- inställningar (admin) ----------
 route('GET', '/api/integrations/lidarr', admin, (c) => { const k = lidarr.conf(); send(c.res, 200, {
@@ -63,7 +63,7 @@ const visibleLib = (uid) => (libId) => libOk(uid, libId);
 route('GET', '/api/music-requests', user, (c) => send(c.res, 200, {
   canRequest: lidarr.canRequest(c.user), lidarr: lidarr.configured(), autoApprove: getSetting('requests_auto', '0') === '1',
   // Var och en ser sina egna önskningar, administratören alla (som filmer och serier)
-  items: c.user.max_age != null ? [] : (c.user.is_admin ? all('SELECT * FROM music_requests ORDER BY created DESC LIMIT 300')
+  items: c.user.max_age != null ? [] : (adminHere(c) ? all('SELECT * FROM music_requests ORDER BY created DESC LIMIT 300')
     : all('SELECT * FROM music_requests WHERE user_id=? ORDER BY created DESC LIMIT 300', c.user.id)).map(r => shape(r))
 }));
 // Nedladdningsstatus från Lidarrs kö för skickade önskningar: { [id]: { state, percent, eta, message } }
@@ -102,7 +102,7 @@ route('POST', '/api/music-requests', user, async (c) => {
   const { kind, mbid } = await readJson(c.req);
   if (!['album', 'artist'].includes(kind) || !lidarr.MBID.test(String(mbid || ''))) return fail(c.res, 400, 'Ogiltig önskan');
   const ex = get('SELECT * FROM music_requests WHERE kind=? AND mbid=?', kind, String(mbid).toLowerCase());
-  if (ex) return send(c.res, 200, shape(ex));
+  if (ex) return send(c.res, 200, mineOnly(c, shape(ex)));
   const open = get("SELECT (SELECT COUNT(*) FROM requests WHERE user_id=? AND status='pending') + (SELECT COUNT(*) FROM music_requests WHERE user_id=? AND status='pending') AS n", c.user.id, c.user.id).n;
   if (open >= 20 && !c.user.is_admin) return fail(c.res, 429, 'Du har redan 20 obesvarade önskemål');
   // Titel, artist och omslag hämtas från Lidarr – inte från webbläsaren
@@ -110,7 +110,7 @@ route('POST', '/api/music-requests', user, async (c) => {
   try { x = await lidarr.lookup(kind, String(mbid).toLowerCase()); } catch (e) { return fail(c.res, 502, e.message); }
   if (!x) return fail(c.res, 404, kind === 'artist' ? 'Lidarr hittade inte artisten' : 'Lidarr hittade inte albumet');
   const { row, existing } = lidarr.create(c.user, { ...x, mbid: String(mbid).toLowerCase() });
-  if (existing) return send(c.res, 200, shape(row));
+  if (existing) return send(c.res, 200, mineOnly(c, shape(row)));
   const label = kind === 'artist' ? row.title : `${row.title}${row.artist ? ` – ${row.artist}` : ''}`;
   audit('request_created', { ...ctx(c), detail: `${label} (${kind})` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind, title: row.title, artist: row.artist, year: row.year, mbid: row.mbid, status: row.status || 'pending' } }, { userId: c.user.id });

@@ -93,8 +93,11 @@ route('GET', '/api/live/:cid/seg-:n.ts', liveStream, (c) => {
 // DVR
 const mine = (c, r) => c.user.is_admin || r.created_by === c.user.id;
 /** Listan för profilen: barnprofiler ser bara inspelningar och regler för kanaler inom åldersgränsen (och egna regler utan kanal) */
+// Andra än administratören ser inte var filerna ligger: sökvägen tas bort och sökvägar i felen ersätts
+const noPath = (r) => { const { file: _f, ...o } = r; if (o.error) o.error = String(o.error).replace(/(?:[A-Za-z]:)?[\\/][^\s'"]*[\\/][^\s'"]*/g, '…'); return o; };
 function dvrFor(c) {
-  const l = dvr.listIn(reqLang(c.req), dvr.list()); // felen och planeringens text på profilens språk
+  const all = dvr.listIn(reqLang(c.req), dvr.list()); // felen och planeringens text på profilens språk
+  const l = c.user.is_admin ? all : { ...all, scheduled: all.scheduled.map(noPath), done: all.done.map(noPath) };
   if (!kidRec(c)) return l;
   const scheduled = l.scheduled.filter(r => recOk(c, r));
   return { ...l, scheduled, done: l.done.filter(r => recOk(c, r)), conflicts: scheduled.filter(r => r.plan !== 'ok').length,

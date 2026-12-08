@@ -423,3 +423,7 @@ export function screenBlock(c, opts) {
   if (s) send(c.res, 403, { error: s.message, code: 'screen_time', screenTime: s });
   return !!s;
 }
+
+// En önskan som redan finns (någon annan har önskat samma): vem som önskat och anteckningen visas bara för den egna
+// och för administratören
+export const mineOnly = (c, o) => c.user.is_admin || o.userId === c.user.id ? o : { ...o, user: null, userId: null, note: null, created: null };

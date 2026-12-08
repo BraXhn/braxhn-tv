@@ -6,11 +6,10 @@
 // Smarta samlingar ({ smart: { library, query } }): ett sparat biblioteksfilter – inga titlar läggs till för hand.
 import { send, readJson, fail } from '../util.js';
 import { audit } from '../auth.js';
-import { route, user, adminAnywhere, isTrusted } from '../http/router.js';
+import { route, user, adminHere } from '../http/router.js';
 import { allowedFor, ctx } from '../http/context.js';
 import * as cc from '../customcollections.js';
 
-const adminHere = (c) => !!c.user.is_admin && (adminAnywhere() || isTrusted(c.req));
 /** Samlingen om användaren får ändra den, annars svarar routen 404/403 och returnerar null */
 function editable(c) {
   const col = cc.get1(+c.p.cid);
