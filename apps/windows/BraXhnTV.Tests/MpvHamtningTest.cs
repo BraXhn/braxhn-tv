@@ -90,7 +90,8 @@ public class MpvHamtningTest
         using (var f = File.Create(a)) { f.Write(File.ReadAllBytes(Fil("mpv-test.7z"))); f.SetLength(MpvSource.MinArchive); }
         MpvSource.CheckArchive(a, Build(a));
         Assert.Throws<MpvSourceException>(() => MpvSource.CheckArchive(Fil("mpv-test.7z"), Build(Fil("mpv-test.7z"))));
-        MpvSource.CheckArchive(a, Build(a) with { Md5 = null });
+        // Utan kontrollsumma (varken SHA-256 eller MD5) används filen aldrig – den körs som en del av programmet
+        Assert.Throws<MpvSourceException>(() => MpvSource.CheckArchive(a, Build(a) with { Md5 = null }));
         var e = Assert.Throws<MpvSourceException>(() => MpvSource.CheckArchive(a, Build(a, size: 31733282)));
         Assert.Contains("byte", e.Sv);
         Assert.Throws<MpvSourceException>(() => MpvSource.CheckArchive(a, Build(a, md5: "00000000000000000000000000000000")));

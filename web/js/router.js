@@ -401,7 +401,8 @@ export function goBack() {
 $('#skiplink').onclick = (e) => { e.preventDefault(); const h = main.querySelector('h1'); (h || main).tabIndex = -1; (h || main).focus(); };
 
 // Sparade startsidor (views/home.js) tas bort vid utloggning – nästa person på datorn ska inte se dem
-function clearHomeCache() { try { for (const k of Object.keys(localStorage)) if (k.startsWith('bxhome')) localStorage.removeItem(k); } catch {} } // även bxhomeboot1 (boot)
+// Även senaste sökningar (braxhn-tv.search.recent…, per profil i views/search.js)
+function clearHomeCache() { try { for (const k of Object.keys(localStorage)) if (k.startsWith('bxhome') || k.startsWith('braxhn-tv.search.recent')) localStorage.removeItem(k); } catch {} } // även bxhomeboot1 (boot)
 // Användarmenyn: aria-expanded följer menyn, Escape stänger och lämnar fokus på knappen
 const userMenu = (open) => { $('#usermenu').hidden = !open; $('#userbtn').setAttribute('aria-expanded', String(open)); };
 // iPhone (Safari och hemskärmsappen): efter att tangentbordet stängts eller verktygsfältet krympt kan den synliga

@@ -11,18 +11,21 @@ import { playLive } from '../player/live.js';
 import { bindTabs, tabsHtml } from '../ui/tabs.js';
 import { need } from '../lazy.js';
 
-const LIMIT = 12, RECENT = 'search.recent', DEBOUNCE = 200;
+const LIMIT = 12, DEBOUNCE = 200;
+// Per profil: en barnprofil ska inte se vad de vuxna sökt på (och tvärtom). Tas bort vid utloggning (router.js).
+const RECENT_PREFIX = 'search.recent';
+const recentKey = () => `${RECENT_PREFIX}.${me?.id ?? 0}`;
 const box = $('#q');
 
 // ---------- senaste sökningar ----------
 export function recentSearches() {
-  const r = store.get(RECENT, []);
+  const r = store.get(recentKey(), []);
   return Array.isArray(r) ? r.filter(x => typeof x === 'string' && x.trim()).slice(0, 10) : [];
 }
 export function rememberSearch(q) {
   q = String(q || '').trim().slice(0, 100);
   if (q.length < 2) return;
-  store.set(RECENT, [q, ...recentSearches().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 10));
+  store.set(recentKey(), [q, ...recentSearches().filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 10));
 }
 
 // ---------- grupperna ----------
@@ -101,7 +104,7 @@ async function render(q) {
     main.innerHTML = emptyView();
     main.removeAttribute('aria-busy');
     const c = $('[data-srclear]', main);
-    if (c) c.onclick = () => { store.set(RECENT, []); render(''); box.focus(); };
+    if (c) c.onclick = () => { store.set(recentKey(), []); render(''); box.focus(); };
     return;
   }
   // Vid sökning medan man skriver står de förra träffarna kvar tills de nya kommer (ingen blinkande sida)

@@ -36,6 +36,17 @@ public class AdressTest
     }
 
     [Fact]
+    public void Bara_appens_egna_sidor_far_styra_serverlistan()
+    {
+        Assert.True(Address.IsLocalPage("about:blank"));
+        Assert.True(Address.IsLocalPage("data:text/html;base64,PGh0bWw+"));
+        Assert.False(Address.IsLocalPage("blob:http://192.168.1.10:8420/3f2a"));
+        Assert.False(Address.IsLocalPage("filesystem:http://192.168.1.10:8420/temporary/a.html"));
+        Assert.False(Address.IsLocalPage("http://192.168.1.10:8420/"));
+        Assert.False(Address.IsLocalPage(null));
+    }
+
+    [Fact]
     public void Bara_webb_och_epost_oppnas_utanfor_appen()
     {
         Assert.True(Address.External("https://www.themoviedb.org/movie/1"));

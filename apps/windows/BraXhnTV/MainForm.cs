@@ -232,7 +232,9 @@ sealed partial class MainForm : Form
         JsonNode? m;
         try { m = JsonNode.Parse(e.WebMessageAsJson); } catch { return; }
         var t = m?["t"]?.GetValue<string>() ?? "";
-        var local = !e.Source.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        // Appens egna sidor visas med NavigateToString (about:blank eller data:). Allt annat är serverns – även blob: och
+        // filesystem:, som en sida från servern kan skapa och navigera till, och som förut räknades som appens egna.
+        var local = Address.IsLocalPage(e.Source);
         // Från alla sidor: uppspelning och tangenter
         switch (t)
         {

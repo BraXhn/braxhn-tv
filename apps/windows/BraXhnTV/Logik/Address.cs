@@ -42,6 +42,11 @@ public static class Address
         Regex.Replace(Regex.Replace(url, "^https?://", "", RegexOptions.IgnoreCase), ":8420$", "");
 
     /// <summary>Samma ursprung (protokoll, värd och port) som servern?</summary>
+    /** Appens egna sidor (serverlistan, felsidan) visas med NavigateToString: about:blank eller data:, som en webbsida
+     *  inte kan navigera till själv. blob: och filesystem: kan en sida från servern skapa – de är serverns. */
+    public static bool IsLocalPage(string? source) =>
+        source != null && (source.Equals("about:blank", StringComparison.OrdinalIgnoreCase) || source.StartsWith("data:", StringComparison.OrdinalIgnoreCase));
+
     public static bool SameOrigin(string url, string server) =>
         Uri.TryCreate(url, UriKind.Absolute, out var a) && Uri.TryCreate(server, UriKind.Absolute, out var b)
         && a.Scheme == b.Scheme && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
