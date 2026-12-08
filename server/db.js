@@ -48,6 +48,18 @@ export const RESTORE_FILE = RESTORE;
 // längre ned. En databas med högre värde kommer från en nyare version av BraXhn TV (se nedgraderingsskyddet).
 export const SCHEMA_VERSION = 8;
 export const db = new DatabaseSync(DBFILE);
+/**
+ * Filer med lösenordshashar, inloggningar och nycklar läses bara av servern själv (0600): med Unraids UMASK=002 blev
+ * de läsbara för alla som kommer åt appdata-mappen (andra containrar, en SMB-delning). Misslyckas tyst om filen ägs
+ * av någon annan (servern får då inte ändra den, och startar ändå).
+ */
+export function privateFile(f) { try { if ((fs.statSync(f).mode & 0o077) !== 0) fs.chmodSync(f, 0o600); } catch {} }
+export function privateFiles() {
+  for (const f of [DBFILE, DBFILE + '-wal', DBFILE + '-shm', path.join(CONFIG, 'sso.key'), path.join(CONFIG, 'subsonic.key')]) privateFile(f);
+  const dir = process.env.BACKUP_DIR || path.join(CONFIG, 'backups');
+  try { for (const f of fs.readdirSync(dir)) if (/^braxhn-tv-.*\.db$/.test(f)) privateFile(path.join(dir, f)); } catch {}
+}
+privateFiles();
 // Nedgraderingsskydd: en äldre image mot en databas som en nyare version redan migrerat kan skriva fel i tabeller och
 // kolumner den inte känner till. Vägra starta med ett tydligt besked i stället – inget i databasen har ändrats än.
 // ALLOW_DOWNGRADE=1 startar ändå (på egen risk).

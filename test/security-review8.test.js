@@ -96,3 +96,13 @@ test('filer från biblioteket sparas aldrig i en delad cache', async () => {
   try { util.streamFile({ headers: {}, method: 'HEAD', on() {} }, res, f, 3); } catch {}
   assert.equal(out.h?.['Cache-Control'], 'private');
 });
+
+test('databasen, nycklarna och säkerhetskopiorna kan bara läsas av servern (0600)', async () => {
+  const f = path.join(process.env.CONFIG_DIR, 'braxhn-tv.db');
+  fs.chmodSync(f, 0o664);
+  D.privateFiles();
+  assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+  const act = await import('../server/activity.js');
+  const name = await act.backupNow();
+  assert.equal(fs.statSync(path.join(act.BACKUP_DIR, name)).mode & 0o777, 0o600);
+});

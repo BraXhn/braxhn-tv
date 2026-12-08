@@ -1,7 +1,7 @@
 // Aktiva uppspelningar ("Spelas nu"), uppspelningshistorik, säkerhetskopiering och filbevakning.
 import fs from 'node:fs';
 import path from 'node:path';
-import { db, get, all, run, later, now, getSetting, CONFIG, inWorker } from './db.js';
+import { db, get, all, run, later, now, getSetting, CONFIG, inWorker, privateFile } from './db.js';
 import { notify } from './notify.js';
 import * as webhooks from './webhooks.js';
 import * as offsite from './offsite.js';
@@ -299,7 +299,7 @@ async function makeBackup() {
   const part = file + '.part';
   // Rester från en avbruten kopiering (även -journal, som annars kunde spelas upp i den nya filen)
   for (const f of fs.readdirSync(BACKUP_DIR)) if (/^braxhn-tv-[\d-]+\.db\.part/.test(f)) fs.rmSync(path.join(BACKUP_DIR, f), { force: true });
-  try { await inWorker('vacuum', { out: part }); fs.renameSync(part, file); }
+  try { await inWorker('vacuum', { out: part }); privateFile(part); fs.renameSync(part, file); }
   catch (e) { fs.rmSync(part, { force: true }); throw e; }
   const keep = Math.max(1, +getSetting('backup_keep', '14'));
   const files = listBackups();

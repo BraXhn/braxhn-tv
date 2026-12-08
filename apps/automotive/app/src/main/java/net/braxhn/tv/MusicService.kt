@@ -683,6 +683,11 @@ class MusicService : MediaLibraryService() {
     private inner class Callback : MediaLibrarySession.Callback {
         /** Sovtimerns knapp (visas i bilens mediaspelare och i aviseringen) kräver ett eget sessionskommando */
         override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            // Bara betrodda: appen själv, Android Auto, bilens mediaspelare, systemet (låsskärm, aviseringar, Bluetooth),
+            // assistenten och klockan. Annars kunde vilken app som helst på telefonen bläddra i hushållets bibliotek och
+            // starta nedladdningar.
+            if (!controller.isTrusted && controller.packageName != packageName && controller.packageName !in TRUSTED_CONTROLLERS)
+                return MediaSession.ConnectionResult.reject()
             val r = super.onConnect(session, controller)
             if (!r.isAccepted) return r
             return MediaSession.ConnectionResult.accept(r.availableSessionCommands.buildUpon().add(sleepCommand).add(downloadCommand).add(stopSpokenCommand).build(), r.availablePlayerCommands)
@@ -885,6 +890,11 @@ class MusicService : MediaLibraryService() {
         private const val MUSIC = "music"
         /** Android Auto på telefonen (projicerad till bilens skärm) */
         private const val AUTO_PACKAGE = "com.google.android.projection.gearhead"
+        /** Appar som får styra och bläddra utöver appen själv och de som systemet litar på (ControllerInfo.isTrusted) */
+        private val TRUSTED_CONTROLLERS = setOf(
+            AUTO_PACKAGE, "com.android.car.media", "com.android.systemui", "com.android.bluetooth",
+            "com.google.android.carassistant", "com.google.android.googlequicksearchbox", "com.google.android.wearable.app"
+        )
         private const val CMD_SLEEP = "net.braxhn.tv.SLEEP"
         private const val CMD_DOWNLOAD = "net.braxhn.tv.DOWNLOAD"
         /** Appens meny i Fortsätt lyssna: stäng boken/avsnittet (args "key", AudioKey.of) utan att spara (stopSpoken) */
