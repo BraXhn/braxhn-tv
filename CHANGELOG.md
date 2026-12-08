@@ -1,6 +1,24 @@
 # Ändringar
 
 ## Ej utgiven
+- **Säkerhetsgenomgång.** Inloggning: enkel inloggning (OIDC) kräver kontots egen tvåstegsverifiering, och länken
+  som kopplar ett befintligt konto gäller bara i webbläsaren som påbörjade inloggningen. Byte till en
+  administratörsprofil kräver PIN eller huvudkontots lösenord. Ett godkännande med kod försvinner när godkännarens
+  inloggning tas bort. Klientens adress: ett hopp i `X-Forwarded-For` som inte går att tolka räknas aldrig som hemma,
+  gissningsspärrarna räknar påhittade hemadresser på avsändaren (även för Mitt konto, OPDS, Subsonic och `/metrics`),
+  kontospärren växer vidare efter en lång spärr, och en TOTP-kod kan inte återanvändas under Mitt konto. Det första
+  kontot kan inte skapas via Dockers vidarebefordran utan proxy, och säkerhetskontrollen varnar för sådana
+  förfrågningar. Data: exporten tar inte med Trakt-nycklar eller aviseringsnycklar, en önskan som någon annan gjort
+  visar inte vem, sökvägar i inspelningar och skanningens varningar bara för administratören, hushållets önskningar och
+  lyssningsstatistik för administratören bara hemma (eller med administration utifrån), `Cache-Control: private` på
+  filer från biblioteket, Subsonic-artistbilder kontrolleras mot biblioteksbehörigheten och senaste sökningar sparas per
+  profil. Poddar: flöden tolkas i linjär tid (ett elakt flöde kunde låsa servern), nedladdade avsnitt har ett tak
+  (50 GB, minst 5 GB ledigt) och en podd kan uppdateras en gång i minuten. Readarr-omslag hämtas med samma skydd som
+  poddar (inga interna adresser, högst 5 MB). Drift: databasen, nycklarna och säkerhetskopiorna får rättigheten 0600,
+  `entrypoint.sh` följer inga symboliska länkar när den byter ägare, reläets administratörsnyckel sparas inte i
+  webbläsaren, Windows-appen använder aldrig en libmpv utan kontrollsumma och låter bara sina egna sidor styra
+  serverlistan, Android-appens MusicService tar bara emot betrodda appar, och Pi-agenten nekar förfrågningar med fel
+  `Host` (skydd mot DNS-rebinding). Se `docs/sakerhet.md`.
 - **Raspberry Pi 4 som TV-box.** En egen avbild för minneskortet (`BraXhnTV-Pi4-<version>.img.xz`, byggs av flödet
   *Raspberry Pi-avbild* med pi-gen på Raspberry Pi OS Lite Trixie, 64 bitar) gör en Pi 4 till en TV-box: Chromium i
   kioskläge (cage) med webbappens TV-läge, TV:ns fjärrkontroll via HDMI-CEC (OK, Tillbaka, pilar, play/paus, siffror
