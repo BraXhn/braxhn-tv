@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.6 – 2026-12-09
 - **Säkerhetsgenomgång.** Inloggning: enkel inloggning (OIDC) kräver kontots egen tvåstegsverifiering, och länken
   som kopplar ett befintligt konto gäller bara i webbläsaren som påbörjade inloggningen. Byte till en
   administratörsprofil kräver PIN eller huvudkontots lösenord. Ett godkännande med kod försvinner när godkännarens
