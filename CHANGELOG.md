@@ -1,6 +1,13 @@
 # Ändringar
 
 ## Ej utgiven
+- **Windows: hörlurarnas och tangentbordets medieknappar.** Spela/paus, nästa och spola från AirPods och andra
+  Bluetooth-hörlurar, medietangenterna och Windows medieruta styr nu både webbspelaren (musik, ljudböcker, poddar och
+  filmer) och den inbyggda spelaren, även när appens fönster inte är i förgrunden. Medierutan visar titel och artist.
+  Förut lämnade appen det åt WebView2, som inte kopplar webbens Media Session till Windows. Appen registrerar sig nu
+  själv i Windows medieruta (`apps/windows/BraXhnTV/MediaControls.cs`, `Logik/MediaKeys.cs`), och skriptet i
+  serverns sidor (`Inject.cs`) berättar vad som spelas och kör knapparna. `test/windows-medieknappar.test.js` och
+  `MediaKeysTest.cs`.
 
 ## 1.5.6 – 2026-12-09
 - **Säkerhetsgenomgång.** Inloggning: enkel inloggning (OIDC) kräver kontots egen tvåstegsverifiering, och länken

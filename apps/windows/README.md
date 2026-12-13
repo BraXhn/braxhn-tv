@@ -42,8 +42,11 @@ installationsfilen den från Microsoft.
   `"DevTools": true` i `installningar.json` eller miljövariabeln `BRAXHN_DEVTOOLS=1`.
 - **Byt server, Lägg till server, Starta med Windows, Sök efter uppdatering** finns i appens meny. Ta bort en server i *Byt server* (klicka *Ta bort* två gånger).
 - **Helskärm:** **F11**, eller dubbelklicka på videon / helskärmsknappen i spelaren. **Esc** går ur helskärm.
-- **Medietangenter och Windows medieruta** (spela/paus på tangentbordet, rutan vid volymen): appen slår på Edge-motorns
-  stöd för det, så det som spelas visas där som i Edge.
+- **Medietangenter, hörlurar och Windows medieruta** (spela/paus på tangentbordet, AirPods och andra Bluetooth-hörlurar,
+  rutan vid volymen och låsskärmen): det som spelas visas i medierutan med titel och artist, och knapparna styr
+  webbspelaren och den inbyggda spelaren – även när appens fönster inte är i förgrunden, som med Spotify. Appen sköter
+  det själv (`MediaControls.cs`, reglerna i `Logik/MediaKeys.cs`); Edge-motorn i WebView2 kopplar inte webbens Media
+  Session till Windows.
 - Datorn går inte i viloläge och skärmsläckaren startar inte medan **video** spelas. Spelas bara **ljud** hålls
   datorn vaken men skärmen får släckas.
 - **Ladda ner** (filmer, export) frågar var filen ska sparas; *Hämtade filer* föreslås.
@@ -315,7 +318,7 @@ Appen är kompilerad (även som färdig exe för win-x64) och logiken för adres
 testad, men **ingenting är provat på en riktig Windows-dator**. Särskilt:
 
 - att WebView2 i en enda exe hittar sin `WebView2Loader.dll` (packas in i exe-filen),
-- medietangenterna och Windows medieruta (Edge-flaggan `HardwareMediaKeyHandling`),
+- medietangenterna, hörlurarnas knappar och Windows medieruta (`MediaControls.cs`),
 - fönstermenyn, mörk titelrad, helskärm och att fönstrets läge sparas,
 - Inno Setup-installationen och WebView2-installeraren, uppdateringsrutan och avinstallationen.
 - **Hämta och installera i Windows:** dialogrutorna, förloppet, den tysta installationen (`/SILENT … /STARTAPP`), att

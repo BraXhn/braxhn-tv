@@ -951,7 +951,34 @@ sealed partial class MainForm
 
     // ---------- viloläge: webbsidan och spelaren var för sig ----------
     string webAwake = "none";
-    void UpdateAwake() => SetAwake(player != null && playerStarted && !player.Paused ? "video" : webAwake);
+    void UpdateAwake()
+    {
+        SetAwake(player != null && playerStarted && !player.Paused ? "video" : webAwake);
+        UpdateMedia();
+    }
+
+    // ---------- Windows medieruta, medietangenterna och hörlurarnas knappar (MediaControls.cs, Logik/MediaKeys.cs) ----------
+    MediaControls? media;
+    WebMedia? webMedia; // senaste meddelandet ms från webbsidan (Inject.cs)
+
+    void UpdateMedia()
+    {
+        var p = player;
+        var started = p != null && playerStarted;
+        media?.Show(MediaKeys.Pick(started, p?.Paused ?? true, p?.Request.Title ?? "", p?.Request.NextId != null, webMedia));
+    }
+
+    void OnMediaButton(MediaButton b)
+    {
+        var p = player;
+        if (p != null && playerStarted)
+        {
+            var a = MediaKeys.NativeAction(b, p.Paused);
+            if (a != PlayerAction.None) DoAction(a);
+            return;
+        }
+        if (webMedia is { State: not "none" }) PostNative(new { t = "ms-action", a = MediaKeys.WebAction(b) });
+    }
 
     // ---------- inställningar i fönstermenyn ----------
     const uint MenuPlayer = 0x1100, MenuPassthrough = 0x1110, MenuRefresh = 0x1120, MenuMpvInfo = 0x1130, MenuMpvGet = 0x1140;

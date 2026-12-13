@@ -74,14 +74,17 @@ sealed partial class MainForm : Form
             web.Dispose();
             web = null;
             SetAwake("none");
+            webMedia = null;
+            UpdateMedia();
         }
         webKey = key;
         var folder = key == "" ? Path.Combine(AppSettings.Dir, "App") : AppSettings.ServerDir(key);
         try
         {
             Directory.CreateDirectory(folder);
-            // HardwareMediaKeyHandling: medietangenter och Windows medieruta (SMTC) från webbens Media Session
-            var opts = new CoreWebView2EnvironmentOptions("--enable-features=HardwareMediaKeyHandling,MediaSessionService");
+            // Medietangenterna och Windows medieruta sköter appen själv (MediaControls.cs) – WebView2 kopplar inte webbens
+            // Media Session dit, och Chromiums egen hantering av tangenterna får inte ta dem före appen
+            var opts = new CoreWebView2EnvironmentOptions("--disable-features=HardwareMediaKeyHandling");
             var env = await CoreWebView2Environment.CreateAsync(null, folder, opts);
             var w = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Bg };
             Controls.Add(w);
@@ -239,6 +242,7 @@ sealed partial class MainForm : Form
         switch (t)
         {
             case "media": webAwake = m?["s"]?.GetValue<string>() ?? "none"; UpdateAwake(); return;
+            case "ms": if (!local) { webMedia = MediaKeys.ParseWeb(m); UpdateMedia(); } return;
             case "f11": ToggleFullScreen(); return;
             case "esc": if (fullScreen && web?.CoreWebView2?.ContainsFullScreenElement != true) SetFullScreen(false); return;
         }
@@ -426,6 +430,8 @@ sealed partial class MainForm : Form
         Native.AppendMenu(menu, Native.MF_STRING, MenuUpdates, L.T("Sök efter uppdatering …", "Check for updates …"));
         Native.AppendMenu(menu, Native.MF_STRING, MenuAbout, L.T("Om BraXhn TV", "About BraXhn TV"));
         AddPlayerMenu(menu);
+        media = MediaControls.For(Handle);
+        if (media != null) media.Pressed += (b) => { if (!IsDisposed) BeginInvoke(() => OnMediaButton(b)); };
     }
 
     protected override void WndProc(ref Message m)
