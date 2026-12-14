@@ -135,6 +135,12 @@ Intro, eftertexter, förhandsbilder, kontots val och nästa avsnitts namn hämta
 servern som är öppen. Går det inte visas raden ändå, utan knappen och kortet. mpv:s egna reglage (OSC) och tangenter
 är avstängda, så att inget dubbleras.
 
+**Litet fönster (fortsätt bläddra):** knappen uppe till höger (bredvid inställningar), **P** eller menyn på bilden
+krymper spelaren till ett hörn nere till höger. Filmen spelar vidare medan du bläddrar i biblioteket; tangenterna och
+musen går då till sidan (utom medietangenterna). I hörnet: stäng uppe till höger, gör stor uppe till vänster och
+spela/paus i mitten; ett klick någon annanstans på bilden gör spelaren stor igen. Startar nästa avsnitt fortsätter det
+i hörnet. Fungerar också i helskärm.
+
 **Musen på bilden:** klick = spela/paus, dubbelklick = helskärm, hjulet = volym, högerklick = meny (ljudspår,
 undertexter, ljud till förstärkaren, uppdateringsfrekvens, *Använd den inbyggda spelaren*, *Om den inbyggda spelaren*,
 *Spela den här filmen i webbspelaren*, *Tillbaka*). Klick på gradienten utanför knapparna gör samma sak. Musen fångas
@@ -144,7 +150,7 @@ av ett osynligt lager över bilden, eftersom mpv:s fönster körs i en egen trå
 **Tangenter:** mellanslag eller **K** = paus, **←/→** eller **J/L** = 10 s, **↑/↓** = volym, **F** eller **F11** =
 helskärm, **Enter** = *Hoppa över intro* eller *Spela nu* när de visas (annars paus), **Esc** = bort med kortet med
 nästa avsnitt, sedan ur helskärm och sedan tillbaka, **Q** = tillbaka, **M** = ljud av, **N** = nästa avsnitt,
-**C** = panelen med ljud och undertexter, **S** = undertext av/på, **A** = byt ljudspår, **I** = mpv:s statistik,
+**C** = panelen med ljud och undertexter, **P** = litet fönster, **S** = undertext av/på, **A** = byt ljudspår, **I** = mpv:s statistik,
 **menytangenten** eller **Skift+F10** = menyn, och medietangenterna. Menyerna styrs med pilarna och Enter. En tangent
 visar raderna. Bild-i-bild finns inte än.
 

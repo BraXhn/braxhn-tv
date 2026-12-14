@@ -20,6 +20,7 @@ sealed partial class MainForm
     bool mouseLoggedWake, mouseLoggedNot; // loggen har fått sina rader om musen för den här titeln
     bool playerStarted;
     bool closingAfterPlayer;
+    bool mini; // litet fönster i hörnet medan man bläddrar (Logik/MiniPlayer.cs)
 
     /// <summary>Finns libmpv, och är den inbyggda spelaren på?</summary>
     bool NativeReady()
@@ -249,6 +250,7 @@ sealed partial class MainForm
             {
                 // Panelen tas bort först när mpv stängt sitt fönster i den
                 playerPanel = null;
+                if (mini) { mini = false; chrome?.SetMini(false); }
                 p.Gone += () => { panel?.Dispose(); };
                 if (panel != null) panel.Visible = false;
                 RemoveBar();
@@ -272,13 +274,14 @@ sealed partial class MainForm
     {
         if (playerPanel == null || playerPanel.IsDisposed)
         {
-            playerPanel = new Panel { Dock = DockStyle.Fill, BackColor = Color.Black };
+            playerPanel = new Panel { Dock = mini ? DockStyle.None : DockStyle.Fill, BackColor = Color.Black };
             Controls.Add(playerPanel);
         }
         playerPanel.Visible = true;
         playerPanel.BringToFront();
         EnsureBar(req);
-        playerPanel.Focus();
+        // Nästa avsnitt i det lilla fönstret: tangenterna stannar hos sidan man bläddrar i
+        if (mini) web?.Focus(); else playerPanel.Focus();
     }
 
     // ---------- reglagen: raderna över bilden (Spelare/Reglage.cs) och musen ----------
@@ -311,8 +314,9 @@ sealed partial class MainForm
             chrome.Clicked += OnControlClick;
             chrome.Seek += (s, final) => player?.SeekTo(s, exact: final);
             chrome.VolumeSet += (v) => { player?.SetVolume(v); if (player?.Muted == true) player.Set("mute", "no"); };
-            chrome.VideoClick += () => DoAction(PlayerAction.TogglePause);
-            chrome.VideoDoubleClick += () => DoAction(PlayerAction.Fullscreen);
+            // I det lilla fönstret gör ett klick på bilden spelaren stor igen
+            chrome.VideoClick += () => DoAction(mini ? PlayerAction.Mini : PlayerAction.TogglePause);
+            chrome.VideoDoubleClick += () => DoAction(mini ? PlayerAction.Mini : PlayerAction.Fullscreen);
             chrome.VideoWheel += (d) => DoAction(d > 0 ? PlayerAction.VolumeUp : PlayerAction.VolumeDown);
             chrome.VideoRightClick += () => ShowMenu(VideoMenu(), Cursor.Position);
             chrome.Moved += (p) => OnPlayerMouse(p);
@@ -327,8 +331,8 @@ sealed partial class MainForm
         if (mouseLayer == null || mouseLayer.IsDisposed)
         {
             mouseLayer = new MouseLayer();
-            mouseLayer.Click1 += () => DoAction(PlayerAction.TogglePause);
-            mouseLayer.DoubleClick1 += () => DoAction(PlayerAction.Fullscreen);
+            mouseLayer.Click1 += () => DoAction(mini ? PlayerAction.Mini : PlayerAction.TogglePause);
+            mouseLayer.DoubleClick1 += () => DoAction(mini ? PlayerAction.Mini : PlayerAction.Fullscreen);
             mouseLayer.Wheel += (d) => DoAction(d > 0 ? PlayerAction.VolumeUp : PlayerAction.VolumeDown);
             mouseLayer.RightClick += () => ShowMenu(VideoMenu(), Cursor.Position);
             mouseLayer.Moved += (p) => OnPlayerMouse(p);
@@ -360,18 +364,49 @@ sealed partial class MainForm
         barTimer!.Start();
     }
 
-    /// <summary>Skalan för raderna: skärmens DPI, och minst som en 1080p-tv i helskärm</summary>
-    double ChromeScale => Spelarrad.Scale(DeviceDpi, ClientSize.Height);
+    /// <summary>Skalan för raderna: skärmens DPI, och minst som en 1080p-tv i helskärm (det lilla fönstret: bara DPI)</summary>
+    double ChromeScale => mini ? DeviceDpi / 96.0 : Spelarrad.Scale(DeviceDpi, ClientSize.Height);
+
+    /// <summary>Spelarens yta på skärmen: hela fönstret, eller hörnet i det lilla fönstret</summary>
+    Rectangle PlayerArea => mini ? RectangleToScreen(MiniPlayer.Place(ClientSize, DeviceDpi / 96.0)) : RectangleToScreen(ClientRectangle);
 
     /// <summary>Muslagret täcker hela bilden; raderna ligger över det</summary>
     void LayoutPlayer()
     {
         // Spelarens panel (inte player: raderna läggs ut innan mpv har startat)
         if (chrome == null || playerPanel is not { Visible: true } || WindowState == FormWindowState.Minimized) return;
-        var r = RectangleToScreen(ClientRectangle);
+        if (mini)
+        {
+            playerPanel.Dock = DockStyle.None;
+            playerPanel.Bounds = MiniPlayer.Place(ClientSize, DeviceDpi / 96.0);
+        }
+        else playerPanel.Dock = DockStyle.Fill;
+        var r = PlayerArea;
         if (mouseLayer is { IsDisposed: false }) mouseLayer.Bounds = r;
         chrome.Layout(r, ChromeScale);
         chrome.Raise();
+    }
+
+    /// <summary>
+    /// Litet fönster i hörnet (P, knappen uppe till höger, menyn) eller stor spelare igen (P i spelaren, knappen i hörnet
+    /// eller ett klick på bilden). Filmen spelar vidare; i det lilla fönstret går tangenterna och musen till sidan.
+    /// </summary>
+    void SetMini(bool on)
+    {
+        if (player == null || on == mini || playerPanel is not { Visible: true }) return;
+        mini = on;
+        Logg.Write(on ? "spelaren: litet fönster" : "spelaren: stor igen");
+        if (openMenu?.Visible == true) openMenu.Close();
+        chrome?.SetMini(on);
+        mouseLayer?.ShowCursor();
+        LayoutPlayer();
+        playerPanel.BringToFront();
+        if (on) web?.Focus(); else playerPanel.Focus();
+        // Raderna syns en stund efter bytet
+        mouseMoved = DateTime.UtcNow;
+        barsShown = false;
+        SetBars(true);
+        BarTick();
     }
 
     void SetBars(bool show)
@@ -379,7 +414,7 @@ sealed partial class MainForm
         if (show == barsShown) return;
         barsShown = show;
         chrome?.SetShown(show);
-        if (show) mouseLayer?.ShowCursor();
+        if (show || mini) mouseLayer?.ShowCursor();
         else
         {
             // Pekaren göms över bilden (i helskärm och i fönster); den syns igen när musen rör sig inom spelaren
@@ -396,7 +431,7 @@ sealed partial class MainForm
     void OnPlayerMouse(Point p, bool fromTimer = false)
     {
         if (player == null || WindowState == FormWindowState.Minimized) return;
-        var area = RectangleToScreen(ClientRectangle);
+        var area = PlayerArea;
         var active = ActiveForm == this || ContainsFocus;
         var moved = new Size(p.X - mouseAnchor.X, p.Y - mouseAnchor.Y);
         var result = Spelarrad.MouseCheck(area, p, active, WindowAt.BelongsTo(Handle, p), moved, Spelarrad.JitterFor(ChromeScale));
@@ -438,11 +473,16 @@ sealed partial class MainForm
         SleepTick(p);
         if (playerStarted) SkipAndNext(p);
         chrome.Render();
-        // Tangenterna ska till appen: har mpv:s fönster tagit fokus läggs det tillbaka på panelen
+        // Tangenterna ska till appen: har mpv:s fönster tagit fokus läggs det tillbaka på panelen. I det lilla fönstret
+        // till sidan man bläddrar i – och bara från mpv:s fönster (webbvyns egna fönster är inte heller WinForms-fönster).
         if (ActiveForm == this && openMenu?.Visible != true)
         {
             var f = Native.GetFocus();
-            if (f != IntPtr.Zero && FromHandle(f) == null) playerPanel?.Focus();
+            if (f != IntPtr.Zero && FromHandle(f) == null)
+            {
+                if (!mini) playerPanel?.Focus();
+                else if (playerPanel != null && Native.IsChild(playerPanel.Handle, f)) web?.Focus();
+            }
         }
     }
 
@@ -629,6 +669,8 @@ sealed partial class MainForm
     {
         if (player == null) return false;
         NoteActivity(); // varje tangent, också fjärrkontrollens och mediatangenterna
+        // Det lilla fönstret: tangenterna går till sidan man bläddrar i, utom mediatangenterna
+        if (mini && !MiniPlayer.KeyForPlayer((int)(keyData & Keys.KeyCode))) return false;
         var a = PlayerUi.ForKey((int)(keyData & Keys.KeyCode), keyData.HasFlag(Keys.Shift), keyData.HasFlag(Keys.Control), keyData.HasFlag(Keys.Alt));
         if (a == PlayerAction.None) return false;
         // En tangent visar raderna (pilar, paus, Enter); volym och liknande visas i bilden i stället
@@ -671,6 +713,7 @@ sealed partial class MainForm
                 else p.TogglePause();
                 break;
             case PlayerAction.Tracks: ShowTracks(); break;
+            case PlayerAction.Mini: SetMini(!mini); break;
             case PlayerAction.Menu: ShowMenu(VideoMenu(), PointToScreen(new Point(ClientSize.Width / 2, ClientSize.Height / 2))); break;
             case PlayerAction.CycleAudio: p.Send("cycle", "audio"); p.Send("show-text", "${track-list/${current-tracks/audio/id}/lang:}  ${current-tracks/audio/title:}", "2000"); break;
             case PlayerAction.ToggleSubs:
@@ -716,6 +759,7 @@ sealed partial class MainForm
         switch (id)
         {
             case "back": ClosePlayer(); break;
+            case "mini": SetMini(!mini); break;
             case "back10": DoAction(PlayerAction.Back10); break;
             case "fwd30": player?.SeekBy(30); BarTick(); break;
             case "toggle": DoAction(PlayerAction.TogglePause); break;
@@ -915,6 +959,7 @@ sealed partial class MainForm
         m.Items.Add(Item(L.T("Använd den inbyggda spelaren", "Use the built-in player"), () => PlayerMenu(MenuPlayer), cfg.UseBuiltInPlayer));
         m.Items.Add(Item(L.T("Om den inbyggda spelaren …", "About the built-in player …"), MpvInfo));
         m.Items.Add(new ToolStripSeparator());
+        m.Items.Add(Item(mini ? L.T("Stor spelare (P)", "Large player (P)") : L.T("Litet fönster – fortsätt bläddra (P)", "Small window – keep browsing (P)"), () => SetMini(!mini)));
         m.Items.Add(Item(L.T("Spela den här filmen i webbspelaren", "Play this video in the web player"), ToWebPlayer));
         m.Items.Add(Item(L.T("Tillbaka (Q)", "Back (Q)"), () => ClosePlayer()));
         return m;

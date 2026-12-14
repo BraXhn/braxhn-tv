@@ -35,7 +35,7 @@ sealed class PlayerChrome : IDisposable
     public Func<double, (Image Sheet, Rectangle Src)?>? Preview;
 
     // ---------- händelser ----------
-    /// <summary>En knapp: back, settings, sleep, back10, toggle, fwd30, next, tracks, mute, fullscreen, timemode, skip, nextnow, nextcancel</summary>
+    /// <summary>En knapp: back, mini, settings, sleep, back10, toggle, fwd30, next, tracks, mute, fullscreen, timemode, skip, nextnow, nextcancel</summary>
     public event Action<string, Point>? Clicked;
     /// <summary>Tidslinjen: position i sekunder; final = musknappen släpptes</summary>
     public event Action<double, bool>? Seek;
@@ -90,6 +90,9 @@ sealed class PlayerChrome : IDisposable
     /// <summary>Musen är över en knapp eller tidslinjen (då ligger raderna kvar)</summary>
     public bool PointerOnControl => shown && (hoverTop != null || hoverBottom != null);
     public bool Shown => shown;
+    /// <summary>Det lilla fönstret i hörnet (SetMini): bara stäng, gör stor och spela/paus över bilden</summary>
+    public bool Mini => mini;
+    bool mini;
 
     // ---------- mus ----------
     void Wire(LayerWindow w, Func<List<Hit>> hits, Action<string?> setHover, Func<string?> getHover)
@@ -223,6 +226,19 @@ sealed class PlayerChrome : IDisposable
         }
     }
 
+    /// <summary>Litet fönster i hörnet eller stor spelare. Raderna nere och hörnet (intro, nästa avsnitt) göms i det lilla.</summary>
+    public void SetMini(bool on)
+    {
+        if (on == mini) return;
+        mini = on;
+        foreach (var w in new[] { top, bottom, corner, center }) tip.Hide(w);
+        hoverTop = hoverBottom = hoverCorner = null;
+        draggingTime = draggingVolume = volumeOpen = false;
+        if (on) { if (!bottom.IsDisposed) bottom.Hide(); if (!corner.IsDisposed) corner.Hide(); if (!center.IsDisposed) center.Hide(); flashTimer.Stop(); }
+        else if (visible && shown) { bottom.SetAlpha((byte)Math.Round(255 * fadeLevel)); EnsureShown(bottom); }
+        Render();
+    }
+
     /// <summary>Visar reglagen (när spelaren startar) eller döljer allt (när den stängs)</summary>
     public void SetVisible(bool on)
     {
@@ -243,7 +259,7 @@ sealed class PlayerChrome : IDisposable
 
     void EnsureShown(LayerWindow w)
     {
-        if (w.IsDisposed || w.Visible || !visible) return;
+        if (w.IsDisposed || w.Visible || !visible || mini && w != top) return;
         w.Show(owner);
         Raise();
     }
@@ -261,7 +277,7 @@ sealed class PlayerChrome : IDisposable
     /// <summary>Stor paus- eller spela-ikon i mitten som tonar bort</summary>
     public void Flash(bool paused)
     {
-        if (!visible || video.Width <= 0) return;
+        if (!visible || mini || video.Width <= 0) return;
         flashPaused = paused;
         flashStart = DateTime.UtcNow;
         var d = (int)(112 * s);
@@ -294,6 +310,7 @@ sealed class PlayerChrome : IDisposable
     public void Render()
     {
         if (!visible || video.Width <= 0 || video.Height <= 0 || fonts == null) return;
+        if (mini) { if (top.Visible || shown) RenderMini(); return; }
         if (top.Visible || shown) RenderTop();
         if (bottom.Visible || shown) RenderBottom();
         RenderCorner();
@@ -321,7 +338,11 @@ sealed class PlayerChrome : IDisposable
             hits.Add(new Hit("settings", settings, L.T("Inställningar: undertextstorlek och -tid, hastighet, sovtimer", "Settings: subtitle size and timing, speed, sleep timer")));
             HoverCircle(g, settings, hoverTop == "settings");
             Glyph(g, GlyphSettings, f.Icon, settings, Text1);
-            var right = settings.X - S(6);
+            var small = new Rectangle(settings.X - S(4) - btn, S(18), btn, btn);
+            hits.Add(new Hit("mini", small, L.T("Litet fönster – fortsätt bläddra (P)", "Small window – keep browsing (P)")));
+            HoverCircle(g, small, hoverTop == "mini");
+            MiniIcon(g, small);
+            var right = small.X - S(6);
             if (SleepLabel.Length > 0)
             {
                 var tw = (int)Math.Ceiling(g.MeasureString(SleepLabel, f.Small).Width);
@@ -341,6 +362,47 @@ sealed class PlayerChrome : IDisposable
                 TextAt(g, Subtitle, f.Sub, new RectangleF(tx, S(46), tw2, S(24)), Text2, StringAlignment.Near, shadow: true);
             }
             else TextAt(g, Title, f.Title, new RectangleF(tx, S(18), tw2, btn), Text1, StringAlignment.Near, shadow: true);
+        }
+        topHits = hits;
+        top.Present(video.Location);
+    }
+
+    /// <summary>
+    /// Det lilla fönstret: allt i ett lager över hela bilden – mörk ton (så att klick på bilden hamnar här och gör
+    /// spelaren stor), "Gör stor" uppe till vänster, Stäng uppe till höger, spela/paus i mitten och en tunn tidslinje.
+    /// </summary>
+    void RenderMini()
+    {
+        var w = video.Width; var h = video.Height;
+        var hits = new List<Hit>();
+        using (var g = top.Begin(new Size(w, h)))
+        {
+            using (var b = new SolidBrush(Color.FromArgb(0x48, 0, 0, 0))) g.FillRectangle(b, 0, 0, w, h);
+            Gradient(g, new Rectangle(0, 0, w, Math.Min(h, S(64))), top: true, 0.6f);
+            var btn = Math.Min(S(40), h / 3);
+            var pad = S(6);
+            var big = new Rectangle(pad, pad, btn, btn);
+            hits.Add(new Hit("mini", big, L.T("Stor spelare (P)", "Large player (P)")));
+            HoverCircle(g, big, hoverTop == "mini");
+            Glyph(g, GlyphFull, fonts!.SmallIcon, big, Text1);
+            var close = new Rectangle(w - pad - btn, pad, btn, btn);
+            hits.Add(new Hit("back", close, L.T("Stäng (Q)", "Close (Q)")));
+            HoverCircle(g, close, hoverTop == "back");
+            CloseIcon(g, close);
+            var d = Math.Min(S(52), h / 2);
+            var play = new Rectangle((w - d) / 2, (h - d) / 2, d, d);
+            hits.Add(new Hit("toggle", play, Paused ? L.T("Spela", "Play") : L.T("Paus", "Pause")));
+            using (var b = new SolidBrush(hoverTop == "toggle" ? Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF) : Color.FromArgb(0x38, 0xFF, 0xFF, 0xFF))) g.FillEllipse(b, play);
+            var ir = new RectangleF(play.X + d * 0.3f, play.Y + d * 0.3f, d * 0.4f, d * 0.4f);
+            if (Paused) PlayIcon(g, ir, Text1); else PauseIcon(g, ir, Text1);
+            // Tidslinjen längst ner (bara att se, ingen spolning i det lilla fönstret)
+            if (Duration > 0)
+            {
+                var th = Math.Max(2, S(3));
+                using (var b = new SolidBrush(Color.FromArgb(0x55, 0xFF, 0xFF, 0xFF))) g.FillRectangle(b, 0, h - th, w, th);
+                var px = PlayerUi.PositionX(Position, 0, w, Duration);
+                using (var b = new SolidBrush(Accent)) g.FillRectangle(b, 0, h - th, Math.Max(0, px), th);
+            }
         }
         topHits = hits;
         top.Present(video.Location);
@@ -628,6 +690,26 @@ sealed class PlayerChrome : IDisposable
                 ? new[] { new PointF(tipX - a, tipY), new PointF(tipX + a * 0.35f, tipY - a * 0.8f), new PointF(tipX + a * 0.35f, tipY + a * 0.8f) }
                 : new[] { new PointF(tipX + a, tipY), new PointF(tipX - a * 0.35f, tipY - a * 0.8f), new PointF(tipX - a * 0.35f, tipY + a * 0.8f) });
         TextAt(g, secs, fonts!.Tiny, new RectangleF(c.X - S(4), c.Y + S(1), c.Width + S(8), c.Height), Text1, StringAlignment.Center);
+    }
+
+    /// <summary>Litet fönster: en ram med en liten fylld ruta nere till höger</summary>
+    void MiniIcon(Graphics g, Rectangle r)
+    {
+        using var pen = new Pen(Text1, Math.Max(1.6f, S(2))) { LineJoin = LineJoin.Round };
+        var w = r.Width * 0.5f; var h = r.Height * 0.38f;
+        var box = new RectangleF(r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h);
+        using (var p = RoundF(box, S(2))) g.DrawPath(pen, p);
+        using var b = new SolidBrush(Text1);
+        g.FillRectangle(b, box.X + w * 0.5f, box.Y + h * 0.48f, w * 0.38f, h * 0.36f);
+    }
+
+    /// <summary>Stäng: ett kryss</summary>
+    void CloseIcon(Graphics g, Rectangle r)
+    {
+        using var pen = new Pen(Text1, Math.Max(1.8f, S(2.2))) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        var cx = r.X + r.Width / 2f; var cy = r.Y + r.Height / 2f; var a = r.Width * 0.18f;
+        g.DrawLine(pen, cx - a, cy - a, cx + a, cy + a);
+        g.DrawLine(pen, cx - a, cy + a, cx + a, cy - a);
     }
 
     /// <summary>Tillbakapil: ← (en linje med en vinkel)</summary>

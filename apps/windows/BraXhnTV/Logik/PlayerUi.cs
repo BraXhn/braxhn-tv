@@ -13,6 +13,8 @@ public enum PlayerAction
     Tracks,
     /// <summary>Menytangenten (eller Skift+F10): samma meny som högerklick på bilden</summary>
     Menu,
+    /// <summary>P: litet fönster i hörnet (fortsätt bläddra) eller tillbaka till stor spelare (Logik/MiniPlayer.cs)</summary>
+    Mini,
 }
 
 /// <summary>
@@ -80,6 +82,7 @@ public static class PlayerUi
             VkMediaStop => PlayerAction.Stop,
             VkReturn => PlayerAction.Confirm,
             'C' => PlayerAction.Tracks,
+            'P' => PlayerAction.Mini,
             VkApps => PlayerAction.Menu,
             _ => PlayerAction.None,
         };
