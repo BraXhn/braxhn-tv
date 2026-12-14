@@ -1,6 +1,9 @@
 # Ändringar
 
 ## Ej utgiven
+- **Windows-appen: litet fönster för den inbyggda spelaren.** Knappen uppe till höger i spelaren (eller **P**) krymper
+  filmen till ett hörn nere till höger, så att du kan bläddra i biblioteket medan den spelar. Klicka på bilden eller
+  på knappen i hörnet för att göra den stor igen.
 
 ## 1.5.6 – 2026-12-09
 - **Säkerhetsgenomgång.** Inloggning: enkel inloggning (OIDC) kräver kontots egen tvåstegsverifiering, och länken
