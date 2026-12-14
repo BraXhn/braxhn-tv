@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.7 – 2026-12-14
 - **Windows: hörlurarnas och tangentbordets medieknappar.** Spela/paus, nästa och spola från AirPods och andra
   Bluetooth-hörlurar, medietangenterna och Windows medieruta styr nu både webbspelaren (musik, ljudböcker, poddar och
   filmer) och den inbyggda spelaren, även när appens fönster inte är i förgrunden. Medierutan visar titel och artist.
