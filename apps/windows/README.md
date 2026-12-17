@@ -35,6 +35,14 @@ installationsfilen den från Microsoft.
   `https://`, en IP-adress eller ett namn i hemnätet blir `http://…:8420` (samma regler som de andra apparna). Sedan
   loggar du in som vanligt i webbappen; inloggningen sparas till nästa gång.
 - **En server:** den öppnas direkt. **Flera:** appen frågar vilken vid start.
+- **Hemma:** är servern sparad med en publik adress (din domän eller BraXhn Relay) räknar servern allt som *utanför
+  hemmet*, även när datorn står hemma, och filmerna omkodas. Appen märker därför när datorn är på hemnätet och öppnar
+  serverns hemadress i stället (samma inloggning och samma sida, utan att du gör något). Då spelas filmerna orörda,
+  oftast i den inbyggda spelaren. Lämnar datorn hemmet går appen tillbaka till den sparade adressen. Hemadressen
+  bevisas först: den ska svara med serverns id och ett prov som bara servern kan räkna ut (`Logik/HomePick.cs`,
+  `MainForm.Hemma.cs`, samma regler som iPhone- och Android-appen). Servern måste känna till sin hemadress: ange den
+  under **Administration → BraXhn Relay → Hemadress** (t.ex. `http://192.168.1.10:8420`) om den inte redan står där.
+  Stängs av i appens meny (*Hemma: använd serverns hemadress*).
 - **Appens meny:** högerklicka i fönstret (där webbappen inte har en egen meny) – *Ladda om, Byt server, Lägg till
   server*, den inbyggda spelarens val, *Starta med Windows, Sök efter uppdatering, Om BraXhn TV*. Samma meny finns
   på titelraden (högerklick eller **Alt + mellanslag**). I textfält ger högerklick klipp ut/kopiera/klistra in.

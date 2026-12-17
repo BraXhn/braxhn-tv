@@ -24,6 +24,8 @@ public sealed class AppSettings
     public string? SkipVersion { get; set; }
     /// <summary>Den inbyggda spelaren (mpv) spelar filmer som servern kan skicka orörda (på som standard)</summary>
     public bool UseBuiltInPlayer { get; set; } = true;
+    /// <summary>Hemma: öppna serverns hemadress i stället för den publika, så att filmerna spelas orörda (MainForm.Hemma.cs)</summary>
+    public bool HomeAddress { get; set; } = true;
     /// <summary>Ljud orört till förstärkaren (bitström: AC3, E-AC3, DTS, TrueHD)</summary>
     public bool Passthrough { get; set; }
     /// <summary>Byt skärmens uppdateringsfrekvens efter filmen</summary>

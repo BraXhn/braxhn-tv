@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **Windows-appen spelar orört hemma.** Appen var sparad med serverns publika adress och räknades därför alltid som
+  utanför hemmet – även hemma – så filmerna omkodades (HEVC, HDR→SDR) och startade långsamt eller hackade. Nu märker
+  appen när datorn är på hemnätet och öppnar serverns hemadress (bevisad med serverns id och ett prov, samma regler
+  som iPhone- och Android-appen); filmerna spelas då orörda, oftast i den inbyggda spelaren. Servern behöver känna till
+  sin hemadress (Administration → BraXhn Relay → Hemadress). Kan stängas av i appens meny.
 
 ## 1.5.7 – 2026-12-14
 - **Windows: hörlurarnas och tangentbordets medieknappar.** Spela/paus, nästa och spola från AirPods och andra

@@ -27,7 +27,7 @@ sealed partial class MainForm : Form
     string awake = "none";
 
     // Fönstermenyn
-    const uint MenuServers = 0x1000, MenuAdd = 0x1010, MenuAutostart = 0x1020, MenuUpdates = 0x1030, MenuAbout = 0x1040, MenuReload = 0x1050;
+    const uint MenuServers = 0x1000, MenuAdd = 0x1010, MenuAutostart = 0x1020, MenuUpdates = 0x1030, MenuAbout = 0x1040, MenuReload = 0x1050, MenuHome = 0x1060;
 
     public MainForm(bool autostart)
     {
@@ -138,6 +138,7 @@ sealed partial class MainForm : Form
     async Task OpenServer(ServerEntry sv, string? url = null)
     {
         current = sv;
+        homeOrigin = null; homeTried = DateTime.MinValue; // hemadressen provas igen när sidan laddats
         cfg.LastServer = sv.Id;
         cfg.Save();
         var core = await EnsureWeb(sv.Id);
@@ -275,20 +276,30 @@ sealed partial class MainForm : Form
         }
         // En länk till en annan webbplats som användaren klickar på öppnas i webbläsaren. Omdirigeringar (till exempel
         // enkel inloggning hos en annan leverantör) stannar i appen.
-        if (current != null && !Address.SameOrigin(uri, current.Url) && e.IsUserInitiated && !e.IsRedirected)
+        if (current != null && !IsServerUri(uri) && e.IsUserInitiated && !e.IsRedirected)
         {
             e.Cancel = true;
             AppInfo.OpenExternal(uri);
             return;
         }
-        if (current != null && Address.SameOrigin(uri, current.Url)) lastUrl = uri;
+        // Senaste sidan, alltid med den sparade adressen (på hemadressen samma sida där), så att Försök igen fungerar utanför hemmet
+        if (current != null && IsServerUri(uri) && !uri.Contains("#/login/home/", StringComparison.Ordinal)) lastUrl = Address.SameOrigin(uri, current.Url) ? uri : HomePick.Rebase(uri, current.Url);
     }
 
     async void OnNavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e)
     {
         // Serverns sida laddades: är servern ny nog för den inbyggda spelaren? (MainForm.Spelare.cs)
-        if (e.IsSuccess && current != null && web?.CoreWebView2 != null && Address.SameOrigin(web.CoreWebView2.Source, current.Url)) { await CheckServerAsync(current); return; }
+        // Och står datorn hemma: serverns hemadress i stället för den publika (MainForm.Hemma.cs)
+        if (e.IsSuccess && current != null && web?.CoreWebView2 != null && IsServerUri(web.CoreWebView2.Source))
+        {
+            var sv = current;
+            await CheckServerAsync(sv);
+            await HomeCheckAsync("sidan laddades");
+            return;
+        }
         if (e.IsSuccess || current == null) return;
+        // Hemadressen nås inte (datorn är inte hemma längre): tillbaka till den sparade adressen
+        if (homeOrigin != null && web?.CoreWebView2 != null && Address.SameOrigin(web.CoreWebView2.Source, homeOrigin)) { LeaveHome("hemadressen gick inte att öppna"); return; }
         // Servern nås inte: visa felsidan. (Fel som servern själv svarar med, t.ex. 404, visar webbappen.)
         if (e.WebErrorStatus is CoreWebView2WebErrorStatus.CannotConnect or CoreWebView2WebErrorStatus.HostNameNotResolved
             or CoreWebView2WebErrorStatus.Timeout or CoreWebView2WebErrorStatus.ServerUnreachable or CoreWebView2WebErrorStatus.Disconnected
@@ -300,7 +311,7 @@ sealed partial class MainForm : Form
     {
         e.Handled = true;
         // Sidor hos samma server öppnas i fönstret, allt annat i standardwebbläsaren
-        if (current != null && Address.SameOrigin(e.Uri, current.Url)) web?.CoreWebView2?.Navigate(e.Uri);
+        if (IsServerUri(e.Uri)) web?.CoreWebView2?.Navigate(e.Uri);
         else AppInfo.OpenExternal(e.Uri);
     }
 
@@ -426,6 +437,7 @@ sealed partial class MainForm : Form
         Native.AppendMenu(menu, Native.MF_STRING, MenuAdd, L.T("Lägg till server …", "Add server …"));
         Native.AppendMenu(menu, Native.MF_STRING, MenuReload, L.T("Ladda om", "Reload"));
         Native.AppendMenu(menu, Native.MF_SEPARATOR, 0, null);
+        Native.AppendMenu(menu, Native.MF_STRING | (cfg.HomeAddress ? Native.MF_CHECKED : 0), MenuHome, HomeMenuText);
         Native.AppendMenu(menu, Native.MF_STRING | (Autostart ? Native.MF_CHECKED : 0), MenuAutostart, L.T("Starta med Windows", "Start with Windows"));
         Native.AppendMenu(menu, Native.MF_STRING, MenuUpdates, L.T("Sök efter uppdatering …", "Check for updates …"));
         Native.AppendMenu(menu, Native.MF_STRING, MenuAbout, L.T("Om BraXhn TV", "About BraXhn TV"));
@@ -449,6 +461,12 @@ sealed partial class MainForm : Form
             case MenuServers: _ = ShowLocal(cfg.Servers.Count == 0 ? "add" : "pick"); return true;
             case MenuAdd: _ = ShowLocal("add"); return true;
             case MenuReload: web?.CoreWebView2?.Reload(); return true;
+            case MenuHome:
+                cfg.HomeAddress = !cfg.HomeAddress; cfg.Save();
+                Native.CheckMenuItem(Native.GetSystemMenu(Handle, false), MenuHome, Native.MF_BYCOMMAND | (cfg.HomeAddress ? Native.MF_CHECKED : Native.MF_UNCHECKED));
+                Logg.Write("hemma: " + (cfg.HomeAddress ? "på" : "av"));
+                if (!cfg.HomeAddress) LeaveHome("avstängt i menyn"); else { homeTried = homeLost = DateTime.MinValue; _ = HomeCheckAsync("påslaget i menyn"); }
+                return true;
             case MenuAutostart:
                 Autostart = !Autostart;
                 Native.CheckMenuItem(Native.GetSystemMenu(Handle, false), MenuAutostart, Native.MF_BYCOMMAND | (Autostart ? Native.MF_CHECKED : Native.MF_UNCHECKED));
@@ -493,6 +511,7 @@ sealed partial class MainForm : Form
         Sep();
         AddPlayerItems(Add);
         Sep();
+        Add(MenuHome, HomeMenuText, cfg.HomeAddress);
         Add(MenuAutostart, L.T("Starta med Windows", "Start with Windows"), Autostart);
         Add(MenuUpdates, L.T("Sök efter uppdatering …", "Check for updates …"));
         Add(MenuAbout, L.T("Om BraXhn TV", "About BraXhn TV"));

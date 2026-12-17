@@ -91,7 +91,7 @@ sealed partial class MainForm
         catch { Logg.Write("native-play: konstigt meddelande"); PostNative(new { t = "native-failed", id = m?["id"]?.GetValue<long>() ?? 0 }); return; }
         Logg.Write($"native-play: titel {req.Id}, start {req.Start:0}");
         // Bara strömmar från servern som är öppen (länken innehåller en token som bara gäller den här titeln)
-        if (current == null || !Address.SameOrigin(req.Url, current.Url) || req.Subs.Any(s => s.Url != null && !Address.SameOrigin(s.Url, current.Url)))
+        if (current == null || !IsServerUri(req.Url) || req.Subs.Any(s => s.Url != null && !IsServerUri(s.Url)))
         {
             PostNative(new { t = "native-failed", id = req.Id });
             return;
@@ -619,8 +619,10 @@ sealed partial class MainForm
         if (serverHttp != null) return serverHttp;
         var core = web?.CoreWebView2;
         if (core == null || current == null) return null;
-        var cookies = await core.CookieManager.GetCookiesAsync(current.Url);
-        var http = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { BaseAddress = new Uri(current.Url), Timeout = TimeSpan.FromSeconds(15) };
+        // Adressen som webbvyn använder (hemadressen när datorn är hemma, MainForm.Hemma.cs) och dess kakor
+        var origin = ServerOrigin;
+        var cookies = await core.CookieManager.GetCookiesAsync(origin);
+        var http = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { BaseAddress = new Uri(origin), Timeout = TimeSpan.FromSeconds(15) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("BraXhnTV-Windows/" + AppInfo.Version);
         if (cookies.Count > 0) http.DefaultRequestHeaders.Add("Cookie", string.Join("; ", cookies.Select(c => c.Name + "=" + c.Value)));
         return serverHttp = http;
@@ -1090,6 +1092,7 @@ sealed partial class MainForm
     protected override void OnActivated(EventArgs e)
     {
         base.OnActivated(e);
+        _ = HomeCheckAsync("fönstret aktiverades"); // hemma eller inte (MainForm.Hemma.cs)
         if (current == null || DateTime.UtcNow - serverChecked < TimeSpan.FromMinutes(30) || !serverVersions.ContainsKey(current.Id)) return;
         serverVersions.Remove(current.Id);
         _ = CheckServerAsync(current);
