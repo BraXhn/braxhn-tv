@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.8 – 2026-12-17
 - **Windows-appen spelar orört hemma.** Appen var sparad med serverns publika adress och räknades därför alltid som
   utanför hemmet – även hemma – så filmerna omkodades (HEVC, HDR→SDR) och startade långsamt eller hackade. Nu märker
   appen när datorn är på hemnätet och öppnar serverns hemadress (bevisad med serverns id och ett prov, samma regler
