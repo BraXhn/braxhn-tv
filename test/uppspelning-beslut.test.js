@@ -10,8 +10,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-beslut-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-beslut-');
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const st = await import('../server/stream.js');
 const { REASONS, reason } = await import('../server/reasons.js');
