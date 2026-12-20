@@ -2,7 +2,7 @@
 // Tiden räknas på dagen den spelades (lokal tid, TZ), bara en gång per verklig sekund, med tak per post och dag.
 // Körs i samma process (servern startas på en slumpad port); kräver inte ffmpeg.
 process.env.TZ = 'Europe/Stockholm'; // som i Dockerfile – före all datumhantering
-import { test, after } from 'node:test';
+import { test, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -164,9 +164,19 @@ test('ljud räknas bara när regeln gäller ljud; vuxen profil utan skärmtid l�
 });
 
 // ---------------- HTTP ----------------
+// Proven nedan ligger upp till 200 minuter bakåt och ska räknas på dagens skärmtid. Strax efter midnatt hamnar de på
+// igår, så klockan ställs då på dagens förmiddag (Date, även i servern som körs i samma process).
+function dayClock(t) {
+  const d = new Date(), since = d.getHours() * 60 + d.getMinutes();
+  if (since >= 240) return;
+  d.setHours(11, 0, 0, 0);
+  mock.timers.enable({ apis: ['Date'], now: d.getTime() });
+  t.after(() => mock.timers.reset());
+}
 const ago = (min) => Math.floor(Date.now() / 1000) - min * 60;
 
-test('POST /api/screentime/offline: svaret har statusen i samma form som screenTime i framstegssvaret', async () => {
+test('POST /api/screentime/offline: svaret har statusen i samma form som screenTime i framstegssvaret', async (t) => {
+  dayClock(t);
   screen.setRules(KID, { daily: 120 });
   const before = (await req(KID, '/api/screentime')).data;
   const r = await req(KID, '/api/screentime/offline', { method: 'POST', body: { device: 'tel-1', entries: [{ id: 'f1', at: ago(40), seconds: 900 }] } });
@@ -186,7 +196,8 @@ test('POST /api/screentime/offline: svaret har statusen i samma form som screenT
   screen.setRules(KID, { daily: 120 });
 });
 
-test('POST /api/screentime/offline: behörighet – inloggning krävs, ingen kan lämna in åt någon annan, vuxen utan skärmtid', async () => {
+test('POST /api/screentime/offline: behörighet – inloggning krävs, ingen kan lämna in åt någon annan, vuxen utan skärmtid', async (t) => {
+  dayClock(t);
   screen.setRules(SIB, { daily: 120 });
   assert.equal((await req(null, '/api/screentime/offline', { method: 'POST', body: { entries: [] } })).status, 401);
   const sib0 = screen.status(SIB).used, kid0 = screen.status(KID).used;
