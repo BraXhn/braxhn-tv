@@ -1,6 +1,118 @@
 # Ändringar
 
 ## Ej utgiven
+- **Hela projektet genomtestat med testbottar.** 59 av 61 bekräftade fel är rättade. Viktigast: hemma via domänen,
+  tunneln eller reläet blir det nu full kvalitet utan onödig omkodning, och ett barnkonto kan inte längre skapa en
+  profil utan åldersgräns.
+
+### Säkerhet och API
+- Ett barnkonto (till exempel från en inbjudan med åldersgräns) kan inte längre skapa en profil utan åldersgräns för
+  att se filmer för äldre. Profilerna får aldrig högre gräns än kontot, och befintliga profiler rättas när servern
+  startar.
+- För stora förfrågningar får appar och webbläsare inte längre att hänga i flera sekunder.
+- Hälsokontrollen svarar "För stor förfrågan" i stället för "Internt fel".
+- Felaktiga värden (till exempel ett namn som inte är text) ger ett begripligt fel i stället för "Internt fel", och
+  inget konto eller ingen nyckel får namnet "[object Object]".
+- Barnprofiler ser rätt antal titlar i biblioteken.
+- Att ta bort en användare eller utloggad enhet som inte finns ger nu "Finns inte" och skrivs inte i loggen.
+- Felsvar för ogiltiga adresser och saknade bilder har nu en text.
+
+### Uppspelning
+- Hemma via domänen, tunneln eller reläet blir det nu full kvalitet. När Windows-appen hemma når serverns hemadress,
+  eller webbens Öppna hemadressen används hemma, lär sig servern hemmets publika adress. Uppspelning därifrån (även
+  webben och PWA:n) räknas då som hemma för kvaliteten, så filmer omkodas inte längre i onödan. Det gäller bara
+  kvaliteten och aldrig inloggning eller administration. Adresserna och när de senast bevisades syns under
+  Administration → Hemadressen, där de kan glömmas. De glöms av sig själva efter 14 dagar.
+- Via VPN (med "räkna VPN-nätet som hemma") och betrodda nät spelas filmer nu i hemmets kvalitet, som administrationen
+  redan räknade dem.
+- Windows-appen och Pi-skärmen spelar nu AVI, MPEG, TS, WMV och FLV direkt utan omkodning. Windows-appen spelar också
+  H.264 i 10 bitar direkt.
+- Tydligare skäl i spelaren: "uppkopplingen räcker inte för originalfilen" och "bithastigheten sänks till nivån för
+  1080p", i stället för "formatet stöds inte direkt".
+- Undertexter utan språk heter "Okänt språk" i stället för "Root".
+- Flera omkodade uppspelningar på samma konto stoppar inte längre varandra så att alla får fel. Går kontot över sin
+  gräns får bara den nya uppspelningen ett begripligt fel.
+- Upprepade uppspelningsstarter startar inte en mängd omkodningar, och oanvända omkodningsmappar tas bort direkt.
+- Omkodningar stoppas när servern stannar, även om den kraschar.
+- Mindre rättning: en felaktig byteförfrågan (Range) ger hela filen i stället för ett fel.
+
+### Webben
+- Smarta spellistor: fält, villkor och sortering visas på engelska när profilen är på engelska.
+- Webben på engelska: '1 book', 'Movie', 'Code', 'Choose the right movie' och 'file' i stället för svenska ord.
+- Det lilla videofönstret på mobilen har nu en knapp för att förstora spelaren igen. Ett tryck på titeln förstorar
+  också.
+- Musikspelaren längst ner är en egen del av sidan för skärmläsare ("Musikspelare").
+- Fel bok? och Fel artist? visar felet på engelska när profilen är på engelska, till exempel "Search failed: … too
+  many requests – paused". Det gäller också senaste felet för musikmetadata i Administration.
+- TV-guiden utan kanaler visar "Inga kanaler ännu" med en knapp till Administration. Det första klockslaget klipps
+  inte längre.
+- Årssammanfattningen visar samma bild som biblioteket för filmer utan affisch.
+- "Vem tittar?" visar inte längre förra profilens musikspelare. Kön visas när du har valt profil.
+- När du skapar det första kontot säger rubriken och flikens titel "Skapa administratörskonto".
+
+### Bibliotek
+- Ljudböcker: en bok som redan är dold räknas inte längre i skyddet mot att många böcker tas bort på en gång. Förut
+  kunde en omdöpt bok synas två gånger.
+- Ljudböcker och e-böcker: döper du om en bokmapp eller en e-boksfil följer läsposition, lyssnarposition och bokmärken
+  med (om ingen annan bok som saknas har samma storlek).
+- Musik: samlingsskivor (compilation-taggen) utan albumartist blir ett album av "Various Artists". En låt med "feat."
+  eller en annan artist i samma mapp och med samma albumtitel hamnar i samma album, i stället för att albumet delas
+  upp.
+- Musik: döper du om en låtfil följer betyg, bokmärken från musikappar och låttext med, precis som favoriter och
+  spellistor.
+- DLNA: videoklipp i fotobiblioteket går inte längre att nå via DLNA.
+- Två serier med samma namn går att skilja åt: året visas på seriekortet och i DLNA, till exempel "Doctor Who (2005)".
+- Poddar: avsnitt utan guid, eller där guid tagits bort ur flödet, blir inte längre dubbletter när ljudadressen
+  ändras.
+- Serier: döper du om en fil så att avsnittets namn finns i filnamnet, ersätter det namnet "Avsnitt 2" om avsnittet
+  inte fått något annat namn.
+- NFO: tar du bort en NFO-fil försvinner också dess år, handling och genre. Åldersgränsen ligger kvar.
+- Foton: en fil som inte är en bild (till exempel en trasig kopia som heter .jpg) visas inte längre som en tom grå
+  ruta. Skanningen varnar för den i stället.
+
+### Drift och administration
+- Kopian av databasen som sparas före en uppgradering kan nu bara läsas av servern. Förut kunde alla som kom åt
+  appdata-mappen läsa den. Äldre kopior rättas vid nästa start.
+- Nödsidan visar säkerhetskopiornas tid i svensk tid i stället för UTC.
+- En METRICS_TOKEN som är kortare än 8 tecken (eller har mellanslag) fungerade aldrig, och inget sa det. Nu varnar
+  loggen, Drift och säkerhetskontrollen.
+- Inställningar: ett felskrivet skanningsintervall (till exempel -5 eller "abc") stängde tyst av den automatiska
+  skanningen. Nu får du ett besked och inget ändras. Samma sak för språk som inte finns i listan.
+- Live-TV: lokala M3U- och XMLTV-filer fungerar nu också när konfigurationsmappen inte är /config.
+- Unraid-mallarna låser inte längre "x264-preset" och "Max omkodningar". Tomt betyder automatiskt: superfast för 4K
+  och ett tak som passar processorn. Hårdvaruomkodning kan väljas som auto. Har du redan installerat från mallen
+  ligger de gamla värdena kvar. Töm fälten om du vill ha de automatiska.
+- Reläets beskrivning sa att rättning av metadata alltid kräver tvåstegsverifiering. Det gör det bara om du slagit på
+  det. Texten är rättad, och CURATE_ANYWHERE och CURATE_REQUIRE_2FA står nu i listan över miljövariabler.
+- Blev en säkerhetskopia inte återställd för att filen var trasig syns det nu i säkerhetskontrollen och under
+  Statistik → Säkerhetskopior. Förut stod det bara i loggen. Gamla rester efter återställningar städas bort.
+- Diagnostikpaketet tar inte längre med dina egna domännamn, Trakt-klient-id, länkar eller mappnamn (om du inte
+  kryssat i mappnamn). Domänen döljs också i loggen.
+- Felmeddelanden på enkel svenska: en kanal som inte går att starta säger till exempel att den inte finns hos
+  leverantören (404) och vad du kan göra. En mapp för extern säkerhetskopia som inte går att skriva i förklaras utan
+  teknisk text. Notisadressen säger att både http:// och https:// fungerar.
+- Inspelningar: efter en omstart fortsätter inspelningarna som pågick, i stället för att en bokning som väntade (ofta
+  på en trasig kanal) tar tunern. En trasig kanal släpper tunern mellan försöken. Misslyckas en inspelning står det
+  varför, i stället för "tom fil".
+
+### Apparna
+- Windows-appen: byter till serverns hemadress direkt efter inloggningen och stannar på sidan du hade öppen, i stället
+  för att hamna på startsidan. Är du redan inloggad där med samma profil behövs ingen ny engångskod.
+- Windows-appen: när nätet ändras slutar appen använda hemadressen direkt, tills servern visat att det verkligen är
+  den. Annars går appen tillbaka till den vanliga adressen.
+- Expo-appen: provar bara adresser i hemnätet, aldrig telefonen själv eller en publik adress utan https (samma regler
+  som de andra apparna).
+- Administration: säger tydligt när servern körs i Docker och inte känner sin adress på hemnätet, och vad du ska
+  skriva in (t.ex. http://192.168.1.10:8420). Säkerhetskontrollen varnar också. Unraid-mallen har ett nytt valfritt
+  fält: Hemadress.
+
+### Testsviten
+- Testsviten är stabilare: testet för ändrad NFO och bildfärg och testet för snabbstart av musik kunde fallera när
+  datorn var hårt belastad. Nu gör de det inte längre.
+- Syntaxkontrollen (npm run verify) kontrollerar nu också Pi-agentens inställningssida och alla stilmallar, inte bara
+  webbens.
+- Testerna städar efter sig och lämnar inga tillfälliga mappar kvar i /tmp. Sätt BXTV_KEEP_TMP=1 om du vill behålla
+  dem för felsökning.
 
 ## 1.5.8 – 2026-12-17
 - **Windows-appen spelar orört hemma.** Appen var sparad med serverns publika adress och räknades därför alltid som
