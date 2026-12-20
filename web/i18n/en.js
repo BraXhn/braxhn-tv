@@ -2554,7 +2554,6 @@ self.BX_I18N = {
   "Kunde inte byta profil": "Could not switch profile",
   // views/music.js
   // Smarta spellistor: fält, villkor och sortering (server/smartlists.js, översätts i /api/music/smartlists)
-  "Album": "Album",
   "Albumartist": "Album artist",
   "Genre": "Genre",
   "Längd (sekunder)": "Length (seconds)",
