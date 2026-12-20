@@ -8,12 +8,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-codec-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-codec-');
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const t = (name, fn) => test(name, { skip: !hasFfmpeg && 'ffmpeg saknas' }, fn);
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-codecm-'));
+const dir = tmpDir('bxtv-codecm-');
 const ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
 const probeJson = (f) => JSON.parse(execFileSync('ffprobe', ['-v', 'error', '-show_streams', '-of', 'json', f]).toString()).streams;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
@@ -172,7 +173,7 @@ function withHw(hw, body) {
     const hdr = (v) => ({ id: 1, hdr: 'hdr10', streams: JSON.stringify([{ type: 'video', index: 0, codec: 'hevc', pix: 'yuv420p10le', width: 3840, height: 2160, ...v }]) });
     const out = {}; ${body}
     console.log(JSON.stringify(out)); process.exit(0);`;
-  const env = { ...process.env, HWACCEL: hw, TRANSCODE_PROBE: '0', CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-hw-')), TRANSCODE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-hw-tc-')) };
+  const env = { ...process.env, HWACCEL: hw, TRANSCODE_PROBE: '0', CONFIG_DIR: tmpDir('bxtv-hw-'), TRANSCODE_DIR: tmpDir('bxtv-hw-tc-') };
   return JSON.parse(execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { env }).toString().trim().split('\n').pop());
 }
 

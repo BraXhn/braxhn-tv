@@ -7,8 +7,9 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { execFileSync } from 'node:child_process';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-leak-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-leak-');
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const pgs = await import('../server/pgs.js');
 const st = await import('../server/stream.js');
@@ -17,7 +18,7 @@ const offline = await import('../server/offline.js');
 const { CACHE } = await import('../server/db.js');
 const trailers = await import('../server/trailers.js');
 const photos = await import('../server/photos.js');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-leakm-'));
+const dir = tmpDir('bxtv-leakm-');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 test('extramaterial ?mp4=1: högst MAX_REMUX ffmpeg även när förfrågningarna kommer samtidigt', async () => {

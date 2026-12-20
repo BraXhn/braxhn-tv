@@ -7,8 +7,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-lfperf-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-lfperf-');
 process.env.MEDIA_ROOT = path.join(process.env.CONFIG_DIR, 'media');
 const { db, all } = await import('../server/db.js');
 const lf = await import('../server/libfilter.js');

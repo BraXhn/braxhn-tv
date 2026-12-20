@@ -5,12 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-fast-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-fast-');
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const kfm = await import('../server/keyframes.js');
 const pgs = await import('../server/pgs.js');
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-fastm-'));
+const dir = tmpDir('bxtv-fastm-');
 
 const ff = (...a) => execFileSync('ffmpeg', ['-v', 'error', '-y', ...a]);
 const probeKf = (f) => execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'packet=pts_time,flags', '-of', 'csv=p=0', f])
@@ -127,7 +128,7 @@ test('hårdvarufel ger en begriplig åtgärd', async () => {
 
 test('segment långt bakom uppspelningen tas bort utan att servern tappar bort var den är', async () => {
   const st = await import('../server/stream.js');
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-trim-'));
+  const d = tmpDir('bxtv-trim-');
   const s = { dir: d, d: { fmt: 'ts' }, start: 0, hi: null };
   const f = (k) => path.join(d, `seg_${String(k).padStart(5, '0')}.ts`);
   for (let k = 0; k <= 60; k++) fs.writeFileSync(f(k), 'x');
@@ -314,7 +315,7 @@ test('omkodning: hela kedjan på grafikkortet när testet vid start lyckats, ann
     out.gpuHdr = st._segs.videoArgs({ ...it, hdr: 'hdr10' }, { ...d, tonemap: true }, true);
     out.burn = st._segs.videoArgs(it, { ...d, burn: 's3' }, true);
     console.log(JSON.stringify(out)); process.exit(0);`;
-  const env = { ...process.env, HWACCEL: 'nvenc', CONFIG_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-gpu-')), TRANSCODE_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-gpu-tc-')) };
+  const env = { ...process.env, HWACCEL: 'nvenc', CONFIG_DIR: tmpDir('bxtv-gpu-'), TRANSCODE_DIR: tmpDir('bxtv-gpu-tc-') };
   const r = JSON.parse(execFileSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', code], { env }).toString().trim().split('\n').pop());
   // Utan GPU-kedja: avkodning på kortet men skalning med processorn
   assert.ok(!r.cpu.dec && r.cpu.filter[1].includes('scale=-2:1080') && !r.cpu.filter[1].includes('scale_cuda'));

@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-ppl-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-ppl-');
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const { get, all, run, setSetting, IMAGES } = await import('../server/db.js');
 await import('../server/activity.js');   // plays
