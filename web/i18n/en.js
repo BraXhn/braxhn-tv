@@ -3299,6 +3299,7 @@ self.BX_I18N = {
   "Servern är upptagen – försök igen om en stund": "The server is busy – try again in a while",
   "Servern har för många samtidiga omkodningar just nu": "The server has too many simultaneous transcodes right now",
   "Servern har för många samtidiga omkodningar just nu – försök igen strax eller välj Original": "The server has too many simultaneous transcodes right now – try again shortly or choose Original",
+  "Ditt konto spelar redan så många omkodade filmer samtidigt som det får – stoppa någon av dem och försök igen": "Your account is already playing as many transcoded videos at once as it's allowed – stop one of them and try again",
   "Omkodningen kunde inte startas": "The transcoding could not be started",
   "Omkodningen hann inte med": "The transcoding could not keep up",
   "Rummet finns inte längre": "The room no longer exists",

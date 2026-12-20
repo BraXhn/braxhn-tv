@@ -1577,13 +1577,43 @@ export function limits() {
   // Utan inställning: efter grafikkort, kärnor och minne (envcheck.js – en Raspberry Pi klarar inte fyra samtidiga)
   return { global: +getSetting('max_transcodes', process.env.MAX_TRANSCODES || autoMaxTranscodes({ hw: HW })), user: +getSetting('max_transcodes_user', process.env.MAX_TRANSCODES_USER || 2) };
 }
+// Används sessionen just nu? Någon väntar på ett segment, eller ett segment hämtades nyss. En sådan stoppas aldrig för att
+// ge plats åt en ny ström: förut stoppade profilens tredje spelare den äldsta, som startade om sin ffmpeg och stoppade
+// nästa – spelarna turades om tills alla fick "ffmpeg misslyckades" (bot-fel 55). Nu får den nya strömmen 503 i stället.
+export const BUSY_MS = 20000;
+const busy = (x, t = Date.now()) => x.waiting > 0 || (!!x.reqAt && t - x.reqAt < BUSY_MS);
+/** Stoppar profilens äldsta lediga sessioner tills färre än lim återstår. false = alla som är kvar används just nu. */
+function makeRoom(list, lim) {
+  const t = Date.now();
+  while (list.length >= lim) {
+    const i = list.findIndex(x => !busy(x, t));
+    if (i < 0) return false;
+    capacityStop(list.splice(i, 1)[0]);
+  }
+  return true;
+}
+/** Stopp för att ge plats. En session som ingen hämtat något från (förstartad vid /playback, spelaren valde annat) tas
+ *  bort direkt med sin mapp – förut låg mapparna kvar i 15 minuter (bot-fel 58). */
+function capacityStop(x) {
+  x.capStopped = Date.now();
+  stopProc(x);
+  if (!x.reqAt && !x.waiting && !x.warm && sessions.get(x.key) === x) { sessions.delete(x.key); rmLater(x.dir); }
+}
+/** Svar när en ny ström inte får plats: profilens tak eller serverns */
+function capacityFail(res, s) {
+  return s.capFull === 'user'
+    ? fail(res, 503, 'Ditt konto spelar redan så många omkodade filmer samtidigt som det får – stoppa någon av dem och försök igen')
+    : fail(res, 503, 'Servern har för många samtidiga omkodningar just nu – försök igen strax eller välj Original');
+}
 function ensureCapacity(s, userId) {
+  s.capFull = '';
   if (s.d.mode !== 'transcode') {
     // Remux kostar lite CPU men läser disk – begränsa ändå (4 per användare, 16 totalt)
     const rem = [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'remux');
     const mineR = rem.filter(x => x.key.startsWith(userId + '-')).sort((a, b) => a.last - b.last);
-    while (mineR.length >= 4) stopProc(mineR.shift());
-    return [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'remux').length < 16;
+    if (!makeRoom(mineR, 4)) { s.capFull = 'user'; return false; }
+    if ([...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'remux').length < 16) return true;
+    s.capFull = 'global'; return false;
   }
   const lim = limits();
   // ABR: spelaren har bytt kvalitetssteg i samma uppspelning (samma pid) – det gamla steget behövs inte längre.
@@ -1594,8 +1624,9 @@ function ensureCapacity(s, userId) {
   const active = [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'transcode');
   // Användarens äldsta omkodningar stoppas först (t.ex. vid byte av kvalitet eller enhet)
   const mine = active.filter(x => x.key.startsWith(userId + '-')).sort((a, b) => a.last - b.last);
-  while (mine.length >= lim.user) stopProc(mine.shift());
-  return [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'transcode').length < lim.global;
+  if (!makeRoom(mine, lim.user)) { s.capFull = 'user'; return false; }
+  if ([...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'transcode').length < lim.global) return true;
+  s.capFull = 'global'; return false;
 }
 
 /** Sessionens parametrar och nyckel för en strömadress (samma adress = samma session) */
@@ -1642,14 +1673,32 @@ function sessionFor(it, query, userId) {
 
 /** Startar ffmpeg direkt när uppspelningen begärs, så att första segmentet är på väg medan spelaren
  *  hämtar spellistorna (sparar några rundresor innan bilden kommer). */
+// Högst PREWARM_MAX förstarter per profil inom PREWARM_WINDOW ms. Varje förstart startar ffmpeg (spawn tar tiotals ms av
+// händelseslingan); en klient som frågar /playback om och om igen fick förut en ny ffmpeg och en ny sessionsmapp varje
+// gång (bot-fel 58). Utan förstart startar strömmen ändå när spelaren hämtar första segmentet.
+export const PREWARM_MAX = 4, PREWARM_WINDOW = 10000;
+const prewarms = new Map(); // userId → tider (ms)
+function prewarmAllowed(userId, t = Date.now()) {
+  const list = (prewarms.get(userId) || []).filter(x => t - x < PREWARM_WINDOW);
+  if (list.length >= PREWARM_MAX) { prewarms.set(userId, list); return false; }
+  list.push(t);
+  if (prewarms.size > 1000) prewarms.clear();
+  prewarms.set(userId, list);
+  return true;
+}
 export function prewarm(it, query, userId, start = 0) {
   try {
+    if (!it.duration) return;
+    const had = sessions.get(keyFor(it, query, userId).key);
+    if (had?.proc) return;
+    if (!had && !prewarmAllowed(userId)) return;
     const s = sessionFor(it, query, userId);
-    if (s.proc || !it.duration) return;
     const segs = segmentsOf(it, s.d);
     let n = 0;
     while (n + 1 < segs.length && segs[n + 1].start <= start) n++;
     if (ensureCapacity(s, userId)) startFfmpeg(s, it, n);
+    // Ingen plats: den nya, tomma sessionen behövs inte förrän spelaren frågar (då skapas den igen)
+    else if (!had && !s.reqAt && !s.waiting && sessions.get(s.key) === s) { sessions.delete(s.key); rmLater(s.dir); }
   } catch (e) { console.warn('[hls] förstart:', e.message); }
 }
 
@@ -1729,8 +1778,9 @@ export async function serveInit(req, res, it, query, userId) {
     if (!s.proc) {
       if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
       // ffmpeg som dör direkt (trasig fil) ska inte startas om var 100:e ms
-      if (++starts > 3) return ffmpegFailed(res, it);
-      if (!ensureCapacity(s, userId)) return fail(res, 503, 'För många samtidiga strömmar');
+      // Stoppad för att ge plats åt en annan ström: inget ffmpeg-fel
+      if (++starts > 3) return s.capStopped >= t0 ? capacityFail(res, s) : ffmpegFailed(res, it);
+      if (!ensureCapacity(s, userId)) return capacityFail(res, s);
       startFfmpeg(s, it, 0);
     }
     if (Date.now() - t0 > (tc ? 90000 : 30000) || req.destroyed) return fail(res, 504, 'Initsegmentet blev inte klart');
@@ -1894,7 +1944,7 @@ async function awaitSegment(req, res, it, s, n, userId) {
     const covered = s.proc && n >= s.start && n <= Math.max(hi, s.start) + 4;
     let starts = 0;
     if (!covered) {
-      if (!ensureCapacity(s, userId)) return fail(res, 503, 'Servern har för många samtidiga omkodningar just nu – försök igen strax eller välj Original');
+      if (!ensureCapacity(s, userId)) return capacityFail(res, s);
       startFfmpeg(s, it, n); starts++;
     }
     const t0 = Date.now();
@@ -1910,8 +1960,8 @@ async function awaitSegment(req, res, it, s, n, userId) {
       if (s.paused) resume(s);
       if (!s.proc && !complete(s, n)) {
         if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
-        if (++starts > 3) return ffmpegFailed(res, it);
-        if (!ensureCapacity(s, userId)) return fail(res, 503, 'Servern har för många samtidiga omkodningar just nu');
+        if (++starts > 3) return s.capStopped >= t0 ? capacityFail(res, s) : ffmpegFailed(res, it);
+        if (!ensureCapacity(s, userId)) return capacityFail(res, s);
         startFfmpeg(s, it, n);
       }
       // Väck direkt när ffmpeg skapar nästa fil (= segmentet är klart), annars efter högst 50 ms
@@ -2059,3 +2109,5 @@ export function liveEncoder({ deinterlace = true, maxHeight = null, bitrate = nu
 // För tester
 export const _segs = { trimBehind, highestFile, videoArgs, transcodeInit, fallbackH264, dirChange };
 export const _slots = { subSlot, kfAcquire, kfRelease, kf: () => ({ active: kfActive, waiting: kfWait.length }), listDir, liveSubs, sessions };
+/** Bara för testerna: kapacitetsgränserna (test/stream-capacity.test.js) */
+export const _capacity = { ensureCapacity, capacityFail, prewarmAllowed, reset: () => prewarms.clear() };
