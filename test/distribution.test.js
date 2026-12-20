@@ -347,6 +347,33 @@ test('återgång med restore.db: kopian från före uppgraderingen tas i bruk oc
   assert.equal(read(c, db => db.prepare("SELECT v FROM settings WHERE k='markör'").get().v), 'gammal');
 });
 
+test('en restore.db som underkänns vid start sparas som besked (restore_failed), gamla rester städas', () => {
+  const c = newConfig('restorefail');
+  const old = Date.now() - 10 * 86400e3, recent = Date.now() - 86400e3;
+  fs.writeFileSync(path.join(c, `restore.db.ogiltig-${old}`), 'gammal');
+  fs.writeFileSync(path.join(c, `restore.db.ogiltig-${recent}`), 'ny');
+  fs.writeFileSync(path.join(c, 'restore.db.part'), 'halv');
+  // En avbruten kopia: rätt huvud men ofullständig
+  fs.writeFileSync(path.join(c, 'restore.db'), Buffer.concat([Buffer.from('SQLite format 3\0'), Buffer.alloc(5000, 0xff)]));
+  const r = openDb(c);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /trasig och användes inte/);
+  const files = fs.readdirSync(c);
+  assert.ok(!files.includes('restore.db') && !files.includes('restore.db.part'), files.join(', '));
+  assert.ok(!files.includes(`restore.db.ogiltig-${old}`), 'äldre än en vecka tas bort');
+  assert.ok(files.includes(`restore.db.ogiltig-${recent}`), 'nyare ligger kvar');
+  const rf = JSON.parse(read(c, db => db.prepare("SELECT v FROM settings WHERE k='restore_failed'").get().v));
+  assert.ok(files.includes(rf.file), rf.file); assert.ok(Math.abs(rf.at - Date.now() / 1000) < 60);
+  // Nästa start utan restore.db: beskedet ligger kvar tills någon döljer det
+  openDb(c);
+  assert.ok(read(c, db => db.prepare("SELECT v FROM settings WHERE k='restore_failed'").get().v));
+  // En lyckad återställning tar bort det
+  fs.copyFileSync(dbf(c), path.join(ROOT, 'restorefail', 'kopia.db'));
+  fs.copyFileSync(path.join(ROOT, 'restorefail', 'kopia.db'), path.join(c, 'restore.db'));
+  assert.equal(openDb(c).status, 0);
+  assert.equal(read(c, db => db.prepare("SELECT v FROM settings WHERE k='restore_failed'").get().v), '');
+});
+
 test('säkerhetskopia före uppgradering: tas vid ny version, de N senaste behålls (DB_UPGRADE_BACKUPS)', () => {
   const c = newConfig('keep');
   assert.deepEqual(backupsOf(c), [], 'ny databas: ingen kopia');

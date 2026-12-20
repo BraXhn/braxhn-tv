@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
-import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE } from '../db.js';
+import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE, restoreFailed } from '../db.js';
 import { send, readJson, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
 import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
@@ -343,7 +343,7 @@ route('GET', '/api/backups/:name', admin, (c) => {
 route('GET', '/api/offsite', admin, (c) => {
   const k = offsite.cfg();
   send(c.res, 200, { kind: k.kind, dir: k.dir, endpoint: k.endpoint, region: k.region, bucket: k.bucket, prefix: k.prefix, accessKey: k.accessKey, vhost: k.vhost, keep: k.keep,
-    secretSet: !!k.secretKey, passSet: !!k.passphrase, state: offsite.state, restorePending: fs.existsSync(RESTORE_FILE) });
+    secretSet: !!k.secretKey, passSet: !!k.passphrase, state: offsite.state, restorePending: fs.existsSync(RESTORE_FILE), restoreFailed: restoreFailed() });
 });
 route('PUT', '/api/offsite', admin, async (c) => {
   const b = await readJson(c.req);
@@ -386,11 +386,13 @@ route('POST', '/api/restore', admin, async (c) => {
       fs.renameSync(RESTORE_FILE + '.part', RESTORE_FILE);
     }
     else return fail(c.res, 400, 'Välj en säkerhetskopia');
+    setSetting('restore_failed', ''); // ett nytt försök: det gamla beskedet gäller inte längre
     audit('restore_prepared', { ...ctx(c), detail: local || remote });
     send(c.res, 200, { ok: true });
   } catch (e) { for (const f of [RESTORE_FILE, RESTORE_FILE + '.part']) fs.rmSync(f, { force: true }); fail(c.res, 400, e.message); }
 });
-route('DELETE', '/api/restore', admin, (c) => { fs.rmSync(RESTORE_FILE, { force: true }); send(c.res, 200, { ok: true }); });
+// Avbryter en väntande återställning och döljer beskedet om en underkänd
+route('DELETE', '/api/restore', admin, (c) => { fs.rmSync(RESTORE_FILE, { force: true }); setSetting('restore_failed', ''); send(c.res, 200, { ok: true }); });
 
 // Revisionslogg och säkerhetskontroll
 route('GET', '/api/audit', admin, (c) => {
@@ -444,6 +446,8 @@ route('GET', '/api/security-check', admin, (c) => {
   if (old.length) add('warn', L('Konton med äldre lösenordsformat', 'Accounts with an older password format'), old.join(', ') + L(' – uppgraderas automatiskt vid nästa lösenordsbyte.', ' – upgraded automatically at the next password change.'));
   items.push(...diskmon.checkItems(en ? 'en' : 'sv'));
   items.push(...envcheck.checkItems(en ? 'en' : 'sv')); // databas som inte kan skriva, tjänster som inte nås, minne
+  const rf = restoreFailed();
+  if (rf) add('warn', L('Återställningen gjordes inte', 'The restore was not done'), L(`Säkerhetskopian som skulle återställas var trasig eller ofullständig och användes inte – databasen är oförändrad. Filen sparades som ${rf.file} i /config. Välj en annan kopia under Statistik → Säkerhetskopior.`, `The backup to restore was damaged or incomplete and was not used – the database is unchanged. The file was saved as ${rf.file} in /config. Choose another copy under Statistics → Backups.`));
   if (metrics.envProblem()) add('warn', L('METRICS_TOKEN fungerar inte', 'METRICS_TOKEN does not work'), metrics.ENV_TEXT[metrics.envProblem()][en ? 1 : 0]);
   if (dlna.enabled()) add('info', L('DLNA är påslaget', 'DLNA is on'), L('Alla enheter på hemnätet kan se och spela upp det som DLNA visar, utan inloggning', 'All devices on the home network can see and play what DLNA shows, without signing in') + (dlna.maxAge() != null ? L(` (titlar upp till ${dlna.maxAge()} år).`, ` (titles up to ${dlna.maxAge()} years).`) : '.'));
   send(c.res, 200, items);
