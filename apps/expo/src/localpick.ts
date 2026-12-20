@@ -20,13 +20,45 @@ export function isLocalUrl(url: string): boolean {
   return host === 'localhost' || !host.includes('.') || /\.(local|lan|home)$/.test(host);
 }
 
+const ORIGIN = /^https?:\/\/[^/\s?#@\\]+$/i;
+const originOf = (url: string): string => { try { return new URL(url).origin.toLowerCase(); } catch { return ''; } };
+/** Enhetens egen adress (127.x, localhost) är aldrig servern */
+function isLoopback(url: string): boolean {
+  let host = '';
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return true; }
+  return host === 'localhost' || host.startsWith('127.') || host === '[::1]';
+}
+
+/**
+ * Adresserna ur svaret som får provas (samma regler som LocalPick.kt, LocalPick.swift och HomePick.cs): bara origin,
+ * aldrig telefonen själv (localhost, 127.x), http bara till adresser i hemnätet (https till vilken värd som helst –
+ * certifikatet kontrolleras), inte den sparade adressen själv, inga dubbletter och högst fyra.
+ */
+export function candidates(info: Pick<LocalInfo, 'addrs'> | null | undefined, saved = ''): string[] {
+  if (!info || !Array.isArray(info.addrs)) return [];
+  const own = saved ? originOf(saved) : '';
+  const out: string[] = [];
+  for (const raw of info.addrs) {
+    if (typeof raw !== 'string') continue;
+    const a = raw.trim().replace(/\/+$/, '');
+    if (!ORIGIN.test(a) || isLoopback(a)) continue;
+    if (!/^https:\/\//i.test(a) && !isLocalUrl(a)) continue;
+    const o = originOf(a);
+    if (!o || (own && o === own) || out.some((x) => originOf(x) === o)) continue;
+    out.push(a);
+    if (out.length === 4) break;
+  }
+  return out;
+}
+
 /**
  * Provar alla hemadresser samtidigt. Svaret är den första som svarar med serverns id och rätt bevis inom ms, annars
- * null (servern är redan nådd hemifrån, inga adresser, fel svar eller inget svar i tid).
+ * null (servern är redan nådd hemifrån, inga adresser, fel svar eller inget svar i tid). saved = den sparade adressen
+ * (provas inte).
  */
-export function pickLocal(info: LocalInfo | null | undefined, get: GetJson, ms = PROBE_MS): Promise<string | null> {
+export function pickLocal(info: LocalInfo | null | undefined, get: GetJson, ms = PROBE_MS, saved = ''): Promise<string | null> {
   if (!info || info.here || !Array.isArray(info.addrs) || !info.id || !info.n || !info.proof) return Promise.resolve(null);
-  const addrs = info.addrs.filter((a) => typeof a === 'string' && /^https?:\/\/[^/\s?#@]+$/i.test(a)).slice(0, 4);
+  const addrs = candidates(info, saved);
   if (!addrs.length) return Promise.resolve(null);
   return new Promise((done) => {
     let left = addrs.length, over = false;
