@@ -24,7 +24,9 @@ route('GET', '/api/local/ping', pub, (c) => {
   if (!isLocalReq(c.req)) return fail(c.res, 404, 'Okänd endpoint');
   const proof = local.proof(c.q.get('n'));
   if (!proof) return fail(c.res, 400, 'Provet har gått ut – försök igen');
-  homewan.confirm(c.q.get('n'));
+  // Bevisar hemmets publika adress bara med appens egen rubrik: en webbsida utifrån som en webbläsare hemma öppnar kan
+  // ladda pingen (t.ex. som bild), men kan inte skicka en egen rubrik till en annan adress utan CORS – och pingen har ingen
+  if (c.req.headers['x-braxhn-home'] === '1') homewan.confirm(c.q.get('n'));
   send(c.res, 200, { id: local.serverId(), proof }, NOSTORE);
 });
 

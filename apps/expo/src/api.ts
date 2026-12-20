@@ -381,7 +381,8 @@ async function getJson(url: string, timeoutMs: number): Promise<any> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctl.signal });
+    // X-BraXhn-Home: appens egen rubrik – först då bevisar pingen hemmets publika adress (server/homewan.js)
+    const res = await fetch(url, { headers: { Accept: 'application/json', 'X-BraXhn-Home': '1' }, signal: ctl.signal });
     if (!res.ok) throw new Error(String(res.status));
     return await res.json();
   } finally { clearTimeout(timer); }

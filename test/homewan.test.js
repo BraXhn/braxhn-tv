@@ -72,10 +72,11 @@ function req(base, p, { method = 'GET', tok = barn, body, headers = {} } = {}) {
 }
 const pb = (base, headers = {}) => req(base, `/api/items/${film}/playback?info=1`, { headers }).then(r => { assert.equal(r.status, 200, JSON.stringify(r.data)); return r.data; });
 const status = (base, headers = {}) => req(base, '/api/status', { headers }).then(r => r.data);
-/** Provet: hämtas via base/headers, pingen besvaras från hemnätet (127.0.0.1 utan proxyrubriker) */
+/** Provet: hämtas via base/headers, pingen besvaras från hemnätet (127.0.0.1 utan proxyrubriker) med appens rubrik */
+const APP = { 'X-BraXhn-Home': '1' };
 async function proveFrom(base, headers) {
   const a = (await req(base, '/api/local', { headers })).data;
-  const p = await req(B, '/api/local/ping?n=' + a.n, { tok: '' });
+  const p = await req(B, '/api/local/ping?n=' + a.n, { tok: '', headers: APP });
   assert.equal(p.status, 200);
   return a;
 }
@@ -110,6 +111,12 @@ test('utan bevis: den publika adressen är utanför hemmet (omkodning), hemnäte
   assert.equal((await status(B, OUT)).remote, true);
   // Ett prov som hämtas utan att pingen besvaras sparar ingenting
   await req(B, '/api/local', { headers: OUT });
+  assert.equal((await pb(B, OUT)).remote, true);
+  // Pingen utan appens rubrik (t.ex. en webbsida utifrån som laddar den som bild i en webbläsare hemma) svarar men
+  // bevisar ingenting
+  const n = (await req(B, '/api/local', { headers: OUT })).data.n;
+  assert.equal((await req(B, '/api/local/ping?n=' + n, { tok: '' })).status, 200);
+  assert.deepEqual(homewan.homeAddrs(), []);
   assert.equal((await pb(B, OUT)).remote, true);
 });
 
@@ -169,7 +176,7 @@ test('sparas inte: privat adress, okänt prov, fel prov, gammalt prov', async ()
   // Ett prov hämtat utifrån men pingen frågar om ett annat n
   await req(B, '/api/local', { headers: OUT });
   const other = (await req(B, '/api/local')).data.n;
-  await req(B, '/api/local/ping?n=' + other, { tok: '' });
+  await req(B, '/api/local/ping?n=' + other, { tok: '', headers: APP });
   // VPN-adress utan betrott VPN-nät och en okänd proxyadress
   await proveFrom(B, { 'X-Forwarded-For': '100.70.1.2' });
   await proveFrom(B, { 'X-Forwarded-For': 'unknown' });

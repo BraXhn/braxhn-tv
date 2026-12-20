@@ -155,6 +155,8 @@ object Home {
             c.instanceFollowRedirects = false
             c.useCaches = false
             c.setRequestProperty("Accept", "application/json")
+            // Appens egen rubrik: först då bevisar pingen hemmets publika adress (server/homewan.js)
+            c.setRequestProperty("X-BraXhn-Home", "1")
             if (c.responseCode != 200) return@withContext null
             val text = c.inputStream.bufferedReader().use { it.readText() }
             if (text.length > 4096) null else Api.json.decodeFromString<LocalPing>(text)

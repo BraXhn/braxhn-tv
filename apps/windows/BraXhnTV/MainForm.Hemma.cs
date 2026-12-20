@@ -50,6 +50,8 @@ sealed partial class MainForm
     {
         var http = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMilliseconds(ms) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("BraXhnTV-Windows/" + AppInfo.Version);
+        // Appens egen rubrik: först då bevisar pingen hemmets publika adress (server/homewan.js, full kvalitet via domänen)
+        http.DefaultRequestHeaders.Add("X-BraXhn-Home", "1");
         return http;
     }
 
