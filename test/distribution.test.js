@@ -168,7 +168,8 @@ for (const file of TEMPLATES) {
       assert.match(by[t].attrs.Description, /Tomt = automatiskt/, t);
     }
     assert.ok(by.HWACCEL.attrs.Default.split('|').includes('auto'), 'HWACCEL kan vara auto');
-    assert.ok(by.TONEMAP.attrs.Default.split('|').includes('bt2390'), 'TONEMAP kan vara bt2390');
+    // ffmpegs tonemap-filter (processorn) har inte bt2390 – den ger fel för all HDR-omkodning utan grafikkort
+    assert.ok(!by.TONEMAP.attrs.Default.split('|').includes('bt2390'), 'TONEMAP erbjuder inte bt2390 för processorn');
     for (const t of ['8420', '/config', '/media']) assert.equal(by[t].attrs.Display, 'always', `${t} syns alltid`);
     // Hemligheter maskeras
     for (const t of ['TMDB_API_KEY', 'OPENSUBTITLES_API_KEY']) assert.equal(by[t].attrs.Mask, 'true', t);

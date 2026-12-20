@@ -56,6 +56,11 @@ test('engelska: ett känt fel inuti en längre text översätts också', () => {
   const sv = 'Kanalen kunde inte startas: Kanalen finns inte hos leverantören (404). Uppdatera kanallistan eller kontrollera adressen.';
   assert.equal(i18n.trMessage('en', sv), 'The channel could not be started: The channel does not exist at the provider (404). Refresh the channel list or check the address.');
   assert.equal(i18n.trMessage('en', 'Kanalen kunde inte startas: något okänt'), 'The channel could not be started: något okänt');
+  // Även ett strömfel som själv har en platshållare (403, 4XX), och i inspelningslistans "försöker igen (…)"
+  assert.equal(i18n.trMessage('en', 'Kanalen kunde inte startas: Leverantören nekade strömmen (403). Kontrollera inloggningen och abonnemanget hos leverantören.'),
+    'The channel could not be started: The provider refused the stream (403). Check the sign-in and subscription with the provider.');
+  assert.equal(i18n.trMessage('en', 'Strömmen bröts – försöker igen (Leverantören svarade med fel 4XX. Kontrollera adressen i kanallistan.)'),
+    'The stream was lost – trying again (The provider answered with error 4XX. Check the address in the channel list.)');
   assert.equal(i18n.trMessage('en', 'Mappen /proc går inte att skriva i – välj en mapp som är mappad från Unraid, t.ex. /backup'),
     'The folder /proc cannot be written to – choose a folder that is mapped from Unraid, e.g. /backup');
   assert.equal(i18n.trMessage('en', 'Adressen ska börja med http:// eller https://'), 'The address must start with http:// or https://');
