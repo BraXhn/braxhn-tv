@@ -2504,6 +2504,7 @@ self.BX_I18N = {
   "<button class=\"ghost\" id=\"pdc\">Avboka</button>": "<button class=\"ghost\" id=\"pdc\">Cancel booking</button>",
   "Bokad – men tunrarna räcker inte då. Se Inspelningar → Konflikter för förslag.": "Booked – but there are not enough tuners then. See Recordings → Conflicts for suggestions.",
   // views/login.js
+  "Skapa administratörskonto": "Create the administrator account",
   "Välkommen! Börja med att skapa administratörskontot – sedan hjälper en kort guide dig att komma igång.": "Welcome! Start by creating the administrator account – then a short guide helps you get started.",
   "<p class=\"muted small\" style=\"text-align:left;margin-top:6px\">Minst 10 tecken med blandade tecken, eller minst 14 tecken.</p>": "<p class=\"muted small\" style=\"text-align:left;margin-top:6px\">At least 10 characters with mixed characters, or at least 14 characters.</p>",
   "Kod från autentiseringsappen (eller reservkod)": "Code from the authenticator app (or a recovery code)",
