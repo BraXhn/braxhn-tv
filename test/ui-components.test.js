@@ -226,6 +226,12 @@ test('undertextspårens namn: språkkoden blir språkets namn, tilläggen behål
   assert.equal(subLabel(sub('Signs & Songs', null, 'embedded')), 'Signs & Songs');
   assert.equal(subLabel(sub('Spår 3', null, 'embedded')), 'Spår 3');
   assert.equal(subLabel({}), '');
+  // Utan språk ("und"): inte "Root" (Intl.DisplayNames ger "root" för und) – bot-fel 13
+  assert.equal(subLabel(sub('und', 'und', 'embedded')), 'Okänt språk');
+  assert.equal(subLabel(sub('Kommentar · und', 'und', 'embedded')), 'Kommentar · Okänt språk');
+  assert.equal(subLabel(sub('und (fil)', 'und')), 'Okänt språk (fil)');
+  assert.equal(langName('und'), 'Okänt språk');
+  assert.equal(langName('UND', 'en'), 'Okänt språk', 'svensk text utan översättning i testet (t() i core.js)');
   // Okänd eller trasig kod: som den är (aldrig ett undantag)
   assert.equal(langName('xx'), 'xx');
   assert.equal(langName('<b>'), '<b>');

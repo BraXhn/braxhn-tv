@@ -62,7 +62,9 @@ test('serverns beslut: inte direkt när servern måste ändra något – då spe
   assert.notEqual(st.decide(item, { ...caps(), q: '1080' }).mode, 'direct', 'lägre kvalitet');
   assert.notEqual(st.decide(item, { ...caps(), mute: [[10, 12]] }).mode, 'direct', 'familjefiltret tystar');
   assert.notEqual(st.decide(item, { ...caps(), force: 'transcode' }).mode, 'direct', 'för låg bandbredd utanför hemmet');
-  assert.notEqual(st.decide({ ...item, path: '/media/film/Gammal.avi' }, caps()).mode, 'direct', 'filformat som inte skickas direkt');
+  assert.notEqual(st.decide({ ...item, path: '/media/film/Gammal.rmvb' }, caps()).mode, 'direct', 'filformat som inte skickas direkt');
+  // AVI, MPEG-TS m.fl. spelar mpv direkt (test/uppspelning-beslut.test.js)
+  assert.equal(st.decide({ ...item, path: '/media/film/Gammal.avi' }, caps()).mode, 'direct');
 });
 
 const it = {

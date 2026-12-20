@@ -28,20 +28,23 @@ export function nativeHost(ua = globalThis.navigator?.userAgent || '', w = globa
 // inbränd undertext, lägre kvalitet). Ljudspåret väljer spelaren själv i filen (atrack=1) och ljudet går orört vidare.
 // cast=1: strömlänken får en egen kortlivad token, eftersom mpv inte har webbvyns inloggningskaka.
 // buf=1: mpv buffrar själv – utanför hemmet räcker det att den uppmätta bandbredden rymmer filen (routes/playback.js).
+// h10=1: mpv avkodar H.264 i 10 bitar (Hi10P) i processorn – inte på Pi-skärmen (hostCaps tar bort det där).
 export const NATIVE_CAPS = {
-  c: 'mp4,mkv,webm',
+  c: 'mp4,mkv,webm,avi,mpegts,mpeg,asf,flv',
   v: 'h264,hevc,av1,vp9,vp8,mpeg2video,mpeg4,vc1,wmv3,msmpeg4v3',
   a: 'aac,mp3,mp2,ac3,eac3,dts,truehd,mlp,flac,alac,opus,vorbis,wmav2,pcm_s16le,pcm_s24le,pcm_s32le,pcm_bluray,pcm_dvd',
-  atrack: '1', hdr: '1', dv: '1', cast: '1', buf: '1'
+  atrack: '1', hdr: '1', dv: '1', cast: '1', buf: '1', h10: '1'
 };
 
 // Det värden får säga om sig själv i native-ready (caps): vad mpv avkodar på just den enheten. Raspberry Pi 4 avkodar
 // HEVC i hårdvara till 4K men H.264 bara till 1080p (vmax), och skärmen visar inte HDR (hdr=0 – servern tonmappar).
 const HOST_CAPS = { c: /^[a-z0-9,]{1,80}$/, v: /^[a-z0-9_,]{1,200}$/, a: /^[a-z0-9_,]{1,300}$/, hdr: /^[01]$/, dv: /^[01]$/,
-  hdrt: /^[a-z0-9,]{0,60}$/, vmax: /^[a-z0-9_:,]{0,200}$/ };
-/** Värdens egna caps ovanpå standardvärdena – okända nycklar och konstiga värden hoppas över */
+  hdrt: /^[a-z0-9,]{0,60}$/, vmax: /^[a-z0-9_:,]{0,200}$/, h10: /^[01]$/ };
+/** Värdens egna caps ovanpå standardvärdena – okända nycklar och konstiga värden hoppas över. En värd som anger egna
+ *  caps (Pi-skärmen) får H.264 i 10 bitar bara när den själv säger h10=1 – mpv avkodar det i processorn. */
 export function hostCaps(caps) {
   const out = { ...NATIVE_CAPS };
+  if (caps && typeof caps === 'object') delete out.h10;
   if (caps && typeof caps === 'object') for (const [k, re] of Object.entries(HOST_CAPS)) if (typeof caps[k] === 'string' && re.test(caps[k])) out[k] = caps[k];
   return out;
 }

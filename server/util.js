@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import net from 'node:net';
 import os from 'node:os';
-import { spawn as spawnProc } from 'node:child_process';
+import { spawn as spawnProc, execFile as execFileProc } from 'node:child_process';
 import { reqLang, trMessage, localizeJson } from './i18n.js';
 // Text som lönar sig att komprimera (bibliotekslistor i JSON är ~15 ggr mindre med gzip)
 const COMPRESSIBLE = /^(application\/(json|javascript|manifest\+json|vnd\.apple\.mpegurl)|text\/|image\/svg)/;
@@ -126,7 +126,10 @@ export const MIME = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon',
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm',
-  '.mkv': 'video/x-matroska', '.webmanifest': 'application/manifest+json'
+  '.mkv': 'video/x-matroska', '.webmanifest': 'application/manifest+json',
+  // Filmer som bara den inbyggda spelaren (mpv) får direkt (stream.js CONTAINER)
+  '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t', '.mts': 'video/mp2t', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
+  '.wmv': 'video/x-ms-wmv', '.flv': 'video/x-flv'
 };
 
 // ---- klientens IP och om den är på hemnätverket ----
@@ -350,6 +353,24 @@ export const syncAt = (at) => Number.isFinite(+at) && +at > 0 ? Math.min(Math.fl
 
 // ---- filströmning med Range-stöd ----
 /**
+ * Range-rubriken för en fil med size byte: { start, end } (206), 'bad' (416 – början ligger efter filens slut) eller null
+ * (hela filen, 200). En ogiltig range ("bytes=abc", "bytes=100-50" där slutet ligger före början, flera intervall)
+ * ignoreras enligt RFC 9110 14.2 – den är inget fel. Används av streamFile, prestart.js och moovfirst.js.
+ */
+export function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '') || !(size > 0)) return null;
+  let start, end = size - 1;
+  if (m[1] === '') {
+    if (+m[2] === 0) return 'bad'; // bytes=-0: inga byte alls
+    start = Math.max(0, size - +m[2]);
+  } else {
+    start = +m[1];
+    if (m[2] !== '') { if (+m[2] < start) return null; end = Math.min(+m[2], size - 1); }
+  }
+  return start >= size ? 'bad' : { start, end };
+}
+/**
  * Skickar en fil (ev. del av den enligt Range). pipeline stänger filen även om klienten avbryter,
  * och läsfel kraschar inte servern. Tomma filer ger 200 med tom kropp. through: funktion som ger en Transform som
  * datan går genom (takten för /direct) – anropas bara när data faktiskt skickas.
@@ -358,13 +379,9 @@ export function streamFile(req, res, file, size, headers = {}, { ranges = true, 
   // Filer från biblioteket och inspelningar är privata: aldrig i en delad cache (proxy, CDN) om anroparen inte valt annat
   if (!Object.keys(headers).some(k => k.toLowerCase() === 'cache-control')) headers = { ...headers, 'Cache-Control': 'private' };
   let start = 0, end = size - 1, code = 200;
-  const m = ranges && size > 0 ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim()) : null;
-  if (m && (m[1] !== '' || m[2] !== '')) {
-    if (m[1] === '') start = Math.max(0, size - +m[2]);
-    else { start = +m[1]; if (m[2] !== '') end = Math.min(+m[2], size - 1); }
-    if (start > end || start >= size) return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
-    code = 206;
-  }
+  const r = ranges ? parseRange(req.headers.range, size) : null;
+  if (r === 'bad') return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
+  if (r) { ({ start, end } = r); code = 206; }
   const h = { ...headers, 'Content-Length': size > 0 ? end - start + 1 : 0 };
   if (ranges) h['Accept-Ranges'] = 'bytes';
   if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
@@ -373,6 +390,22 @@ export function streamFile(req, res, file, size, headers = {}, { ranges = true, 
   if (through) pipeline(fs.createReadStream(file, { start, end }), through({ start, end }), res, () => {}); // through får byteintervallet (server/pace.js)
   else pipeline(fs.createReadStream(file, { start, end }), res, () => {});
 }
+
+// ---- underprocesser som dör med servern ----
+// En omkodning (ffmpeg) fortsatte förut till filmens slut när servern dog hårt (SIGKILL, krasch i node): den fick
+// förälder 1 och kodade vidare utan att någon hämtade segmenten (bot-fel 59). På Linux startas ffmpeg därför via
+// setpriv --pdeathsig KILL (util-linux, finns i Docker-imagen): kärnan dödar processen när servern försvinner. setpriv
+// byter ut sig själv mot programmet (samma pid), så stopp, paus och prioritet fungerar som förut. Provas en gång vid
+// start (probeParentDeath); saknas setpriv, eller programmet, startas det som förut (ENOENT syns då som vanligt).
+// PDEATHSIG=0 stänger av.
+let pdeath = null; // null = inte provat än
+export function probeParentDeath(cmd = 'ffmpeg', args = ['-version']) {
+  if (pdeath !== null) return Promise.resolve(pdeath);
+  if (process.platform !== 'linux' || process.env.PDEATHSIG === '0') { pdeath = false; return Promise.resolve(false); }
+  return new Promise((ok) => execFileProc('setpriv', ['--pdeathsig', 'KILL', '--', cmd, ...args], { timeout: 15000 }, (e) => { pdeath = !e; ok(pdeath); }));
+}
+/** [kommando, argument] för spawn: via setpriv --pdeathsig KILL när det fungerar här, annars som det är */
+export const boundToParent = (cmd, args) => pdeath ? ['setpriv', ['--pdeathsig', 'KILL', '--', cmd, ...args]] : [cmd, args];
 
 // Bakgrundsjobb (förhandsbilder, intro-detektering, platshållarfärger …) körs med lägsta prioritet – processor (nice 19)
 // och disk (ionice "idle", om verktyget finns) – så att strömning och omkodning alltid går före.

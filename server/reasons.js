@@ -6,6 +6,8 @@
 export const REASONS = {
   burn: 'bildundertext bränns in',
   scale: 'sänkt kvalitet till {q}p',
+  bitrate: 'bithastigheten sänks till nivån för {q}p',
+  bandwidth: 'uppkopplingen räcker inte för originalfilen',
   tonemap: '{hdr} tonmappas till SDR',
   dv5: 'Dolby Vision profil 5 utan grafikkort med Vulkan – färgerna kan avvika',
   encode: 'bilden kodas som {codec} ({encoder})',

@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { get, getSetting, setSetting, run, now, all, tx } from '../db.js';
 import * as privacy from '../privacy.js';
-import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, isLocalReq, viaPortForward, str, strNum } from '../util.js';
+import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, viaPortForward, str, strNum } from '../util.js';
 import { weakPassword, hashPw, audit, cookieHeader, createSession, ipBlocked, userLocked, noteFail, checkPw, dummyCheck, require2faRemote, verifyTotp, useRecoveryCode, clearFails, clearCookies, newTotpSecret, totpUri, newRecoveryCodes, listSessions, ipKey, endSessions,
   quickConnectOn, qcCreate, qcFind, qcFindCode, qcApprove, qcRemove, QC_TTL } from '../auth.js';
 import { hasTmdb } from '../scanner.js';
@@ -21,6 +21,7 @@ import { requestFormats as bookRequestFormats } from '../readarr.js';
 import * as family from '../familyfilter.js';
 import * as sso from '../sso.js';
 import * as localaddr from '../localaddr.js';
+import { atHomeForQuality } from '../homewan.js';
 import { route, pub, isTrusted, adminAnywhere, user, has2fa, curateHere, curateAnywhere } from '../http/router.js';
 import { ctx, householdRoot, canManage, setupPending, canDownload, recheckStreams } from '../http/context.js';
 
@@ -38,8 +39,8 @@ route('GET', '/api/status', pub, (c) => { learnLocal(c); send(c.res, 200, {
   api: API_VERSION,
   // Avslöja inte för utomstående att servern är nyinstallerad
   needsSetup: isTrusted(c.req) && !get('SELECT 1 FROM users LIMIT 1'), version: VERSION, name: 'BraXhn TV',
-  // Utanför hemmet: webbspelaren mäter då uppkopplingen och anpassar kvaliteten
-  remote: c.user ? !isLocalReq(c.req) : undefined,
+  // Utanför hemmet för kvaliteten: webbspelaren mäter då uppkopplingen och anpassar kvaliteten (även musikens bithastighet och Snabbare hemma) – homewan.js, bara kvalitet
+  remote: c.user ? !atHomeForQuality(c.req) : undefined,
   publicUrl: getSetting('public_url', process.env.PUBLIC_URL || '') || null,
   quickConnect: quickConnectOn(), // "Logga in med kod" på inloggningssidan
   // Samma länk "Stöd projektet" på toppnivå – apparna läser den här (samma regler som user.donateUrl)

@@ -215,9 +215,13 @@ https page may not fetch from an http address on the home network), so **My acco
 home address* button that switches to the server's home address and signs you in there with a one-time code. Nothing is needed in the router:
 the server learns its home address when an administrator opens it on its IP address at home, or you enter it under
 **Administration → Home address** (or `LOCAL_URL`); in Docker with bridge networking the server can't see its own
-address. This doesn't make anyone count as at home – that's still decided by the network each request comes from, and
-the apps only use the home address after it has answered a check that the server only answers on the home network.
-Treating the same public IP as "home" is deliberately not done (many households can share one address at the ISP).
+address. For permissions this doesn't make anyone count as at home – that's still decided by the network each request
+comes from, and the apps only use the home address after it has answered a check that the server only answers on the
+home network. Once an app at home (e.g. the Windows app) has reached the home address, or *Open the home address* has
+been used at home, the server knows the home's public address, and playback from there (the web app or PWA via the
+domain, tunnel or relay) counts as home **for quality only**: the original file, no transcoding for bandwidth. The
+addresses are shown under **Administration → Home address**, where they can be forgotten; they expire 14 days after
+they were last proven. Sharing that public address (ISP CGNAT) only gives better quality, never access.
 
 ## Apps and other clients
 

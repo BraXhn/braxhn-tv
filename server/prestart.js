@@ -25,6 +25,7 @@ import { all, get, getSetting, setSetting } from './db.js';
 import { librariesWithRoots, rootOf } from './libpaths.js';
 import * as jobs from './jobs.js';
 import { startedSql } from './resume.js';
+import { parseRange } from './util.js';
 
 const GB = 1e9, MB = 1 << 20;
 const OWN = /^(\d+)\.(json|p\d+|p\d+\.part|json\.part)$/;
@@ -491,13 +492,9 @@ export function serveDirect(req, res, it, type, through = null) {
   const e = usable(it); if (!e) return false;
   const size = e.size;
   let start = 0, end = size - 1, code = 200;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
-  if (m && (m[1] !== '' || m[2] !== '')) {
-    if (m[1] === '') start = Math.max(0, size - +m[2]);
-    else { start = +m[1]; if (m[2] !== '') end = Math.min(+m[2], size - 1); }
-    if (start > end || start >= size) return false; // 416 svaras som vanligt
-    code = 206;
-  }
+  const r = parseRange(req.headers.range, size);
+  if (r === 'bad') return false; // 416 svaras som vanligt
+  if (r) { ({ start, end } = r); code = 206; }
   if (!e.parts.some(p => p.from <= start && start <= p.to)) { wake(it); return false; }
   e.used = Date.now();
   touch(it);
@@ -545,13 +542,9 @@ function loopServer() {
     if (!e || e.tok !== tok || (req.method !== 'GET' && req.method !== 'HEAD')) { res.writeHead(404); res.end(); return; }
     const size = e.size;
     let start = 0, end = size - 1, code = 200;
-    const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
-    if (m && (m[1] !== '' || m[2] !== '')) {
-      if (m[1] === '') start = Math.max(0, size - +m[2]);
-      else { start = +m[1]; if (m[2] !== '') end = Math.min(+m[2], size - 1); }
-      if (start > end || start >= size) { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); return; }
-      code = 206;
-    }
+    const r = parseRange(req.headers.range, size);
+    if (r === 'bad') { res.writeHead(416, { 'Content-Range': `bytes */${size}` }); res.end(); return; }
+    if (r) { ({ start, end } = r); code = 206; }
     e.used = Date.now();
     const h = { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1 };
     if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;

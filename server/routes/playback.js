@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting, get, run } from '../db.js';
-import { clientIp, send, readJson, readJsonLoose, fail, isLocalReq, MIME, streamFile } from '../util.js';
+import { clientIp, send, readJson, readJsonLoose, fail, MIME, streamFile } from '../util.js';
+import { atHomeForQuality } from '../homewan.js';
 import { createSession } from '../auth.js';
 import { scan } from '../scanner.js';
 import * as st from '../stream.js';
@@ -142,13 +143,15 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
     // Bara versioner som faktiskt skulle kunna skickas utan omkodning (rätt kvalitet, ingen inbränning/tonmappning)
     // – annars omkodas filmen ändå och väntan på nyckelbilderna vore bortkastad
     const pre = st.parseCaps(c.q); pre.assumeKf = true;
-    if (!c.q.get('q') || c.q.get('q') === 'auto') { const aq = pp.autoQuality(prefs, !isLocalReq(c.req), isLocalReq(c.req) ? adminCap : remoteMax(c.user.id)); pre.q = aq.cap || aq.q || pre.q; }
+    if (!c.q.get('q') || c.q.get('q') === 'auto') { const home = atHomeForQuality(c.req); const aq = pp.autoQuality(prefs, !home, home ? adminCap : remoteMax(c.user.id)); pre.q = aq.cap || aq.q || pre.q; }
     const todo = ver.versionsOf(main).filter(v => ['h264', 'hevc'].includes(v.vcodec) && !st.keyframesReady(v) && st.decide(v, pre).mode !== 'transcode').slice(0, 2);
     if (todo.length) await Promise.race([Promise.all(todo.map(v => st.computeKeyframes(v, { priority: true }))), new Promise(r => setTimeout(r, 10000))]);
     if (c.res.writableEnded || c.req.destroyed) return;
   }
   let o = st.parseCaps(c.q);
-  const remote = !isLocalReq(c.req);
+  // Hemma för kvaliteten (homewan.js): betrott nät som isTrusted (hemnätet, VPN-nätet, egna nät) eller hemmets bevisade
+  // publika adress. Gäller BARA kvaliteten här – behörigheterna avgörs som förut av isTrusted/isLocalReq.
+  const remote = !atHomeForQuality(c.req);
   o.remote = remote;
   // Utanför hemmet: begränsa kvaliteten automatiskt (om klienten inte valt själv) – efter inställningen och,
   // om klienten mätt sin uppkoppling (bw, kbit/s) eller sparar data (save=1), efter vad som faktiskt ryms
@@ -204,7 +207,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // kodas den om i stället – med alla steg upp till taket, så att kvaliteten kan gå upp igen.
   if (auto && remote && bw && !bufFits && d.mode !== 'transcode' && fitQ !== o.q) {
     const kb = it.size && it.duration ? it.size * 8 / it.duration / 1000 : 0;
-    if (!kb || kb * 1.15 + 128 > bw * 0.75) { o.force = 'transcode'; d = st.decide(it, o); }
+    if (!kb || kb * 1.15 + 128 > bw * 0.75) { o.force = 'transcode'; o.forceWhy = 'bandwidth'; d = st.decide(it, o); }
   }
   // Automatisk kvalitet vid omkodning: mastern listar även lägre steg så att spelaren kan växla ner
   // Bara utanför hemmet: hemma räcker bandbredden, och byten mellan steg startar om omkodningen i onödan
