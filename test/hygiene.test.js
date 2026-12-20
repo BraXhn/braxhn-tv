@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -98,4 +99,25 @@ test('ingen top-level await efter första test(): node:test kan då köra after(
 test('testservrarnas portar kommer från helpers/port.js', () => {
   const bad = TESTS.filter(t => /\b(PORT|port)\s*=\s*\d+\s*\+\s*Math\.floor\(Math\.random\(\)/.test(fs.readFileSync(path.join(import.meta.dirname, t), 'utf8')));
   assert.deepEqual(bad, [], 'slumpad port – använd freePort() från ./helpers/port.js');
+});
+
+test('syntaxkontrollen tar med Pi-agentens inställningssida och alla stilmallar', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-syntax-'));
+  try {
+    const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+    const check = () => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'check-syntax.mjs')], { cwd: dir, encoding: 'utf8', timeout: 30000 });
+    put('web/style.css', 'a { color: red }\n');
+    put('apps/pi/agent/setup.js', 'const a = 1;\n');
+    put('apps/pi/agent/setup.css', 'b { color: blue }\n');
+    put('web/vendor/lib.js', 'trasig (');
+    let r = check();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Syntax OK \(3 filer\)/, 'vendor räknas inte');
+    put('apps/pi/agent/setup.js', 'function (');
+    put('apps/pi/agent/setup.css', '@media (max-width: 600px) {\n  b { color: blue }\n');
+    r = check();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /apps\/pi\/agent\/setup\.js/);
+    assert.match(r.stderr, /apps\/pi\/agent\/setup\.css: 1 block stängs aldrig \(det yttersta börjar på rad 1\)/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

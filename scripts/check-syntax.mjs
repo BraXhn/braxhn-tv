@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 const bad = [];
-function* walk(d, re) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory() && e.name !== 'vendor' && e.name !== 'node_modules') yield* walk(p, re); else if (e.isFile() && re.test(e.name)) yield p; } }
+// Mapparna räknas från arbetskatalogen (repots rot i npm run verify och CI); en mapp som saknas hoppas över
+function* walk(d, re) { if (!fs.existsSync(d)) return; for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory() && e.name !== 'vendor' && e.name !== 'node_modules') yield* walk(p, re); else if (e.isFile() && re.test(e.name)) yield p; } }
 const DIRS = ['server', 'web', 'test', 'scripts', 'relay', 'apps/pi/agent'];
 let n = 0;
 for (const d of DIRS) for (const f of walk(d, /\.m?js$/)) { n++; try { execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }); } catch (e) { bad.push(f + '\n' + e.stderr); } }
