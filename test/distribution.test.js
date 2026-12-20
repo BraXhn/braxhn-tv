@@ -162,6 +162,13 @@ for (const file of TEMPLATES) {
     // Unraids konvention: nobody:users
     assert.equal(by.PUID.text.trim(), '99'); assert.equal(by.PGID.text.trim(), '100'); assert.equal(by.UMASK.text.trim(), '002');
     for (const t of ['PUID', 'PGID', 'UMASK', 'TZ', 'UPDATE_CHECK', 'TONEMAP', 'MAX_TRANSCODES', 'X264_PRESET']) assert.equal(by[t].attrs.Display, 'advanced', `${t} är avancerad`);
+    // Utan värde väljer servern själv (taket efter kärnor och minne, superfast för 4K): mallen får inte låsa ett fast värde
+    for (const t of ['MAX_TRANSCODES', 'X264_PRESET']) {
+      assert.equal(by[t].text.trim(), '', `${t} är tomt (automatiskt)`); assert.equal(by[t].attrs.Default, '', `${t}: Default tomt`);
+      assert.match(by[t].attrs.Description, /Tomt = automatiskt/, t);
+    }
+    assert.ok(by.HWACCEL.attrs.Default.split('|').includes('auto'), 'HWACCEL kan vara auto');
+    assert.ok(by.TONEMAP.attrs.Default.split('|').includes('bt2390'), 'TONEMAP kan vara bt2390');
     for (const t of ['8420', '/config', '/media']) assert.equal(by[t].attrs.Display, 'always', `${t} syns alltid`);
     // Hemligheter maskeras
     for (const t of ['TMDB_API_KEY', 'OPENSUBTITLES_API_KEY']) assert.equal(by[t].attrs.Mask, 'true', t);

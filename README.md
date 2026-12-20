@@ -536,6 +536,8 @@ Bra att veta:
 | `TZ` | Europe/Stockholm | Tidszon för skärmtid, inspelningar och nattliga säkerhetskopior |
 | `LOG_TIME` | 1 | 0 = ingen tidsstämpel på loggraderna |
 | `TONEMAP` | hable | hable, mobius, reinhard eller bt2390 (libplacebo använder bt2390 om inget anges) |
+| `X264_PRESET` | auto | Hastighet/kvalitet vid omkodning med processorn (ultrafast … medium). Utan värde: veryfast, och superfast för 4K |
+| `VAAPI_DEVICE` | /dev/dri/renderD128 | Vilken grafikenhet VAAPI använder när det finns flera |
 | `TRANSCODE_VCODEC` | auto | Videoformat vid omkodning (kan även ändras under *Administration → Omkodning*): auto = HEVC/AV1 med grafikkortet när klienten klarar det, cpu = även med processorn (x265/SVT-AV1), h264 = alltid H.264 |
 | `X265_PRESET` / `SVTAV1_PRESET` | veryfast / 10 | Hastighet för processorns HEVC- och AV1-kodare (4K: superfast / 12) |
 | `GPU_TONEMAP` | 1 | 0 = tonmappa aldrig med libplacebo/OpenCL på grafikkortet (felsökning) |

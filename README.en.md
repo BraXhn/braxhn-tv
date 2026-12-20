@@ -329,7 +329,7 @@ The server log is under *Administration → Server log* (filter by level and tex
 
 **Can it run next to Plex/Jellyfin?** Yes – it only reads the files. Use a different port if needed.
 
-**How many simultaneous streams?** It depends on the hardware. Direct play and remux cost almost nothing; transcodes are limited by `MAX_TRANSCODES` (4) and `MAX_TRANSCODES_USER` (2).
+**How many simultaneous streams?** It depends on the hardware. Direct play and remux cost almost nothing; transcodes are limited by `MAX_TRANSCODES` (automatic: 4 with a GPU, fewer on a small CPU) and `MAX_TRANSCODES_USER` (2).
 
 **Is there an app in the App Store / Google Play?** Not yet. Build the Apple app with Xcode, or sideload the Android APK from GitHub Actions. The web app works on most devices, including TV browsers.
 
@@ -353,6 +353,8 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `TZ` | Europe/Stockholm | Time zone for screen time, recordings and nightly backups |
 | `LOG_TIME` | 1 | 0 = no timestamp on log lines |
 | `TONEMAP` | hable | hable, mobius, reinhard or bt2390 (libplacebo uses bt2390 if not set) |
+| `X264_PRESET` | auto | Speed/quality when transcoding with the CPU (ultrafast … medium). Without a value: veryfast, and superfast for 4K |
+| `VAAPI_DEVICE` | /dev/dri/renderD128 | Which graphics device VAAPI uses when there are several |
 | `TRANSCODE_VCODEC` | auto | Video format when transcoding (also under *Administration → Transcoding*): auto = HEVC/AV1 with the GPU when the client supports it, cpu = also with the CPU (x265/SVT-AV1), h264 = always H.264 |
 | `X265_PRESET` / `SVTAV1_PRESET` | veryfast / 10 | Speed of the CPU's HEVC and AV1 encoders (4K: superfast / 12) |
 | `GPU_TONEMAP` | 1 | 0 = never tone map with libplacebo/OpenCL on the GPU (troubleshooting) |
@@ -371,7 +373,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `ADMIN_ANYWHERE` | 0 | 1 = allow administration from the internet (not recommended) |
 | `OIDC_CLOCK_SKEW` | 120 | Allowed clock skew in seconds against the single sign-on provider (ID token lifetime) |
 | `OIDC_ALLOW_PRIVATE` | 0 | 1 = the provider's other addresses (token, keys) may be on loopback/link-local – the issuer's own host is always allowed (tests, special setups) |
-| `MAX_TRANSCODES` / `MAX_TRANSCODES_USER` | 4 / 2 | Limits for simultaneous transcodes |
+| `MAX_TRANSCODES` / `MAX_TRANSCODES_USER` | auto / 2 | Limits for simultaneous transcodes. Without a value: 4 with a GPU; with the CPU by cores and memory (4 cores → 4, 2–3 → 2, 1 → 1; under 3 GB memory at most 2, under 1.5 GB 1) |
 | `STREAM_NICE` / `LOOP_LOG_MS` | 3 / 250 | How much lower priority (nice) the streaming ffmpeg gets than the server itself, so segments are always sent in time (0 = same). Stalls in the server's event loop longer than `LOOP_LOG_MS` ms are logged with the background jobs that were running |
 | `ACME_DOMAIN` / `ACME_EMAIL` | – | Domain and email for Let's Encrypt (can also be set in the web UI) |
 | `WATCH_FILES` | 1 | 0 = turn off file watching |
