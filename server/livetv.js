@@ -14,7 +14,7 @@ import { TRANSCODE, liveEncoder } from './stream.js';
 import { send, fail, streamFile } from './util.js';
 import { onSessionsEnded, noteRoot, rootsGone } from './auth.js';
 import { listSize, rewritePlaylist, enforceCap, SEG_RE, segNum } from './timeshift.js';
-import { localPath, sourceUrlOk, sourceUrlText } from './iptv/net.js';
+import { localPath, sourceUrlOk, sourceUrlText, streamReason } from './iptv/net.js';
 import * as iptv from './iptv/live.js'; // IPTV: listor/Xtream, flera guider, rubriker, reservström (server/iptv/)
 
 db.exec(`CREATE TABLE IF NOT EXISTS tuners(id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN('hdhr','m3u')), name TEXT NOT NULL, url TEXT NOT NULL,
@@ -572,7 +572,7 @@ function startLive(ch) {
       g.release();
       releaseTuner(ch.tuner_id, key); // nyckeln är unik för sessionen
       // Adresser i ffmpegs fel kan innehålla inloggning (Xtream) – bara värden visas
-      if (sessions.get(ch.id) === s) { s.error = iptv.redact(msg || (code ? (err.trim().split('\n').pop() || 'Strömmen avbröts') : '')) || null; s.proc = null; }
+      if (sessions.get(ch.id) === s) { s.error = streamReason(msg || (code ? (err.trim().split('\n').pop() || 'Strömmen avbröts') : '')) || null; s.proc = null; }
     };
     proc.on('error', (e) => end(1, 'ffmpeg kunde inte startas: ' + e.message));
     proc.on('close', (code) => end(code));

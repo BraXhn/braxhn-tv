@@ -220,7 +220,7 @@ route('PUT', '/api/notify', admin, async (c) => {
   if (b.kind != null) { if (!notifier.KINDS.includes(b.kind)) return fail(c.res, 400, 'Okänd typ'); setSetting('notify_kind', b.kind); }
   if (typeof b.url === 'string') {
     const u = b.url.trim();
-    if (u && !/^https?:\/\/[^\s]+$/i.test(u)) return fail(c.res, 400, 'Adressen ska börja med https://');
+    if (u && !/^https?:\/\/[^\s]+$/i.test(u)) return fail(c.res, 400, 'Adressen ska börja med http:// eller https://');
     setSetting('notify_url', u);
   }
   if (typeof b.user === 'string') setSetting('notify_user', b.user.trim().slice(0, 200));

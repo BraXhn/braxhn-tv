@@ -309,6 +309,9 @@ test('notis: ärenden och svar att granska ger en notis utan text och namn, hög
   assert.equal(S.noticeText({ tickets: 1, replies: 0 }, ''), 'Ett ärende väntar på granskning. Inget skickas till teamet förrän du har godkänt det. Öppna Administration → Support.');
   // Avslaget i notisinställningarna: ingenting går ut
   await req('/api/notify', { method: 'PUT', headers: H.admin, body: { events: ['security'] } });
+  // En adress som inte är http(s): felet säger vad som gäller (http:// godtas också)
+  const bad = await req('/api/notify', { method: 'PUT', headers: H.admin, body: { url: 'ftp://x' } });
+  assert.equal(bad.status, 400); assert.equal(bad.data.error, 'Adressen ska börja med http:// eller https://');
   S._notice.last = 0;
   hourPassed();
   await post('/api/support', H.bo, { text: 'Tyst' });

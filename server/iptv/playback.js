@@ -11,7 +11,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { TRANSCODE, liveEncoder } from '../stream.js';
 import { getSetting } from '../db.js';
 import { fail, send, streamFile } from '../util.js';
-import { ffHeaders, assertStream, redact, iptvFetch, ffGuard } from './net.js';
+import { ffHeaders, assertStream, redact, iptvFetch, ffGuard, streamReason } from './net.js';
 import { onSessionsEnded, noteRoot, rootsGone } from '../auth.js';
 
 export const PLAY_SCOPE = 9e9; // mediatoken för en session: 9e9 + sessionens nummer (docs/arkitektur.md: scope-intervall)
@@ -91,7 +91,7 @@ export async function start(o) {
     proc.on('close', (code) => {
       s.proc = null; s.done = true; g.release();
       L.releaseTuner(s.tunerId, s.key);
-      if (code && sessions.get(sid) === s) s.error ||= redact(err.trim().split('\n').pop() || 'Strömmen avbröts');
+      if (code && sessions.get(sid) === s) s.error ||= streamReason(err.trim().split('\n').pop() || 'Strömmen avbröts');
     });
   } catch (e) { stop(sid); throw e; }
   return s;

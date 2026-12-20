@@ -308,3 +308,21 @@ export function maskUrl(u) {
 }
 /** Felmeddelanden från ffmpeg och leverantörer kan innehålla adresser med inloggning: bara värden visas */
 export const redact = (s) => String(s ?? '').replace(/\b(https?|rtsp|rtmp|udp|rtp):\/\/[^\s"'<>]*[^\s"'<>.,:;)]/gi, (m) => { try { return `${new URL(m).host}/…`; } catch { return '…'; } });
+/**
+ * ffmpegs sista felrad om en ström → svensk text som säger vad man kan göra ("Server returned 404 Not Found" →
+ * "Kanalen finns inte hos leverantören (404) …"). Okända fel lämnas som de är (utan adresser, se redact).
+ */
+export function streamReason(line) {
+  const s = redact(line).trim();
+  if (!s) return s;
+  const code = /Server returned (\d{3}|4XX|5XX)\b/i.exec(s)?.[1]?.toUpperCase();
+  if (code === '404') return 'Kanalen finns inte hos leverantören (404). Uppdatera kanallistan eller kontrollera adressen.';
+  if (code === '401' || code === '403') return `Leverantören nekade strömmen (${code}). Kontrollera inloggningen och abonnemanget hos leverantören.`;
+  if (code && code.startsWith('5')) return 'Leverantörens server svarar med ett fel. Försök igen om en stund.';
+  if (code) return `Leverantören svarade med fel ${code}. Kontrollera adressen i kanallistan.`;
+  if (/timed out|timeout/i.test(s)) return 'Kanalen svarar inte. Kontrollera internetanslutningen eller försök igen om en stund.';
+  if (/Connection refused/i.test(s)) return 'Kanalens server tar inte emot anslutningar. Kontrollera adressen i kanallistan.';
+  if (/resolve hostname|Name or service not known|Temporary failure in name resolution|nodename nor servname/i.test(s)) return 'Kanalens adress går inte att slå upp. Kontrollera adressen och serverns DNS.';
+  if (/Invalid data found when processing input/i.test(s)) return 'Strömmen går inte att läsa – den är trasig eller i ett format som inte stöds.';
+  return s;
+}
