@@ -223,13 +223,13 @@ route('GET', '/api/live/tuners', admin, (c) => send(c.res, 200, {
 route('POST', '/api/live/discover', admin, async (c) => send(c.res, 200, { found: await live.discoverHdhr() }));
 route('POST', '/api/live/tuners', admin, async (c) => {
   const b = await readJson(c.req);
-  if (b.epgUrl && !/^(https?:\/\/|\/config\/)/.test(b.epgUrl)) return fail(c.res, 400, 'TV-guiden ska vara en http(s)-adress eller en fil under /config');
+  if (b.epgUrl && !live.sourceUrlOk(b.epgUrl)) return fail(c.res, 400, live.guideUrlText());
   try { const id = await live.addTuner({ kind: b.kind, url: String(b.url || '').trim(), name: b.name, epgUrl: b.epgUrl, tuners: b.tuners }); dvr.applyRules(); audit('settings_changed', { ...ctx(c), detail: 'live-TV-källa' }); send(c.res, 200, { id }); }
   catch (e) { fail(c.res, 400, e.message); }
 });
 route('PUT', '/api/live/tuners/:id', admin, async (c) => {
   const b = await readJson(c.req);
-  if (typeof b.epgUrl === 'string') { if (b.epgUrl && !/^(https?:\/\/|\/config\/)/.test(b.epgUrl)) return fail(c.res, 400, 'Ogiltig adress'); run('UPDATE tuners SET epg_url=? WHERE id=?', b.epgUrl.trim() || null, +c.p.id); }
+  if (typeof b.epgUrl === 'string') { if (b.epgUrl && !live.sourceUrlOk(b.epgUrl.trim())) return fail(c.res, 400, live.guideUrlText()); run('UPDATE tuners SET epg_url=? WHERE id=?', b.epgUrl.trim() || null, +c.p.id); }
   if (b.tuners != null) run('UPDATE tuners SET tuner_count=? WHERE id=?', Math.max(1, Math.min(20, +b.tuners || 2)), +c.p.id);
   if (b.enabled != null) run('UPDATE tuners SET enabled=? WHERE id=?', b.enabled ? 1 : 0, +c.p.id);
   if (typeof b.name === 'string' && b.name.trim()) run('UPDATE tuners SET name=? WHERE id=?', b.name.trim().slice(0, 60), +c.p.id);

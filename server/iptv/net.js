@@ -190,16 +190,26 @@ export function ffGuard(u, pol) {
 }
 export const guardActive = () => guardPols.size;
 
-// ---------- lokala filer (/config) ----------
-/** Den verkliga sökvägen (symlänkar följda) måste ligga i /config – inte bara börja likadant (/config2/…) */
+// ---------- lokala filer (konfigurationsmappen: /config i Docker, annars CONFIG_DIR) ----------
+/** Den verkliga sökvägen (symlänkar följda) måste ligga i konfigurationsmappen – inte bara börja likadant (/config2/…) */
 export function localPath(url) {
   const p = String(url).replace(/^file:\/\//, '');
   let rel;
   try { rel = path.relative(fs.realpathSync(CONFIG), fs.realpathSync(p)); } catch { rel = '..'; }
-  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw new Error('Lokala filer måste ligga i /config');
+  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw new Error(`Lokala filer måste ligga i ${CONFIG}`);
   return p;
 }
 export const isLocal = (u) => /^file:/.test(String(u)) || String(u).startsWith('/');
+/** En lokal fil (sökväg eller file://) under konfigurationsmappen. Bara sökvägen; localPath kontrollerar den verkliga vid läsning. */
+export function inConfig(u) {
+  if (!isLocal(u)) return false;
+  const p = path.resolve(String(u).replace(/^file:\/\//, '')), c = path.resolve(CONFIG);
+  return p.startsWith(c.endsWith(path.sep) ? c : c + path.sep);
+}
+/** Adress till en lista eller TV-guide: http(s) eller en fil i konfigurationsmappen (förut bara den bokstavliga /config/) */
+export const sourceUrlOk = (u) => /^https?:\/\//.test(String(u || '')) || inConfig(u);
+export const sourceUrlText = () => `Ange en http(s)-adress eller en fil under ${CONFIG}`;
+export const guideUrlText = () => `TV-guiden ska vara en http(s)-adress eller en fil under ${CONFIG}`;
 const hostLabel = (u) => { try { return new URL(u).host; } catch { return 'källan'; } };
 
 /** Hela svaret som text (M3U, JSON). gzip packas upp (med gräns). */

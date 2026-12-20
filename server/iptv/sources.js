@@ -5,7 +5,7 @@
 // Schemalagd uppdatering per källa (refresh_hours) och av VOD-listorna. Importerar inte livetv.js statiskt
 // (livetv.js importerar den här kedjan) – där den behövs laddas den när funktionen körs.
 import { all, get, run, tx, now, getSetting } from '../db.js';
-import { readText, policyOf, cleanHeaders, maskUrl, isLocal } from './net.js';
+import { readText, policyOf, cleanHeaders, maskUrl, isLocal, sourceUrlOk, sourceUrlText, guideUrlText } from './net.js';
 import { parseM3U, isAdultName } from './m3u.js';
 import * as xt from './xtream.js';
 
@@ -107,10 +107,10 @@ export function applyGroupHidden() {
 // ---------- administration ----------
 const bool = (v, d) => v == null ? d : v ? 1 : 0;
 const clampInt = (v, lo, hi, d) => { const x = parseInt(v, 10); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
-const urlOk = (u) => /^(https?:\/\/|\/config\/)/.test(u);
+const urlOk = sourceUrlOk;
 function epgList(v) {
   const l = (Array.isArray(v) ? v : String(v || '').split(/[\n,]+/)).map(s => String(s).trim()).filter(Boolean);
-  for (const u of l) if (!urlOk(u)) throw new Error('TV-guiden ska vara en http(s)-adress eller en fil under /config');
+  for (const u of l) if (!urlOk(u)) throw new Error(guideUrlText());
   return l.slice(0, 8);
 }
 function headersOf(b) {
@@ -124,7 +124,7 @@ export async function addSource(b) {
   const type = b.type === 'xtream' ? 'xtream' : 'm3u';
   const headers = headersOf(b), lan = bool(b.allowLan, 1), extra = epgList(b.epgUrls);
   const epgUrl = String(b.epgUrl || '').trim() || null;
-  if (epgUrl && !urlOk(epgUrl)) throw new Error('TV-guiden ska vara en http(s)-adress eller en fil under /config');
+  if (epgUrl && !urlOk(epgUrl)) throw new Error(guideUrlText());
   let url, name = String(b.name || '').trim().slice(0, 60), conns = clampInt(b.connections, 1, 20, null), acct = null, user = null, pass = null;
   if (type === 'xtream') {
     url = xt.xtBase(b.server || b.url);
@@ -135,7 +135,7 @@ export async function addSource(b) {
     conns ??= Math.max(1, Math.min(20, acct.maxConnections || 1));
   } else {
     url = String(b.url || '').trim();
-    if (!urlOk(url)) throw new Error('Ange en http(s)-adress eller en fil under /config');
+    if (!urlOk(url)) throw new Error(sourceUrlText());
     name ||= 'IPTV';
     conns ??= 2;
   }
@@ -154,10 +154,10 @@ export function updateSource(id, b) {
   if (typeof b.name === 'string' && b.name.trim()) run('UPDATE tuners SET name=? WHERE id=?', b.name.trim().slice(0, 60), id);
   if (typeof b.url === 'string' && b.url.trim()) {
     const u = s.type === 'xtream' ? xt.xtBase(b.url) : b.url.trim();
-    if (s.type !== 'xtream' && !urlOk(u)) throw new Error('Ange en http(s)-adress eller en fil under /config');
+    if (s.type !== 'xtream' && !urlOk(u)) throw new Error(sourceUrlText());
     run('UPDATE tuners SET url=? WHERE id=?', u, id);
   }
-  if (typeof b.epgUrl === 'string') { const u = b.epgUrl.trim(); if (u && !urlOk(u)) throw new Error('Ogiltig adress till TV-guiden'); run('UPDATE tuners SET epg_url=? WHERE id=?', u || null, id); }
+  if (typeof b.epgUrl === 'string') { const u = b.epgUrl.trim(); if (u && !urlOk(u)) throw new Error(guideUrlText()); run('UPDATE tuners SET epg_url=? WHERE id=?', u || null, id); }
   if (b.epgUrls != null) { const l = epgList(b.epgUrls); run('UPDATE iptv_sources SET epg_urls=? WHERE tuner_id=?', l.length ? JSON.stringify(l) : null, id); }
   if (b.userAgent != null || b.referer != null) {
     const cur = json(s.headers, {});

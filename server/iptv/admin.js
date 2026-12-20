@@ -4,7 +4,7 @@
 import { all, get, run, tx } from '../db.js';
 import { AGE_SQL } from './channels.js';
 import { applyOverrides, applyGroupHidden, altKey } from './sources.js';
-import { maskUrl } from './net.js';
+import { maskUrl, sourceUrlOk, guideUrlText } from './net.js';
 
 const age = (v) => v === null || v === '' ? null : Math.max(0, Math.min(18, parseInt(v, 10) || 0));
 
@@ -111,7 +111,7 @@ export function orderGroups(kind, names) {
 }
 
 // ---------- gemensamma guider ----------
-const guideUrl = (u) => { u = String(u || '').trim(); if (!/^(https?:\/\/|\/config\/)/.test(u)) throw new Error('TV-guiden ska vara en http(s)-adress eller en fil under /config'); return u; };
+const guideUrl = (u) => { u = String(u || '').trim(); if (!sourceUrlOk(u)) throw new Error(guideUrlText()); return u; };
 export const guides = () => all('SELECT * FROM iptv_guides ORDER BY COALESCE(sort, id), id').map(g => ({ id: g.id, name: g.name, url: maskUrl(g.url), enabled: !!g.enabled,
   shift: g.shift, lastRefresh: g.last_refresh, error: g.error, channels: g.channels, programs: g.programs }));
 export function addGuide(b) {
