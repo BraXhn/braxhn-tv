@@ -157,12 +157,15 @@ export async function scanPhotos(lib, status = {}) {
       let st; try { st = await fs.promises.stat(f); } catch { continue; }
       const k = known.get(f);
       // (en bild utan storlek läses om – billigt, bara filens början – så att en trasig fil från en äldre version rensas)
-      if (k && k.size === st.size && k.mtime === Math.floor(st.mtimeMs / 1000) && (k.kind !== 'image' || k.width != null)) continue;
+      const same = !!k && k.size === st.size && k.mtime === Math.floor(st.mtimeMs / 1000);
+      if (same && (k.kind !== 'image' || k.width != null)) continue;
       const rec = VIDEO_EXT.has(ext(f)) ? await videoRecord(f, st) : await imageRecord(f, st);
       // Läsfel (disken vaknar, NAS:en tappades): en inläst bild behålls som den är, en ny försöks igen nästa skanning.
       // Ingen bild alls (textfil, trasig kopiering): räknas inte som foto – en tidigare inläst rad tas bort som försvunnen.
       if (rec.bad === 'read') continue;
       if (rec.bad === 'format') { seen.delete(f); notImages.push(f); continue; }
+      // En oförändrad bild vars storlek fortfarande inte går att läsa sparas inte om (annars görs miniatyren om varje skanning)
+      if (same && rec.width == null) continue;
       res.changed++;
       pending.push(() => save(lib, f, st, rec, k, roots));
       if (k) dropVariants(f);

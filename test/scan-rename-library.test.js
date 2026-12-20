@@ -235,4 +235,9 @@ t('foton: en fil som inte är en bild blir inget foto, och en sådan rad från e
     st.size, Math.floor(st.mtimeMs / 1000), L.photos.id, path.join(dir, 'trasig.jpg'));
   await quiet(() => photos.scanPhotos(L.photos));
   assert.deepEqual(D.all('SELECT name FROM photos ORDER BY name').map(r => r.name), ['IMG_0001.jpg', 'IMG_0002.png']);
+  // En riktig JPEG vars storlek inte går att läsa ur början sparas en gång – sedan inte om vid varje skanning
+  fs.writeFileSync(path.join(dir, 'utan-storlek.jpg'), Buffer.concat([Buffer.from([0xFF, 0xD8, 0xFF, 0xE0, 0, 4, 0, 0]), Buffer.alloc(40, 7)]));
+  assert.equal((await quiet(() => photos.scanPhotos(L.photos))).changed, 1);
+  assert.equal(D.get("SELECT width FROM photos WHERE name='utan-storlek.jpg'")?.width, null);
+  assert.equal((await quiet(() => photos.scanPhotos(L.photos))).changed, 0, 'oförändrad fil läses men sparas inte om');
 });
