@@ -9,7 +9,7 @@
 // omdirigering till #/login/done, #/login/link/<biljett> (bekräfta koppling) eller #/login/sso/<felkod>.
 import crypto from 'node:crypto';
 import { get, run, getSetting } from '../db.js';
-import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, cookies, clean } from '../util.js';
+import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, cookies, clean, strNum } from '../util.js';
 import { audit, cookieHeader, createSession, hashPw, checkPw, ipBlocked, noteFail, clearFails, require2faRemote, verifyTotp, useRecoveryCode, ipKey, userLocked } from '../auth.js';
 import * as sso from '../sso.js';
 import * as oidc from '../oidc.js';
@@ -155,7 +155,7 @@ route('POST', '/api/sso/link/:ticket', pub, async (c) => {
   } else {
     const u = get('SELECT * FROM users WHERE id=?', r.uid);
     if (!u) return fail(c.res, 404, 'Länken har gått ut – logga in igen');
-    if (!await checkPw(String(b.password || ''), u.pass)) {
+    if (!await checkPw(strNum(b.password), u.pass)) {
       noteFail(rip, u.name); sso.ticketFail(t);
       audit('login_fail', { ip, user: u, detail: `koppling till ${p.name}: fel lösenord` });
       return fail(c.res, 401, 'Fel lösenord');

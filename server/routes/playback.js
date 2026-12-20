@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting, get, run } from '../db.js';
-import { clientIp, send, readJson, fail, isLocalReq, MIME, streamFile } from '../util.js';
+import { clientIp, send, readJson, readJsonLoose, fail, isLocalReq, MIME, streamFile } from '../util.js';
 import { createSession } from '../auth.js';
 import { scan } from '../scanner.js';
 import * as st from '../stream.js';
@@ -453,7 +453,7 @@ route('GET', '/api/stream/:id/stats', user, (c) => {
 const stallSeen = new Map();
 route('POST', '/api/stream/:id/stall', user, async (c) => {
   const it = mediaItem(c); if (!it) return;
-  const b = (await readJson(c.req).catch(() => null)) || {};
+  const b = await readJsonLoose(c.req);
   const key = `${c.user.id}-${it.id}-${pidOf(c)}`, nowMs = Date.now();
   if (nowMs - (stallSeen.get(key) || 0) < 5000) return send(c.res, 200, { ok: true, skipped: true });
   stallSeen.set(key, nowMs);
@@ -476,7 +476,7 @@ route('POST', '/api/stream/:id/stall', user, async (c) => {
 // (opengop.js) och minns filen bara om felet går att återskapa – då omkodas den direkt för webbspelare med hls.js.
 route('POST', '/api/stream/:id/opengop', user, async (c) => {
   const it = mediaItem(c); if (!it) return;
-  const b = (await readJson(c.req).catch(() => null)) || {};
+  const b = await readJsonLoose(c.req);
   const pos = Number.isFinite(+b.position) ? Math.max(0, Math.min(+b.position, it.duration || 0)) : 0;
   st.probeGop(it, { at: pos }).catch(() => {});
   send(c.res, 202, { ok: true });

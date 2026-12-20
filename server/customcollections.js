@@ -10,6 +10,7 @@
 // Innehållet räknas fram vid varje visning med profilens åldersgräns och biblioteksbehörighet – en profil som inte
 // får se biblioteket ser en tom (och därmed dold) samling. Titlar läggs inte till för hand och ordningen följer filtret.
 import { get, all, run, tx, now } from './db.js';
+import { str } from './util.js';
 import { listItems, ageFilter, MAIN_ONLY, libOk } from './http/context.js';
 import * as libfilter from './libfilter.js';
 
@@ -102,7 +103,7 @@ export const homeShelves = (u, adminHere) => listFor(u, { adminHere, home: true 
 
 // ---------- ändringar (routefilen har redan kontrollerat canEdit) ----------
 const clean = (b, old = {}) => ({
-  name: b.name === undefined ? old.name : String(b.name || '').trim().slice(0, 100),
+  name: b.name === undefined ? old.name : str(b.name).trim().slice(0, 100),
   overview: b.overview === undefined ? old.overview || null : String(b.overview || '').trim().slice(0, 2000) || null,
   sort: SORTS.includes(b.sort) ? b.sort : old.sort || 'manual',
   on_home: b.home === undefined ? old.on_home || 0 : b.home ? 1 : 0,

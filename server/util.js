@@ -62,21 +62,55 @@ export function send(res, code, body, headers = {}) {
 }
 export const fail = (res, code, msg) => send(res, code, { error: msg });
 
-export async function readJson(req, limit = 1 << 20) {
-  let size = 0; const chunks = [];
-  for await (const c of req) {
-    size += c.length;
-    if (size > limit) throw Object.assign(new Error('För stor förfrågan'), { status: 413 });
-    chunks.push(c);
-  }
-  if (!size) return {};
-  let v;
-  try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-  catch { throw Object.assign(new Error('Ogiltig JSON'), { status: 400 }); }
-  // Routerna destrukturerar svaret – null, tal och strängar ska ge 400, inte ett internt fel
-  if (v === null || typeof v !== 'object') throw Object.assign(new Error('Ogiltig JSON'), { status: 400 });
-  return v;
+// Text ur en JSON-kropp. Klienten bestämmer typen: ett objekt där en text väntas gav förut 500 (name?.trim är ingen
+// funktion, String({ toString: 1 }) kastar) eller namnet "[object Object]". str: bara strängar, allt annat blir ''.
+export const str = (v) => typeof v === 'string' ? v : '';
+/** Som str men tal godtas också (PIN och lösenord som en app skickar som tal) */
+export const strNum = (v) => typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+// Svaret som hör till en förfrågan (sätts av router.handle): readJson stänger anslutningen efter svaret när kroppen är för stor
+export const RESPONSE = Symbol.for('braxhn.response');
+/**
+ * Läser en JSON-kropp. För stor kropp (> limit): 413, och anslutningen stängs efter svaret (Connection: close).
+ * Resten av kroppen läses aldrig: förut låg den kvar på en keep-alive-anslutning, så klientens nästa förfrågan
+ * på samma anslutning blev aldrig besvarad. Förfrågan förstörs inte heller (req.socket finns kvar), så en route
+ * som fångar felet och fortsätter kan fortfarande läsa klientens adress.
+ */
+export function readJson(req, limit = 1 << 20) {
+  const tooBig = () => {
+    const res = req[RESPONSE];
+    if (res && !res.headersSent) res.setHeader('Connection', 'close');
+    return Object.assign(new Error('För stor förfrågan'), { status: 413 });
+  };
+  if (Number(req.headers?.['content-length']) > limit) return Promise.reject(tooBig());
+  // Kroppen är redan läst (eller förfrågan avbruten): inga fler händelser kommer
+  if (req.readableEnded) return Promise.resolve({});
+  if (req.destroyed) return Promise.reject(Object.assign(new Error('Förfrågan avbröts'), { status: 400 }));
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    const done = (fn, v) => { req.off('data', onData); req.off('end', onEnd); req.off('error', onErr); req.off('close', onClose); fn(v); };
+    const onData = (c) => {
+      size += c.length;
+      if (size > limit) { req.pause(); return done(reject, tooBig()); }
+      chunks.push(c);
+    };
+    const onEnd = () => {
+      if (!size) return done(resolve, {});
+      let v;
+      try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+      catch { return done(reject, Object.assign(new Error('Ogiltig JSON'), { status: 400 })); }
+      // Routerna destrukturerar svaret – null, tal och strängar ska ge 400, inte ett internt fel
+      if (v === null || typeof v !== 'object') return done(reject, Object.assign(new Error('Ogiltig JSON'), { status: 400 }));
+      done(resolve, v);
+    };
+    const onErr = (e) => done(reject, e);
+    // Klienten avbröt innan kroppen kom fram
+    const onClose = () => done(reject, Object.assign(new Error('Förfrågan avbröts'), { status: 400 }));
+    req.on('data', onData); req.on('end', onEnd); req.on('error', onErr); req.on('close', onClose);
+  });
 }
+
+/** Som readJson men en tom eller ogiltig kropp ger {} (valfria fält). För stor kropp ger ändå 413. */
+export const readJsonLoose = (req, limit) => readJson(req, limit).catch((e) => { if (e.status === 413) throw e; return {}; });
 
 export function cookies(req) {
   const out = {};
@@ -120,7 +154,7 @@ export const viaRelay = (req) => !!req?.socket?.[RELAY];
 export function clientIp(req) {
   const relayed = req.socket?.[RELAY];
   if (relayed) return relayed.ip; // BraXhn Relay: adressen reläet uppgav, aldrig X-Forwarded-For
-  let ip = norm(req.socket.remoteAddress);
+  let ip = norm(req.socket?.remoteAddress);
   const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(hopIp).filter(Boolean);
   while (isProxy(ip) && hops.length) {
     const next = hops.pop();
@@ -175,7 +209,7 @@ export function viaPortForward(req) {
 function notePortForward(req) { if (!portForwardAt || Date.now() - portForwardAt > 60e3) { if (viaPortForward(req)) portForwardAt = Date.now(); } }
 /** När en förfrågan senast kom via Dockers vidarebefordran (ms, 0 = aldrig sedan start) */
 export const lastPortForward = () => portForwardAt;
-export const peerIp = (req) => norm(req.socket.remoteAddress);
+export const peerIp = (req) => norm(req.socket?.remoteAddress);
 /**
  * Adressen som gissningsspärren (auth.js ipBlocked/noteFail) räknar på. Normalt klientens (clientIp), men en adress i
  * hemnätet eller VPN-nätet som bara står i X-Forwarded-For räknas på den direkta motparten: varje enhet i hemnätet
@@ -192,7 +226,7 @@ export function rateIp(req) {
   return ip !== peer && (isPrivate(ip) || inCidr(ip, '100.64.0.0/10')) ? peer : ip;
 }
 export const isLocalReq = (req) => !viaRelay(req) && isPrivate(clientIp(req));
-export const isHttps = (req) => viaRelay(req) ? !!req.socket[RELAY].https : !!req.socket.encrypted || (isProxy(norm(req.socket.remoteAddress)) && String(req.headers['x-forwarded-proto'] || '').split(',').pop().trim() === 'https');
+export const isHttps = (req) => viaRelay(req) ? !!req.socket[RELAY].https : !!req.socket?.encrypted || (isProxy(norm(req.socket?.remoteAddress)) && String(req.headers['x-forwarded-proto'] || '').split(',').pop().trim() === 'https');
 
 /** IPv4-CIDR-matchning, t.ex. inCidr('100.70.1.2', '100.64.0.0/10'). IPv6 stöds för exakta adresser. */
 export function inCidr(ip, cidr) {

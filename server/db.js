@@ -184,6 +184,21 @@ addCol('users', 'max_age', 'INTEGER');
 // Webbklientens språk per profil ('sv' | 'en', NULL = inte valt ännu → svenska)
 addCol('users', 'lang', 'TEXT');
 addCol('users', 'color', 'TEXT');
+// Åldersgränsen på ett konto (inbjudan med åldersgräns, barnkonto via enkel inloggning) är taket för hushållets profiler:
+// en profil får aldrig ha högre eller ingen gräns. Förut kunde ett barnkonto skapa profilen "Fri" utan gräns och byta
+// dit med sitt eget lösenord. Triggrarna gäller alla vägar in (profiler i webben, Plex-importen, enkel inloggning som
+// sänker kontots gräns); UPDATE-satsen rättar profiler som skapats före rättelsen. Administratörens profiler begränsas inte.
+db.exec(`CREATE TRIGGER IF NOT EXISTS users_age_cap_profile AFTER INSERT ON users WHEN NEW.parent_id IS NOT NULL BEGIN
+  UPDATE users SET max_age=(SELECT p.max_age FROM users p WHERE p.id=NEW.parent_id) WHERE id=NEW.id AND EXISTS (SELECT 1 FROM users p
+    WHERE p.id=NEW.parent_id AND p.is_admin=0 AND p.max_age IS NOT NULL AND (NEW.max_age IS NULL OR NEW.max_age > p.max_age)); END;
+CREATE TRIGGER IF NOT EXISTS users_age_cap_profile_upd AFTER UPDATE OF max_age, parent_id ON users WHEN NEW.parent_id IS NOT NULL BEGIN
+  UPDATE users SET max_age=(SELECT p.max_age FROM users p WHERE p.id=NEW.parent_id) WHERE id=NEW.id AND EXISTS (SELECT 1 FROM users p
+    WHERE p.id=NEW.parent_id AND p.is_admin=0 AND p.max_age IS NOT NULL AND (NEW.max_age IS NULL OR NEW.max_age > p.max_age)); END;
+CREATE TRIGGER IF NOT EXISTS users_age_cap_root AFTER UPDATE OF max_age, is_admin ON users
+  WHEN NEW.parent_id IS NULL AND NEW.is_admin=0 AND NEW.max_age IS NOT NULL BEGIN
+  UPDATE users SET max_age=NEW.max_age WHERE parent_id=NEW.id AND (max_age IS NULL OR max_age > NEW.max_age); END;
+UPDATE users SET max_age=(SELECT p.max_age FROM users p WHERE p.id=users.parent_id) WHERE parent_id IS NOT NULL AND EXISTS (SELECT 1 FROM users p
+  WHERE p.id=users.parent_id AND p.is_admin=0 AND p.max_age IS NOT NULL AND (users.max_age IS NULL OR users.max_age > p.max_age));`);
 db.exec(`CREATE TABLE IF NOT EXISTS collections(id INTEGER PRIMARY KEY, name TEXT NOT NULL, overview TEXT,
   poster INTEGER NOT NULL DEFAULT 0, backdrop INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS watchlist(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

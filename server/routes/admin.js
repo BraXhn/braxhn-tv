@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE } from '../db.js';
-import { send, readJson, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
+import { send, readJson, readJsonLoose, str, strNum, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
 import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
 import * as st from '../stream.js';
@@ -110,12 +110,12 @@ const permsText = (p) => [p.libraries !== undefined && (p.libraries == null ? 'a
   p.maxStreams !== undefined && `samtidiga strömmar ${p.maxStreams || 'obegränsat'}`].filter(Boolean);
 route('POST', '/api/users', admin, async (c) => {
   const b = await readJson(c.req);
-  const { name, password, isAdmin, remoteAllowed } = b;
-  if (!name?.trim() || name.trim().length > 64) return fail(c.res, 400, 'Namn krävs');
+  const { password, isAdmin, remoteAllowed } = b, name = str(b.name);
+  if (!name.trim() || name.trim().length > 64) return fail(c.res, 400, 'Namn krävs');
   const weak = weakPassword(password, name); if (weak) return fail(c.res, 400, weak);
   let perms; try { perms = permsBody(b); } catch (e) { return fail(c.res, 400, e.message); }
   let uid;
-  try { uid = Number(run('INSERT INTO users(name,pass,is_admin,created,remote_allowed,pw_changed) VALUES(?,?,?,?,?,?)', name.trim(), await hashPw(password), isAdmin ? 1 : 0, now(), remoteAllowed === false ? 0 : 1, now()).lastInsertRowid); }
+  try { uid = Number(run('INSERT INTO users(name,pass,is_admin,created,remote_allowed,pw_changed) VALUES(?,?,?,?,?,?)', name.trim(), await hashPw(strNum(password)), isAdmin ? 1 : 0, now(), remoteAllowed === false ? 0 : 1, now()).lastInsertRowid); }
   catch { return fail(c.res, 409, 'Namnet är upptaget'); }
   savePerms(uid, perms);
   audit('user_created', { ...ctx(c), detail: `${name.trim()}${isAdmin ? ' (admin)' : ''}` });
@@ -177,12 +177,14 @@ route('DELETE', '/api/invites/:iid', admin, (c) => {
 route('DELETE', '/api/users/:id', admin, (c) => {
   if (+c.p.id === c.user.id) return fail(c.res, 400, 'Du kan inte ta bort dig själv');
   const t = get('SELECT name FROM users WHERE id=?', +c.p.id);
+  // Ingen sådan användare: 404 och ingen rad i granskningsloggen (som borttagning av inbjudningar och API-nycklar)
+  if (!t) return fail(c.res, 404, 'Finns inte');
   // Profilerna försvinner med kontot (deras sessioner tas bort via ON DELETE CASCADE)
   // Historik, loggrader och liknande som inte följer med automatiskt rensas först (privacy.js)
   // Inloggningar, token och pågående strömmar först – med ON DELETE CASCADE försvann raderna men strömmarna fortsatte
   endSessions(HOUSEHOLD, [+c.p.id]);
   tx(() => { privacy.eraseTraces(privacy.householdIds(+c.p.id)); run('DELETE FROM users WHERE parent_id=?', +c.p.id); run('DELETE FROM users WHERE id=?', +c.p.id); });
-  audit('user_deleted', { ...ctx(c), detail: t ? `#${+c.p.id}` : null });
+  audit('user_deleted', { ...ctx(c), detail: `#${+c.p.id}` });
   send(c.res, 200, { ok: true });
 });
 route('GET', '/api/settings', admin, (c) => {
@@ -569,7 +571,7 @@ route('POST', '/api/clientlog', user, async (c) => {
   if (!fresh && n.count >= 20) return send(c.res, 200, { ok: true });
   clientErr.set(k, fresh ? { at: Date.now(), count: 1 } : { ...n, count: n.count + 1 });
   if (clientErr.size > 1000) clientErr.clear();
-  const b = await readJson(c.req, 16 << 10).catch(() => ({}));
+  const b = await readJsonLoose(c.req, 16 << 10);
   const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').slice(0, max);
   console.warn(`[webb] ${clean(b.msg, 300)} | ${clean(b.where, 200)} | ${clean(b.ua, 160)} | användare ${k}${b.stack ? '\n  ' + clean(b.stack, 1500).replace(/ {2,}at /g, '\n  at ') : ''}`);
   send(c.res, 200, { ok: true });

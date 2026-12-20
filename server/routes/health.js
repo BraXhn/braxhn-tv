@@ -13,7 +13,7 @@
 import path from 'node:path';
 import { route, admin } from '../http/router.js';
 import { ctx } from '../http/context.js';
-import { send, fail, readJson } from '../util.js';
+import { send, fail, readJson, readJsonLoose } from '../util.js';
 import { all, get, run, now, setSetting } from '../db.js';
 import { audit } from '../auth.js';
 import { tvdbOf, unreadableFiles, missingTitles, purgeMissing, missingKeepDays } from '../scanner.js';
@@ -85,7 +85,7 @@ route('PUT', '/api/admin/health/gone/settings', admin, async (c) => {
 });
 
 route('POST', '/api/admin/health/run', admin, async (c) => {
-  const b = await readJson(c.req).catch(() => ({}));
+  const b = await readJsonLoose(c.req);
   if (!health.enabled()) return fail(c.res, 409, 'Hälsokontrollen är avstängd');
   if (b?.full) health.recheckAll(); else health.kick(200);
   audit('health_run', { ...ctx(c), detail: b?.full ? 'alla filer' : 'nya och ändrade' });
@@ -104,7 +104,7 @@ route('PUT', '/api/admin/health/settings', admin, async (c) => {
 const issueOf = (id) => get('SELECT h.*, i.kind AS ikind, i.tmdb_id, i.path, i.season, i.episode, i.parent_id, i.version_of, i.title FROM health_issues h JOIN items i ON i.id=h.item_id WHERE h.id=?', +id);
 
 route('POST', '/api/admin/health/issues/:id/ignore', admin, async (c) => {
-  const b = await readJson(c.req).catch(() => ({}));
+  const b = await readJsonLoose(c.req);
   const r = issueOf(c.p.id); if (!r) return fail(c.res, 404, 'Finns inte');
   run('UPDATE health_issues SET ignored=? WHERE id=?', b?.ignored === false ? 0 : 1, r.id);
   send(c.res, 200, { ok: true });
@@ -112,7 +112,7 @@ route('POST', '/api/admin/health/issues/:id/ignore', admin, async (c) => {
 
 const asked = new Map(); // fynd → senaste begäran (Radarr/Sonarr får inte samma sökning många gånger i rad)
 route('POST', '/api/admin/health/issues/:id/replace', admin, async (c) => {
-  const b = await readJson(c.req).catch(() => ({}));
+  const b = await readJsonLoose(c.req);
   const r = issueOf(c.p.id); if (!r) return fail(c.res, 404, 'Finns inte');
   if (!REPLACE.has(r.kind) && r.kind !== 'missing') return fail(c.res, 400, 'Fyndet går inte att åtgärda med Radarr/Sonarr');
   const kind = r.ikind === 'movie' ? 'movie' : 'show', name = kind === 'movie' ? 'Radarr' : 'Sonarr';
@@ -165,7 +165,7 @@ route('PUT', '/api/admin/health/lang', admin, async (c) => {
 // Diagnostikpaket för supporten (server/diagnostics.js): POST bygger paketet och returnerar innehållet för
 // förhandsvisningen, GET hämtar exakt det arkivet (tar.gz) så länge det finns kvar (15 min).
 route('POST', '/api/admin/health/diagnostics', admin, async (c) => {
-  const b = await readJson(c.req).catch(() => ({}));
+  const b = await readJsonLoose(c.req);
   send(c.res, 200, await diagnostics.build({ names: b?.names === true }));
 });
 route('GET', '/api/admin/health/diagnostics/:id', admin, (c) => {

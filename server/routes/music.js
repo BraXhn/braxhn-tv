@@ -114,7 +114,7 @@ const artistImage = (kind) => async (c) => {
   if (lib == null || !libOk(c.user.id, lib)) return fail(c.res, 404, 'Ingen bild');
   const f = mmeta.photoPath(+c.p.arid, kind);
   if (!f) return fail(c.res, 404, 'Ingen bild');
-  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, '');
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Ingen bild');
 };
 route('GET', '/api/music/artists/:arid/image', img, artistImage('photo'));
 route('GET', '/api/music/artists/:arid/backdrop', img, artistImage('bg'));
@@ -125,7 +125,7 @@ route('GET', '/api/music/pubimg/:kind/:id/:sig', pub, async (c) => {
   if (!['artist', 'album'].includes(kind) || !(id > 0) || !mmeta.checkImageSig(kind, id, c.p.sig)) return fail(c.res, 404, 'Ingen bild');
   const f = kind === 'artist' ? (mmeta.photoPath(id) || music.coverPath(get('SELECT id FROM albums WHERE artist_id=? AND cover=1 ORDER BY year DESC LIMIT 1', id)?.id || 0)) : music.coverPath(id);
   if (!f) return fail(c.res, 404, 'Ingen bild');
-  if (!await sendSized(c.res, f, c.q.get('w'), 'public, max-age=86400')) fail(c.res, 404, '');
+  if (!await sendSized(c.res, f, c.q.get('w'), 'public, max-age=86400')) fail(c.res, 404, 'Ingen bild');
 });
 // "Fel artist?" (administratör): sök i MusicBrainz och välj rätt artist – matchningen låses
 const artistOr404 = (c) => { const a = get('SELECT id, name, library_id FROM artists WHERE id=?', +c.p.arid); if (!a) fail(c.res, 404, 'Finns inte'); return a; };
@@ -164,7 +164,7 @@ route('GET', '/api/music/cover/:aid', img, async (c) => {
   if (!al || !libOk(c.user.id, al.library_id)) return fail(c.res, 404, 'Inget omslag');
   const f = music.coverPath(+c.p.aid);
   if (!f) return fail(c.res, 404, 'Inget omslag');
-  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=604800')) fail(c.res, 404, '');
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=604800')) fail(c.res, 404, 'Ingen bild');
 });
 const trackRow = (c) => { const t = get('SELECT * FROM tracks WHERE id=?', +c.p.tid); if (!t || !libOk(c.user.id, t.library_id)) { fail(c.res, 404, 'Spåret finns inte'); return null; } return t; };
 // Skärmtid för ljud: låten räknas på servern som spelad från hämtningen tills den tar slut (countListen), för alla klienter

@@ -148,7 +148,7 @@ function serveReset(req, res, soft, lang) {
 
 /** langOf: () => 'sv' | 'en' – sidans språk för index.html (http/router.js, pageLang) */
 export function serveStatic(req, res, pathname, search = '', langOf = null) {
-  if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, '');
+  if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'Metoden stöds inte');
   if (pathname === '/reset' || (pathname === '/' && /[?&]reset=1(&|$)/.test(search))) {
     const soft = /[?&]soft=1(&|$)/.test(search);
     // En länk eller omdirigering från en annan webbplats får inte radera Nedladdat och enhetens inställningar: då bara den
@@ -168,9 +168,9 @@ export function serveStatic(req, res, pathname, search = '', langOf = null) {
   const m = /^\/m(\/.+)$/.exec(pathname);
   if (m) { pathname = m[1]; const h = /[?&]h=([0-9a-f]{1,16})/.exec(search)?.[1]; immutable = !!h && h === FILEHASH.get(pathname.slice(1)); }
   let f;
-  try { f = path.normalize(path.join(WEB, decodeURIComponent(pathname))); } catch { return fail(res, 400, ''); }
-  if (f !== WEB && !f.startsWith(WEB + path.sep)) return fail(res, 403, '');
-  if (f.includes('\0')) return fail(res, 400, ''); // fs kastar annars ett undantag (500 och fellogg)
+  try { f = path.normalize(path.join(WEB, decodeURIComponent(pathname))); } catch { return fail(res, 400, 'Ogiltig adress'); }
+  if (f !== WEB && !f.startsWith(WEB + path.sep)) return fail(res, 403, 'Ogiltig adress');
+  if (f.includes('\0')) return fail(res, 400, 'Ogiltig adress'); // fs kastar annars ett undantag (500 och fellogg)
   fs.stat(f, (e, s) => {
     if (e || s.isDirectory()) {
       // Saknade filer med filändelse (t.ex. /vendor/x.js) ger 404 i stället för startsidan
