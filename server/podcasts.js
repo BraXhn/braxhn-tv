@@ -241,7 +241,7 @@ export async function subscribe(url, user) {
 }
 
 const FEED_DEADLINE = 60e3; // hela flödet (anslutning + nedladdning) måste vara klart inom en minut
-let upsertStmt = null, sameStmt = null;
+let upsertStmt = null, sameStmt = null, hasStmt = null, twinStmt = null, regStmt = null;
 export async function refresh(id, first = false) {
   const p = get('SELECT * FROM podcasts WHERE id=?', id); if (!p) return;
   try {
@@ -264,11 +264,22 @@ export async function refresh(id, first = false) {
     upsertStmt ||= db.prepare(`INSERT INTO podcast_episodes(podcast_id,guid,title,description,published,duration,url,mime,size,added) VALUES(?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(podcast_id,guid) DO UPDATE SET title=excluded.title, description=excluded.description, duration=COALESCE(excluded.duration,duration), url=excluded.url`);
     sameStmt ||= db.prepare(`SELECT 1 FROM podcast_episodes WHERE podcast_id=? AND guid=? AND title IS ? AND description IS ? AND url=? AND (duration IS ? OR ? IS NULL)`);
+    // Ett avsnitt vars nyckel (guid) bytts – flödet saknar <guid> och ljudadressen har en signatur som ändras, eller
+    // guid-taggarna togs bort – känns igen på samma ljudadress eller samma titel och publiceringstid, så länge det
+    // gamla avsnittets nyckel inte finns i flödet längre. Då byter raden nyckel i stället för att bli en dubblett.
+    hasStmt ||= db.prepare('SELECT 1 FROM podcast_episodes WHERE podcast_id=? AND guid=?');
+    twinStmt ||= db.prepare('SELECT id, guid FROM podcast_episodes WHERE podcast_id=? AND (url=? OR (title=? AND published=?)) ORDER BY url=? DESC, id DESC');
+    regStmt ||= db.prepare('UPDATE podcast_episodes SET guid=? WHERE id=?');
+    const list = items.slice(0, 1000), inFeed = new Set(list.map(it => String(it.guid).slice(0, 500)));
     db.exec('BEGIN');
     try {
-      for (const it of items.slice(0, 1000)) {
+      for (const it of list) {
         const guid = String(it.guid).slice(0, 500), title = it.title.slice(0, 300);
         if (sameStmt.get(id, guid, title, it.description, it.url, it.duration, it.duration)) continue;
+        if (!hasStmt.get(id, guid)) {
+          const twin = twinStmt.all(id, it.url, title, it.published, it.url).find(r => !inFeed.has(r.guid));
+          if (twin) regStmt.run(guid, twin.id);
+        }
         upsertStmt.run(id, guid, title, it.description, it.published, it.duration, it.url, it.mime, it.size, now());
       }
       db.exec('COMMIT');

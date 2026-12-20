@@ -165,9 +165,26 @@ export function applyNfo(id) {
 export function reapplyNfo(id) { if (get('SELECT nfo IS NOT NULL AS n FROM items WHERE id=?', id)?.n) applyNfo(id); }
 
 const ROOT_TAG = { movie: 'movie', show: 'tvshow', episode: 'episodedetails' };
-/** Utan NFO: titeln från filnamnet och värdena hämtas från TMDB igen (serien för ett avsnitt) */
+/** Utan NFO: titeln från filnamnet och värdena hämtas från TMDB igen (serien för ett avsnitt). Fälten som NFO:n satte
+ *  (och som inte ändrats sedan) töms, så att titeln inte blir en blandning av filnamnet och den gamla NFO:n när TMDB
+ *  inte är inställt. Åldersgränsen behålls (barnspärren ska inte släppa en titel för att en NFO-fil togs bort). */
 function clearNfo(row, fileTitle) {
   const t = row.nfo && fileTitle ? fileTitle(row) : null;
+  const n = nfoOf(row), cur = n && get('SELECT kind, year, overview, rating, premiered, genres, studio, original_title FROM items WHERE id=? AND match_locked=0', row.id);
+  if (cur) {
+    const set = {};
+    if (n.plot && cur.overview === n.plot) set.overview = null;
+    if (n.rating != null && cur.rating === n.rating) set.rating = null;
+    if (n.premiered && cur.premiered === n.premiered) set.premiered = null;
+    if (cur.kind !== 'episode') {
+      if (n.year && cur.year === n.year) set.year = t?.year ?? null;
+      if (n.genres?.length && cur.genres === JSON.stringify(n.genres)) set.genres = null;
+      if (n.studio && cur.studio === n.studio) set.studio = null;
+      if (n.originalTitle && cur.original_title === n.originalTitle) set.original_title = null;
+    }
+    const cols = Object.keys(set);
+    if (cols.length) run(`UPDATE items SET ${cols.map(c => `${c}=?`).join(', ')} WHERE id=?`, ...cols.map(c => set[c]), row.id);
+  }
   if (t?.title) run('UPDATE items SET title=?, sort_title=?, year=COALESCE(?, year) WHERE id=? AND match_locked=0', t.title, sortTitle(t.title), t.year ?? null, row.id);
   run(`UPDATE items SET nfo=NULL, nfo_sig=NULL, meta_done=CASE WHEN kind IN ('movie','show') AND meta_done IN (1,2) AND match_locked=0 THEN 0 ELSE meta_done END WHERE id=?`, row.id);
   if (row.parent_id) run('UPDATE items SET meta_done=0 WHERE id=? AND meta_done IN (1,2) AND match_locked=0', row.parent_id);
