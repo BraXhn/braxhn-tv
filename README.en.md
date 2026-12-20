@@ -300,7 +300,7 @@ More in [PRIVACY.md](PRIVACY.md), which is also the privacy policy for the apps.
 
 ## Troubleshooting
 
-**First: create a diagnostics bundle.** *Administration → Health check → Create diagnostics bundle* shows exactly what will be included and downloads a `.tar.gz`: version, environment (without secrets), hardware acceleration, the latest log lines, the database size and schema version, and the size of each library (counts only; file and folder names only if you tick the box). Tokens, passwords, keys, email addresses and IP addresses are masked. Attach it to your bug report.
+**First: create a diagnostics bundle.** *Administration → Health check → Create diagnostics bundle* shows exactly what will be included and downloads a `.tar.gz`: version, environment (without secrets), hardware acceleration, the latest log lines, the database size and schema version, and the size of each library (counts only; file and folder names only if you tick the box). Tokens, passwords, keys, email addresses and IP addresses are masked, and your own domain names become `<värd>`. Attach it to your bug report.
 
 | Problem | What to do |
 |---|---|

@@ -17,7 +17,7 @@ import * as logs from './logs.js';
 import * as jobs from './jobs.js';
 import * as diskmon from './diskmon.js';
 import { librariesWithRoots } from './libpaths.js';
-import { maskSupport, safeEnv, tarGz } from './supportpack.js';
+import { maskSupport, safeEnv, tarGz, ownHosts } from './supportpack.js';
 import { localDate } from './util.js';
 
 const LOG_LINES = 2000, KEEP_MS = 15 * 60e3, MAX_KEPT = 4;
@@ -127,7 +127,7 @@ Created from Administration → Health check. Attach it to a bug report on GitHu
 
 Innehåll / contents:
   system.json     version, Node, ffmpeg, operativsystem, container, minne, användare (uid/gid), tidszon
-  environment.json miljövariabler – nycklar, lösenord, token och adresser visas bara som "(satt)"
+  environment.json miljövariabler – nycklar, lösenord, token och egna länkar visas bara som "(satt)", adresser utan värdnamn
   hardware.json   hårdvaruacceleration: HWACCEL, vad som fungerar, kodare, /dev/dri, NVIDIA och senaste provet
   database.json   databasens storlek, migreringsversion (schema) och antal rader per tabell
   libraries.json  bibliotekens typ, antal titlar/filer och storlek${names ? ' – med namn och mappar (valt)' : ' – utan namn och mappar'}
@@ -136,7 +136,7 @@ Innehåll / contents:
   log.txt         de senaste ${lines} loggraderna
 
 Maskerat / masked: token, API-nycklar, lösenord, kakor, e-postadresser och IP-adresser (<lan-ip>, <vpn-ip>, <ip>,
-<ipv6>)${names ? '' : ', samt fil- och mappnamn under mediamapparna (…)'}. Läs gärna igenom filerna innan du delar dem.
+<ipv6>), egna domännamn (<värd>)${names ? '' : ', samt fil- och mappnamn under mediamapparna och i miljövariablerna (…)'}. Läs gärna igenom filerna innan du delar dem.
 Please read the files before you share them.
 `;
 
@@ -145,12 +145,15 @@ export async function build({ names = false } = {}) {
   const libs = librariesWithRoots();
   const roots = [process.env.MEDIA_ROOT || '/media', ...libs.flatMap(l => l.roots), process.env.DVR_DIR || '/recordings'];
   const words = libs.map(l => [l.name, `<bibliotek ${l.id}>`]);
-  const m = (s) => maskSupport(s, { names, roots, words });
+  // Egna domäner (publik adress, hemadress, Radarr/Sonarr …) blir <värd> i alla filer, även i loggens stackrader
+  const hosts = ownHosts([...Object.entries(process.env).filter(([k]) => /_URLS?$|DOMAIN/.test(k)).map(([, v]) => v),
+    getSetting('public_url', ''), getSetting('local_url', '')]);
+  const m = (s) => maskSupport(s, { names, roots, words, hosts });
   const logLines = logs.lines({ limit: LOG_LINES });
   const files = [
     { name: 'README.txt', text: README(names, logLines.length) },
     { name: 'system.json', text: m(json(await system())) },
-    { name: 'environment.json', text: m(json(safeEnv(process.env, knownEnv()))) },
+    { name: 'environment.json', text: m(json(safeEnv(process.env, knownEnv(), { names, hosts }))) },
     { name: 'hardware.json', text: m(json(hardware())) },
     { name: 'database.json', text: m(json(database())) },
     { name: 'libraries.json', text: m(json(libraries(names))) },
