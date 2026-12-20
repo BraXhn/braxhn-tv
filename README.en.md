@@ -371,6 +371,8 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `TRUSTED_PROXIES` | private addresses | Which proxy addresses may set the client IP via X-Forwarded-For |
 | `TRUST_VPN_RANGE` | 0 | 1 = count 100.64.0.0/10 (NetBird/Tailscale/CGNAT) as home |
 | `ADMIN_ANYWHERE` | 0 | 1 = allow administration from the internet (not recommended) |
+| `CURATE_ANYWHERE` | 1 | 0 = administrators can only fix matches and metadata at home (also applies via the relay) |
+| `CURATE_REQUIRE_2FA` | 0 | 1 = fixing matches and metadata outside the home requires two-step verification or a passkey |
 | `OIDC_CLOCK_SKEW` | 120 | Allowed clock skew in seconds against the single sign-on provider (ID token lifetime) |
 | `OIDC_ALLOW_PRIVATE` | 0 | 1 = the provider's other addresses (token, keys) may be on loopback/link-local – the issuer's own host is always allowed (tests, special setups) |
 | `MAX_TRANSCODES` / `MAX_TRANSCODES_USER` | auto / 2 | Limits for simultaneous transcodes. Without a value: 4 with a GPU; with the CPU by cores and memory (4 cores → 4, 2–3 → 2, 1 → 1; under 3 GB memory at most 2, under 1.5 GB 1) |

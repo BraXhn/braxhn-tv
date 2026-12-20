@@ -554,6 +554,8 @@ Bra att veta:
 | `TRUSTED_PROXIES` | privata adresser | Vilka proxyadresser som får ange klientens IP via X-Forwarded-For |
 | `TRUST_VPN_RANGE` | 0 | 1 = räkna 100.64.0.0/10 (NetBird/Tailscale/CGNAT) som hemma |
 | `ADMIN_ANYWHERE` | 0 | 1 = tillåt administration från internet (avråds) |
+| `CURATE_ANYWHERE` | 1 | 0 = administratörer kan bara rätta matchning och metadata hemma (gäller även via reläet) |
+| `CURATE_REQUIRE_2FA` | 0 | 1 = rättning av matchning och metadata utanför hemmet kräver tvåstegsverifiering eller passkey |
 | `RELAY_HEARTBEAT_MS` | 15000 | Millisekunder mellan hjärtslagen i tunneln till BraXhn Relay (reläets egna variabler `RELAY_*`: se *Fjärråtkomst via BraXhn Relay*) |
 | `OIDC_CLOCK_SKEW` | 120 | Tillåten klockavvikelse i sekunder mot leverantören för enkel inloggning (ID-tokens giltighetstid) |
 | `OIDC_ALLOW_PRIVATE` | 0 | 1 = leverantörens övriga adresser (token, nycklar) får ligga på loopback/länklokalt – utfärdarens egen värd är alltid tillåten (tester, särskilda installationer) |

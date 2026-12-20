@@ -98,7 +98,8 @@ export const isTrusted = (req) => { if (viaRelay(req)) return false; const ip = 
 export const adminAnywhere = () => getSetting('admin_anywhere', process.env.ADMIN_ANYWHERE || '0') === '1';
 /** Är användaren administratör HÄR (hemma, eller administration utifrån påslagen)? För hushållets data i vanliga vägar */
 export const adminHere = (c) => !!c.user?.is_admin && (adminAnywhere() || isTrusted(c.req));
-/** Får administratörer med tvåstegsverifiering rätta matchning/metadata utifrån? (på som standard) */
+/** Får administratörer rätta matchning/metadata utifrån (även via reläet)? På som standard; kravet på tvåstegsverifiering
+ *  för det är en egen inställning (curate2fa, standard av) */
 export const curateAnywhere = () => getSetting('curate_anywhere', process.env.CURATE_ANYWHERE || '1') === '1';
 /** Kräv tvåstegsverifiering (eller passkey) för att rätta matchning utanför hemmet – standard av, ägaren väljer */
 export const curate2fa = () => getSetting('curate_require_2fa', process.env.CURATE_REQUIRE_2FA || '0') === '1';
