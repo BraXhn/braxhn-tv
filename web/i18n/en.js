@@ -3241,6 +3241,18 @@ self.BX_I18N = {
   "resultatet blev inte mindre – originalet behålls": "the result was not smaller – the original is kept",
   "titeln finns inte längre": "the title no longer exists",
   // index.html och serverns felmeddelanden (svaren från /api är svenska; api() i core.js översätter dem)
+  // Fel från metadatatjänsterna på nätet (server/bookmeta.js, server/musicmeta.js, server/backoff.js) – "Fel bok?", "Fel artist?" och Administration
+  "Sökningen misslyckades: {e}": "Search failed: {e}",
+  "{host}: för många anrop – pausad": "{host}: too many requests – paused",
+  "{host}: för många anrop just nu ({status})": "{host}: too many requests right now ({status})",
+  "{host} svarade inte i tid": "{host} didn't respond in time",
+  "kunde inte nå {host} ({code})": "couldn't reach {host} ({code})",
+  "{host} skickade vidare till en annan värd": "{host} redirected to another host",
+  "{host} skickade vidare till en otillåten värd": "{host} redirected to a host that isn't allowed",
+  "{host} skickade vidare för många gånger": "{host} redirected too many times",
+  "{host} skickade inget giltigt JSON-svar": "{host} didn't send a valid JSON response",
+  "svaret är för stort": "the response is too large",
+  "{label} går inte att nå ({error}) – försöker igen om {n} min": "{label} can't be reached ({error}) – trying again in {n} min",
   "Hoppa till innehållet": "Skip to content",
   "Sidomenyn": "Side menu",
   "BraXhn TV hem": "BraXhn TV home",

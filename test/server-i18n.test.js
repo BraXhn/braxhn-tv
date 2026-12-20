@@ -189,6 +189,29 @@ t('uppspelningens skäl: /playback och Spelas nu på profilens (administratören
   assert.ok((await now(SV)).some(r => r.includes('nattläge')), JSON.stringify(await now(SV)));
 });
 
+test('fel från metadatatjänsterna på nätet: "Fel bok?", "Fel artist?" och senaste felet i Administration på engelska', async () => {
+  const { trMessage, tr } = await import('../server/i18n.js');
+  // Felen byggs av server/bookmeta.js, server/musicmeta.js och server/backoff.js med värdnamn och felkod
+  const cases = {
+    'www.googleapis.com: för många anrop – pausad': 'www.googleapis.com: too many requests – paused',
+    'musicbrainz.org: för många anrop just nu (503)': 'musicbrainz.org: too many requests right now (503)',
+    'openlibrary.org svarade inte i tid': "openlibrary.org didn't respond in time",
+    'kunde inte nå api.audnex.us (ENOTFOUND)': "couldn't reach api.audnex.us (ENOTFOUND)",
+    'svaret är för stort': 'the response is too large',
+    'musicbrainz.org skickade inget giltigt JSON-svar': "musicbrainz.org didn't send a valid JSON response",
+    'MusicBrainz går inte att nå (ECONNRESET) – försöker igen om 3 min': 'MusicBrainz can\'t be reached (ECONNRESET) – trying again in 3 min'
+  };
+  for (const [sv, en] of Object.entries(cases)) { assert.equal(trMessage('en', sv), en); assert.equal(trMessage('sv', sv), sv); }
+  // Routerna (routes/books.js och routes/music.js) sätter ihop felet så här: den inre orsaken översätts för sig
+  const failed = (lang, msg) => tr(lang, 'Sökningen misslyckades: {e}', { e: trMessage(lang, msg) });
+  assert.equal(failed('en', 'www.googleapis.com: för många anrop – pausad'), 'Search failed: www.googleapis.com: too many requests – paused');
+  assert.equal(failed('sv', 'www.googleapis.com: för många anrop – pausad'), 'Sökningen misslyckades: www.googleapis.com: för många anrop – pausad');
+  for (const f of ['books.js', 'music.js']) {
+    const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'server', 'routes', f), 'utf8');
+    assert.ok(!/'Sökningen misslyckades: ' \+/.test(src), `${f}: felet sätts ihop utan översättning`);
+  }
+});
+
 test('uppspelningens skäl: varje skäl i decide har en engelsk text (server/reasons.js, web/i18n/en.js)', async () => {
   const { REASONS, reason } = await import('../server/reasons.js');
   const { reasonsIn, catalog } = await import('../server/i18n.js');
