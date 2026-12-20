@@ -495,13 +495,25 @@
     "TicketList.ios": { "källa": "apps/apple/Shared/Feedback.swift:107", "required": { "tickets": ["@Ticket.ios"] } },
     "SupportPreview.ios": { "källa": "apps/apple/Shared/Feedback.swift:111", "required": { "context": "@TechContext.ios" } },
     "SupportSent.ios": { "källa": "apps/apple/Shared/Feedback.swift:115", "required": { "id": "integer", "status": "string" }, "optional": { "message": "string" } },
-    "SupportCount.ios": { "källa": "apps/apple/Shared/Feedback.swift:121", "optional": { "needinfo": "integer" } }
+    "SupportCount.ios": { "källa": "apps/apple/Shared/Feedback.swift:121", "optional": { "needinfo": "integer" } },
+    "LocalInfo.ios": { "källa": "apps/apple/Shared/LocalPick.swift:11-31 (fälten avkodas med try? – saknas id, n eller proof provas ingen hemadress, LocalPick.candidates)",
+      "optional": { "id": "string", "here": "boolean", "addrs": ["string"], "n": "string", "proof": "string" } },
+    "LocalPing.ios": { "källa": "apps/apple/Shared/LocalPick.swift:33-37", "required": { "id": "string", "proof": "string" } },
+    "LocalInfo.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LocalPick.kt:23 (standardvärden – saknas id, n eller proof provas ingen hemadress)",
+      "optional": { "id": "string", "here": "boolean", "addrs": ["string"], "n": "string", "proof": "string" } },
+    "LocalPing.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LocalPick.kt:25", "optional": { "id": "string", "proof": "string" } }
   },
 
   "endpoints": {
     "GET /api/status": {
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:138, :169, :180", "svar": "@ServerStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:236", "svar": "@ServerStatus.android" } },
+    "GET /api/local": {
+      "ios": { "källa": "apps/apple/Shared/Hemma.swift:104-112 (HomePing.info, från den sparade adressen)", "svar": "@LocalInfo.ios" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:265-266 (Hemma.kt:99)", "svar": "@LocalInfo.android" } },
+    "GET /api/local/ping": {
+      "ios": { "källa": "apps/apple/Shared/LocalPick.swift:92 och Hemma.swift:96-102 (på hemadressen, utan inloggning, n från GET /api/local)", "svar": "@LocalPing.ios" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LocalPick.kt:95 och Hemma.kt:151-161 (på hemadressen, utan inloggning, n från GET /api/local)", "svar": "@LocalPing.android" } },
     "POST /api/login": {
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:139-143", "body": { "name": "$namn", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:238-241", "body": { "name": "$namn", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.android" } },
