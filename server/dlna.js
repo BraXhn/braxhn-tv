@@ -79,9 +79,12 @@ const libRow = (id) => { const l = get("SELECT id, name, type FROM libraries WHE
 const albumOk = (id) => { const a = get('SELECT library_id FROM albums WHERE id=?', id); return !!a && libOk(a.library_id); };
 const trackOk = (id) => { const t = get('SELECT library_id FROM tracks WHERE id=?', id); return !!t && libOk(t.library_id); };
 
+// Bara titlar i film- och seriebibliotek: fotobibliotekets videoklipp är också items (kind 'movie', photos.js) men visas
+// aldrig i DLNA och får inte heller strömmas eller ge bilder genom att man provar id i tur och ordning
 function itemAllowed(id, kinds) {
   const a = ageSql();
-  return get(`${ITEM_SQL} WHERE i.id=? AND i.kind IN (${kinds.map(() => '?').join(',')})${a.sql}`, id, ...kinds, ...a.params) || null;
+  return get(`${ITEM_SQL} WHERE i.id=? AND i.kind IN (${kinds.map(() => '?').join(',')})
+    AND i.library_id IN (SELECT id FROM libraries WHERE type IN ('movie','show'))${a.sql}`, id, ...kinds, ...a.params) || null;
 }
 function libCount(l) {
   const a = ageSql();
@@ -121,9 +124,15 @@ const albumSql = `SELECT al.id, al.title, al.year, al.cover, al.library_id, ar.n
 const albumNode = (al, base) => container(`A${al.id}`, `L${al.library_id}`, al.title, al.n, 'object.container.album.musicAlbum',
   (al.artist ? `<upnp:artist>${xml(al.artist)}</upnp:artist><dc:creator>${xml(al.artist)}</dc:creator>` : '') +
   (al.cover ? `<upnp:albumArtURI dlna:profileID="JPEG_TN">${xml(`${base}/dlna/cover/${al.id}.jpg`)}</upnp:albumArtURI>` : ''));
+/** Seriens namn i DLNA: med året när en annan serie i biblioteket heter likadant ("Doctor Who (2005)" och "Doctor Who (1963)") */
+function showTitle(sh) {
+  if (!sh.year || /\((?:19|20)\d\d\)\s*$/.test(sh.title)) return sh.title;
+  const twin = get(`SELECT 1 FROM items WHERE library_id=? AND kind='show' AND id!=? AND title=? COLLATE NOCASE AND missing_since IS NULL LIMIT 1`, sh.library_id, sh.id, sh.title);
+  return twin ? `${sh.title} (${sh.year})` : sh.title;
+}
 function showNode(sh, base) {
   const n = get('SELECT COUNT(DISTINCT season) AS n FROM items WHERE parent_id=? AND kind=\'episode\' AND version_of IS NULL', sh.id).n;
-  return container(`S${sh.id}`, `L${sh.library_id}`, sh.title, n, 'object.container.storageFolder',
+  return container(`S${sh.id}`, `L${sh.library_id}`, showTitle(sh), n, 'object.container.storageFolder',
     sh.poster ? `<upnp:albumArtURI dlna:profileID="JPEG_TN">${xml(`${base}/dlna/art/${sh.id}.jpg`)}</upnp:albumArtURI>` : '');
 }
 // Avsnittsversioner (version_of, t.ex. samma avsnitt i 4K) visas aldrig som egna avsnitt – bara huvudraden (som i webben)

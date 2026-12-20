@@ -119,6 +119,10 @@ test('card: Plex-rader under affischen, ▶ med namn, märke för osedda avsnitt
   assert.match(sh, /<div class="s">3 säsonger<\/div>/);
   assert.match(sh, /class="badge" aria-hidden="true">6</);
   assert.match(sh, /aria-label="Serie, 3 säsonger, 6 osedda avsnitt"/);
+  // Två serier med samma namn går att skilja åt: året står under titeln (som för filmer), säsongerna på raden under
+  const dw = card({ id: 24, kind: 'show', title: 'Doctor Who', year: 2005, seasons: 1, episodes: 2 });
+  assert.match(dw, /<div class="s">2005<\/div><div class="s s2">1 säsong<\/div>/);
+  assert.match(card({ id: 25, kind: 'show', title: 'Okänt år', seasons: 2 }), /<div class="s">2 säsonger<\/div>(?!<div class="s s2">)/);
 });
 
 test('seasonCard: ett kort per säsong med nyaste avsnittet och antal nya', () => {

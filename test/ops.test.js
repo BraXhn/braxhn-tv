@@ -315,6 +315,32 @@ test('dlna: Browse av bibliotek, serier → säsonger → avsnitt, metadata och 
   assert.equal(dlna.maxAge(), null, 'standard: som huvudkontot (ingen gräns)');
 });
 
+test('dlna: fotobibliotekets videoklipp nås inte, och serier med samma namn får året', async () => {
+  // Fotobibliotekets klipp är items (kind 'movie') – de får inte ges ut genom att man provar id i tur och ordning
+  const clipPath = path.join(MEDIA, 'Foton', 'VID_0001.mp4');
+  touch(clipPath);
+  run("INSERT INTO libraries(id,name,type,path) VALUES(3,'Foton','photo',?)", path.join(MEDIA, 'Foton'));
+  const clip = item({ lib: 3, kind: 'movie', title: 'VID_0001', path: clipPath, duration: 5 });
+  const r = browse(`I${clip}`, 'BrowseMetadata');
+  assert.equal(r.status, 500); assert.match(r.body, /<errorCode>701<\/errorCode>/);
+  const res = { headers: {}, statusCode: 0, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, writeHead(c, h) { this.statusCode = c; Object.assign(this.headers, h || {}); }, end() { this.done = true; }, write() { return true; }, on() {}, once() {}, emit() {} };
+  setSetting('dlna_enabled', '1');
+  try {
+    await dlna.handle({ method: 'GET', headers: { host: '127.0.0.1:8420' }, socket: {} }, res, new URL(`http://127.0.0.1:8420/dlna/media/${clip}.mp4`), { trusted: true });
+    assert.equal(res.statusCode, 404, 'klippet strömmas inte');
+  } finally { setSetting('dlna_enabled', '0'); }
+  assert.ok(!result(browse('0')).includes('Foton'), 'fotobiblioteket visas inte');
+  run('DELETE FROM items WHERE id=?', clip); run('DELETE FROM libraries WHERE id=3');
+  // Två serier som heter likadant: året skiljer dem åt; en serie utan namne behåller sitt namn
+  const bron2 = item({ lib: 2, kind: 'show', title: 'Bron', year: 2020 });
+  const e2 = item({ lib: 2, kind: 'episode', title: 'Avsnitt 1', parent: bron2, season: 1, episode: 1, path: path.join(TV, 'Bron 2020', 'Bron S01E01.mkv'), duration: 3600 });
+  const d = result(browse('L2'));
+  assert.match(d, new RegExp(`<container id="S${bron}"[^>]*><dc:title>Bron \\(2011\\)</dc:title>`));
+  assert.match(d, new RegExp(`<container id="S${bron2}"[^>]*><dc:title>Bron \\(2020\\)</dc:title>`));
+  run('DELETE FROM items WHERE id IN (?,?)', e2, bron2);
+  assert.match(result(browse('L2')), /<dc:title>Bron<\/dc:title>/);
+});
+
 test('dlna: enhetsbeskrivning, tjänstebeskrivningar och SSDP-meddelanden', () => {
   setSetting('dlna_name', 'Vardagsrum <TV> & co');
   const desc = dlna.description();

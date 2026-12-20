@@ -79,7 +79,11 @@ function lines(it, land) {
     return [it.showTitle || it.title, it.showTitle ? it.title : '', se(it.season, it.episode)];
   }
   // note: egen rad 2 från hyllan (t.ex. "Premiär för 30 år sedan" i Den här dagen)
-  if (it.kind === 'show') return [it.title, it.note || (it.seasons > 1 ? t('{seasons} säsonger', { seasons: it.seasons }) : it.seasons === 1 ? t('1 säsong') : it.year ? String(it.year) : ''), ''];
+  // Serier: året (som filmer, så att "Doctor Who" 2005 och 1963 går att skilja åt) och antalet säsonger på raden under
+  if (it.kind === 'show') {
+    const ss = it.seasons > 1 ? t('{seasons} säsonger', { seasons: it.seasons }) : it.seasons === 1 ? t('1 säsong') : '';
+    return it.note ? [it.title, it.note, ''] : it.year ? [it.title, String(it.year), ss] : [it.title, ss, ''];
+  }
   // Hemvideor: inspelningsdagen i stället för året
   if (it.taken) return [it.title, it.note || fmtTaken(it.taken), ''];
   // Filmer: året, och speltiden på en egen rad – för en påbörjad film tiden kvar. På samma rad som året kortades den av
