@@ -59,14 +59,32 @@ export function adminLocal(S) {
   const el = $('#adm-local'); if (!el) return;
   const list = (S.localAddrs || []).map(a => `<code>${esc(a)}</code>`).join(', ');
   el.innerHTML = `<h2>${t('Hemadressen')}</h2>
-    <p class="muted small">${t('Hemma men via den publika adressen? Apparna provar serverns adress på hemnätet och går direkt dit när den svarar (snabbare start, full kvalitet, ingen omväg via reläet). I webben finns knappen <i>Öppna hemadressen</i> under Mitt konto. Ingen räknas som hemma av det här – det avgörs som förut av vilket nät förfrågan kommer från.')}</p>
+    <p class="muted small">${t('Hemma men via den publika adressen? Apparna provar serverns adress på hemnätet och går direkt dit när den svarar (snabbare start, full kvalitet, ingen omväg via reläet). I webben finns knappen <i>Öppna hemadressen</i> under Mitt konto. Behörigheter avgörs som förut av vilket nät förfrågan kommer från.')}</p>
     <p class="small">${list ? t('Klienterna provar: {v}', { v: list }) : t('Servern känner inte till någon adress på hemnätet än. Öppna servern en gång på dess IP-adress hemma (t.ex. http://192.168.1.10:8420) eller ange den här.')}</p>
     <form id="lcform"><label for="lcurl">${t('Hemadress (valfri)')}</label><input id="lcurl" placeholder="http://192.168.1.10:8420" value="${esc(S.localUrl || '')}" autocomplete="off" spellcheck="false">
-      <div class="row" style="margin-top:12px"><button class="ghost">${t('Spara')}</button></div></form>`;
+      <div class="row" style="margin-top:12px"><button class="ghost">${t('Spara')}</button></div></form>
+    ${homeWanHtml(S)}`;
+  if ($('#hwforget', el)) $('#hwforget', el).onclick = act(async () => {
+    if (!await confirmDialog(t('Uppspelning via de här adresserna räknas som utanför hemmet igen tills en app bevisar dem på nytt.'), { title: t('Glömma hemmets publika adresser?'), okLabel: t('Glöm'), danger: true })) return;
+    await api('/settings', { method: 'PUT', body: { forgetHomeWan: true } });
+    toast(t('Glömda'));
+    adminLocal(await api('/settings'));
+  });
   $('#lcform', el).onsubmit = act(async (e) => {
     e.preventDefault();
     await api('/settings', { method: 'PUT', body: { localUrl: $('#lcurl', el).value.trim() } });
     toast(t('Sparat'));
     adminLocal(await api('/settings'));
   });
+}
+
+// Hemmets publika adresser (server/homewan.js): bevisade när en app hemma hämtat provet via den publika adressen och
+// sedan nått hemadressen. Räknas som hemma BARA för uppspelningens kvalitet – aldrig för behörigheter.
+function homeWanHtml(S) {
+  const L = S.homeWan || [];
+  const rows = L.map(a => `<tr><td><code>${esc(a.ip)}</code></td><td class="muted small">${t('bevisad {v}', { v: esc(when(a.at * 1000)) })}</td></tr>`).join('');
+  return `<h3 style="font-size:.9375rem;margin:18px 0 4px">${t('Hemmets publika adress')}</h3>
+    <p class="muted small">${t('Hemma men via domänen, tunneln eller reläet? När en app hemma når hemadressen lär sig servern hemmets publika adress. Uppspelning därifrån får då full kvalitet utan omkodning. Det gäller bara kvaliteten – inte inloggning, administration eller annan åtkomst. En adress glöms {n} dagar efter senaste bevis.', { n: +S.homeWanDays || 14 })}</p>
+    ${L.length ? `<table>${rows}</table><div class="row" style="margin-top:8px"><button type="button" class="ghost" id="hwforget">${t('Glöm adresserna')}</button></div>`
+      : `<p class="small">${t('Ingen publik adress räknas som hemma än.')}</p>`}`;
 }

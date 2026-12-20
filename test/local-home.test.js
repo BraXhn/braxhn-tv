@@ -22,6 +22,7 @@ fs.mkdirSync(process.env.TRANSCODE_DIR, { recursive: true });
 const D = await import('../server/db.js');
 const auth = await import('../server/auth.js');
 const local = await import('../server/localaddr.js');
+const homewan = await import('../server/homewan.js');
 const app = await import('../server/app.js');
 const { RELAY } = await import('../server/util.js');
 
@@ -181,6 +182,9 @@ test('engångskoden går ut efter två minuter och högst fem per användare gä
 });
 
 test('ingen utifrån blir hemma: status, administration och kvalitet är som förut', async () => {
+  // Provet ovan (hämtat utifrån, besvarat hemma) lärde servern 203.0.113.9 som hemmets publika adress – den gäller bara
+  // kvaliteten (test/homewan.test.js). Här: utan bevisad adress.
+  homewan._reset();
   for (const [base, headers] of [[B, OUT], [B, { 'X-Forwarded-For': '192.168.1.5, 203.0.113.9', Host: '192.168.1.10:8420', Origin: 'http://192.168.1.10:8420' }], [R, {}], [R, { 'X-Forwarded-For': '127.0.0.1' }]]) {
     const st = (await req(base, '/api/status', { tok: app_[ADMIN], headers })).data;
     assert.equal(st.remote, true, JSON.stringify(headers));
@@ -188,6 +192,13 @@ test('ingen utifrån blir hemma: status, administration och kvalitet är som fö
     assert.equal((await req(base, '/api/settings', { tok: app_[ADMIN], headers })).status, 403);
   }
   assert.equal((await req(B, '/api/status', { tok: app_[ADMIN] })).data.remote, false);
+  // Bevisad publik hemadress: hemma för kvaliteten, men administrationen är fortfarande stängd
+  homewan.prove('203.0.113.9');
+  const st = (await req(B, '/api/status', { tok: app_[ADMIN], headers: OUT })).data;
+  assert.equal(st.remote, false);
+  assert.equal(st.user.adminHere, false);
+  assert.equal((await req(B, '/api/settings', { tok: app_[ADMIN], headers: OUT })).status, 403);
+  homewan._reset();
 });
 
 // ---------- klientlogiken (Expo-appen, apps/expo/src/localpick.ts) ----------

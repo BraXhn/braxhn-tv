@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { getSetting, get, all, NOT_MISSING } from '../db.js';
-import { clientIp, fail, send, isLocalReq } from '../util.js';
+import { clientIp, fail, send } from '../util.js';
+import { atHomeForQuality } from '../homewan.js';
 import { dropLive } from '../auth.js';
 import * as act from '../activity.js';
 import * as ver from '../versions.js';
@@ -357,7 +358,8 @@ export const mediaItem = (c) => {
     // Nedladdning (originalfilen och offline-filen) kräver rättigheten (perms.js)
     if (/\/(offline-file|download)$/.test(p) && !canDownload(c.user.id)) { fail(c.res, 403, 'Ditt konto får inte ladda ner'); return null; }
     // Kvalitetstak utanför hemmet per användare: strömmar över taket nekas även om klienten ber om dem direkt
-    const cap = !isLocalReq(c.req) && permsOf(c.user.id).remoteQuality;
+    // Samma regel för hemma som uppspelningens kvalitetsval (homewan.js), annars nekades strömmen som /playback valde
+    const cap = !atHomeForQuality(c.req) && permsOf(c.user.id).remoteQuality;
     if (cap && /\/(direct|hls\/[^/]+)$/.test(p) && st.exceedsQuality(it, c.q, cap, /\/direct$/.test(p))) { fail(c.res, 403, `Ditt konto får titta i högst ${cap}p utanför hemmet`); return null; }
     // "Spelas nu" och admins stopp gäller filmen (huvudraden), även när en annan version strömmas
     if (act.isStopped(c.user.id, ver.mainIdOf(it))) { fail(c.res, 403, 'Uppspelningen stoppades av administratören'); return null; }

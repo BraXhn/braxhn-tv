@@ -342,11 +342,16 @@ servern i stället:
 - **Vad du behöver göra:** inget i routern. Servern lär sig sin hemadress när en administratör öppnar den på IP-adressen
   hemma (t.ex. `http://192.168.1.10:8420`), eller så anger du den under **Administration → Hemadressen** (eller
   `LOCAL_URL`). I Docker med bridge ser servern inte sin egen adress – öppna den en gång på IP-adressen eller ange den.
-- **Säkerhet:** ingen räknas som hemma av det här; hemma avgörs fortfarande av vilket nät förfrågan kommer från.
-  Apparna använder hemadressen bara när den svarat rätt på ett prov som servern bara besvarar på hemnätet, så en
-  annan maskin med samma adress på ett annat nät får aldrig din inloggning. Att räkna samma publika IP-adress som hemma
-  görs inte med flit (många hushåll kan dela samma adress hos operatören). Hemadressen är oftast `http://`, så på
-  hemnätet går trafiken okrypterad – som när du anger serverns IP-adress hemma.
+- **Full kvalitet även via den publika adressen:** när en app hemma (t.ex. Windows-appen) har nått hemadressen, eller
+  webbens *Öppna hemadressen* använts hemma, vet servern hemmets publika adress. Uppspelning därifrån – webben eller
+  PWA:n via domänen, tunneln eller reläet – räknas då som hemma för kvaliteten: originalfilen, ingen omkodning för
+  bandbreddens skull. Adresserna och när de senast bevisades syns under **Administration → Hemadressen**, där de också
+  kan glömmas. De glöms av sig själva 14 dagar efter senaste bevis.
+- **Säkerhet:** för behörigheter räknas ingen som hemma av det här; hemma avgörs fortfarande av vilket nät förfrågan
+  kommer från. Apparna använder hemadressen bara när den svarat rätt på ett prov som servern bara besvarar på hemnätet,
+  så en annan maskin med samma adress på ett annat nät får aldrig din inloggning. Hemmets publika adress används bara
+  för kvaliteten (många hushåll kan dela samma adress hos operatören – de får då högst bättre kvalitet, ingen åtkomst).
+  Hemadressen är oftast `http://`, så på hemnätet går trafiken okrypterad – som när du anger serverns IP-adress hemma.
 - **Alternativ för webben:** lokal DNS i routern (t.ex. `tv.dindomän.se` → serverns IP hemma) tillsammans med ett eget
   certifikat på servern för samma namn. Det kräver att certifikatet finns på servern (inte bara på reläet) – kontrollera
   först med din uppsättning.

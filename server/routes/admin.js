@@ -39,6 +39,7 @@ import { execFile } from 'node:child_process';
 import { configuredDonateUrl, donateShown } from '../project.js';
 import * as privacy from '../privacy.js';
 import * as localaddr from '../localaddr.js';
+import * as homewan from '../homewan.js';
 
 // Integritetskontroll: vid start och högst var 10:e minut (läser alla programfiler)
 let integCache = null, integAt = 0;
@@ -198,6 +199,8 @@ route('GET', '/api/settings', admin, (c) => {
     remoteQuality: getSetting('remote_quality', process.env.REMOTE_QUALITY || '1080'), publicUrl: getSetting('public_url', process.env.PUBLIC_URL || ''),
     // Hemma via den publika adressen (server/localaddr.js): egen hemadress och de adresser klienterna provar
     localUrl: getSetting('local_url', process.env.LOCAL_URL || ''), localAddrs: localaddr.addresses(),
+    // Hemmets bevisade publika adresser (server/homewan.js) – räknas som hemma BARA för uppspelningens kvalitet
+    homeWan: homewan.homeAddrs(), homeWanDays: homewan.DAYS,
     youAreLocal: isLocalReq(c.req), https: isHttps(c.req), tlsBuiltin: !!globalThis.__braxhnTls,
     adminAnywhere: adminAnywhere(), curateAnywhere: curateAnywhere(), curateRequire2fa: curate2fa(), require2faRemote: require2faRemote(), quickConnect: quickConnectOn(), subsonic: subsonic.enabled(), trustedNetworks: getSetting('trusted_networks', ''), trustVpnRange: trustVpn(),
     clientIp: clientIp(c.req), peerIp: peerIp(c.req),
@@ -236,6 +239,7 @@ route('PUT', '/api/settings', admin, async (c) => {
     if (list.length > localaddr.MAX_ADDRS || list.some(x => !localaddr.normOrigin(x))) return fail(c.res, 400, 'Hemadressen ska vara t.ex. http://192.168.1.10:8420');
     setSetting('local_url', list.map(localaddr.normOrigin).join(','));
   }
+  if (b.forgetHomeWan === true) homewan.forget();
   if (b.resetMarkers) run("UPDATE items SET markers_done=0 WHERE kind='episode'");
   if (b.adminAnywhere != null) {
     // Får bara slås på/av från ett betrott nät (annars kan man låsa ute sig själv eller en angripare öppna upp)
