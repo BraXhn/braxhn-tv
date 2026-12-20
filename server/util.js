@@ -92,7 +92,10 @@ export const MIME = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon',
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm',
-  '.mkv': 'video/x-matroska', '.webmanifest': 'application/manifest+json'
+  '.mkv': 'video/x-matroska', '.webmanifest': 'application/manifest+json',
+  // Filmer som bara den inbyggda spelaren (mpv) får direkt (stream.js CONTAINER)
+  '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t', '.mts': 'video/mp2t', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
+  '.wmv': 'video/x-ms-wmv', '.flv': 'video/x-flv'
 };
 
 // ---- klientens IP och om den är på hemnätverket ----

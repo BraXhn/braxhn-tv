@@ -4736,6 +4736,8 @@ self.BX_I18N = {
   // server/reasons.js – skälen till uppspelningens läge (decide i server/stream.js; översätts i server/i18n.js reasonsIn)
   "bildundertext bränns in": "image subtitles are burned in",
   "sänkt kvalitet till {q}p": "quality lowered to {q}p",
+  "bithastigheten sänks till nivån för {q}p": "bitrate lowered to the {q}p level",
+  "uppkopplingen räcker inte för originalfilen": "the connection is too slow for the original file",
   "{hdr} tonmappas till SDR": "{hdr} is tone mapped to SDR",
   "Dolby Vision profil 5 utan grafikkort med Vulkan – färgerna kan avvika": "Dolby Vision profile 5 without a graphics card with Vulkan – the colours may be off",
   "bilden kodas som {codec} ({encoder})": "the picture is encoded as {codec} ({encoder})",

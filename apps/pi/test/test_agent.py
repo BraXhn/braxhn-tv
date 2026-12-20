@@ -49,6 +49,9 @@ class Ren(unittest.TestCase):
     def test_caps_och_fyrak(self):
         c = pi.pi_caps(pi.DEFAULTS)
         self.assertIn("hevc", c["v"].split(","))
+        for cont in ("mkv", "avi", "mpegts", "mpeg", "asf", "flv"):
+            self.assertIn(cont, c["c"].split(","))
+        self.assertNotIn("h10", c)  # H.264 i 10 bitar klarar Pi:n inte i processorn
         vmax = dict(x.split(":") for x in c["vmax"].split(","))
         self.assertEqual(vmax["h264"], "1080")
         self.assertNotIn("hevc", vmax)  # HEVC i hårdvara till 4K

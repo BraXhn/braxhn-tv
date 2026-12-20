@@ -207,7 +207,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // kodas den om i stället – med alla steg upp till taket, så att kvaliteten kan gå upp igen.
   if (auto && remote && bw && !bufFits && d.mode !== 'transcode' && fitQ !== o.q) {
     const kb = it.size && it.duration ? it.size * 8 / it.duration / 1000 : 0;
-    if (!kb || kb * 1.15 + 128 > bw * 0.75) { o.force = 'transcode'; d = st.decide(it, o); }
+    if (!kb || kb * 1.15 + 128 > bw * 0.75) { o.force = 'transcode'; o.forceWhy = 'bandwidth'; d = st.decide(it, o); }
   }
   // Automatisk kvalitet vid omkodning: mastern listar även lägre steg så att spelaren kan växla ner
   // Bara utanför hemmet: hemma räcker bandbredden, och byten mellan steg startar om omkodningen i onödan

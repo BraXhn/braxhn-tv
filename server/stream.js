@@ -347,7 +347,10 @@ const hwDecode = () => process.env.HW_DECODE === '0' ? []
 
 const TEXT_SUBS = new Set(['subrip', 'ass', 'ssa', 'mov_text', 'webvtt', 'text']);
 const BITMAP_SUBS = new Set(['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle', 'xsub']);
-const CONTAINER = { '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mp4', '.webm': 'webm', '.mkv': 'mkv' };
+// Filändelse → containernamnet som klienterna anger i c= (parseCaps). Webbläsarna anger bara mp4,webm; den inbyggda
+// spelaren (mpv i Windows-appen och på Pi-skärmen) spelar även AVI, MPEG-TS, MPEG-PS, WMV och FLV direkt.
+const CONTAINER = { '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mp4', '.webm': 'webm', '.mkv': 'mkv', '.avi': 'avi', '.ts': 'mpegts', '.m2ts': 'mpegts',
+  '.mts': 'mpegts', '.mpg': 'mpeg', '.mpeg': 'mpeg', '.wmv': 'asf', '.flv': 'flv' };
 
 export const QUALITIES = {
   orig: { h: null, br: null }, '2160': { h: 2160, br: 25000 }, '1080': { h: 1080, br: 8000 },
@@ -801,7 +804,9 @@ export function parseCaps(q, ua = '') {
     tc: new Set([...list('tc', '')].filter(c => c === 'hevc' || c === 'av1')),
     // Högsta höjd per videoformat som enheten avkodar (Raspberry Pi 4: H.264 i hårdvara bara till 1080p, HEVC till 4K):
     // vmax=h264:1080,av1:1080. Saknas = ingen gräns.
-    vmax: parseVmax(q.get('vmax'))
+    vmax: parseVmax(q.get('vmax')),
+    // h10=1: klienten avkodar H.264 i 10 bitar (Hi10P) – mpv i Windows-appen. Webbläsare och de flesta hårdvaruavkodare kan inte.
+    h264hi10: q.get('h10') === '1'
   };
 }
 /** "h264:1080,av1:1080" → Map { h264 → 1080, av1 → 1080 } (felaktiga delar hoppas över) */
@@ -839,17 +844,20 @@ export function decide(it, o) {
   const srcKbps = it.size && it.duration ? it.size * 8 / it.duration / 1000 : 0;
   // Sänk även om bithastigheten är för hög för vald kvalitet (t.ex. 4K-remux utanför hemmet) – utom när klienten
   // buffrar själv och den uppmätta bandbredden rymmer filen (o.bwFits, routes/playback.js)
-  const scale = !!(Q.h && ((v?.height && v.height > Q.h) || (Q.br && srcKbps > Q.br * 1.3 && !o.bwFits)));
+  const scaleH = !!(Q.h && v?.height && v.height > Q.h);
+  const scale = !!(Q.h && (scaleH || (Q.br && srcKbps > Q.br * 1.3 && !o.bwFits)));
   let tonemap = !!(it.hdr && !hdrShown(it.hdr, o));
   const ext = CONTAINER[path.extname(it.path).toLowerCase()];
   const reasons = [];
   if (burn) reasons.push(reason('burn'));
-  if (scale) reasons.push(reason('scale', { q: o.q }));
+  // Högre upplösning än vald kvalitet: bilden blir mindre. Samma upplösning men för hög bithastighet: bara bithastigheten.
+  if (scale) reasons.push(reason(scaleH ? 'scale' : 'bitrate', { q: o.q }));
   if (tonemap) reasons.push(reason('tonemap', { hdr: it.hdr.toUpperCase() }));
   // Dolby Vision profil 5 saknar HDR10-baslager – kräver en enhet med Dolby Vision
   const dv5 = v?.dovi && v?.dvProfile === 5;
   const big = overVmax(v, o.vmax);
-  const vOk = v && o.vcodecs.has(v.codec) && !(v.codec === 'h264' && is10bit(v)) && !(dv5 && !o.dv) && !big;
+  const hi10 = v?.codec === 'h264' && is10bit(v) && !o.h264hi10; // H.264 i 10 bitar som klienten inte avkodar
+  const vOk = v && o.vcodecs.has(v.codec) && !hi10 && !(dv5 && !o.dv) && !big;
   const aOk = !aSel || o.acodecs.has(aSel.codec);
   const audioDefault = !aSel || aSel === defAudio || o.localAudio;
   let mode, fmt = 'ts', tag = '';
@@ -877,7 +885,7 @@ export function decide(it, o) {
   const kf2 = (keyframesReady(it) || [])[1] ?? 0;
   const gopTc = (gopKind === 'tc' || avTc) && (o.start || 0) >= kf2 - 0.05;
   if (!comfort && !fam && !burn && !scale && !tonemap && vOk && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
-  else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !is10bit(v) && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
+  else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !hi10 && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
   else if (!burn && !scale && !tonemap && o.force !== 'transcode' && v?.codec === 'hevc' && vOk && (o.assumeKf || remuxBounds(it, 'fmp4'))) {
     mode = 'remux'; fmt = 'fmp4'; tag = dv5 ? 'dvh1' : 'hvc1';
   } else mode = 'transcode';
@@ -897,9 +905,11 @@ export function decide(it, o) {
     (am === 'aac' ? ', ' + reason('aac') : am === 'eac3' ? ', ' + reason('eac3') : ''));
   if (mode !== 'direct' && am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)) reasons.push(reason(aSel.codec === 'eac3' ? 'ddp' : 'dd'));
   if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(reason(gopKind === 'tc' ? 'gopWeb' : 'gopApp'));
+  // Omkodning för att den uppmätta bandbredden inte räcker för filen (routes/playback.js sätter forceWhy)
+  if (mode === 'transcode' && o.force === 'transcode' && o.forceWhy === 'bandwidth') reasons.push(reason('bandwidth'));
   if (mode === 'transcode' && !reasons.length) {
     if (!vOk) reasons.push(big && o.vcodecs.has(v.codec) ? reason('vsize', { codec: VC_LABEL[v.codec] || v.codec, q: o.vmax.get(v.codec) })
-      : v?.codec === 'h264' && is10bit(v) ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
+      : hi10 ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
     else if (['h264', 'hevc'].includes(v?.codec) && !keyframesReady(it)) reasons.push(reason('keyframes'));
     else reasons.push(reason('format'));
   }
