@@ -492,7 +492,7 @@ Mer i [PRIVACY.md](PRIVACY.md), som också är integritetspolicyn för apparna.
 
 ### Diagnostikpaket
 
-Börja gärna här om du ska rapportera ett fel. *Administration → Hälsokontroll → Skapa diagnostikpaket* visar först exakt vad som följer med och laddar sedan ner ett `.tar.gz` att bifoga i en buggrapport: version, miljövariabler (nycklar, lösenord, token och adresser bara som *(satt)*), hårdvaruacceleration (`HWACCEL`, kodare, `/dev/dri`, NVIDIA och senaste hårdvaruprovet), de senaste 2 000 loggraderna, databasens storlek och migreringsversion, inställningar som påverkar felsökningen och bibliotekens typ, antal och storlek. Token, nycklar, lösenord, kakor, e-postadresser och IP-adresser maskeras (`<lan-ip>`, `<vpn-ip>`, `<ip>`, `<ipv6>`). Fil- och mappnamn (bibliotekens namn och mappar, sökvägar i loggen) tas bara med om du kryssar i det. Paketet finns kvar i 15 minuter och byggs bara på begäran.
+Börja gärna här om du ska rapportera ett fel. *Administration → Hälsokontroll → Skapa diagnostikpaket* visar först exakt vad som följer med och laddar sedan ner ett `.tar.gz` att bifoga i en buggrapport: version, miljövariabler (nycklar, lösenord, token och egna länkar bara som *(satt)*, adresser utan värdnamn), hårdvaruacceleration (`HWACCEL`, kodare, `/dev/dri`, NVIDIA och senaste hårdvaruprovet), de senaste 2 000 loggraderna, databasens storlek och migreringsversion, inställningar som påverkar felsökningen och bibliotekens typ, antal och storlek. Token, nycklar, lösenord, kakor, e-postadresser och IP-adresser maskeras (`<lan-ip>`, `<vpn-ip>`, `<ip>`, `<ipv6>`), och egna domännamn (publik adress, hemadress, Radarr/Sonarr) blir `<värd>`. Fil- och mappnamn (bibliotekens namn och mappar, sökvägar i loggen och i miljövariablerna) tas bara med om du kryssar i det. Paketet finns kvar i 15 minuter och byggs bara på begäran.
 
 ### Vanliga problem
 
@@ -541,6 +541,8 @@ Bra att veta:
 | `TZ` | Europe/Stockholm | Tidszon för skärmtid, inspelningar och nattliga säkerhetskopior |
 | `LOG_TIME` | 1 | 0 = ingen tidsstämpel på loggraderna |
 | `TONEMAP` | hable | hable, mobius, reinhard eller bt2390 (libplacebo använder bt2390 om inget anges) |
+| `X264_PRESET` | auto | Hastighet/kvalitet vid omkodning med processorn (ultrafast … medium). Utan värde: veryfast, och superfast för 4K |
+| `VAAPI_DEVICE` | /dev/dri/renderD128 | Vilken grafikenhet VAAPI använder när det finns flera |
 | `TRANSCODE_VCODEC` | auto | Videoformat vid omkodning (kan även ändras under *Administration → Omkodning*): auto = HEVC/AV1 med grafikkortet när klienten klarar det, cpu = även med processorn (x265/SVT-AV1), h264 = alltid H.264 |
 | `X265_PRESET` / `SVTAV1_PRESET` | veryfast / 10 | Hastighet för processorns HEVC- och AV1-kodare (4K: superfast / 12) |
 | `GPU_TONEMAP` | 1 | 0 = tonmappa aldrig med libplacebo/OpenCL på grafikkortet (felsökning) |
@@ -557,6 +559,8 @@ Bra att veta:
 | `TRUSTED_PROXIES` | privata adresser | Vilka proxyadresser som får ange klientens IP via X-Forwarded-For |
 | `TRUST_VPN_RANGE` | 0 | 1 = räkna 100.64.0.0/10 (NetBird/Tailscale/CGNAT) som hemma |
 | `ADMIN_ANYWHERE` | 0 | 1 = tillåt administration från internet (avråds) |
+| `CURATE_ANYWHERE` | 1 | 0 = administratörer kan bara rätta matchning och metadata hemma (gäller även via reläet) |
+| `CURATE_REQUIRE_2FA` | 0 | 1 = rättning av matchning och metadata utanför hemmet kräver tvåstegsverifiering eller passkey |
 | `RELAY_HEARTBEAT_MS` | 15000 | Millisekunder mellan hjärtslagen i tunneln till BraXhn Relay (reläets egna variabler `RELAY_*`: se *Fjärråtkomst via BraXhn Relay*) |
 | `OIDC_CLOCK_SKEW` | 120 | Tillåten klockavvikelse i sekunder mot leverantören för enkel inloggning (ID-tokens giltighetstid) |
 | `OIDC_ALLOW_PRIVATE` | 0 | 1 = leverantörens övriga adresser (token, nycklar) får ligga på loopback/länklokalt – utfärdarens egen värd är alltid tillåten (tester, särskilda installationer) |
@@ -614,7 +618,7 @@ Bra att veta:
 | `PRESTART_MBPS` | 40 | Snabbstart: högsta kopieringshastighet i MB/s |
 | `PRESTART_AWAKE_MIN` | 10 | Snabbstart: hur länge en disk räknas som vaken efter att servern läst i samma mapp (när disken inte syns i `/sys/block`) |
 | `DISK_MIN_PCT` / `DISK_MIN_GB` | 10 / 10 | Varna när ledigt utrymme är under gränsen (0 = av) |
-| `METRICS_TOKEN` | – | Bearer-token för `/metrics` (kan även skapas på adminsidan) |
+| `METRICS_TOKEN` | – | Bearer-token för `/metrics`, 8–512 tecken utan mellanslag (kan även skapas på adminsidan) |
 | `DLNA` / `DLNA_IP` / `DLNA_SSDP` | 0 / auto / 1 | Slå på DLNA, adress som annonseras, och SSDP-annonsering |
 | `BOOK_METADATA` | 1 | 0 = hämta ingen metadata eller kapitel för ljudböcker från nätet (kan även ändras i webbgränssnittet) |
 | `MUSIC_METADATA` | 1 | 0 = hämta ingen artist- eller albuminformation från nätet (kan även ändras i webbgränssnittet) |

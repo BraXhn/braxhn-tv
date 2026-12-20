@@ -32,12 +32,25 @@ function validRestore(f) {
     finally { t.close(); for (const x of extra) fs.rmSync(x, { force: true }); }
   } catch { return false; }
 }
+// Rester från tidigare återställningar: en .part finns bara medan servern skriver den (aldrig vid start), och underkända
+// kopior (.ogiltig-<tid>) behövs inte efter en vecka – annars låg de kvar i /config för alltid
+const RESTORE_KEEP_MS = 7 * 86400e3;
+try {
+  for (const f of fs.readdirSync(CONFIG)) {
+    const m = /^restore\.db(?:\.part|\.ogiltig-(\d+))$/.exec(f);
+    if (m && (!m[1] || Date.now() - +m[1] > RESTORE_KEEP_MS)) fs.rmSync(path.join(CONFIG, f), { force: true });
+  }
+} catch {}
+// En underkänd återställning sparas som inställning när databasen är öppen (restore_failed), så att Administration visar den
+let restoreRejected = null, restoreDone = false;
 if (fs.existsSync(RESTORE) && !validRestore(RESTORE)) {
-  const bad = `${RESTORE}.ogiltig-${Date.now()}`;
+  const at = Date.now(), bad = `${RESTORE}.ogiltig-${at}`;
   fs.renameSync(RESTORE, bad);
+  restoreRejected = { at: Math.floor(at / 1000), file: path.basename(bad) };
   console.error('[db] Säkerhetskopian att återställa är trasig och användes inte – den sparades som', path.basename(bad));
 }
 if (fs.existsSync(RESTORE)) {
+  restoreDone = true;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   for (const ext of ['', '-wal', '-shm']) if (fs.existsSync(DBFILE + ext)) fs.renameSync(DBFILE + ext, `${DBFILE}.före-återställning-${stamp}${ext}`);
   fs.renameSync(RESTORE, DBFILE);
@@ -57,7 +70,10 @@ export function privateFile(f) { try { if ((fs.statSync(f).mode & 0o077) !== 0) 
 export function privateFiles() {
   for (const f of [DBFILE, DBFILE + '-wal', DBFILE + '-shm', path.join(CONFIG, 'sso.key'), path.join(CONFIG, 'subsonic.key')]) privateFile(f);
   const dir = process.env.BACKUP_DIR || path.join(CONFIG, 'backups');
-  try { for (const f of fs.readdirSync(dir)) if (/^braxhn-tv-.*\.db$/.test(f)) privateFile(path.join(dir, f)); } catch {}
+  // Kopiorna före uppgradering ligger alltid i CONFIG/backups (även när BACKUP_DIR pekar någon annanstans)
+  for (const d of new Set([dir, path.join(CONFIG, 'backups')])) {
+    try { for (const f of fs.readdirSync(d)) if (/^(braxhn-tv-|före-uppgradering-).*\.db$/.test(f)) privateFile(path.join(d, f)); } catch {}
+  }
 }
 privateFiles();
 // Nedgraderingsskydd: en äldre image mot en databas som en nyare version redan migrerat kan skriva fel i tabeller och
@@ -104,6 +120,7 @@ db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_size_limit=67108864');
       fs.mkdirSync(dir, { recursive: true });
       const out = path.join(dir, `före-uppgradering-${(prev || 'okänd').replace(/[^\p{L}\p{N}.-]/gu, '')}-${Date.now()}.db`);
       db.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`);
+      privateFile(out); // hela databasen med lösenordshashar och nycklar: bara servern får läsa den
       const old = fs.readdirSync(dir).filter(f => f.startsWith('före-uppgradering-')).map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
       for (const x of old.slice(KEEP)) fs.rmSync(path.join(dir, x.f), { force: true });
       console.log(`[db] uppgradering ${prev || '?'} → ${APP_VERSION}: säkerhetskopia sparad som backups/${path.basename(out)}`);
@@ -1235,6 +1252,14 @@ export function setSetting(k, v) {
   settingsCache.delete(k); // läses om från databasen nästa gång (rätt även om en transaktion rullas tillbaka)
 }
 export const now = () => Math.floor(Date.now() / 1000);
+// Utfallet av en återställning vid start (se överst): en underkänd fil visas i Administration tills någon döljer den
+// eller förbereder en ny återställning; en lyckad återställning tar bort ett gammalt besked
+if (restoreRejected) setSetting('restore_failed', JSON.stringify(restoreRejected));
+else if (restoreDone) setSetting('restore_failed', '');
+/** Senaste återställning som underkändes vid start: { at (s), file } eller null */
+export function restoreFailed() {
+  try { const v = JSON.parse(getSetting('restore_failed', '') || 'null'); return v && Number.isFinite(v.at) ? { at: v.at, file: String(v.file || '') } : null; } catch { return null; }
+}
 
 // Söknycklar för tabellerna i db.js (övriga moduler anropar searchKeys efter sin CREATE TABLE)
 searchKeys('items', ['title'], ['original_title']);

@@ -15,7 +15,7 @@ fs.mkdirSync(process.env.CONFIG_DIR, { recursive: true });
 fs.mkdirSync(process.env.TRANSCODE_DIR, { recursive: true });
 after(() => fs.rmSync(ROOT, { recursive: true, force: true }));
 
-const { db, run, all, now, setSetting } = await import('../server/db.js');
+const { db, run, all, get, now, setSetting } = await import('../server/db.js');
 const music = await import('../server/music.js');
 const L = await import('../server/listening.js');
 const live = await import('../server/livetv.js');
@@ -79,6 +79,25 @@ test('lokala guidefiler måste verkligen ligga i /config', async () => {
   assert.match(await tryUrl('file://' + path.join(cfg, 'länk.xml')), /Lokala filer/, 'symlänk ut ur /config');
   assert.match(await tryUrl(path.join(cfg, '..', path.basename(sib), 'g.xml')), /Lokala filer/);
   assert.doesNotMatch(await tryUrl(path.join(cfg, 'g.xml')), /Lokala filer/);
+});
+
+test('lokala listor och guider: filer i den verkliga konfigurationsmappen godtas, även när CONFIG_DIR inte är /config', async () => {
+  const cfg = process.env.CONFIG_DIR;
+  assert.notEqual(path.resolve(cfg), '/config');
+  assert.equal(live.sourceUrlOk(path.join(cfg, 'kanaler.m3u')), true);
+  assert.equal(live.sourceUrlOk('file://' + path.join(cfg, 'guide.xml.gz')), true);
+  assert.equal(live.sourceUrlOk('https://x/l.m3u'), true);
+  assert.equal(live.sourceUrlOk(cfg + '2/kanaler.m3u'), false, 'grannmapp med samma prefix');
+  assert.equal(live.sourceUrlOk(path.join(cfg, '..', 'kanaler.m3u')), false);
+  assert.equal(live.sourceUrlOk('/config/kanaler.m3u'), false, 'den bokstavliga /config är en annan mapp här');
+  assert.equal(live.sourceUrlOk('ftp://x/l.m3u'), false);
+  assert.ok(live.guideUrlText().includes(cfg), 'felet nämner den faktiska mappen');
+  fs.writeFileSync(path.join(cfg, 'kanaler.m3u'), '#EXTM3U\n#EXTINF:-1 tvg-id="lokal1",Lokal Ett\nhttp://127.0.0.1:1/ett.ts\n');
+  const id = await live.addTuner({ kind: 'm3u', url: path.join(cfg, 'kanaler.m3u'), name: 'Lokal lista', tuners: 1 });
+  assert.ok(id > 0);
+  assert.ok(get('SELECT COUNT(*) AS n FROM channels WHERE tuner_id=?', id).n >= 1);
+  await assert.rejects(live.addTuner({ kind: 'm3u', url: '/config/kanaler.m3u' }), (e) => e.message.includes(cfg));
+  run('DELETE FROM tuners WHERE id=?', id);
 });
 
 test('filbevakning: startar efter svaret och känner igen ljudformat och mappar med punkt', async () => {

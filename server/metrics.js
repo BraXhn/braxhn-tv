@@ -15,7 +15,22 @@ import './audiobooks.js'; // tabellen books
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 
 // ---------- token ----------
-export const fromEnv = () => !!process.env.METRICS_TOKEN;
+// Skrapan skickar token som "Bearer <token>": 8–512 tecken utan mellanslag. En METRICS_TOKEN utanför det kan aldrig
+// matcha – då räknas den inte som påslagen, och start, Drift och säkerhetskontrollen säger varför.
+const TOKEN_RE = /^\S{8,512}$/;
+/** Varför METRICS_TOKEN inte går att använda: 'short', 'long', 'space' – eller null (ingen eller en giltig token) */
+export function envProblem(v = process.env.METRICS_TOKEN) {
+  if (!v || TOKEN_RE.test(v)) return null;
+  return /\s/.test(v) ? 'space' : v.length < 8 ? 'short' : 'long';
+}
+export const fromEnv = () => !!process.env.METRICS_TOKEN && !envProblem();
+export const ENV_TEXT = {
+  short: ['METRICS_TOKEN är kortare än 8 tecken och fungerar inte. Ange minst 8 tecken, eller ta bort den och skapa en token under Administration → Drift.',
+    'METRICS_TOKEN is shorter than 8 characters and does not work. Use at least 8 characters, or remove it and create a token under Administration → Operations.'],
+  long: ['METRICS_TOKEN är längre än 512 tecken och fungerar inte. Använd en kortare token.', 'METRICS_TOKEN is longer than 512 characters and does not work. Use a shorter token.'],
+  space: ['METRICS_TOKEN innehåller mellanslag och fungerar inte. Ta bort mellanslagen.', 'METRICS_TOKEN contains spaces and does not work. Remove the spaces.']
+};
+if (envProblem()) console.warn('[metrics] ' + ENV_TEXT[envProblem()][0]);
 export const enabled = () => fromEnv() || !!getSetting('metrics_token_hash', '');
 /** Ny token: bara hashen sparas, token visas en gång */
 export function newToken() {
@@ -29,7 +44,7 @@ export function checkToken(h) {
   if (!m) return false;
   const got = sha(m[1]);
   const want = [];
-  if (process.env.METRICS_TOKEN) want.push(sha(process.env.METRICS_TOKEN));
+  if (fromEnv()) want.push(sha(process.env.METRICS_TOKEN));
   const stored = getSetting('metrics_token_hash', '');
   if (/^[0-9a-f]{64}$/.test(stored)) want.push(Buffer.from(stored, 'hex'));
   return want.some(w => crypto.timingSafeEqual(w, got));

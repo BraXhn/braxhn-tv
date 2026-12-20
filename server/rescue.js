@@ -63,6 +63,11 @@ const TEXT = {
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // Webbläsarens första språk: svenska bara när det är svenska; inget angivet = svenska (som webben)
 const langOf = (req) => { const al = String(req.headers['accept-language'] || '').trim(); return !al || /^sv\b/i.test(al) ? 'sv' : 'en'; };
+/** Tid i serverns lokala tid (TZ), som i filnamnen och resten av gränssnittet – inte UTC: "2026-12-20 21:25" */
+export function localStamp(ms) {
+  const d = new Date(ms), p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 
 /** Giltiga säkerhetskopior (SQLite-filer) i backups-mapparna, nyast först */
@@ -106,7 +111,7 @@ export function serveRescue(port, problem, { exit = (c) => process.exit(c), retr
 li{margin:.6rem 0}button{padding:.4rem .8rem;margin-top:.3rem}input{padding:.3rem;width:8rem}.msg{background:#333;padding:.6rem;border-radius:6px}@media(prefers-color-scheme:light){body{background:#fff;color:#111}code,pre{background:#eee}.msg{background:#eee}}</style>
 <h1>${esc(T.title)}</h1>${msg ? `<p class="msg">${esc(msg)}</p>` : ''}<p>${esc(T[problem.kind])}</p>
 <p>${esc(T.where)}: <code>${esc(problem.path)}</code><br>${esc(T.error)}: <code>${esc(problem.detail)}</code></p>
-${problem.kind === 'corrupt' ? `<h2>${esc(T.backups)}</h2>${backups.length ? `<ul>${backups.map(b => `<li><code>${esc(b.name)}</code> – ${new Date(b.mtime).toISOString().slice(0, 16).replace('T', ' ')} – ${(b.size / 2 ** 20).toFixed(1)} MB${form('restore', T.restore, `<input type="hidden" name="id" value="${b.id}">`)}</li>`).join('')}</ul>` : `<p>${esc(T.none)}</p>`}
+${problem.kind === 'corrupt' ? `<h2>${esc(T.backups)}</h2>${backups.length ? `<ul>${backups.map(b => `<li><code>${esc(b.name)}</code> – ${localStamp(b.mtime)} – ${(b.size / 2 ** 20).toFixed(1)} MB${form('restore', T.restore, `<input type="hidden" name="id" value="${b.id}">`)}</li>`).join('')}</ul>` : `<p>${esc(T.none)}</p>`}
 <h2>${esc(T.fresh)}</h2>${form('fresh', T.fresh)}<p>${esc(T.manual)}</p>` : retry > 0 ? `<p>${esc(T.retry)}</p>` : ''}</html>`;
   };
   const srv = http.createServer((req, res) => {

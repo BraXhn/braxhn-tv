@@ -162,6 +162,14 @@ for (const file of TEMPLATES) {
     // Unraids konvention: nobody:users
     assert.equal(by.PUID.text.trim(), '99'); assert.equal(by.PGID.text.trim(), '100'); assert.equal(by.UMASK.text.trim(), '002');
     for (const t of ['PUID', 'PGID', 'UMASK', 'TZ', 'UPDATE_CHECK', 'TONEMAP', 'MAX_TRANSCODES', 'X264_PRESET']) assert.equal(by[t].attrs.Display, 'advanced', `${t} är avancerad`);
+    // Utan värde väljer servern själv (taket efter kärnor och minne, superfast för 4K): mallen får inte låsa ett fast värde
+    for (const t of ['MAX_TRANSCODES', 'X264_PRESET']) {
+      assert.equal(by[t].text.trim(), '', `${t} är tomt (automatiskt)`); assert.equal(by[t].attrs.Default, '', `${t}: Default tomt`);
+      assert.match(by[t].attrs.Description, /Tomt = automatiskt/, t);
+    }
+    assert.ok(by.HWACCEL.attrs.Default.split('|').includes('auto'), 'HWACCEL kan vara auto');
+    // ffmpegs tonemap-filter (processorn) har inte bt2390 – den ger fel för all HDR-omkodning utan grafikkort
+    assert.ok(!by.TONEMAP.attrs.Default.split('|').includes('bt2390'), 'TONEMAP erbjuder inte bt2390 för processorn');
     for (const t of ['8420', '/config', '/media']) assert.equal(by[t].attrs.Display, 'always', `${t} syns alltid`);
     // Hemligheter maskeras
     for (const t of ['TMDB_API_KEY', 'OPENSUBTITLES_API_KEY']) assert.equal(by[t].attrs.Mask, 'true', t);
@@ -340,6 +348,33 @@ test('återgång med restore.db: kopian från före uppgraderingen tas i bruk oc
   assert.equal(read(c, db => db.prepare("SELECT v FROM settings WHERE k='markör'").get().v), 'gammal');
 });
 
+test('en restore.db som underkänns vid start sparas som besked (restore_failed), gamla rester städas', () => {
+  const c = newConfig('restorefail');
+  const old = Date.now() - 10 * 86400e3, recent = Date.now() - 86400e3;
+  fs.writeFileSync(path.join(c, `restore.db.ogiltig-${old}`), 'gammal');
+  fs.writeFileSync(path.join(c, `restore.db.ogiltig-${recent}`), 'ny');
+  fs.writeFileSync(path.join(c, 'restore.db.part'), 'halv');
+  // En avbruten kopia: rätt huvud men ofullständig
+  fs.writeFileSync(path.join(c, 'restore.db'), Buffer.concat([Buffer.from('SQLite format 3\0'), Buffer.alloc(5000, 0xff)]));
+  const r = openDb(c);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /trasig och användes inte/);
+  const files = fs.readdirSync(c);
+  assert.ok(!files.includes('restore.db') && !files.includes('restore.db.part'), files.join(', '));
+  assert.ok(!files.includes(`restore.db.ogiltig-${old}`), 'äldre än en vecka tas bort');
+  assert.ok(files.includes(`restore.db.ogiltig-${recent}`), 'nyare ligger kvar');
+  const rf = JSON.parse(read(c, db => db.prepare("SELECT v FROM settings WHERE k='restore_failed'").get().v));
+  assert.ok(files.includes(rf.file), rf.file); assert.ok(Math.abs(rf.at - Date.now() / 1000) < 60);
+  // Nästa start utan restore.db: beskedet ligger kvar tills någon döljer det
+  openDb(c);
+  assert.ok(read(c, db => db.prepare("SELECT v FROM settings WHERE k='restore_failed'").get().v));
+  // En lyckad återställning tar bort det
+  fs.copyFileSync(dbf(c), path.join(ROOT, 'restorefail', 'kopia.db'));
+  fs.copyFileSync(path.join(ROOT, 'restorefail', 'kopia.db'), path.join(c, 'restore.db'));
+  assert.equal(openDb(c).status, 0);
+  assert.equal(read(c, db => db.prepare("SELECT v FROM settings WHERE k='restore_failed'").get().v), '');
+});
+
 test('säkerhetskopia före uppgradering: tas vid ny version, de N senaste behålls (DB_UPGRADE_BACKUPS)', () => {
   const c = newConfig('keep');
   assert.deepEqual(backupsOf(c), [], 'ny databas: ingen kopia');
@@ -353,6 +388,8 @@ test('säkerhetskopia före uppgradering: tas vid ny version, de N senaste behå
   const b = backupsOf(c);
   assert.equal(b.length, 2, b.join(', '));
   assert.ok(b.some(f => f.startsWith('före-uppgradering-0.4.0-')) && b.some(f => f.startsWith('före-uppgradering-0.3.0-')), b.join(', '));
+  // Kopian har lösenordshashar och nycklar: bara servern får läsa den (0600), även med Unraids UMASK=002
+  for (const f of b) assert.equal(fs.statSync(path.join(c, 'backups', f)).mode & 0o777, 0o600, f);
   // Kopian är en fullständig databas med läget från före uppgraderingen
   const k = new DatabaseSync(path.join(c, 'backups', b.find(f => f.includes('0.4.0'))), { readOnly: true });
   try {
@@ -361,8 +398,10 @@ test('säkerhetskopia före uppgradering: tas vid ny version, de N senaste behå
     assert.equal(k.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   } finally { k.close(); }
   // Samma version: ingen ny kopia
+  fs.chmodSync(path.join(c, 'backups', b[0]), 0o664); // från en äldre version: läsbar för alla
   openDb(c, { DB_UPGRADE_BACKUPS: '2' });
   assert.deepEqual(backupsOf(c), b);
+  assert.equal(fs.statSync(path.join(c, 'backups', b[0])).mode & 0o777, 0o600, 'rättigheterna rättas vid nästa start');
 });
 
 // ---------- uppdateringsnotisen ----------

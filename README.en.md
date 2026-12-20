@@ -304,7 +304,7 @@ More in [PRIVACY.md](PRIVACY.md), which is also the privacy policy for the apps.
 
 ## Troubleshooting
 
-**First: create a diagnostics bundle.** *Administration → Health check → Create diagnostics bundle* shows exactly what will be included and downloads a `.tar.gz`: version, environment (without secrets), hardware acceleration, the latest log lines, the database size and schema version, and the size of each library (counts only; file and folder names only if you tick the box). Tokens, passwords, keys, email addresses and IP addresses are masked. Attach it to your bug report.
+**First: create a diagnostics bundle.** *Administration → Health check → Create diagnostics bundle* shows exactly what will be included and downloads a `.tar.gz`: version, environment (without secrets), hardware acceleration, the latest log lines, the database size and schema version, and the size of each library (counts only; file and folder names only if you tick the box). Tokens, passwords, keys, email addresses and IP addresses are masked, and your own domain names become `<värd>`. Attach it to your bug report.
 
 | Problem | What to do |
 |---|---|
@@ -333,7 +333,7 @@ The server log is under *Administration → Server log* (filter by level and tex
 
 **Can it run next to Plex/Jellyfin?** Yes – it only reads the files. Use a different port if needed.
 
-**How many simultaneous streams?** It depends on the hardware. Direct play and remux cost almost nothing; transcodes are limited by `MAX_TRANSCODES` (4) and `MAX_TRANSCODES_USER` (2).
+**How many simultaneous streams?** It depends on the hardware. Direct play and remux cost almost nothing; transcodes are limited by `MAX_TRANSCODES` (automatic: 4 with a GPU, fewer on a small CPU) and `MAX_TRANSCODES_USER` (2).
 
 **Is there an app in the App Store / Google Play?** Not yet. Build the Apple app with Xcode, or sideload the Android APK from GitHub Actions. The web app works on most devices, including TV browsers.
 
@@ -357,6 +357,8 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `TZ` | Europe/Stockholm | Time zone for screen time, recordings and nightly backups |
 | `LOG_TIME` | 1 | 0 = no timestamp on log lines |
 | `TONEMAP` | hable | hable, mobius, reinhard or bt2390 (libplacebo uses bt2390 if not set) |
+| `X264_PRESET` | auto | Speed/quality when transcoding with the CPU (ultrafast … medium). Without a value: veryfast, and superfast for 4K |
+| `VAAPI_DEVICE` | /dev/dri/renderD128 | Which graphics device VAAPI uses when there are several |
 | `TRANSCODE_VCODEC` | auto | Video format when transcoding (also under *Administration → Transcoding*): auto = HEVC/AV1 with the GPU when the client supports it, cpu = also with the CPU (x265/SVT-AV1), h264 = always H.264 |
 | `X265_PRESET` / `SVTAV1_PRESET` | veryfast / 10 | Speed of the CPU's HEVC and AV1 encoders (4K: superfast / 12) |
 | `GPU_TONEMAP` | 1 | 0 = never tone map with libplacebo/OpenCL on the GPU (troubleshooting) |
@@ -373,9 +375,11 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `TRUSTED_PROXIES` | private addresses | Which proxy addresses may set the client IP via X-Forwarded-For |
 | `TRUST_VPN_RANGE` | 0 | 1 = count 100.64.0.0/10 (NetBird/Tailscale/CGNAT) as home |
 | `ADMIN_ANYWHERE` | 0 | 1 = allow administration from the internet (not recommended) |
+| `CURATE_ANYWHERE` | 1 | 0 = administrators can only fix matches and metadata at home (also applies via the relay) |
+| `CURATE_REQUIRE_2FA` | 0 | 1 = fixing matches and metadata outside the home requires two-step verification or a passkey |
 | `OIDC_CLOCK_SKEW` | 120 | Allowed clock skew in seconds against the single sign-on provider (ID token lifetime) |
 | `OIDC_ALLOW_PRIVATE` | 0 | 1 = the provider's other addresses (token, keys) may be on loopback/link-local – the issuer's own host is always allowed (tests, special setups) |
-| `MAX_TRANSCODES` / `MAX_TRANSCODES_USER` | 4 / 2 | Limits for simultaneous transcodes |
+| `MAX_TRANSCODES` / `MAX_TRANSCODES_USER` | auto / 2 | Limits for simultaneous transcodes. Without a value: 4 with a GPU; with the CPU by cores and memory (4 cores → 4, 2–3 → 2, 1 → 1; under 3 GB memory at most 2, under 1.5 GB 1) |
 | `STREAM_NICE` / `LOOP_LOG_MS` | 3 / 250 | How much lower priority (nice) the streaming ffmpeg gets than the server itself, so segments are always sent in time (0 = same). Stalls in the server's event loop longer than `LOOP_LOG_MS` ms are logged with the background jobs that were running |
 | `ACME_DOMAIN` / `ACME_EMAIL` | – | Domain and email for Let's Encrypt (can also be set in the web UI) |
 | `WATCH_FILES` | 1 | 0 = turn off file watching |
@@ -430,7 +434,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `PRESTART_MBPS` | 40 | Fast start: maximum copy speed in MB/s |
 | `PRESTART_AWAKE_MIN` | 10 | Fast start: how long a disk counts as awake after the server read from the same folder (when the disk isn't visible in `/sys/block`) |
 | `DISK_MIN_PCT` / `DISK_MIN_GB` | 10 / 10 | Warn when free space is below the limit (0 = off) |
-| `METRICS_TOKEN` | – | Bearer token for `/metrics` (can also be created on the admin page) |
+| `METRICS_TOKEN` | – | Bearer token for `/metrics`, 8–512 characters without spaces (can also be created on the admin page) |
 | `DLNA` / `DLNA_IP` / `DLNA_SSDP` | 0 / auto / 1 | Turn on DLNA, the address announced, and SSDP announcements |
 | `BOOK_METADATA` | 1 | 0 = don't fetch metadata or chapters for audiobooks online (can also be changed in the web UI) |
 | `MUSIC_METADATA` | 1 | 0 = don't fetch artist or album information online (can also be changed in the web UI) |

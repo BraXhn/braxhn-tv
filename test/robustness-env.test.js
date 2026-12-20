@@ -245,6 +245,13 @@ test('hårdvara: felskrivna värden och auto faller tillbaka på processorn med 
   assert.match(st.hwHint('Cannot load libcuda.so.1'), /Nvidia-Driver/);
 });
 
+test('nödsidan visar säkerhetskopiornas tid i lokal tid, inte UTC', () => {
+  const d = new Date(2026, 11, 20, 21, 25, 40);
+  assert.equal(rescue.localStamp(d.getTime()), '2026-12-20 21:25');
+  const s = new Date(2026, 6, 1, 0, 5); // sommartid, strax efter midnatt
+  assert.equal(rescue.localStamp(s.getTime()), '2026-07-01 00:05');
+});
+
 test('skadad databas vid start: nödsida (svenska/engelska), engångskod, starta med tom databas och sedan normalt', { timeout: 90000 }, async () => {
   const cfg = path.join(ROOT, 'trasig');
   fs.mkdirSync(path.join(cfg, 'backups'), { recursive: true });

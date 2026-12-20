@@ -78,7 +78,9 @@ export function matchTemplate(s) {
   if (typeof s !== 'string' || s.length > 2000) return null;
   for (const t of templates()) {
     const m = t.re.exec(s);
-    if (m) return fill(t.v, Object.fromEntries(t.names.map((n, i) => [n, m[i + 1]])));
+    // Ett ifyllt värde som själv är en känd text översätts också ("Kanalen kunde inte startas: {why}" med ett strömfel),
+    // även när den har platshållare ("Leverantören nekade strömmen (403)…"): värdet är kortare, så rekursionen tar slut
+    if (m) return fill(t.v, Object.fromEntries(t.names.map((n, i) => { const x = m[i + 1]; return [n, typeof EN[x] === 'string' ? EN[x] : matchTemplate(x) ?? x]; })));
   }
   return null;
 }
