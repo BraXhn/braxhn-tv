@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-native-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-native-');
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const st = await import('../server/stream.js');
 const { NATIVE_CAPS, inWindowsApp, nativeNext, nativePlan, nativeQuery, progressBody, skipMessage } = await import('../web/js/player/nativeplan.js');

@@ -15,6 +15,7 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { startServer, PW } from './media/server.mjs';
 import { auditPage } from './helpers/a11y-audit.js';
 import { epub, cbz, png, paragraphs } from './helpers/ebook-fixtures.js';
+import { tmpDir } from './helpers/tmp.js';
 
 const WEB = path.join(import.meta.dirname, '..', 'web');
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -151,7 +152,7 @@ test('webben: katalogen är inget startberoende – bara ett vanligt skript i de
   assert.ok(en.indexOf(src) < en.indexOf('type="module"'), 'katalogen före modulerna');
   assert.match(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8'), /'\/i18n\/en\.js'/);
   // router.js laddar databasen – utan egen mapp skulle den skapa /config (nekas i CI)
-  process.env.CONFIG_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-i18n-cfg-'));
+  process.env.CONFIG_DIR ||= tmpDir('bxtv-i18n-cfg-');
   const { acceptLang } = await import('../server/http/router.js');
   assert.equal(acceptLang('en-US,en;q=0.9'), 'en');
   assert.equal(acceptLang('sv-SE,sv;q=0.9,en;q=0.8'), 'sv');

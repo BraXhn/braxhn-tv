@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { tmpDir } from './helpers/tmp.js';
 
 const ROOT = path.join(import.meta.dirname, '..');
 const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), 'utf8');
@@ -21,7 +22,7 @@ const webLineAt = new Function(`return ${/export function lineAt\(lines, tm\) \{
 const webConst = (name) => Number(new RegExp(`const ${name} = ([\\d.]+);`).exec(webSrc)[1]);
 
 test('fixturen: servern svarar så för varje LRC-text (tider, offset, metadata, ordtider)', async () => {
-  process.env.CONFIG_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-lyrics-'));
+  process.env.CONFIG_DIR ||= tmpDir('bxtv-lyrics-');
   const L = await import('../server/listening.js');
   assert.ok(fx.cases.length >= 12);
   for (const k of fx.cases) {

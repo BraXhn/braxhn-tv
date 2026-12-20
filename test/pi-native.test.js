@@ -7,8 +7,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-pi-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-pi-');
 process.env.TRANSCODE_DIR = path.join(process.env.CONFIG_DIR, 'tc');
 const st = await import('../server/stream.js');
 const { NATIVE_CAPS, piPort, nativeHost, hostCaps, nativeQuery } = await import('../web/js/player/nativeplan.js');

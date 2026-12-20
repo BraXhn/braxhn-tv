@@ -10,8 +10,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { startServer, PW } from './media/server.mjs';
 import { freePort } from './helpers/port.js';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-diag-cfg-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-diag-cfg-');
 const { maskSupport, safeEnv, tarGz, untarGz } = await import('../server/supportpack.js');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-diag-'));
 const MEDIA = path.join(ROOT, 'media');
