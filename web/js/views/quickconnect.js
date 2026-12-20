@@ -90,7 +90,7 @@ views.quickconnect = async (pre) => {
   main.innerHTML = `<div class="panel qc-approve"><h2>${t('Godkänn inloggning på TV')}</h2>
     <p class="muted">${t('Välj <b>Logga in med kod</b> på TV:n eller i TV-appen och skriv in koden som visas där. TV:n loggas in som <b>{name}</b>{v}.', { name: esc(me.name), v: me.kid ? ` ${t('(barnprofil, max {maxAge} år)', { maxAge: esc(me.maxAge) })}` : '' })}</p>
     <form id="qcf" class="row" style="align-items:flex-end">
-      <div><label for="qcc">Kod</label><input id="qcc" class="qc-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="\\d{3} ?\\d{3}" required value="${esc(code0)}" placeholder="123456"></div>
+      <div><label for="qcc">${t('Kod')}</label><input id="qcc" class="qc-input" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="\\d{3} ?\\d{3}" required value="${esc(code0)}" placeholder="123456"></div>
       <button class="primary">${t('Fortsätt')}</button></form>
     <div class="err" id="qce" role="alert"></div></div>`;
   const input = $('#qcc');

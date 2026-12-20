@@ -72,13 +72,16 @@ function plainSource(src) {
 const PLAIN_OK = [/lang="\$\{lang === 'en' \? 'sv' : 'en'\}">\$\{lang === 'en' \? 'Språk' : 'Language'\}/];
 test('webben: ingen svensk text utanför t() i web/js (HTML-text, attribut, toast och dialoger)', () => {
   const found = [];
-  const SVW = new Set([...SV_WORDS, 'hittad', 'hittades', 'av', 'nya', 'ny', 'klar', 'laddar']);
+  // Korta ord utan å/ä/ö som annars slinker igenom (bok, kod, nej, fil, film)
+  const SVW = new Set([...SV_WORDS, 'hittad', 'hittades', 'av', 'nya', 'ny', 'klar', 'laddar', 'bok', 'kod', 'nej', 'fil', 'film']);
   for (const f of fs.readdirSync(path.join(WEB, 'js'), { recursive: true }).filter(f => f.endsWith('.js'))) {
     const src = plainSource(fs.readFileSync(path.join(WEB, 'js', f), 'utf8'));
     src.split('\n').forEach((line, i) => {
       let l = line; for (const re of PLAIN_OK) l = l.replace(re, ' ');
       // Ord med å/ä/ö i strängar och mallar
       if (/[åäöÅÄÖ]/.test(l)) found.push(`${f}:${i + 1}: ${l.trim().slice(0, 160)}`);
+      // Singular eller plural utanför t() i ett val: n === 1 ? 'bok' : t('böcker') (ska vara tn() eller t() i båda grenarna)
+      for (const m of l.matchAll(/\?\s*'([A-Za-z]+)'\s*:\s*t\(|t\(K\)?\s*:\s*'([A-Za-z]+)'/g)) if (SVW.has((m[1] || m[2]).toLowerCase())) found.push(`${f}:${i + 1}: '${m[1] || m[2]}' utanför t()`);
       // Vanliga svenska ord i synlig HTML-text och i attribut som läses upp
       const bits = [...l.matchAll(/(?<![=-])>([^<>`$]*?)(?=<|\$\{|`)/g), ...l.matchAll(/\}([^<>`$"='()]*?)(?=<|\$\{|`)/g), ...l.matchAll(/(?:aria-label|title|placeholder|alt)="([^"$]*)"/g)].map(m => m[1]);
       for (const b of bits) {

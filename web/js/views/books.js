@@ -1,6 +1,6 @@
 // Vyer: ljudböcker och poddar
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, coverImg, esc, fmtDate, fmtDur, fmtTime, hue, keyClick, later, libs, main, me, store, toast, views, toastErr, t } from '../core.js';
+import { $, $$, act, api, coverImg, esc, fmtDate, fmtDur, fmtTime, hue, keyClick, later, libs, main, me, store, toast, views, toastErr, t, tn } from '../core.js';
 import { M, bookSpoken, episodeSpoken, playSpoken, spokenPos, spokenSeek } from '../audio.js';
 import { need, stopSpoken } from '../lazy.js'; // ljudspelaren här och Chromecast; need: Önska en bok (bookrequest.js)
 import { downloadBook, stateOf, supported as offlineOk } from '../offline.js';
@@ -35,7 +35,7 @@ views.books = async (lid, filter) => {
   const key = (b) => String((f?.kind === 'serie' ? b.series : b.author) || '').toLowerCase();
   const list = f ? B.books.filter(b => key(b) === f.name.toLowerCase()) : B.books;
   if (f?.kind === 'serie') list.sort(bySeriesNo);
-  const count = (n) => `${n} ${n === 1 ? 'bok' : t('böcker')}`;
+  const count = (n) => tn(n, '{n} bok', '{n} böcker');
   const body = !list.length ? emptyState({ icon: '📚', title: f ? t('Inga böcker') : t('Inga ljudböcker ännu'), html: f ? '' : t('Lägg dem i mappar som <code>Författare/Boktitel/</code> – en .m4b-fil eller flera mp3-filer per bok.') })
     : group ? grouped(list, group).map(([k, bs]) => shelfHtml(k || (group === 'series' ? t('Utan serie') : t('Okänd författare')), bs.map(b => bookCard(group === 'series' && k ? withNo(b) : b)).join(''),
       { more: k ? `${t('<a href="{v}">{bsN} – visa alla</a>', { v: filterHash(lid, group === 'series' ? 'serie' : 'forfattare', k), bsN: count(bs.length) })}` : `<span class="muted small">${count(bs.length)}</span>` })).join('')

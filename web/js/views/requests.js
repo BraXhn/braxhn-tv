@@ -21,7 +21,7 @@ views.requests = async () => {
   const kind = kinds.includes(store.get('reqkind', 'movie')) ? store.get('reqkind', 'movie') : kinds[0];
   const isMusic = (k) => k === 'album' || k === 'artist';
   const isBook = (r) => r.base === '/book-requests', isFilm = (r) => r.base === '/requests';
-  const kindLabel = (r) => isBook(r) ? `${FORMAT_LABEL()[r.format] || ''}${r.author ? ' · ' + esc(r.author) : ''}` : r.kind === 'movie' ? 'Film' : r.kind === 'show' ? t('Serie') : MUSIC_KIND[r.kind] || esc(r.kind);
+  const kindLabel = (r) => isBook(r) ? `${FORMAT_LABEL()[r.format] || ''}${r.author ? ' · ' + esc(r.author) : ''}` : r.kind === 'movie' ? t('Film') : r.kind === 'show' ? t('Serie') : MUSIC_KIND[r.kind] || esc(r.kind);
   const status = (r) => {
     if (isBook(r)) { const s = BOOK_STATUS()[r.status]; return `<span class="${s?.[1] || ''}">${s?.[0] || esc(r.status)}</span>${r.progress ? `<div class="small muted">${esc(progressText(r.progress))}</div>` : ''}`; }
     if (!isFilm(r)) return r.status === 'sent' ? `<span class="ok-badge" data-mrprog="${r.id}">${t('Laddas ner')}</span>` : statusBadge(r.status);
@@ -29,7 +29,7 @@ views.requests = async () => {
   };
   main.innerHTML = `<div class="toolbar"><h1>${t('Önskningar')}</h1><span class="muted">${music ? t('Önska filmer, serier och musik som saknas{v}', { v: t(' – de laddas ner automatiskt när de godkänts') }) : t('Önska filmer och serier som saknas{v}', { v: R.radarr || R.sonarr ? t(' – de laddas ner automatiskt när de godkänts') : '' })}</span>
     ${BR?.canRequest ? `<button class="ghost" id="rqbook" style="margin-left:auto" aria-haspopup="dialog">${t('Önska en bok')}</button>` : ''}</div>
-    ${canReq ? `<form id="rqf" class="row panel" style="align-items:flex-end"><div><label for="rqk">${t('Typ')}</label><select id="rqk">${R.canRequest ? `<option value="movie">Film</option><option value="show">${t('Serie')}</option>` : ''}${music ? kindOptions() : ''}</select></div>
+    ${canReq ? `<form id="rqf" class="row panel" style="align-items:flex-end"><div><label for="rqk">${t('Typ')}</label><select id="rqk">${R.canRequest ? `<option value="movie">${t('Film')}</option><option value="show">${t('Serie')}</option>` : ''}${music ? kindOptions() : ''}</select></div>
       <div style="flex:1;min-width:200px"><label for="rqq">${t('Sök')}</label><input id="rqq" placeholder="${t('Titel…')}" autocomplete="off"></div><button class="primary">${t('Sök')}</button></form>
       <div id="rqres" class="matchgrid" style="max-height:none"></div>` : BR?.canRequest ? '' : t('<p class="muted">Önskemål är avstängda.</p>')}
     <div class="panel"><h2>${R.all ? t('Alla önskemål') : t('Mina önskemål')}</h2><table class="reqtable">${items.map(r => `<tr><td style="width:48px">${r.poster || r.cover ? `<img src="${esc(r.cover || tmdbImg(r.poster))}" alt="" style="width:40px;border-radius:4px">` : ''}</td>
