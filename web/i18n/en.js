@@ -55,6 +55,7 @@ self.BX_I18N = {
   "Volym": "Volume",
   "Kö": "Queue",
   "Stäng spelaren": "Close the player",
+  "Musikspelare": "Music player",
   "Visa alla knappar": "Show all buttons",
   "Färre knappar": "Fewer buttons",
   "Kunde inte spela låten": "Could not play the song",

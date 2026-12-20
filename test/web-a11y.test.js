@@ -231,9 +231,13 @@ t('låttext, karaokeläget och musikvideospelaren: granskning och tangentbord', 
   const { page, errors, close } = await newPage('desktop');
   await open(page, `album/${S.album}`);
   await page.click('tr[data-ti="0"]');
+  await page.waitForSelector('#mbar:not([hidden])');
+  // Minispelaren är ett eget landmärke: hela sidan granskas medan musiken spelar
+  let f = await page.evaluate(auditPage, {});
+  assert.deepEqual(f, [], fmt(f));
   await page.click('#mlyr');
   await page.waitForSelector('#lybody p.sync');
-  let f = await page.evaluate(auditPage, { scope: '#lyrics' });
+  f = await page.evaluate(auditPage, { scope: '#lyrics' });
   assert.deepEqual(f, [], fmt(f));
   await page.focus('#lykar');
   await press(page, 'Enter');
