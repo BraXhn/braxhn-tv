@@ -353,6 +353,8 @@ test('säkerhetskopia före uppgradering: tas vid ny version, de N senaste behå
   const b = backupsOf(c);
   assert.equal(b.length, 2, b.join(', '));
   assert.ok(b.some(f => f.startsWith('före-uppgradering-0.4.0-')) && b.some(f => f.startsWith('före-uppgradering-0.3.0-')), b.join(', '));
+  // Kopian har lösenordshashar och nycklar: bara servern får läsa den (0600), även med Unraids UMASK=002
+  for (const f of b) assert.equal(fs.statSync(path.join(c, 'backups', f)).mode & 0o777, 0o600, f);
   // Kopian är en fullständig databas med läget från före uppgraderingen
   const k = new DatabaseSync(path.join(c, 'backups', b.find(f => f.includes('0.4.0'))), { readOnly: true });
   try {
@@ -361,8 +363,10 @@ test('säkerhetskopia före uppgradering: tas vid ny version, de N senaste behå
     assert.equal(k.prepare('PRAGMA integrity_check').get().integrity_check, 'ok');
   } finally { k.close(); }
   // Samma version: ingen ny kopia
+  fs.chmodSync(path.join(c, 'backups', b[0]), 0o664); // från en äldre version: läsbar för alla
   openDb(c, { DB_UPGRADE_BACKUPS: '2' });
   assert.deepEqual(backupsOf(c), b);
+  assert.equal(fs.statSync(path.join(c, 'backups', b[0])).mode & 0o777, 0o600, 'rättigheterna rättas vid nästa start');
 });
 
 // ---------- uppdateringsnotisen ----------

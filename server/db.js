@@ -57,7 +57,10 @@ export function privateFile(f) { try { if ((fs.statSync(f).mode & 0o077) !== 0) 
 export function privateFiles() {
   for (const f of [DBFILE, DBFILE + '-wal', DBFILE + '-shm', path.join(CONFIG, 'sso.key'), path.join(CONFIG, 'subsonic.key')]) privateFile(f);
   const dir = process.env.BACKUP_DIR || path.join(CONFIG, 'backups');
-  try { for (const f of fs.readdirSync(dir)) if (/^braxhn-tv-.*\.db$/.test(f)) privateFile(path.join(dir, f)); } catch {}
+  // Kopiorna före uppgradering ligger alltid i CONFIG/backups (även när BACKUP_DIR pekar någon annanstans)
+  for (const d of new Set([dir, path.join(CONFIG, 'backups')])) {
+    try { for (const f of fs.readdirSync(d)) if (/^(braxhn-tv-|före-uppgradering-).*\.db$/.test(f)) privateFile(path.join(d, f)); } catch {}
+  }
 }
 privateFiles();
 // Nedgraderingsskydd: en äldre image mot en databas som en nyare version redan migrerat kan skriva fel i tabeller och
@@ -104,6 +107,7 @@ db.exec('PRAGMA busy_timeout=3000; PRAGMA journal_size_limit=67108864');
       fs.mkdirSync(dir, { recursive: true });
       const out = path.join(dir, `före-uppgradering-${(prev || 'okänd').replace(/[^\p{L}\p{N}.-]/gu, '')}-${Date.now()}.db`);
       db.exec(`VACUUM INTO '${out.replace(/'/g, "''")}'`);
+      privateFile(out); // hela databasen med lösenordshashar och nycklar: bara servern får läsa den
       const old = fs.readdirSync(dir).filter(f => f.startsWith('före-uppgradering-')).map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t);
       for (const x of old.slice(KEEP)) fs.rmSync(path.join(dir, x.f), { force: true });
       console.log(`[db] uppgradering ${prev || '?'} → ${APP_VERSION}: säkerhetskopia sparad som backups/${path.basename(out)}`);
