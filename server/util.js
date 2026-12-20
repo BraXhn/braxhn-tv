@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import net from 'node:net';
 import os from 'node:os';
-import { spawn as spawnProc } from 'node:child_process';
+import { spawn as spawnProc, execFile as execFileProc } from 'node:child_process';
 import { reqLang, trMessage, localizeJson } from './i18n.js';
 // Text som lönar sig att komprimera (bibliotekslistor i JSON är ~15 ggr mindre med gzip)
 const COMPRESSIBLE = /^(application\/(json|javascript|manifest\+json|vnd\.apple\.mpegurl)|text\/|image\/svg)/;
@@ -356,6 +356,22 @@ export function streamFile(req, res, file, size, headers = {}, { ranges = true, 
   if (through) pipeline(fs.createReadStream(file, { start, end }), through({ start, end }), res, () => {}); // through får byteintervallet (server/pace.js)
   else pipeline(fs.createReadStream(file, { start, end }), res, () => {});
 }
+
+// ---- underprocesser som dör med servern ----
+// En omkodning (ffmpeg) fortsatte förut till filmens slut när servern dog hårt (SIGKILL, krasch i node): den fick
+// förälder 1 och kodade vidare utan att någon hämtade segmenten (bot-fel 59). På Linux startas ffmpeg därför via
+// setpriv --pdeathsig KILL (util-linux, finns i Docker-imagen): kärnan dödar processen när servern försvinner. setpriv
+// byter ut sig själv mot programmet (samma pid), så stopp, paus och prioritet fungerar som förut. Provas en gång vid
+// start (probeParentDeath); saknas setpriv, eller programmet, startas det som förut (ENOENT syns då som vanligt).
+// PDEATHSIG=0 stänger av.
+let pdeath = null; // null = inte provat än
+export function probeParentDeath(cmd = 'ffmpeg', args = ['-version']) {
+  if (pdeath !== null) return Promise.resolve(pdeath);
+  if (process.platform !== 'linux' || process.env.PDEATHSIG === '0') { pdeath = false; return Promise.resolve(false); }
+  return new Promise((ok) => execFileProc('setpriv', ['--pdeathsig', 'KILL', '--', cmd, ...args], { timeout: 15000 }, (e) => { pdeath = !e; ok(pdeath); }));
+}
+/** [kommando, argument] för spawn: via setpriv --pdeathsig KILL när det fungerar här, annars som det är */
+export const boundToParent = (cmd, args) => pdeath ? ['setpriv', ['--pdeathsig', 'KILL', '--', cmd, ...args]] : [cmd, args];
 
 // Bakgrundsjobb (förhandsbilder, intro-detektering, platshållarfärger …) körs med lägsta prioritet – processor (nice 19)
 // och disk (ionice "idle", om verktyget finns) – så att strömning och omkodning alltid går före.

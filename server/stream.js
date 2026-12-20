@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream';
-import { send, fail, MIME, streamFile, writeAtomic, lowPriority, clientIp } from './util.js';
+import { send, fail, MIME, streamFile, writeAtomic, lowPriority, clientIp, boundToParent, probeParentDeath } from './util.js';
 import { CACHE, SUBS_DIR, getSetting } from './db.js';
 import { fastKeyframes } from './keyframes.js';
 import * as jobs from './jobs.js';
@@ -32,6 +32,7 @@ export const TRANSCODE = process.env.TRANSCODE_DIR || path.join(os.tmpdir(), 'br
 // Rensa gamla sessioner från förra körningen – bara innehållet: mappen är ofta en monterad volym
 // (/transcode i Docker) som användaren inte får ta bort, och ett fel här får aldrig stoppa starten
 fs.mkdirSync(TRANSCODE, { recursive: true });
+probeParentDeath().catch(() => {}); // omkodningarna dör med servern där det går (util.js boundToParent)
 try {
   for (const f of fs.readdirSync(TRANSCODE)) {
     try { fs.rmSync(path.join(TRANSCODE, f), { recursive: true, force: true }); } catch (e) { console.warn('[hls] kunde inte rensa', f, e.message); }
@@ -1405,7 +1406,8 @@ function startFfmpeg(s, it, n) {
   }
   // -progress: ffmpeg skriver hur långt utdata kommit varje sekund – serverns hastighet (× realtid) i Statistik
   // och i diagnosen vid hack (hinner omkodningen med?)
-  const p = spawn('ffmpeg', ['-progress', 'pipe:1', '-stats_period', '1', ...args], { stdio: [pipeIn ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, SVT_LOG: '1' } });
+  // boundToParent: ffmpeg dör med servern (setpriv --pdeathsig, util.js) – annars kodade den vidare efter en krasch
+  const p = spawn(...boundToParent('ffmpeg', ['-progress', 'pipe:1', '-stats_period', '1', ...args]), { stdio: [pipeIn ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, SVT_LOG: '1' } });
   // Strömmens ffmpeg något under serverns egen prioritet (nice 3, bakgrundsjobben har 19): en omkodning som tar alla
   // kärnor trängde annars undan Node-tråden som skickar segmenten (händelseslingan stod still upp till 0,24 s)
   if (STREAM_NICE) { try { os.setPriority(p.pid, Math.min(19, os.getPriority(process.pid) + STREAM_NICE)); } catch {} }
