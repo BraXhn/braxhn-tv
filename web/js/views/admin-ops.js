@@ -69,6 +69,7 @@ export async function adminOps() {
   <div class="panel"><h2>${t('Prometheus-mätvärden {v}', { v: O.metrics.enabled ? t('<span class="ok-badge">På</span>') : '' })}</h2>
     <p class="muted small">${t('<code>GET /metrics</code> i Prometheus-format: uppspelningar, ffmpeg, skanning, bibliotek, inloggningsfel, tuners, inspelningar, diskutrymme och minne. Kräver <code>Authorization: Bearer &lt;token&gt;</code>; utan token är adressen avstängd.')}</p>
     ${O.metrics.fromEnv ? t('<p class="small">En token är satt med miljövariabeln <code>METRICS_TOKEN</code>.</p>') : ''}
+    ${O.metrics.envProblem ? `<p class="err small">${{ short: t('Miljövariabeln METRICS_TOKEN är kortare än 8 tecken och fungerar inte. Ange minst 8 tecken, eller ta bort den och skapa en token här.'), long: t('Miljövariabeln METRICS_TOKEN är längre än 512 tecken och fungerar inte. Använd en kortare token.'), space: t('Miljövariabeln METRICS_TOKEN innehåller mellanslag och fungerar inte. Ta bort mellanslagen.') }[O.metrics.envProblem] || ''}</p>` : ''}
     <div class="row"><button type="button" class="ghost" id="mtnew">${O.metrics.enabled && !O.metrics.fromEnv ? t('Skapa ny token') : t('Skapa token')}</button>${O.metrics.enabled && !O.metrics.fromEnv ? t('<button type="button" class="danger" id="mtoff">Stäng av</button>') : ''}</div>
     <div id="mttok"></div>
   </div>

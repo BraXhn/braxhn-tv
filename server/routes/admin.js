@@ -434,6 +434,7 @@ route('GET', '/api/security-check', admin, (c) => {
   if (old.length) add('warn', L('Konton med äldre lösenordsformat', 'Accounts with an older password format'), old.join(', ') + L(' – uppgraderas automatiskt vid nästa lösenordsbyte.', ' – upgraded automatically at the next password change.'));
   items.push(...diskmon.checkItems(en ? 'en' : 'sv'));
   items.push(...envcheck.checkItems(en ? 'en' : 'sv')); // databas som inte kan skriva, tjänster som inte nås, minne
+  if (metrics.envProblem()) add('warn', L('METRICS_TOKEN fungerar inte', 'METRICS_TOKEN does not work'), metrics.ENV_TEXT[metrics.envProblem()][en ? 1 : 0]);
   if (dlna.enabled()) add('info', L('DLNA är påslaget', 'DLNA is on'), L('Alla enheter på hemnätet kan se och spela upp det som DLNA visar, utan inloggning', 'All devices on the home network can see and play what DLNA shows, without signing in') + (dlna.maxAge() != null ? L(` (titlar upp till ${dlna.maxAge()} år).`, ` (titles up to ${dlna.maxAge()} years).`) : '.'));
   send(c.res, 200, items);
 });
@@ -443,7 +444,7 @@ const opsInfo = () => {
   const th = diskmon.thresholds();
   return {
     disk: diskmon.snapshot(), diskMinPct: th.pct, diskMinGb: th.gb,
-    metrics: { enabled: metrics.enabled(), fromEnv: metrics.fromEnv() },
+    metrics: { enabled: metrics.enabled(), fromEnv: metrics.fromEnv(), envProblem: metrics.envProblem() },
     dlna: { enabled: dlna.enabled(), name: dlna.friendlyName(), maxAge: getSetting('dlna_max_age', ''), effectiveMaxAge: dlna.maxAge(), libraries: dlna.libraries(),
       running: dlna.state.running, error: dlna.state.error, addresses: dlna.state.addresses },
     users: all('SELECT id, name, parent_id FROM users ORDER BY COALESCE(parent_id, id), id')

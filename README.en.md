@@ -426,7 +426,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `PRESTART_MBPS` | 40 | Fast start: maximum copy speed in MB/s |
 | `PRESTART_AWAKE_MIN` | 10 | Fast start: how long a disk counts as awake after the server read from the same folder (when the disk isn't visible in `/sys/block`) |
 | `DISK_MIN_PCT` / `DISK_MIN_GB` | 10 / 10 | Warn when free space is below the limit (0 = off) |
-| `METRICS_TOKEN` | – | Bearer token for `/metrics` (can also be created on the admin page) |
+| `METRICS_TOKEN` | – | Bearer token for `/metrics`, 8–512 characters without spaces (can also be created on the admin page) |
 | `DLNA` / `DLNA_IP` / `DLNA_SSDP` | 0 / auto / 1 | Turn on DLNA, the address announced, and SSDP announcements |
 | `BOOK_METADATA` | 1 | 0 = don't fetch metadata or chapters for audiobooks online (can also be changed in the web UI) |
 | `MUSIC_METADATA` | 1 | 0 = don't fetch artist or album information online (can also be changed in the web UI) |

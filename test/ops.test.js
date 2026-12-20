@@ -337,6 +337,23 @@ test('dlna: enhetsbeskrivning, tjänstebeskrivningar och SSDP-meddelanden', () =
 
 // ---------- HTTP: skydd mot obehöriga ----------
 const B = `http://127.0.0.1:${PORT}`;
+test('metrics: en METRICS_TOKEN som aldrig kan matcha räknas inte som påslagen och förklaras', () => {
+  assert.equal(metrics.envProblem('kort123'), 'short');
+  assert.equal(metrics.envProblem('med mellanslag 123'), 'space');
+  assert.equal(metrics.envProblem('x'.repeat(513)), 'long');
+  assert.equal(metrics.envProblem('lagom-lång-token'), null);
+  assert.equal(metrics.envProblem(''), null);
+  process.env.METRICS_TOKEN = 'kort123';
+  try {
+    assert.equal(metrics.fromEnv(), false);
+    assert.equal(metrics.enabled(), false, '/metrics är inte påslaget med en token som aldrig fungerar');
+    assert.equal(metrics.checkToken('Bearer kort123'), false);
+    assert.match(metrics.ENV_TEXT.short[0], /kortare än 8 tecken/);
+  } finally { delete process.env.METRICS_TOKEN; }
+  process.env.METRICS_TOKEN = 'lagom-lång-token';
+  try { assert.ok(metrics.fromEnv() && metrics.checkToken('Bearer lagom-lång-token')); } finally { delete process.env.METRICS_TOKEN; }
+});
+
 test('http: /metrics kräver token, DLNA och driftsidan bara från hemnätet', async () => {
   const cfg = path.join(ROOT, 'srv');
   const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {

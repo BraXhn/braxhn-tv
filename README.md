@@ -609,7 +609,7 @@ Bra att veta:
 | `PRESTART_MBPS` | 40 | Snabbstart: högsta kopieringshastighet i MB/s |
 | `PRESTART_AWAKE_MIN` | 10 | Snabbstart: hur länge en disk räknas som vaken efter att servern läst i samma mapp (när disken inte syns i `/sys/block`) |
 | `DISK_MIN_PCT` / `DISK_MIN_GB` | 10 / 10 | Varna när ledigt utrymme är under gränsen (0 = av) |
-| `METRICS_TOKEN` | – | Bearer-token för `/metrics` (kan även skapas på adminsidan) |
+| `METRICS_TOKEN` | – | Bearer-token för `/metrics`, 8–512 tecken utan mellanslag (kan även skapas på adminsidan) |
 | `DLNA` / `DLNA_IP` / `DLNA_SSDP` | 0 / auto / 1 | Slå på DLNA, adress som annonseras, och SSDP-annonsering |
 | `BOOK_METADATA` | 1 | 0 = hämta ingen metadata eller kapitel för ljudböcker från nätet (kan även ändras i webbgränssnittet) |
 | `MUSIC_METADATA` | 1 | 0 = hämta ingen artist- eller albuminformation från nätet (kan även ändras i webbgränssnittet) |
