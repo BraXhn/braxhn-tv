@@ -1779,19 +1779,24 @@ export async function serveInit(req, res, it, query, userId) {
     : () => { const f = initFile(s); return f && fs.statSync(f).size > 0 && fs.readdirSync(s.dir).some(x => /^seg_\d+\.m4s$/.test(x)); };
   let starts = 0;
   resume(s);
-  while (!ready()) {
-    if (!s.proc) {
-      if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
-      // ffmpeg som dör direkt (trasig fil) ska inte startas om var 100:e ms
-      // Stoppad för att ge plats åt en annan ström: inget ffmpeg-fel
-      if (++starts > 3) return s.capStopped >= t0 ? capacityFail(res, s) : ffmpegFailed(res, it);
-      if (!ensureCapacity(s, userId)) return capacityFail(res, s);
-      startFfmpeg(s, it, 0);
+  // Någon väntar på initsegmentet: sessionen används (busy i ensureCapacity) – en annan ström får inte stoppa den och ta
+  // bort dess mapp medan spelaren startar (två startande strömmar turades annars om att stoppa varandra)
+  s.waiting++;
+  try {
+    while (!ready()) {
+      if (!s.proc) {
+        if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
+        // ffmpeg som dör direkt (trasig fil) ska inte startas om var 100:e ms
+        // Stoppad för att ge plats åt en annan ström: inget ffmpeg-fel
+        if (++starts > 3) return s.capStopped >= t0 ? capacityFail(res, s) : ffmpegFailed(res, it);
+        if (!ensureCapacity(s, userId)) return capacityFail(res, s);
+        startFfmpeg(s, it, 0);
+      }
+      if (Date.now() - t0 > (tc ? 90000 : 30000) || req.destroyed) return fail(res, 504, 'Initsegmentet blev inte klart');
+      s.last = Date.now();
+      await dirChange(s, 100);
     }
-    if (Date.now() - t0 > (tc ? 90000 : 30000) || req.destroyed) return fail(res, 504, 'Initsegmentet blev inte klart');
-    s.last = Date.now();
-    await dirChange(s, 100);
-  }
+  } finally { s.waiting--; }
   let buf;
   if (tc) { buf = Buffer.from(s.init); s.initServed = true; }
   else try { buf = fs.readFileSync(initFile(s)); } catch { return fail(res, 404, 'Segmentet försvann – försök igen'); }

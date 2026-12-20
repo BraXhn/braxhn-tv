@@ -101,6 +101,31 @@ test('förstarter: högst PREWARM_MAX per profil inom PREWARM_WINDOW', () => {
   st._capacity.reset();
 });
 
+test('en spelare som väntar på initsegmentet (fMP4) räknas som använd – en annan ström stoppar den inte', async () => {
+  clear();
+  // Omkodning till HEVC (fmp4) där spelaren frågat efter initsegmentet men inget segment hämtats än (ingen reqAt)
+  const film = { id: 9, title: 'Init', path: '/finns/inte.mkv', duration: 100 };
+  const q = new URLSearchParams('vc=hevc&pid=12345678');
+  const a = fake('77-9-transcode-fmp4-hvc1-hevc-orig--aac--0-12345678', 77, { d: { mode: 'transcode', fmt: 'fmp4', tag: 'hvc1', vc: 'hevc', q: 'orig', pid: '12345678' }, item: 9 });
+  const b = fake('77-1-transcode-abababab', 77, { reqAt: Date.now() });
+  const c = fake('77-1-transcode-cdcdcdcd', 77, {});
+  const req = { destroyed: false, method: 'GET', headers: {}, socket: {} };
+  let sent = null;
+  const res = { headersSent: false, writeHead(code) { sent = { code }; }, setHeader() {}, end() {}, getHeader() {} };
+  const init = st.serveInit(req, res, film, q, 77);
+  await sleep(150);
+  assert.equal(st._slots.sessions.get(a.key), a, 'samma session (nyckeln stämmer)');
+  assert.equal(a.waiting, 1, 'initsegmentet väntas på');
+  assert.equal(st._capacity.ensureCapacity(c, 77), false, 'den startande spelaren och den som spelar används');
+  assert.ok(a.proc && st._slots.sessions.has(a.key) && fs.existsSync(a.dir), 'den startande sessionen och mappen är kvar');
+  req.destroyed = true;
+  await init;
+  assert.equal(sent?.code, 504);
+  assert.equal(a.waiting, 0, 'väntan räknas ner när förfrågan är klar');
+  assert.ok(b.proc);
+  clear();
+});
+
 // ---------- med ffmpeg: tre spelare på samma profil, taket 2 ----------
 let it, tok;
 const A = () => ({ authorization: 'Bearer ' + tok });
