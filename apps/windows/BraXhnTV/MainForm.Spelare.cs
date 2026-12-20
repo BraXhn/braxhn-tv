@@ -617,6 +617,7 @@ sealed partial class MainForm
     async Task<HttpClient?> ServerHttpAsync()
     {
         if (serverHttp != null) return serverHttp;
+        if (homeBlocked != null) return null; // nätet ändrades: hemadressen är inte bevisad på det nya nätet (MainForm.Hemma.cs)
         var core = web?.CoreWebView2;
         if (core == null || current == null) return null;
         // Adressen som webbvyn använder (hemadressen när datorn är hemma, MainForm.Hemma.cs) och dess kakor

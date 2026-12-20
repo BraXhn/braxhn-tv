@@ -59,4 +59,58 @@ public class HomePickTest
         Assert.Equal("http://192.168.1.10:8420/?x=1#/title/5", HomePick.Rebase("https://tv.example.se/?x=1#/title/5", "http://192.168.1.10:8420"));
         Assert.Equal("https://tv.example.se/", HomePick.Rebase("about:blank", "https://tv.example.se"));
     }
+
+    [Fact]
+    public void Inloggad_enligt_status()
+    {
+        // /api/status svarar 200 även utan inloggning – det är user som avgör (GET /api/me finns inte)
+        Assert.Equal(7L, HomePick.StatusUser("""{"needsSetup":false,"version":"1.5.8","user":{"id":7,"name":"anton","is_admin":1}}"""));
+        Assert.Null(HomePick.StatusUser("""{"needsSetup":false,"version":"1.5.8","user":null}"""));
+        Assert.Null(HomePick.StatusUser("""{"needsSetup":false,"version":"1.5.8"}"""));
+        Assert.Null(HomePick.StatusUser("""{"user":{"id":"7"}}"""));
+        Assert.Null(HomePick.StatusUser("""{"error":"Okänd endpoint"}"""));
+        Assert.Null(HomePick.StatusUser("inte json"));
+        Assert.Null(HomePick.StatusUser(null));
+    }
+
+    [Fact]
+    public void Engangskoden_tar_med_sidan()
+    {
+        var code = new string('a', 64);
+        Assert.Equal("http://192.168.1.10:8420/#/login/home/" + code + "/%23%2Fitem%2F5",
+            HomePick.HandoffUrl("http://192.168.1.10:8420/", code, "https://tv.example.se/?x=1#/item/5"));
+        Assert.Equal("http://192.168.1.10:8420/#/login/home/" + code + "/%23%2Flib%2F1%3Fgenre%3DDrama",
+            HomePick.HandoffUrl("http://192.168.1.10:8420", code, "https://tv.example.se/#/lib/1?genre=Drama"));
+        // Startsidan, inloggningen, profilvalet, en annan adress eller inget ankare: bara koden (webben väljer sidan)
+        foreach (var src in new[] { "https://tv.example.se/", "https://tv.example.se/#/", "https://tv.example.se/#/login", "https://tv.example.se/#/login/home/" + code,
+                     "https://tv.example.se/#/profiles", "https://tv.example.se/#/invite/abc", "https://tv.example.se/#//evil.example", "https://tv.example.se/#http://evil.example",
+                     "about:blank", "data:text/html,x", "inte en adress" })
+            Assert.Equal("http://192.168.1.10:8420/#/login/home/" + code, HomePick.HandoffUrl("http://192.168.1.10:8420", code, src));
+        Assert.Null(HomePick.BackPage(null));
+        Assert.Equal("#/loginx", HomePick.BackPage("https://tv.example.se/#/loginx"));
+        Assert.Null(HomePick.BackPage("https://tv.example.se/#/" + new string('x', 600)));
+    }
+
+    [Fact]
+    public void Inloggningen_ar_klar()
+    {
+        Assert.True(HomePick.LeftLogin("https://tv.example.se/#/login", "https://tv.example.se/#/"));
+        Assert.True(HomePick.LeftLogin("https://tv.example.se/#/login", "https://tv.example.se/#/item/5"));
+        Assert.True(HomePick.LeftLogin("https://tv.example.se/#/profiles", "https://tv.example.se/#/"));
+        Assert.False(HomePick.LeftLogin("https://tv.example.se/#/login", "https://tv.example.se/#/profiles"));
+        Assert.False(HomePick.LeftLogin("https://tv.example.se/#/", "https://tv.example.se/#/item/5"));
+        Assert.False(HomePick.LeftLogin(null, "https://tv.example.se/#/"));
+        Assert.False(HomePick.LeftLogin("https://tv.example.se/#/login", "about:blank"));
+        Assert.False(HomePick.LeftLogin("https://tv.example.se/#/login", null));
+    }
+
+    [Fact]
+    public void Provet_kan_goras_aven_hemma()
+    {
+        // Efter ett nätbyte provas hemadressen även när den sparade adressen ser datorn hemma (t.ex. via VPN)
+        var i = HomePick.Parse("""{"id":"abc","here":true,"addrs":[],"n":"x","proof":"y"}""");
+        Assert.True(HomePick.CanProve(i));
+        Assert.False(HomePick.ShouldProbe(i));
+        Assert.False(HomePick.CanProve(HomePick.Parse("""{"id":"abc","here":true}""")));
+    }
 }

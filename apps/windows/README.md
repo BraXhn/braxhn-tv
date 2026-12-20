@@ -40,7 +40,9 @@ installationsfilen den från Microsoft.
   serverns hemadress i stället (samma inloggning och samma sida, utan att du gör något). Då spelas filmerna orörda,
   oftast i den inbyggda spelaren. Lämnar datorn hemmet går appen tillbaka till den sparade adressen. Hemadressen
   bevisas först: den ska svara med serverns id och ett prov som bara servern kan räkna ut (`Logik/HomePick.cs`,
-  `MainForm.Hemma.cs`, samma regler som iPhone- och Android-appen). Servern måste känna till sin hemadress: ange den
+  `MainForm.Hemma.cs`, samma regler som iPhone- och Android-appen). Bytet görs också direkt efter inloggningen. När
+  nätet ändras slutar appen använda hemadressen direkt och provar den igen; svarar den inte rätt går appen tillbaka
+  till den sparade adressen. Servern måste känna till sin hemadress: ange den
   under **Administration → BraXhn Relay → Hemadress** (t.ex. `http://192.168.1.10:8420`) om den inte redan står där.
   Stängs av i appens meny (*Hemma: använd serverns hemadress*).
 - **Appens meny:** högerklicka i fönstret (där webbappen inte har en egen meny) – *Ladda om, Byt server, Lägg till

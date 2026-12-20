@@ -28,12 +28,12 @@ const langSwitch = () => `<div class="row" style="justify-content:center;margin-
   <select id="lglang"><option value="sv" lang="sv"${lang === 'sv' ? ' selected' : ''}>Svenska</option><option value="en" lang="en"${lang === 'en' ? ' selected' : ''}>English</option></select></div>`;
 const bindLangSwitch = () => { const s = $('#lglang'); if (s) s.onchange = () => setLang(s.value, { save: false }); };
 
-views.login = async (arg, arg2) => {
+views.login = async (arg, arg2, arg3) => {
   // Tillbaka från enkel inloggning: inloggad (kakan är satt) – vidare som efter en vanlig inloggning
   if (arg === 'done' && me) { location.hash = me.profiles > 1 ? '#/profiles' : pageAfterLogin(); return; }
   if (arg === 'link' && /^[a-f0-9]{64}$/.test(arg2 || '')) return linkView(arg2);
   if (arg === 'sso2fa' && /^[a-f0-9]{64}$/.test(arg2 || '')) return ssoCodeView(arg2);
-  if (arg === 'home' && /^[a-f0-9]{64}$/.test(arg2 || '')) return homeLogin(arg2);
+  if (arg === 'home' && /^[a-f0-9]{64}$/.test(arg2 || '')) return homeLogin(arg2, arg3);
   const [st, sso] = await Promise.all([api('/status'), api('/sso/providers').catch(() => ({ providers: [], ldap: [], localLogin: 'all' }))]);
   const setup = st.needsSetup;
   const ssoErr = arg === 'sso' ? (SSO_ERR[arg2] || SSO_ERR.state)() : '';
@@ -91,11 +91,18 @@ views.login = async (arg, arg2) => {
   };
 };
 
-// ---------- Hemadressen (#/login/home/<kod>) ----------
-// Mitt konto → Snabbare hemma skickar hit från den publika adressen med en engångskod (server/routes/local.js). Koden
-// gäller bara på hemnätet, en gång och i två minuter; den står i fragmentet (skickas inte till servern i adressen) och
-// byts ut i historiken direkt.
-async function homeLogin(code) {
+// ---------- Hemadressen (#/login/home/<kod>[/<sida>]) ----------
+// Mitt konto → Snabbare hemma och Windows-appen skickar hit från den publika adressen med en engångskod
+// (server/routes/local.js). Koden gäller bara på hemnätet, en gång och i två minuter; den står i fragmentet (skickas
+// inte till servern i adressen) och byts ut i historiken direkt. <sida> är den urlkodade sidan man var på (#/item/5),
+// så att man hamnar där i stället för på startsidan. Bara en sida i appen (#/…) godtas, aldrig en annan adress.
+export function homeBack(raw) {
+  let h = '';
+  try { h = decodeURIComponent(String(raw || '')); } catch { return ''; }
+  if (h.length > 500 || !/^#\/(?!\/)[^\s\\#]*$/.test(h) || /^#\/(login|profiles|invite)(\/|\?|$)/.test(h)) return '';
+  return h;
+}
+async function homeLogin(code, back) {
   if (!me) {
     try {
       const r = await fetch('/api/local/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
@@ -104,7 +111,9 @@ async function homeLogin(code) {
       await boot();
     } catch (e) { toast(e.message, { error: true }); location.replace('#/login'); return; }
   }
-  location.replace(me.profiles > 1 ? '#/profiles' : '#/');
+  // Samma profil som på den publika adressen (koden hör till den): ingen profilväljare när sidan är känd
+  const page = homeBack(back);
+  location.replace(page || (me.profiles > 1 ? '#/profiles' : '#/'));
 }
 
 // ---------- Enkel inloggning: koppla till ett befintligt konto (#/login/link/<biljett>) ----------
