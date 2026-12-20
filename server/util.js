@@ -316,6 +316,24 @@ export const syncAt = (at) => Number.isFinite(+at) && +at > 0 ? Math.min(Math.fl
 
 // ---- filströmning med Range-stöd ----
 /**
+ * Range-rubriken för en fil med size byte: { start, end } (206), 'bad' (416 – början ligger efter filens slut) eller null
+ * (hela filen, 200). En ogiltig range ("bytes=abc", "bytes=100-50" där slutet ligger före början, flera intervall)
+ * ignoreras enligt RFC 9110 14.2 – den är inget fel. Används av streamFile, prestart.js och moovfirst.js.
+ */
+export function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '') || !(size > 0)) return null;
+  let start, end = size - 1;
+  if (m[1] === '') {
+    if (+m[2] === 0) return 'bad'; // bytes=-0: inga byte alls
+    start = Math.max(0, size - +m[2]);
+  } else {
+    start = +m[1];
+    if (m[2] !== '') { if (+m[2] < start) return null; end = Math.min(+m[2], size - 1); }
+  }
+  return start >= size ? 'bad' : { start, end };
+}
+/**
  * Skickar en fil (ev. del av den enligt Range). pipeline stänger filen även om klienten avbryter,
  * och läsfel kraschar inte servern. Tomma filer ger 200 med tom kropp. through: funktion som ger en Transform som
  * datan går genom (takten för /direct) – anropas bara när data faktiskt skickas.
@@ -324,13 +342,9 @@ export function streamFile(req, res, file, size, headers = {}, { ranges = true, 
   // Filer från biblioteket och inspelningar är privata: aldrig i en delad cache (proxy, CDN) om anroparen inte valt annat
   if (!Object.keys(headers).some(k => k.toLowerCase() === 'cache-control')) headers = { ...headers, 'Cache-Control': 'private' };
   let start = 0, end = size - 1, code = 200;
-  const m = ranges && size > 0 ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim()) : null;
-  if (m && (m[1] !== '' || m[2] !== '')) {
-    if (m[1] === '') start = Math.max(0, size - +m[2]);
-    else { start = +m[1]; if (m[2] !== '') end = Math.min(+m[2], size - 1); }
-    if (start > end || start >= size) return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
-    code = 206;
-  }
+  const r = ranges ? parseRange(req.headers.range, size) : null;
+  if (r === 'bad') return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
+  if (r) { ({ start, end } = r); code = 206; }
   const h = { ...headers, 'Content-Length': size > 0 ? end - start + 1 : 0 };
   if (ranges) h['Accept-Ranges'] = 'bytes';
   if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;

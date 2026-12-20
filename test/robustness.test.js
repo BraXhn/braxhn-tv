@@ -131,6 +131,15 @@ test('Range: tom fil ger 200 med tom kropp, vanliga intervall fungerar', async (
     assert.equal(await r.text(), '789');
     r = await fetch(B + '/tio', { headers: { range: 'bytes=20-' } });
     assert.equal(r.status, 416);
+    // Slutet före början är en ogiltig range – den ignoreras (RFC 9110), som bytes=abc
+    for (const bad of ['bytes=5-2', 'bytes=abc', 'bytes=1-2,4-5']) {
+      r = await fetch(B + '/tio', { headers: { range: bad } });
+      assert.equal(r.status, 200, bad);
+      assert.equal(await r.text(), '0123456789');
+    }
+    r = await fetch(B + '/tio', { headers: { range: 'bytes=-0' } });
+    assert.equal(r.status, 416, 'bytes=-0: inga byte');
+    await r.arrayBuffer();
     r = await fetch(B + '/tio');
     assert.equal(r.status, 200);
     assert.equal(await r.text(), '0123456789');
