@@ -250,7 +250,9 @@ t('snabbstart: låten börjar på första megabyten och byter till hela låten u
   await page.evaluate(() => { window.__rec.chunks.length = 0; window.__rec.n = 0; }); // inspelningen börjar när ljudet gör det
   await page.waitForFunction((n) => (window.__rec.n || 0) >= n, Math.round(5 * SR), { timeout: 60000 });
   const st2 = await engine(page);
-  assert.equal(st2.upgrades, 1, 'bytet till hela låten gjordes en gång: ' + JSON.stringify(st2));
+  // upgrade() kan byta flera gånger med avsikt (kort början → längre början → hela låten) när avkodningen är
+  // långsam, så antalet byten beror på maskinen. Det som ska gälla är att minst ett byte gjordes och att hela låten spelar.
+  assert.ok(st2.upgrades >= 1, 'bytet till hela låten gjordes: ' + JSON.stringify(st2));
   assert.equal(st2.partial, false);
   assert.ok(Math.abs(st2.len - 70) < 0.1, 'hela låtens längd efter bytet: ' + st2.len);
   // Första megabyten räcker för att börja – hela filen behövs inte
