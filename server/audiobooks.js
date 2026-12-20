@@ -57,33 +57,39 @@ async function chaptersOf(file) {
   } catch { return []; }
 }
 
-/** Får borttagna böcker tas bort? Nej om biblioteksmappen inte går att läsa (t.ex. en NAS som inte är monterad), om inga filer
- *  hittades fast böcker finns, eller om mer än hälften skulle försvinna – annars raderas position och bokmärken för alla. */
-function deletionBlocked(root, knownCount, foundCount, removeCount) {
+/** Får försvunna böcker döljas (och tas bort efter missing_keep_days)? Nej om biblioteksmappen inte går att läsa (t.ex.
+ *  en NAS som inte är monterad), om inga filer hittades fast böcker finns, eller om mer än hälften av de synliga böckerna
+ *  skulle försvinna på en gång. Böcker som redan är dolda räknas inte: de har redan passerat skyddet en gång. */
+function deletionBlocked(root, knownCount, activeCount, foundCount, removeCount) {
   try { if (!fs.statSync(root).isDirectory()) return 'biblioteksmappen är inte en mapp'; fs.readdirSync(root); }
   catch (e) { return `biblioteksmappen går inte att läsa (${e.code || e.message})`; }
   if (knownCount > 0 && foundCount === 0) return 'inga ljudböcker hittades';
-  if (removeCount > 2 && removeCount > knownCount / 2 && getSetting('scan_allow_mass_delete', '0') !== '1') return `${removeCount} av ${knownCount} böcker skulle tas bort`;
+  if (removeCount > 2 && removeCount > activeCount / 2 && getSetting('scan_allow_mass_delete', '0') !== '1') return `${removeCount} av ${activeCount} böcker saknas`;
   return null;
 }
 
 /**
- * Böcker vars mapp (eller .m4b-fil) inte finns längre. En ny bok med samma mapp- eller filnamn och samma filer
- * (antal och storlek) är samma bok på ny plats: den tar över raden. Böcker under en mapp som inte gick att läsa
- * räknas inte som flyttade.
+ * Böcker vars mapp (eller .m4b-fil) inte finns längre. En ny bok med samma filer (antal och storlek) är samma bok på ny
+ * plats: den tar över raden (samma id, position och bokmärken). Med samma mapp- eller filnamn räcker det; med ett nytt
+ * namn (omdöpt mapp eller fil) bara när ingen annan försvunnen bok har samma filstorlekar. Böcker under en mapp som
+ * inte gick att läsa räknas inte som flyttade.
  */
 function awayIndex(known, groups, failed) {
-  const keys = new Set(groups.map(g => g.key)), cand = [];
+  const keys = new Set(groups.map(g => g.key)), cand = [], count = new Map();
   for (const [key, id] of known) {
     if (keys.has(key) || underFailed(key, failed)) continue;
     const sizes = all('SELECT size FROM book_files WHERE book_id=? ORDER BY idx', id).map(r => r.size);
-    if (sizes.length && sizes.every(n => n > 0)) cand.push({ key, id, sizes: sizes.slice().sort((a, b) => a - b).join(',') });
+    if (!sizes.length || !sizes.every(n => n > 0)) continue;
+    const sig = sizes.slice().sort((a, b) => a - b).join(',');
+    cand.push({ key, id, sizes: sig });
+    count.set(sig, (count.get(sig) || 0) + 1);
   }
   const name = (k) => path.basename(k).normalize('NFC').toLowerCase();
   return (g, stats) => {
     if (!cand.length || stats.length !== g.files.length) return null;
     const sizes = stats.map(x => x.size).sort((a, b) => a - b).join(','), n = name(g.key);
-    const i = cand.findIndex(c => c.sizes === sizes && name(c.key) === n && !fs.existsSync(c.key));
+    let i = cand.findIndex(c => c.sizes === sizes && name(c.key) === n && !fs.existsSync(c.key));
+    if (i < 0 && count.get(sizes) === 1) i = cand.findIndex(c => c.sizes === sizes && !fs.existsSync(c.key));
     return i < 0 ? null : cand.splice(i, 1)[0];
   };
 }
@@ -161,14 +167,16 @@ export async function scanBooks(lib, status) {
   for (const st of list.roots) {
     const mine = [...known].filter(([k]) => under(st.root, k));
     const g = mine.filter(([k]) => !seen.has(k) && !underFailed(k, failed) && !failed.includes(k));
+    // Redan dolda böcker räknas inte i skyddet (annars stoppar de som saknats ett tag att nya försvunna döljs)
+    const active = mine.filter(([, id]) => !missingSince.has(id)).length, fresh = g.filter(([, id]) => !missingSince.has(id)).length;
     const nGroups = groups.filter(x => under(st.root, x.key)).length;
     const where = roots.length > 1 ? ` (${st.root})` : '';
     const blocked = !st.ok ? 'biblioteksmappen går inte att läsa'
-      : g.length ? deletionBlocked(st.root, mine.length, nGroups, g.length) : (nGroups ? null : 'inga filer hittades');
+      : g.length ? deletionBlocked(st.root, mine.length, active, nGroups, fresh) : (nGroups ? null : 'inga filer hittades');
     if (blocked) {
-      if (g.length || !st.ok) {
+      if (fresh || !st.ok) {
         console.warn(`[böcker] ${lib.name || lib.path}${where}: inga böcker tas bort – ${blocked}`);
-        (status.warnings ||= []).push(`Inga ljudböcker togs bort${where}: ${blocked}`);
+        (status.warnings ||= []).push(`Inga ljudböcker doldes eller togs bort${where}: ${blocked}`);
       }
       continue;
     }

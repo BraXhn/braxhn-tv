@@ -103,20 +103,23 @@ const COLS = ['format', 'title', 'sort_title', 'author', 'series', 'series_no', 
   'rtl', 'manga', 'pages', 'spine', 'toc', 'manifest', 'page_names', 'chars'];
 
 /**
- * E-böcker vars fil inte finns på sin sökväg. En ny fil med samma storlek och samma filnamn är samma bok på ny plats:
- * den tar över raden (samma id, läsposition, bokmärken). Filer under en mapp som inte gick att läsa räknas inte.
+ * E-böcker vars fil inte finns på sin sökväg. En ny fil med samma storlek är samma bok på ny plats: den tar över raden
+ * (samma id, läsposition, bokmärken). Med samma filnamn räcker det; med ett nytt namn (omdöpt fil) bara när ingen annan
+ * försvunnen bok har samma storlek. Filer under en mapp som inte gick att läsa räknas inte.
  */
 function awayIndex(known, found, failed) {
-  const inList = new Set(found), bySize = new Map();
+  const inList = new Set(found), bySize = new Map(), count = new Map();
   for (const r of known.values()) {
     if (!(r.size > 0) || inList.has(r.path) || underFailed(r.path, failed)) continue;
     const a = bySize.get(r.size); a ? a.push(r) : bySize.set(r.size, [r]);
+    count.set(r.size, (count.get(r.size) || 0) + 1);
   }
   const name = (f) => path.basename(f).normalize('NFC').toLowerCase();
   return (f, size) => {
     const list = bySize.get(size);
     if (!list) return null;
-    const i = list.findIndex(r => name(r.path) === name(f) && !fs.existsSync(r.path));
+    let i = list.findIndex(r => name(r.path) === name(f) && !fs.existsSync(r.path));
+    if (i < 0 && count.get(size) === 1) i = list.findIndex(r => !fs.existsSync(r.path));
     return i < 0 ? null : list.splice(i, 1)[0];
   };
 }
