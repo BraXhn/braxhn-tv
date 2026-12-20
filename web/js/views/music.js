@@ -237,7 +237,7 @@ const valueShape = (op) => op === 'between' ? 'b' : op === 'inLast' || op === 'n
 
 function ruleValueHtml(r, f, k, n) {
   const lab = (x) => t('aria-label="{x} för regel {n}"', { x: esc(x), n });
-  if (f.type === 'bool') return `<select data-k="${k}.value" data-t="bool" ${lab(t('Värde'))}>${opt('true', t('Ja'), String(r.value))}${opt('false', 'Nej', String(r.value))}</select>`;
+  if (f.type === 'bool') return `<select data-k="${k}.value" data-t="bool" ${lab(t('Värde'))}>${opt('true', t('Ja'), String(r.value))}${opt('false', t('Nej'), String(r.value))}</select>`;
   if (f.type === 'library') return `<select data-k="${k}.value" data-t="int" ${lab(t('Bibliotek'))}>${libs.filter(l => l.type === 'music').map(l => opt(l.id, l.name, r.value)).join('')}</select>`;
   if (valueShape(r.op) === 'd') return `<input type="number" min="1" max="36500" step="1" inputmode="numeric" data-k="${k}.value" data-t="int" value="${esc(r.value)}" ${lab(t('Antal dagar'))}><span class="muted small">${t('dagar')}</span>`;
   const one = (v, key, what) => f.type === 'date' ? `<input type="date" data-k="${key}" value="${esc(v)}" ${lab(what)}>`

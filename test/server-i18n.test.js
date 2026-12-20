@@ -292,7 +292,7 @@ t('vanliga anrop med engelsk profil: ingen svensk text i svaren', async () => {
   const calls = [
     ['/api/status'], ['/api/home'], ['/api/me/home-layout'], [`/api/items/${S.movie}`], [`/api/items/${S.show}`],
     [`/api/items/${S.movie}/playback`], ['/api/screentime'], ['/api/items/999999'], ['/api/users'], ['/api/nope'],
-    [`/api/items/${S.movie}/offline`], ['/api/dvr/conflicts'], ['/api/search?q=alpha'],
+    [`/api/items/${S.movie}/offline`], ['/api/dvr/conflicts'], ['/api/search?q=alpha'], ['/api/music/smartlists'],
     ['/api/me/lang', { method: 'PUT', body: { lang: 'xx' } }], ['/api/profiles', { method: 'POST', body: {} }]
   ];
   const found = [];

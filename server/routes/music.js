@@ -18,6 +18,7 @@ import * as screen from '../screentime.js';
 import * as pace from '../pace.js';
 import { sendSized } from '../imgsize.js';
 import { route, user, img, audio, admin, pub } from '../http/router.js';
+import { reqLang } from '../i18n.js';
 import { screenBlock, libOk, ctx, canDownload, countStream, countListen } from '../http/context.js';
 import { libraryView } from '../libpaths.js';
 import { canRequest as canRequestMusic } from '../lidarr.js';
@@ -267,7 +268,7 @@ route('GET', '/api/music/:lib/smart/:sid', user, (c) => {
 });
 // ---------- Smarta spellistor med egna regler (privata, kan delas med alla på servern) ----------
 // Fält och operatorer är vitlistade i server/smartlists.js; ogiltiga regler ger 400 med svensk text.
-route('GET', '/api/music/smartlists', user, (c) => send(c.res, 200, { lists: smartl.listFor(c.user.id), ...smartl.catalog() }));
+route('GET', '/api/music/smartlists', user, (c) => send(c.res, 200, { lists: smartl.listFor(c.user.id), ...smartl.catalog(reqLang(c.req)) }));
 route('POST', '/api/music/smartlists/preview', user, async (c) => {
   const b = await readJson(c.req, 64 * 1024);
   const def = smartl.normalize(b);

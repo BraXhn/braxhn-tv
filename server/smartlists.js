@@ -5,6 +5,7 @@
 import { db, get, all, run } from './db.js';
 import { shapeTrack } from './music.js';
 import { libFilter } from './perms.js';
+import { tr } from './i18n.js';
 
 const DAY = 86400;
 export const MAX_RULES = 30, MAX_LISTS = 100, MAX_TRACKS = 5000;
@@ -304,10 +305,11 @@ export function tracksFor(id, uid) {
   if (cache.size > 300) cache.delete(cache.keys().next().value);
   return { list: l, tracks: v };
 }
-/** Fält, operatorer och sorteringar för redigeraren i webben. */
-export function catalog() {
+/** Fält, operatorer och sorteringar för redigeraren i webben, med etiketterna på mottagarens språk ('sv' | 'en'). */
+export function catalog(lang = 'sv') {
   return {
-    fields: Object.entries(FIELDS).map(([id, f]) => ({ id, label: f.label, type: f.type, ops: OPS_BY_TYPE[f.type] })),
-    ops: OPS, sorts: Object.entries(SORTS).map(([id, s]) => ({ id, label: s.label })), maxRules: MAX_RULES, maxTracks: MAX_TRACKS
+    fields: Object.entries(FIELDS).map(([id, f]) => ({ id, label: tr(lang, f.label), type: f.type, ops: OPS_BY_TYPE[f.type] })),
+    ops: Object.fromEntries(Object.entries(OPS).map(([id, s]) => [id, tr(lang, s)])),
+    sorts: Object.entries(SORTS).map(([id, s]) => ({ id, label: tr(lang, s.label) })), maxRules: MAX_RULES, maxTracks: MAX_TRACKS
   };
 }
