@@ -4750,6 +4750,7 @@ self.BX_I18N = {
   "Glömda": "Forgotten",
   "Klienterna provar: {v}": "The clients try: {v}",
   "Servern känner inte till någon adress på hemnätet än. Öppna servern en gång på dess IP-adress hemma (t.ex. http://192.168.1.10:8420) eller ange den här.": "The server doesn't know any address on the home network yet. Open the server once on its IP address at home (e.g. http://192.168.1.10:8420) or enter it here.",
+  "Servern körs i Docker och ser inte sin egen adress på hemnätet. Skriv in den här: serverns IP-adress hemma och porten du öppnar BraXhn TV med, t.ex. <code>http://192.168.1.10:8420</code> (i Unraid: serverns adress). Utan den kodas filmer om även hemma när apparna använder den publika adressen eller BraXhn Relay.": "The server runs in Docker and cannot see its own address on the home network. Enter it here: the server's IP address at home and the port you open BraXhn TV with, e.g. <code>http://192.168.1.10:8420</code> (in Unraid: the server's address). Without it, films are transcoded even at home when the apps use the public address or BraXhn Relay.",
   "Hemadress (valfri)": "Home address (optional)",
   "Provet har gått ut – försök igen": "The check has expired – try again",
   "Bara för webben": "Only for the web app",

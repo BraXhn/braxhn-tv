@@ -74,8 +74,11 @@ public static class HomePick
         return out1;
     }
 
+    /// <summary>Har svaret ett prov som hemadressen kan besvara (id, n och proof)?</summary>
+    public static bool CanProve(Info info) => info.Id.Length > 0 && info.N.Length > 0 && info.Proof.Length > 0;
+
     /// <summary>Ska appen prova alls? Inte när servern redan ser datorn som hemma, eller när provet saknas.</summary>
-    public static bool ShouldProbe(Info info) => !info.Here && info.Id.Length > 0 && info.N.Length > 0 && info.Proof.Length > 0;
+    public static bool ShouldProbe(Info info) => !info.Here && CanProve(info);
 
     /// <summary>Pingens adress på en hemadress</summary>
     public static string PingUrl(string origin, string n) => origin.TrimEnd('/') + "/api/local/ping?n=" + Uri.EscapeDataString(n);
@@ -100,4 +103,49 @@ public static class HomePick
         if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return origin.TrimEnd('/') + "/";
         return origin.TrimEnd('/') + u.PathAndQuery + u.Fragment;
     }
+
+    /// <summary>
+    /// Profilen som är inloggad enligt GET /api/status (user.id), annars null. /api/status svarar alltid 200 – även
+    /// utan inloggning (user = null) – så statuskoden räcker inte.
+    /// </summary>
+    public static long? StatusUser(string? statusJson)
+    {
+        try
+        {
+            return JsonNode.Parse(statusJson ?? "") is JsonObject o && o["user"] is JsonObject u && u["id"] is JsonValue v
+                && v.TryGetValue<long>(out var id) ? id : null;
+        }
+        catch { return null; }
+    }
+
+    static readonly Regex LoginPage = new(@"^#/(login|profiles|invite)(/|\?|$)");
+
+    /// <summary>
+    /// Sidan i appen (#/…) som man ska komma tillbaka till efter bytet med engångskoden, annars null. Samma regler som
+    /// webbens homeBack (web/js/views/login.js): bara #/-vägar, aldrig inloggningen, profilvalet eller en inbjudan.
+    /// </summary>
+    public static string? BackPage(string? url)
+    {
+        if (url == null || !Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) return null;
+        var h = u.Fragment;
+        if (h.Length is < 3 or > 500 || !h.StartsWith("#/", StringComparison.Ordinal) || h[2] == '/' || LoginPage.IsMatch(h)) return null;
+        return h.Skip(1).Any(c => c == '#' || c == '\\' || char.IsWhiteSpace(c)) ? null : h;
+    }
+
+    /// <summary>
+    /// Hemadressens sida för engångskoden: #/login/home/&lt;kod&gt; och, när den går att ta med, den urlkodade sidan man
+    /// var på (url), så att man hamnar där efter inloggningen i stället för på startsidan.
+    /// </summary>
+    public static string HandoffUrl(string origin, string code, string? url)
+    {
+        var back = BackPage(url);
+        return origin.TrimEnd('/') + "/#/login/home/" + code + (back != null ? "/" + Uri.EscapeDataString(back) : "");
+    }
+
+    /// <summary>Är sidan inloggningen eller profilvalet (#/login…, #/profiles)?</summary>
+    public static bool IsLoginPage(string? url) =>
+        url != null && Uri.TryCreate(url, UriKind.Absolute, out var u) && Regex.IsMatch(u.Fragment, @"^#/(login|profiles)(/|\?|$)");
+
+    /// <summary>Lämnade webbvyn just inloggningen (eller profilvalet) för en vanlig sida? Webbens inloggning laddar inte om sidan.</summary>
+    public static bool LeftLogin(string? before, string? now) => IsLoginPage(before) && !IsLoginPage(now) && now != null && !Address.IsLocalPage(now);
 }

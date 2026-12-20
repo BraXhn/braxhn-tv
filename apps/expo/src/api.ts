@@ -394,7 +394,7 @@ export async function goHomeIfHere(): Promise<boolean> {
   if (!saved || !token || isLocalUrl(saved)) return false;
   let info: LocalInfo | null = null;
   try { info = await api<LocalInfo>('/api/local', { server: saved, timeout: 5000 }); } catch { return session.server !== saved; }
-  const hit = await pickLocal(info, getJson);
+  const hit = await pickLocal(info, getJson, undefined, saved);
   // Servern, profilen eller ett nyare prov kom emellan: låt det gälla
   if (gen !== localGen || saved !== session.saved || token !== session.token) return session.server !== session.saved;
   session.server = hit || saved;

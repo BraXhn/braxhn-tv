@@ -40,6 +40,7 @@ import { configuredDonateUrl, donateShown } from '../project.js';
 import * as privacy from '../privacy.js';
 import * as localaddr from '../localaddr.js';
 import * as homewan from '../homewan.js';
+import { paired as relayPaired } from '../relay.js';
 
 // Integritetskontroll: vid start och högst var 10:e minut (läser alla programfiler)
 let integCache = null, integAt = 0;
@@ -203,6 +204,7 @@ route('GET', '/api/settings', admin, (c) => {
     localUrl: getSetting('local_url', process.env.LOCAL_URL || ''), localAddrs: localaddr.addresses(),
     // Hemmets bevisade publika adresser (server/homewan.js) – räknas som hemma BARA för uppspelningens kvalitet
     homeWan: homewan.homeAddrs(), homeWanDays: homewan.DAYS,
+    localDocker: localaddr.inDocker(), localDetects: localaddr.detects(),
     youAreLocal: isLocalReq(c.req), https: isHttps(c.req), tlsBuiltin: !!globalThis.__braxhnTls,
     adminAnywhere: adminAnywhere(), curateAnywhere: curateAnywhere(), curateRequire2fa: curate2fa(), require2faRemote: require2faRemote(), quickConnect: quickConnectOn(), subsonic: subsonic.enabled(), trustedNetworks: getSetting('trusted_networks', ''), trustVpnRange: trustVpn(),
     clientIp: clientIp(c.req), peerIp: peerIp(c.req),
@@ -422,6 +424,16 @@ route('GET', '/api/security-check', admin, (c) => {
   if (pub && !pub.startsWith('https://')) add('bad', L('Publik adress använder inte HTTPS', 'The public address does not use HTTPS'), L('Lösenord och strömmar skickas okrypterat över internet. Använd en omvänd proxy med Let\'s Encrypt eller inbyggd HTTPS.', 'Passwords and streams are sent unencrypted over the internet. Use a reverse proxy with Let\'s Encrypt or the built-in HTTPS.'));
   else if (pub) add('ok', L('Publik adress använder HTTPS', 'The public address uses HTTPS'), pub);
   else add('info', L('Ingen publik adress angiven', 'No public address set'), L('Servern verkar bara användas på hemnätet/VPN. Ange publik adress om den nås från internet.', 'The server seems to be used only on the home network/VPN. Set a public address if it is reached from the internet.'));
+  // Hemma via den publika adressen: i Docker ser servern inte sin adress på hemnätet. Utan den kodas filmer om även
+  // hemma när apparna (och webben) använder den publika adressen eller reläet – det märks inte för användarna.
+  if ((pub || relayPaired()) && !localaddr.addresses().length) {
+    const why = localaddr.inDocker() ? L('Servern körs i Docker och ser inte sin egen adress på hemnätet.', 'The server runs in Docker and cannot see its own address on the home network.')
+      : localaddr.detects() ? L('Servern hittar ingen adress på hemnätet.', 'The server finds no address on the home network.')
+        : L('Servern letar inte upp sin adress på hemnätet (LOCAL_DETECT=0).', 'The server does not look up its address on the home network (LOCAL_DETECT=0).');
+    add('warn', L('Apparna hittar inte serverns hemadress', 'The apps cannot find the server\'s home address'),
+      why + ' ' + L('Hemma via den publika adressen eller BraXhn Relay kodas filmerna därför om i apparna. Skriv in serverns adress på hemnätet under Administration → Hemadressen, t.ex. http://192.168.1.10:8420 (serverns IP-adress hemma och porten du öppnar BraXhn TV med), eller sätt LOCAL_URL.',
+        'At home through the public address or BraXhn Relay, films are therefore transcoded in the apps. Enter the server\'s address on the home network under Administration → Home address, e.g. http://192.168.1.10:8420 (the server\'s IP address at home and the port you open BraXhn TV with), or set LOCAL_URL.'));
+  }
   if (!isLocalReq(c.req) && !https) add('bad', L('Du är ansluten utifrån utan HTTPS', 'You are connected from outside without HTTPS'), L('Den här anslutningen är okrypterad.', 'This connection is unencrypted.'));
   const cip = clientIp(c.req), pip = peerIp(c.req);
   add('info', L(`Din adress enligt servern: ${cip}`, `Your address according to the server: ${cip}`), pip !== cip ? L(`Via proxy ${pip}. Stämmer inte adressen? Kontrollera att proxyn skickar X-Forwarded-For.`, `Via proxy ${pip}. Is the address wrong? Check that the proxy sends X-Forwarded-For.`) :

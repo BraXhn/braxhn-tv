@@ -78,10 +78,13 @@ export function learn(req, user) {
   try { setSetting('local_seen', o); } catch {}
 }
 
-function inDocker() { try { return fs.existsSync('/.dockerenv'); } catch { return false; } }
+/** Körs servern i Docker (/.dockerenv)? Där ser den inte sin adress på hemnätet (se överst). */
+export function inDocker() { try { return fs.existsSync('/.dockerenv'); } catch { return false; } }
+/** Letar servern själv upp nätverkskortens adresser? Inte i Docker och inte med LOCAL_DETECT=0. */
+export const detects = () => process.env.LOCAL_DETECT !== '0' && !inDocker();
 /** Nätverkskortens privata IPv4-adresser (inte i Docker, se överst) */
 export function interfaceOrigins() {
-  if (process.env.LOCAL_DETECT === '0' || inDocker()) return [];
+  if (!detects()) return [];
   const port = +process.env.PORT || 8420, out = [];
   for (const list of Object.values(os.networkInterfaces())) {
     for (const a of list || []) if (a.family === 'IPv4' && !a.internal && isPrivate(a.address)) out.push(`http://${a.address}:${port}`);

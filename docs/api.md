@@ -1161,11 +1161,18 @@ från hemnätet.
   `id` och `proof` är exakt desamma som i `/api/local` – en annan maskin med samma IP på ett annat nät kan inte svara
   rätt, så appen skickar ingen inloggning dit. Skicka **ingen** `Authorization` till pingen.
 - `POST /api/local/handoff` (bara webbens kaka) → `{ code, addrs, ttl }`: en engångskod. Webben öppnar
-  `<addrs[0]>/#/login/home/<code>`. 404 när servern inte känner någon hemadress.
+  `<addrs[0]>/#/login/home/<code>`, Windows-appen `<hemadress>/#/login/home/<code>/<sida>` där `<sida>` är den
+  urlkodade sidan man var på (`%23%2Fitem%2F5`); webben går dit efter inloggningen, men bara om den börjar med `#/` och
+  inte är inloggningen, profilvalet eller en inbjudan (`homeBack` i `web/js/views/login.js`), annars till startsidan.
+  404 när servern inte känner någon hemadress.
 - `POST /api/local/redeem` `{ code }` (utan inloggning, på hemadressen) → `{ ok }` + `Set-Cookie` med en vanlig
   webbinloggning för samma profil ("håll mig inloggad" som sessionen som skapade koden). Bara från hemnätet (annars 403), en
   gång, inom två minuter (annars 400), och inte från en annan webbplats (`Origin`, som `/api/login`).
-- Administration: `GET /api/settings` har `localUrl` och `localAddrs`; `PUT /api/settings` `{ localUrl }` (kommaseparerade
+  Är webben redan inloggad på hemadressen löses koden ändå in, så att profilen blir kodens (Windows-appen skickar bara en
+  kod när profilen där är en annan); gäller koden inte längre stannar man inloggad som förut.
+- Administration: `GET /api/settings` har `localUrl`, `localAddrs`, `localDocker` (servern körs i Docker och ser inte
+  sin adress) och `localDetects` (servern letar själv upp nätverkskortens adresser). Säkerhetskontrollen varnar när
+  servern nås utifrån (publik adress eller reläet) men inte känner någon hemadress; `PUT /api/settings` `{ localUrl }` (kommaseparerade
   origins, tomt = inget) – 400 för annat än `http(s)://värd[:port]`.
 
 **Expo-appen** (`apps/expo/src/localpick.ts` + `goHomeIfHere` i `api.ts`): när servern öppnats och när appen kommer
@@ -1184,6 +1191,13 @@ adressen.
 blir aktiv (scenePhase, högst var 30:e s) och när nätet byts (NWPathMonitor); en ändring av nätet gör att hemadressen
 slutar gälla innan nästa förfrågan byggs. Filmen som spelas byter till den sparade adressen (samma ström-URL) där den
 var. Nedladdningar (bakgrundssessionen) använder den sparade adressen.
+
+**Windows-appen** (`apps/windows/BraXhnTV/Logik/HomePick.cs` + `MainForm.Hemma.cs`) provar på samma sätt när sidan
+laddats, direkt efter inloggningen, när fönstret aktiveras och när nätet ändras, och byter hela webbvyn till
+hemadressen: med en engångskod (`/api/local/handoff`, med sidan man var på) eller, om webbvyn redan är inloggad där
+med samma profil (`user.id` i `GET /api/status` på båda adresserna), direkt till samma sida. När nätet ändras stoppas
+webbvyns förfrågningar till hemadressen direkt (kakan skickas inte dit) tills den svarat rätt på ett nytt prov; går det
+inte att få ett prov går appen tillbaka till den sparade adressen.
 
 ## Önskningarnas nedladdningsstatus: `/api/requests/progress`
 
