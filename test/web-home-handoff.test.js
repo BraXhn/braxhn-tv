@@ -49,6 +49,21 @@ test('engångskoden tar med sidan man var på', { skip }, async () => {
       // Utan sida (äldre app, Mitt konto): startsidan som förut
       await pg.goto(`${srv.base}/#/login/home/${'a'.repeat(64)}`);
       assert.equal((await landed(pg)).hash, '#/');
+      // Inloggad här med en annan profil (barnprofilen tittar på den publika adressen, en vuxen är inloggad här):
+      // koden gäller, så profilen blir densamma som på den publika adressen – inte den som råkade vara inloggad här
+      const kid = await pub.p.evaluate(async () => {
+        const post = (u, b) => fetch(u, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(r => r.json());
+        await post('/api/profiles', { name: 'Barn', maxAge: 7 });
+        const id = (await (await fetch('/api/profiles')).json()).profiles.find(p => p.name === 'Barn')?.id;
+        return { id, sw: await post('/api/profiles/switch', { id }) };
+      });
+      assert.ok(kid.id && kid.sw.ok, JSON.stringify(kid));
+      await pg.goto(`${srv.base}/#/login/home/${await code(pub.p)}/${encodeURIComponent('#/account')}`);
+      assert.equal((await landed(pg)).hash, '#/account');
+      assert.equal((await pg.evaluate(async () => (await (await fetch('/api/status')).json()).user?.name)), 'Barn', 'samma profil som på den publika adressen');
+      // Profilen tas bort igen (nästa test räknar med en enda profil: startsidan, inte profilvalet)
+      const adm = await loginPage(browser, srv.base);
+      try { assert.equal(await adm.p.evaluate(async (id) => (await fetch('/api/profiles/' + id, { method: 'DELETE' })).status, kid.id), 200); } finally { await adm.close(); }
     } finally { await ctx.close(); }
   } finally { await pub.close(); }
 });

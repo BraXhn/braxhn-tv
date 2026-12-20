@@ -103,13 +103,21 @@ export function homeBack(raw) {
   return h;
 }
 async function homeLogin(code, back) {
+  const redeem = async () => {
+    const r = await fetch('/api/local/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error ? t(d.error) : t('Fel {status}', { status: r.status }));
+  };
   if (!me) {
-    try {
-      const r = await fetch('/api/local/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error ? t(d.error) : t('Fel {status}', { status: r.status }));
-      await boot();
-    } catch (e) { toast(e.message, { error: true }); location.replace('#/login'); return; }
+    try { await redeem(); await boot(); } catch (e) { toast(e.message, { error: true }); location.replace('#/login'); return; }
+  } else {
+    // Redan inloggad här: koden löses ändå in när den gäller, så att profilen blir densamma som på den publika adressen
+    // (Windows-appen skickar bara en kod när profilen här är en annan, t.ex. en vuxen när barnprofilen tittar utifrån).
+    // Gäller den inte (använd, gammal): kvar som förut. Bytet görs här – sena anrop med den förra profilen laddar inte om.
+    let ok = false;
+    switchingHere(true);
+    try { await redeem(); ok = true; } catch {}
+    try { if (ok) await boot(); } finally { switchingHere(false); }
   }
   // Samma profil som på den publika adressen (koden hör till den): ingen profilväljare när sidan är känd
   const page = homeBack(back);
