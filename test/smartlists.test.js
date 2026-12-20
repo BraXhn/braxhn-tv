@@ -46,6 +46,21 @@ const ids = (d, { uid = 1, sorted = true } = {}) => { const r = S.evaluate(S.nor
 const one = (field, op, value, uid) => ids({ rules: [{ field, op, value }] }, { uid });
 const not = (list) => ALL.filter(x => !list.includes(x));
 
+test('katalogen för redigeraren: etiketterna på profilens språk, id:n och typer oförändrade', () => {
+  const sv = S.catalog(), en = S.catalog('en');
+  assert.equal(sv.fields.find(f => f.id === 'year').label, 'År');
+  assert.equal(sv.ops.contains, 'innehåller');
+  assert.deepEqual(en.fields.map(f => [f.id, f.type, f.ops]), sv.fields.map(f => [f.id, f.type, f.ops]));
+  assert.deepEqual(Object.keys(en.ops), Object.keys(sv.ops));
+  assert.deepEqual(en.sorts.map(s => s.id), sv.sorts.map(s => s.id));
+  assert.equal(en.fields.find(f => f.id === 'year').label, 'Year');
+  assert.equal(en.ops.notContains, "doesn't contain");
+  assert.equal(en.sorts.find(s => s.id === 'random').label, 'Random');
+  // Ingen svensk text kvar på engelska (alla etiketter har en översättning i web/i18n/en.js)
+  const all = [...en.fields.map(f => f.label), ...Object.values(en.ops), ...en.sorts.map(s => s.label)];
+  for (const l of all) assert.doesNotMatch(l, /[åäöÅÄÖ]|^(Titel|Tillagd|Slumpad|efter|före|mellan|Filformat|Albumartist)$/, l);
+});
+
 test('textoperatorer: är, är inte, innehåller, innehåller inte, börjar med', () => {
   assert.deepEqual(one('title', 'is', 'waterloo'), [302]); // skiftlägesokänsligt
   assert.deepEqual(one('title', 'isNot', 'Waterloo'), not([302]));

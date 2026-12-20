@@ -32,14 +32,16 @@ export function wrapped(uid, year) {
   // ---- film och serier ----
   if (has('plays')) {
     const plays = all(`SELECT p.item_id, p.ts, i.kind, i.duration, i.genres, i.parent_id, COALESCE(s.id, i.id) AS tid, COALESCE(s.title, i.title) AS title,
-        COALESCE(s.year, i.year) AS year, COALESCE(s.kind, i.kind) AS tkind, s.genres AS sgenres
+        COALESCE(s.year, i.year) AS year, COALESCE(s.kind, i.kind) AS tkind, s.genres AS sgenres,
+        COALESCE(s.poster, i.poster) AS poster, COALESCE(s.thumb, i.thumb) AS thumb, COALESCE(s.poster_color, i.poster_color) AS ph, COALESCE(s.thumb_color, i.thumb_color) AS phThumb
       FROM plays p JOIN items i ON i.id=p.item_id LEFT JOIN items s ON s.id=i.parent_id WHERE p.user_id=? AND p.ts>=? AND p.ts<?${lv.sql}`, uid, from, to, ...lv.params);
     out.video.plays = plays.length;
     const titles = new Map(), genres = new Map(), items = new Set();
     for (const p of plays) {
       items.add(p.item_id);
       out.video.months[new Date(p.ts * 1000).getMonth()]++;
-      const t = titles.get(p.tid) || { id: p.tid, title: p.title, year: p.year, kind: p.tkind, plays: 0 };
+      // poster/thumb: vilka bilder titeln har (webben väljer affischen, annars bildrutan – som i biblioteket)
+      const t = titles.get(p.tid) || { id: p.tid, title: p.title, year: p.year, kind: p.tkind, poster: !!p.poster, thumb: !!p.thumb, ph: p.ph || undefined, phThumb: p.phThumb || undefined, plays: 0 };
       t.plays++; titles.set(p.tid, t);
       for (const g of parseGenres(p.kind === 'episode' ? p.sgenres : p.genres)) genres.set(g, (genres.get(g) || 0) + 1);
     }

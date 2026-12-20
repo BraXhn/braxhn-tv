@@ -219,7 +219,8 @@ function upcoming() {
 }
 function ensureBar() {
   if ($('#mbar')) return;
-  const bar = document.createElement('div'); bar.id = 'mbar'; bar.hidden = true;
+  // Eget landmärke (region med namn), så att skärmläsare hittar spelaren bland sidans delar
+  const bar = document.createElement('section'); bar.id = 'mbar'; bar.hidden = true; bar.setAttribute('aria-label', t('Musikspelare'));
   bar.innerHTML = `<audio id="maudio" preload="auto"></audio>
     <div class="mleft"><div id="mcov"></div><div class="mtxt"><b id="mtitle"></b><a id="martist" class="muted small"></a></div></div>
     <div class="mmid"><div class="row mctl"><button class="ghost small mic" id="mprev" aria-label="${t('Föregående')}" title="${t('Föregående')}">${ICON.prev}</button><button class="primary" id="mplay" aria-label="${t('Pausa')}" title="${t('Pausa')}">${ICON.pause}</button><button class="ghost small mic" id="mnext" aria-label="${t('Nästa')}" title="${t('Nästa')}">${ICON.next}</button>

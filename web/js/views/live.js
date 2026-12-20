@@ -10,20 +10,23 @@ import { chLogo } from '../ui/cards.js';
 import '../player/iptv.js'; // kanalbyte, favoriter och återanslutning i livespelaren
 export { chLogo };
 function loadLogos() {}
+/** Tom vy utan TV-källa (Live-TV och TV-guiden) */
+const noChannels = () => emptyState({ icon: '📺', title: t('Inga kanaler ännu'), text: me.adminHere ? t('Lägg till en HDHomeRun eller en IPTV-lista under Administration → Live-TV.') : t('En administratör behöver lägga till en TV-källa.'),
+  action: me.adminHere ? { label: t('Till Administration'), href: '#/admin' } : null });
 views.live = async () => {
   const D = await api('/live/channels');
   main.innerHTML = `<div class="toolbar"><h1>${t('Live-TV')}</h1><a class="btn ghost" href="#/epg">📅 ${t('TV-guide')}</a><a class="btn ghost" href="#/dvr">${t('⏺ Inspelningar')}</a>${me.iptvVod ? t('<a class="btn ghost" href="#/vod">🎬 Filmer &amp; serier</a>') : ''}</div>
     ${D.channels.length ? `<div class="chgrid">${D.channels.map((c, i) => `<button class="chcard" data-ch="${i}">${chLogo(c)}<div class="chinfo"><b>${esc(c.name)}</b>
       ${c.now ? `<div class="small">${esc(c.now.title)}</div><div class="prog"><i style="width:${Math.min(100, (Date.now() / 1000 - c.now.start) / (c.now.stop - c.now.start) * 100)}%"></i></div>` : t('<div class="small muted">Ingen guide</div>')}
       ${c.next ? `<div class="small muted">${hhmm(c.next.start)} ${esc(c.next.title)}</div>` : ''}</div></button>`).join('')}</div>`
-    : emptyState({ icon: '📺', title: t('Inga kanaler ännu'), text: me.adminHere ? t('Lägg till en HDHomeRun eller en IPTV-lista under Administration → Live-TV.') : t('En administratör behöver lägga till en TV-källa.'),
-      action: me.adminHere ? { label: t('Till Administration'), href: '#/admin' } : null })}`;
+    : noChannels()}`;
   $$('[data-ch]').forEach(b => b.onclick = () => playLive(D.channels[+b.dataset.ch]));
   loadLogos();
 };
 views.guide = async (dayOffset) => {
   const start = Math.floor(Date.now() / 1000 / 1800) * 1800 - 1800 + (+dayOffset || 0) * 86400;
   const G = await api(`/live/guide?from=${start}&hours=6`);
+  if (!G.channels.length) { main.innerHTML = `<div class="toolbar"><h1>${t('TV-guide')}</h1></div>${noChannels()}`; return; }
   const PX = 4; // px per minut
   const W = (G.to - G.from) / 60 * PX;
   const x = (t) => Math.max(0, (t - G.from) / 60 * PX);
@@ -41,7 +44,9 @@ views.guide = async (dayOffset) => {
       </div></div></div>
     ${G.guide.error ? `<p class="err small">${t('Guiden kunde inte uppdateras: {error}', { error: esc(G.guide.error) })}</p>` : ''}`;
   $$('[data-pid]').forEach(b => b.onclick = () => programDialog(+b.dataset.pid));
-  if (nowX > 200) $('.gscroll').scrollLeft = nowX - 200;
+  // Nu ungefär 200 px från vänsterkanten, men på ett helt klockslag – annars klipps det första klockslaget (19:30 → "30")
+  const TICK = 30 * PX;
+  if (nowX > 200) $('.gscroll').scrollLeft = Math.floor((nowX - 200) / TICK) * TICK;
   $('#gsearch').onsubmit = act(async (e) => {
     e.preventDefault(); const q = $('#gq').value.trim(); if (!q) return;
     const r = await api('/live/search?q=' + encodeURIComponent(q));

@@ -43,7 +43,9 @@ views.login = async (arg, arg2) => {
   const btns = setup ? [] : sso.providers;
   // Bara administratörer loggar in med lösenord (och ingen LDAP): formuläret är reservinloggningen och fälls ihop
   const reserve = !setup && sso.localLogin === 'admin' && !sso.ldap.length && btns.length > 0;
+  // Egen rubrik efter läget (skärmläsare och flikens titel): första kontot skapas, annars loggar man in
   main.innerHTML = `<form class="auth" id="f">
+    <h1 class="sr-only">${setup ? t('Skapa administratörskonto') : t('Logga in')}</h1>
     <div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
     <p>${setup ? t('Välkommen! Börja med att skapa administratörskontot – sedan hjälper en kort guide dig att komma igång.') : t('Logga in')}</p>
     ${ssoErr ? `<p class="err" role="alert">${esc(ssoErr)}</p>` : ''}

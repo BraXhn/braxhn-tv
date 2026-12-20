@@ -82,6 +82,8 @@ export function bindControls(cur, v) {
   playBtn.onclick = toggle;
   // Pekskärm: första trycket när kontrollerna är dolda visar dem i stället för att pausa
   el.addEventListener('touchstart', () => { cur.tapWake = el.classList.contains('idle'); }, { passive: true, signal: cur.ac?.signal });
+  // Litet fönster: ett tryck på titeln förstorar spelaren som ett tryck på bilden (knappen Helskärmsläge gör det med tangentbordet)
+  q('.cinfo').onclick = () => { if (cur.mini) setMini(false); };
   v.onclick = () => { if (cur.tapWake) { cur.tapWake = false; return; } if (cur.mini) return setMini(false); if (!q('#setp').hidden || !q('#chlist').hidden) { q('#setp').hidden = true; q('#chlist').hidden = true; return; } toggle(); };
   const full = () => {
     if (document.fullscreenElement) return document.exitFullscreen().catch(() => {});

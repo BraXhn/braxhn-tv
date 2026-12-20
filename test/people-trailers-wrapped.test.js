@@ -221,8 +221,9 @@ test('årssammanfattning: timmar, mest sedda, genre, musik och ljudböcker per �
   const u2 = Number(run(`INSERT INTO users(name,pass,created) VALUES('wrap2','x',0)`).lastInsertRowid);
   const [from] = wrapped.yearRange(2025);
   const day = 86400, ts = (d) => from + d * day + 3600;
-  const film = item('movie', 'Årets film', { duration: 7200, genres: JSON.stringify(['Drama', 'Komedi']) });
-  const show = item('show', 'Årets serie', { genres: JSON.stringify(['Komedi']) });
+  // Filmen har bara en bildruta (ingen affisch från TMDB), serien har en affisch
+  const film = item('movie', 'Årets film', { duration: 7200, genres: JSON.stringify(['Drama', 'Komedi']), thumb: 1, thumb_color: '#112233' });
+  const show = item('show', 'Årets serie', { genres: JSON.stringify(['Komedi']), poster: 1, poster_color: '#445566' });
   const e1 = item('episode', 'Avsnitt 1', { parent_id: show, duration: 1800 });
   const e2 = item('episode', 'Avsnitt 2', { parent_id: show, duration: 1800 });
   const pl = (u, i, t) => run('INSERT INTO plays(user_id,item_id,ts) VALUES(?,?,?)', u, i, t);
@@ -251,6 +252,8 @@ test('årssammanfattning: timmar, mest sedda, genre, musik och ljudböcker per �
   assert.equal(w.video.hours, 2.8);            // 7200 + 1800 + 900 s
   assert.deepEqual(w.video.titles.map(t => [t.title, t.plays, t.kind]), [['Årets serie', 3, 'show'], ['Årets film', 1, 'movie']]);
   assert.equal(w.video.titles[0].id, show);
+  // Bilderna som finns (webben ber inte om en affisch som saknas): seriens affisch, filmens bildruta
+  assert.deepEqual(w.video.titles.map(t => [t.poster, t.thumb, t.ph ?? null, t.phThumb ?? null]), [[true, false, '#445566', null], [false, true, null, '#112233']]);
   assert.equal(w.topGenre, 'Komedi');
   assert.equal(w.video.months[0], 1);
   assert.equal(w.music.plays, 4);

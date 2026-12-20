@@ -231,9 +231,13 @@ t('låttext, karaokeläget och musikvideospelaren: granskning och tangentbord', 
   const { page, errors, close } = await newPage('desktop');
   await open(page, `album/${S.album}`);
   await page.click('tr[data-ti="0"]');
+  await page.waitForSelector('#mbar:not([hidden])');
+  // Minispelaren är ett eget landmärke: hela sidan granskas medan musiken spelar
+  let f = await page.evaluate(auditPage, {});
+  assert.deepEqual(f, [], fmt(f));
   await page.click('#mlyr');
   await page.waitForSelector('#lybody p.sync');
-  let f = await page.evaluate(auditPage, { scope: '#lyrics' });
+  f = await page.evaluate(auditPage, { scope: '#lyrics' });
   assert.deepEqual(f, [], fmt(f));
   await page.focus('#lykar');
   await press(page, 'Enter');
@@ -437,6 +441,23 @@ t('TV-guiden och fotobiblioteket: piltangenter i rutnäten', async () => {
   await press(page, 'Escape');
   await sleep(300);
   assert.ok(!(await active(page)).body, 'fokus tillbaka efter visaren');
+  assert.deepEqual(errors, []);
+  await close();
+});
+
+t('gamla TV-guiden (#/guide): det första klockslaget klipps inte när rutnätet rullas', async () => {
+  // 29 minuter efter ett halvt klockslag: nu-linjen hamnar långt till höger och rutnätet rullas – men på ett helt
+  // klockslag, så att det första inte klipps ("19:30" → "30")
+  const { page, errors, close } = await newPage('desktop');
+  await page.clock.install({ time: new Date((Math.floor(Date.now() / 1800e3) * 1800 + 1740) * 1000) });
+  await open(page, 'guide');
+  await page.waitForSelector('.guide .gtimes span');
+  const g = await page.evaluate(() => {
+    const sc = document.querySelector('.gscroll'), first = [...document.querySelectorAll('.gtimes span')].find(s => s.offsetLeft + s.offsetWidth > sc.scrollLeft);
+    return { scroll: sc.scrollLeft, left: first.offsetLeft - sc.scrollLeft, text: first.textContent };
+  });
+  assert.ok(g.left >= 0, `första klockslaget syns helt (${JSON.stringify(g)})`);
+  assert.match(g.text, /^\d{1,2}[:.]\d{2}/, JSON.stringify(g));
   assert.deepEqual(errors, []);
   await close();
 });

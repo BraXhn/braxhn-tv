@@ -292,7 +292,7 @@ export async function refreshMeta(it) {
   catch (e) { toastErr(e); }
 }
 export function matchItem(it) {
-  const h = openDialog({ title: t('Välj rätt {v}', { v: it.kind === 'show' ? t('serie') : 'film' }), size: 'wide',
+  const h = openDialog({ title: t('Välj rätt {v}', { v: it.kind === 'show' ? t('serie') : t('film') }), size: 'wide',
     body: `<form id="mf" class="row" style="align-items:flex-end"><div style="flex:1;min-width:180px"><label for="mq">${t('Sök')}</label><input id="mq" value="${esc(it.title)}"></div>
     <div><label for="my">${t('År')}</label><input id="my" type="number" value="${it.year || ''}" style="width:100px"></div><button class="primary">${t('Sök')}</button></form>
     <div id="mres" class="matchgrid" aria-live="polite">${loadingState({ kind: 'inline', label: t('Söker…') })}</div>
