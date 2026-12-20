@@ -142,3 +142,23 @@ test('tre spelare samtidigt med taket 2: två spelar utan fel, den tredje får 5
   assert.ok(bodies.every(b => /Ditt konto spelar redan/.test(b)), bodies.join(' | '));
   for (const x of sessions()) st.stopUserSessions(it.id, x.user);
 });
+
+test('samma titel om och om igen utan att något hämtas: få ffmpeg och inga kvarlämnade sessionsmappar', { skip: !hasFfmpeg && 'ffmpeg saknas', timeout: 120000 }, async () => {
+  for (const x of sessions()) st.stopUserSessions(it.id, x.user);
+  await sleep(300);
+  st._capacity.reset();
+  const dirs = () => fs.readdirSync(process.env.TRANSCODE_DIR).filter(f => !/\.gone-|^segprobe|^encprobe/.test(f) && fs.statSync(path.join(process.env.TRANSCODE_DIR, f)).isDirectory());
+  const before = dirs().length;
+  for (let i = 0; i < 20; i++) {
+    const r = await fetch(`${B}/api/items/${it.id}/playback?force=transcode&q=360`, { headers: A() });
+    assert.equal(r.status, 200);
+    await r.arrayBuffer();
+  }
+  const mine = sessions().filter(x => x.item === it.id);
+  const running = mine.filter(x => x.proc).length;
+  console.log(`20 /playback: ${mine.length} sessioner, ${running} ffmpeg, ${dirs().length - before} nya mappar`);
+  assert.ok(running <= 2, `högst profilens tak igång (${running})`);
+  assert.ok(mine.length <= 2 + st.PREWARM_MAX, `${mine.length} sessioner`);
+  assert.ok(dirs().length - before <= 2 + st.PREWARM_MAX, 'stoppade förstarter lämnar inga mappar efter sig');
+  for (const x of sessions()) st.stopUserSessions(it.id, x.user);
+});

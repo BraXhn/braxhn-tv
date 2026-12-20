@@ -1675,9 +1675,11 @@ function sessionFor(it, query, userId) {
 
 /** Startar ffmpeg direkt när uppspelningen begärs, så att första segmentet är på väg medan spelaren
  *  hämtar spellistorna (sparar några rundresor innan bilden kommer). */
-// Högst PREWARM_MAX förstarter per profil inom PREWARM_WINDOW ms. Varje förstart startar ffmpeg (spawn tar tiotals ms av
-// händelseslingan); en klient som frågar /playback om och om igen fick förut en ny ffmpeg och en ny sessionsmapp varje
-// gång (bot-fel 58). Utan förstart startar strömmen ändå när spelaren hämtar första segmentet.
+// Upprepade förstarter: profilen har redan en förstartad ström av titeln som ingen hämtat från, och frågar /playback
+// igen. Högst PREWARM_MAX sådana per profil inom PREWARM_WINDOW ms. Varje förstart startar ffmpeg (spawn tar tiotals ms
+// av händelseslingan); en klient som frågade /playback om och om igen fick förut en ny ffmpeg och en ny sessionsmapp
+// varje gång (bot-fel 58). Utan förstart startar strömmen ändå när spelaren hämtar första segmentet. Vanlig uppspelning
+// och spolning (den förra strömmen har hämtats från) räknas inte.
 export const PREWARM_MAX = 4, PREWARM_WINDOW = 10000;
 const prewarms = new Map(); // userId → tider (ms)
 function prewarmAllowed(userId, t = Date.now()) {
@@ -1688,12 +1690,13 @@ function prewarmAllowed(userId, t = Date.now()) {
   prewarms.set(userId, list);
   return true;
 }
-export function prewarm(it, query, userId, start = 0) {
+export function prewarm(it, query, userId, start = 0, { limit = true } = {}) {
   try {
     if (!it.duration) return;
-    const had = sessions.get(keyFor(it, query, userId).key);
+    const key = keyFor(it, query, userId).key, had = sessions.get(key);
     if (had?.proc) return;
-    if (!had && !prewarmAllowed(userId)) return;
+    const repeat = [...sessions.values()].some(x => x.key !== key && x.user === userId && x.item === it.id && x.proc && !x.reqAt && !x.waiting && !x.warm);
+    if (limit && !had && repeat && !prewarmAllowed(userId)) return;
     const s = sessionFor(it, query, userId);
     const segs = segmentsOf(it, s.d);
     let n = 0;
@@ -1738,7 +1741,7 @@ export function warm(it, query, userId, start = 0) {
     const lim = limits();
     if (tc.length >= lim.global || tc.filter(x => x.user === userId).length >= lim.user) return false;
   }
-  prewarm(it, query, userId, start);
+  prewarm(it, query, userId, start, { limit: false }); // förvärmningen har en egen gräns (warmAllowed, routes/playback.js)
   const s = sessions.get(key);
   if (!s) return false;
   if (!s.proc) { dropWarm(s); return false; }
