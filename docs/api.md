@@ -1168,7 +1168,9 @@ från hemnätet.
 - `POST /api/local/redeem` `{ code }` (utan inloggning, på hemadressen) → `{ ok }` + `Set-Cookie` med en vanlig
   webbinloggning för samma profil ("håll mig inloggad" som sessionen som skapade koden). Bara från hemnätet (annars 403), en
   gång, inom två minuter (annars 400), och inte från en annan webbplats (`Origin`, som `/api/login`).
-- Administration: `GET /api/settings` har `localUrl` och `localAddrs`; `PUT /api/settings` `{ localUrl }` (kommaseparerade
+- Administration: `GET /api/settings` har `localUrl`, `localAddrs`, `localDocker` (servern körs i Docker och ser inte
+  sin adress) och `localDetects` (servern letar själv upp nätverkskortens adresser). Säkerhetskontrollen varnar när
+  servern nås utifrån (publik adress eller reläet) men inte känner någon hemadress; `PUT /api/settings` `{ localUrl }` (kommaseparerade
   origins, tomt = inget) – 400 för annat än `http(s)://värd[:port]`.
 
 **Expo-appen** (`apps/expo/src/localpick.ts` + `goHomeIfHere` i `api.ts`): när servern öppnats och när appen kommer

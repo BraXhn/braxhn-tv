@@ -60,7 +60,10 @@ export function adminLocal(S) {
   const list = (S.localAddrs || []).map(a => `<code>${esc(a)}</code>`).join(', ');
   el.innerHTML = `<h2>${t('Hemadressen')}</h2>
     <p class="muted small">${t('Hemma men via den publika adressen? Apparna provar serverns adress på hemnätet och går direkt dit när den svarar (snabbare start, full kvalitet, ingen omväg via reläet). I webben finns knappen <i>Öppna hemadressen</i> under Mitt konto. Ingen räknas som hemma av det här – det avgörs som förut av vilket nät förfrågan kommer från.')}</p>
-    <p class="small">${list ? t('Klienterna provar: {v}', { v: list }) : t('Servern känner inte till någon adress på hemnätet än. Öppna servern en gång på dess IP-adress hemma (t.ex. http://192.168.1.10:8420) eller ange den här.')}</p>
+    ${list ? `<p class="small">${t('Klienterna provar: {v}', { v: list })}</p>`
+    // I Docker ser servern inte sin egen adress: utan den kodas filmer om hemma i apparna som använder den publika adressen
+    : S.localDocker ? `<p class="small"><span class="warn-badge">!</span> ${t('Servern körs i Docker och ser inte sin egen adress på hemnätet. Skriv in den här: serverns IP-adress hemma och porten du öppnar BraXhn TV med, t.ex. <code>http://192.168.1.10:8420</code> (i Unraid: serverns adress). Utan den kodas filmer om även hemma när apparna använder den publika adressen eller BraXhn Relay.')}</p>`
+    : `<p class="small">${t('Servern känner inte till någon adress på hemnätet än. Öppna servern en gång på dess IP-adress hemma (t.ex. http://192.168.1.10:8420) eller ange den här.')}</p>`}
     <form id="lcform"><label for="lcurl">${t('Hemadress (valfri)')}</label><input id="lcurl" placeholder="http://192.168.1.10:8420" value="${esc(S.localUrl || '')}" autocomplete="off" spellcheck="false">
       <div class="row" style="margin-top:12px"><button class="ghost">${t('Spara')}</button></div></form>`;
   $('#lcform', el).onsubmit = act(async (e) => {

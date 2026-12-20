@@ -341,7 +341,8 @@ servern i stället:
   och loggar in dig där med en engångskod. Spara gärna den adressen som bokmärke hemma.
 - **Vad du behöver göra:** inget i routern. Servern lär sig sin hemadress när en administratör öppnar den på IP-adressen
   hemma (t.ex. `http://192.168.1.10:8420`), eller så anger du den under **Administration → Hemadressen** (eller
-  `LOCAL_URL`). I Docker med bridge ser servern inte sin egen adress – öppna den en gång på IP-adressen eller ange den.
+  `LOCAL_URL`, fältet *Hemadress* i Unraid-mallen). I Docker med bridge ser servern inte sin egen adress – öppna den en
+  gång på IP-adressen eller ange den. Saknas den när servern nås utifrån varnar säkerhetskontrollen i Administration.
 - **Säkerhet:** ingen räknas som hemma av det här; hemma avgörs fortfarande av vilket nät förfrågan kommer från.
   Apparna använder hemadressen bara när den svarat rätt på ett prov som servern bara besvarar på hemnätet, så en
   annan maskin med samma adress på ett annat nät får aldrig din inloggning. Att räkna samma publika IP-adress som hemma

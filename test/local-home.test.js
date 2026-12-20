@@ -190,6 +190,25 @@ test('ingen utifrån blir hemma: status, administration och kvalitet är som fö
   assert.equal((await req(B, '/api/status', { tok: app_[ADMIN] })).data.remote, false);
 });
 
+test('ingen hemadress känd: administratören får veta vad som ska skrivas in', async () => {
+  D.setSetting('local_seen', ''); D.setSetting('local_url', ''); local._reset();
+  const check = async () => (await req(B, '/api/security-check', { tok: app_[ADMIN] })).data.find(i => /hemadress/.test(i.title));
+  // Bara på hemnätet/VPN (ingen publik adress, inget relä): apparna är alltid hemma, inget att varna för
+  assert.equal(await check(), undefined);
+  D.setSetting('public_url', 'https://tv.exempel.se');
+  try {
+    const item = await check();
+    assert.equal(item?.level, 'warn', 'varning när servern nås utifrån men inte känner sin hemadress');
+    assert.match(item.detail, /LOCAL_DETECT=0/, 'säger varför (här: LOCAL_DETECT=0, i Docker: Docker)');
+    assert.match(item.detail, /Administration → Hemadressen, t\.ex\. http:\/\/192\.168\.1\.10:8420/, 'säger vad som ska skrivas in och var');
+    const s = (await req(B, '/api/settings', { tok: app_[ADMIN] })).data;
+    assert.deepEqual([s.localAddrs, s.localDocker, s.localDetects], [[], false, false], 'Administration → Hemadressen får veta läget');
+    // Med en hemadress: ingen varning
+    assert.equal((await req(B, '/api/settings', { method: 'PUT', tok: app_[ADMIN], body: { localUrl: 'http://192.168.1.10:8420' } })).status, 200);
+    assert.equal(await check(), undefined);
+  } finally { D.setSetting('public_url', ''); D.setSetting('local_url', ''); }
+});
+
 // ---------- klientlogiken (Expo-appen, apps/expo/src/localpick.ts) ----------
 // Node 22.18+ läser TypeScript utan byggsteg (typerna tas bort); äldre Node hoppar över de här fallen.
 let pick = null;
