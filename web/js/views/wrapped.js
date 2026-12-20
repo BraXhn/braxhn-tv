@@ -29,7 +29,7 @@ views.wrapped = async (year, uid) => {
       <div class="tile"><b>${esc(w.topGenre || '–')}</b><span>${t('favoritgenre')}</span></div>
     </div>
     ${w.video.titles.length ? `<section class="section"><h2>${t('Mest sett')}</h2><div class="shelf">${w.video.titles.map((tt, i) =>
-      `<a class="card" href="#/item/${+tt.id}">${art({ id: tt.id, title: tt.title, kind: 'movie', poster: true })}<div class="t">${i + 1}. ${esc(tt.title)}</div>
+      `<a class="card" href="#/item/${+tt.id}">${art({ id: tt.id, title: tt.title, kind: tt.kind, poster: tt.poster, thumb: tt.thumb, ph: tt.ph, phThumb: tt.phThumb })}<div class="t">${i + 1}. ${esc(tt.title)}</div>
       <div class="s">${tt.plays} ${tt.plays === 1 ? t('gång') : t('gånger')}</div></a>`).join('')}</div></section>` : ''}
     ${w.video.plays ? `<div class="panel"><h2>${t('Uppspelningar per månad')}</h2><div class="bars">${w.video.months.map((n, i) =>
       `<div class="bar" title="${MONTHS[i]}: ${n}"><i style="height:${Math.max(2, n / maxM * 100)}%"></i><span>${MONTHS[i]}</span></div>`).join('')}</div></div>` : ''}
