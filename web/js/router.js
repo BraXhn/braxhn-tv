@@ -100,10 +100,16 @@ function showLogin() {
 }
 // Musikkön, ljudboken eller poddavsnittet från förra gången (server/musicqueue.js): minispelaren visar den pausad.
 // Ljudspelaren laddas bara när det finns något, och bara för profilen som var inloggad när svaret kom.
+// På inloggningen och "Vem tittar?" visas ingen spelare (ingen profil är vald än): kön visas när man går vidare.
+const choosing = () => /^#\/(login|profiles)(\/|$)/.test(location.hash);
+let queueLater = false;
 function restoreQueue() {
   const uid = me?.id;
+  queueLater = false;
   if (!uid) return;
+  if (choosing()) { queueLater = true; return; }
   api('/me/queue', { bg: true }).then(q => {
+    if (choosing()) { queueLater = true; return; }
     if ((q?.tracks?.length || q?.spoken) && me?.id === uid && !curPlayer()) return need('audio.js').then(m => m.restoreQueue(q, uid));
   }).catch(() => {});
 }
@@ -220,6 +226,7 @@ export async function route() {
   // (då skulle framsteget sparas på fel profil, och en barnprofil kunna titta vidare)
   if (name === 'login' || name === 'profiles') { closeAllPlayers(); stopAudio(); }
   else if (curPlayer()?.mini) closeLiveAndRec(); else closeAllPlayers();
+  if (queueLater && me && name !== 'login' && name !== 'profiles') { queueLater = false; idle(restoreQueue); }
   markNav();
   let v = views[name || 'home'];
   const lazy = v ? null : LAZY.get(name);
