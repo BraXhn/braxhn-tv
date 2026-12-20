@@ -3283,6 +3283,8 @@ self.BX_I18N = {
   "Filen finns inte längre – kör en ny skanning av biblioteket": "The file no longer exists – run a new scan of the library",
   "Mappen med filen går inte att nå just nu – kontrollera att disken är ansluten och försök igen": "The folder with the file cannot be reached right now – check that the disk is connected and try again",
   "Kan bara ändras från hemnätverket": "Can only be changed from the home network",
+  "Ange antal minuter för automatisk skanning, t.ex. 60 (0 = av, högst 10080 = en vecka)": "Enter the number of minutes for automatic scanning, e.g. 60 (0 = off, at most 10080 = one week)",
+  "Välj ett av språken i listan": "Choose one of the languages in the list",
   "Titeln finns inte": "The title does not exist",
   "Samlingen finns inte": "The collection does not exist",
   "Samlingen behöver ett namn": "The collection needs a name",

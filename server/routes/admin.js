@@ -213,12 +213,22 @@ route('GET', '/api/settings', admin, (c) => {
     privacyContact: privacy.contact(), auditDays: privacy.auditDays(), supportDays: privacy.supportDays()
   });
 });
+// Språk för metadata (TMDB) som går att välja i guiden och under Inställningar, och längsta skanningsintervall (en vecka)
+const META_LANGS = ['sv-SE', 'en-US', 'nb-NO', 'da-DK', 'fi-FI', 'de-DE'];
+const MAX_SCAN_MIN = 10080;
 route('PUT', '/api/settings', admin, async (c) => {
   const b = await readJson(c.req);
   const changed = Object.keys(b).filter(k => !/pass|key/i.test(k));
+  // Kontrolleras innan något sparas: ett felskrivet värde ska ge ett besked, inte tyst stänga av skanningen
+  let scanMin = null;
+  if (b.scanInterval != null) {
+    scanMin = /^\s*\d{1,5}\s*$/.test(String(b.scanInterval)) ? parseInt(b.scanInterval, 10) : NaN;
+    if (!(scanMin >= 0 && scanMin <= MAX_SCAN_MIN)) return fail(c.res, 400, 'Ange antal minuter för automatisk skanning, t.ex. 60 (0 = av, högst 10080 = en vecka)');
+  }
+  if (b.language && !META_LANGS.includes(String(b.language))) return fail(c.res, 400, 'Välj ett av språken i listan');
   if (typeof b.tmdbKey === 'string') setSetting('tmdb_key', b.tmdbKey.trim());
-  if (b.language) setSetting('language', String(b.language).slice(0, 10));
-  if (b.scanInterval != null) setSetting('scan_interval', Math.max(0, parseInt(b.scanInterval) || 0));
+  if (b.language) setSetting('language', String(b.language));
+  if (scanMin != null) setSetting('scan_interval', scanMin);
   if (b.resetMeta) run('UPDATE items SET meta_done=0');
   if (typeof b.osKey === 'string') setSetting('os_key', b.osKey.trim());
   if (typeof b.osUser === 'string') setSetting('os_user', b.osUser.trim());

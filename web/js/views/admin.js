@@ -323,7 +323,7 @@ views.admin = async (sec) => {
     <input id="tk" type="password" placeholder="${S.tmdbKeySet ? (S.tmdbFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad – lämna tomt för att behålla)')) : t('Ingen nyckel – endast filnamn och miniatyrer används')}">
     <div class="row"><div style="flex:1"><label for="lang">${t('Språk för metadata')}</label><select id="lang">
       ${[['sv-SE', t('Svenska')], ['en-US', t('Engelska')], ['nb-NO', t('Norska')], ['da-DK', t('Danska')], ['fi-FI', t('Finska')], ['de-DE', t('Tyska')]].map(([v, n]) => `<option value="${v}" ${S.language === v ? 'selected' : ''}>${n}</option>`).join('')}
-    </select></div><div style="flex:1"><label for="si">${t('Automatisk skanning (minuter, 0 = av)')}</label><input id="si" type="number" min="0" value="${S.scanInterval}"></div></div>
+    </select></div><div style="flex:1"><label for="si">${t('Automatisk skanning (minuter, 0 = av)')}</label><input id="si" type="number" min="0" max="10080" value="${S.scanInterval}"></div></div>
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Undertexter (OpenSubtitles.com)')}</h3>
     <p class="muted" style="font-size:.8125rem;margin:4px 0 0">${t('Gratis API-nyckel under <i>API Consumers</i> på opensubtitles.com. Konto ger fler nedladdningar per dygn.')}</p>
     <label for="osk">${t('API-nyckel')}</label><input id="osk" type="password" placeholder="${S.osKeySet ? t('•••••••• (sparad)') : t('Ingen nyckel')}">

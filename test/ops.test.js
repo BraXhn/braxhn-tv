@@ -415,5 +415,19 @@ test('http: /metrics kräver token, DLNA och driftsidan bara från hemnätet', a
     assert.ok(no2fa && /gast/.test(no2fa.detail), JSON.stringify(no2fa));
     assert.doesNotMatch(no2fa.detail, /Barnet/);
     assert.ok('disk' in (await req('/api/stats')).json);
+    // Inställningar: ett felskrivet skanningsintervall eller språk ger 400 och ändrar ingenting (stänger inte av skanningen)
+    assert.equal((await req('/api/settings', { method: 'PUT', body: { scanInterval: 45, language: 'en-US' } })).status, 200);
+    for (const v of [-5, 'abc', 99999999, 1.5, '']) {
+      const r = await req('/api/settings', { method: 'PUT', body: { scanInterval: v, tmdbKey: 'ska-inte-sparas' } });
+      assert.equal(r.status, 400, String(v)); assert.match(r.json.error, /minuter/);
+    }
+    const bad = await req('/api/settings', { method: 'PUT', body: { language: 'xx-YY' } });
+    assert.equal(bad.status, 400); assert.match(bad.json.error, /språken/);
+    let S = (await req('/api/settings')).json;
+    assert.equal(S.scanInterval, 45); assert.equal(S.language, 'en-US');
+    assert.equal((await req('/api/settings', { method: 'PUT', body: { scanInterval: '0' } })).status, 200, '0 = av');
+    assert.equal((await req('/api/settings', { method: 'PUT', body: { scanInterval: 10080 } })).status, 200);
+    S = (await req('/api/settings')).json;
+    assert.equal(S.scanInterval, 10080);
   } finally { srv.kill(); await new Promise(r => srv.once('exit', r)); }
 });
