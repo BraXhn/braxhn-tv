@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { all, run, later, get, now, tx, getSetting, IMAGES } from '../db.js';
-import { send, readJson, fail, streamFile, MIME, clientIp, syncAt } from '../util.js';
+import { send, readJson, readJsonLoose, str, fail, streamFile, MIME, clientIp, syncAt } from '../util.js';
 import { audit, createSession } from '../auth.js';
 import { scan, removeImages, status as scanStatus, refreshItem, extractThumb, tmdbSearch, tmdb, hasTmdb, forgetFolder, parseMovie, matchQuery } from '../scanner.js';
 import { titleHints } from '../match.js';
@@ -41,16 +41,25 @@ import { forgetPhotoLibs, insideMedia, MEDIA_ROOT, ctx, listItems, itemsByIds, a
 // webben – apparna känner inte till typen och skulle visa det som ett tomt filmbibliotek – och för barnprofiler bara
 // när administratören tillåtit det (photos.canSeeLib). E-boksbibliotek (typen 'ebook') likadant (ebooks.canSeeLib).
 // "Fortsätt läsa" (reading) på startsidan är ett nytt fält som apparna inte läser.
-route('GET', '/api/libraries', user, (c) => send(c.res, 200, all(`SELECT l.*,
+// Begränsade profiler (åldersgräns, egna bibliotek): count räknar bara titlarna som profilen får se, med samma filter
+// som listorna (ageFilter) – förut visade Filmer "2 titlar" för en barnprofil som bara fick en tom lista.
+const ROW_TYPES = ['music', 'audiobook', 'photo', 'ebook'];
+function visibleCounts(uid) {
+  const age = ageFilter(uid);
+  return new Map(all(`SELECT i.library_id AS id, COUNT(*) AS n FROM items i LEFT JOIN items s ON s.id=i.parent_id
+    WHERE i.kind IN('movie','show')${MAIN_ONLY}${age.sql} GROUP BY i.library_id`, ...age.params).map(r => [r.id, r.n]));
+}
+route('GET', '/api/libraries', user, (c) => { const vis = restricted(c.user.id) ? visibleCounts(c.user.id) : null; send(c.res, 200, all(`SELECT l.*,
   CASE WHEN l.type='music' THEN (SELECT COUNT(*) FROM albums a WHERE a.library_id=l.id AND a.missing_since IS NULL)
   WHEN l.type='audiobook' THEN (SELECT COUNT(*) FROM books b WHERE b.library_id=l.id AND b.missing_since IS NULL)
   WHEN l.type='photo' THEN (SELECT COUNT(*) FROM photos p WHERE p.library_id=l.id)
   WHEN l.type='ebook' THEN (SELECT COUNT(*) FROM ebooks e WHERE e.library_id=l.id AND e.missing_since IS NULL)
   ELSE (SELECT COUNT(*) FROM items i WHERE i.library_id=l.id AND i.kind IN('movie','show') AND i.version_of IS NULL AND i.missing_since IS NULL) END AS count FROM libraries l ORDER BY l.type IN ('music','audiobook','photo','ebook'), l.type, l.name`)
   .filter(l => l.type === 'photo' ? c.user.kind !== 'app' && photos.canSeeLib(c.user.id, l) : l.type === 'ebook' ? c.user.kind !== 'app' && ebooks.canSeeLib(c.user.id, l) : libOk(c.user.id, l.id)).map(l => {
+    if (vis && !ROW_TYPES.includes(l.type)) l.count = vis.get(l.id) || 0;
     // Allt (sökvägar och inställningar) bara för administratörer – admin-sidan och första start visar dem
     return libraryView(l, c.user.is_admin);
-  })));
+  })); });
 /** Kontrollera bibliotekets mappar: finns, ligger under MEDIA_ROOT (realpath), inga dubbletter och ingen i en annan */
 function checkPaths(list) {
   const out = [];
@@ -68,8 +77,8 @@ function checkPaths(list) {
   return { paths: out };
 }
 route('POST', '/api/libraries', admin, async (c) => {
-  const { name, type, path: p, paths, anime, nfo, homeVideo, kids } = await readJson(c.req);
-  if (!name?.trim() || !['movie', 'show', 'music', 'audiobook', 'photo', 'ebook'].includes(type)) return fail(c.res, 400, 'Namn och typ krävs');
+  const b = await readJson(c.req), { type, path: p, paths, anime, nfo, homeVideo, kids } = b, name = str(b.name);
+  if (!name.trim() || !['movie', 'show', 'music', 'audiobook', 'photo', 'ebook'].includes(type)) return fail(c.res, 400, 'Namn och typ krävs');
   const chk = checkPaths(Array.isArray(paths) ? paths : [p]);
   if (chk.error) return fail(c.res, 400, chk.error);
   const real = chk.paths[0];
@@ -499,7 +508,7 @@ route('POST', '/api/matches/:id/approve', admin, async (c) => {
 // (manuellt valda eller godkända) rörs aldrig, och en osäker träff byts bara mot en klart bättre (scanner.js autoMatch).
 route('POST', '/api/unmatched/retry', admin, async (c) => {
   if (!hasTmdb()) return fail(c.res, 400, 'Ange en TMDB-nyckel under Administration först');
-  const b = await readJson(c.req).catch(() => ({}));
+  const b = await readJsonLoose(c.req);
   let n = 0;
   const libsTodo = new Set();
   for (const where of b?.unsure ? [UNMATCHED, UNSURE] : [UNMATCHED]) {
@@ -683,19 +692,19 @@ route('GET', '/api/items/:id/trickplay/:n', img, (c) => {
   if (!it || !allowedFor(c.user.id, it)) return fail(c.res, 404, 'Finns inte');
   const f = trick.sprite(it, parseInt(c.p.n));
   if (!f) return fail(c.res, 404, 'Finns inte');
-  fs.readFile(f, (e, data) => e ? fail(c.res, 404, '') : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' }));
+  fs.readFile(f, (e, data) => e ? fail(c.res, 404, 'Ingen bild') : send(c.res, 200, data, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=604800' }));
 });
 
 // Bilder
 // ?w= ger bilden nedskalad till en av de fasta bredderna (imgsize.js) – behörighetskontrollerna görs först
 route('GET', '/api/collection-image/:cid/:type', img, async (c) => {
-  if (!['poster', 'backdrop'].includes(c.p.type)) return fail(c.res, 404, '');
+  if (!['poster', 'backdrop'].includes(c.p.type)) return fail(c.res, 404, 'Ingen bild');
   if (restricted(c.user.id) && !collectionVisible(c.user.id, +c.p.cid)) return fail(c.res, 404, 'Ingen bild');
   if (!await sendSized(c.res, path.join(IMAGES, `c${+c.p.cid}-${c.p.type}.jpg`), c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Ingen bild');
 });
 route('GET', '/api/image/:id/:type', img, async (c) => {
   // season<N> = lokal säsongsaffisch (season01-poster.jpg bredvid serien, localmeta.js)
-  if (!['poster', 'backdrop', 'thumb', 'logo'].includes(c.p.type) && !/^season\d{1,4}$/.test(c.p.type)) return fail(c.res, 404, '');
+  if (!['poster', 'backdrop', 'thumb', 'logo'].includes(c.p.type) && !/^season\d{1,4}$/.test(c.p.type)) return fail(c.res, 404, 'Ingen bild');
   // Begränsade profiler (barn, eller utan åtkomst till biblioteket) ska inte kunna hämta bilder (t.ex. stillbilder ur filmen)
   if (restricted(c.user.id) && !allowedFor(c.user.id, get('SELECT * FROM items WHERE id=?', +c.p.id))) return fail(c.res, 404, 'Ingen bild');
   const f = imageFile(+c.p.id, c.p.type), logo = c.p.type === 'logo';

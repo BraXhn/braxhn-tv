@@ -3,6 +3,7 @@
 // Reglerna översätts till parametriserad SQL: fält och operatorer slås upp i tabellerna nedan och bara deras
 // fasta SQL-uttryck hamnar i frågan – klientens text (fältnamn, operator, värden) blir aldrig en del av SQL-texten.
 import { db, get, all, run } from './db.js';
+import { str } from './util.js';
 import { shapeTrack } from './music.js';
 import { libFilter } from './perms.js';
 
@@ -255,7 +256,7 @@ export function getFor(id, uid) {
   return r ? shape(r, uid) : null;
 }
 function cleanName(name) {
-  const nm = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  const nm = str(name).replace(/\s+/g, ' ').trim().slice(0, 100);
   if (!nm) bad('Namn krävs');
   return nm;
 }

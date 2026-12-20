@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, scrypt, scryptSync, timingSafeEqual, createHash, createHmac } from 'node:crypto';
 import { get, all, run, softRun, now, getSetting } from './db.js';
-import { cookies, clean } from './util.js';
+import { cookies, clean, strNum } from './util.js';
 
 // ---------------- lösenord ----------------
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -43,7 +43,7 @@ const COMMON = new Set(['password', 'password1', 'lösenord', 'losenord', '12345
   'letmein1', 'passw0rd', 'braxhntv', 'braxhn123', 'plex1234', 'jellyfin', '11111111', '00000000', 'asdfghjk', 'zxcvbnm1']);
 /** Returnerar ett felmeddelande om lösenordet är för svagt, annars null. */
 export function weakPassword(pw, name = '') {
-  pw = String(pw || '');
+  pw = strNum(pw);
   if (pw.length < 10) return 'Lösenordet måste ha minst 10 tecken';
   if (pw.length > 256) return 'Lösenordet är för långt';
   const low = pw.toLowerCase();
@@ -310,7 +310,7 @@ export function totpUri(secret, name) {
 }
 /** Kontrollerar kod (±30 s) och förhindrar återanvändning. Returnerar använd tidsstegning eller -1. */
 export function verifyTotp(secret, code, lastStep = 0) {
-  code = String(code || '').replace(/\s/g, '');
+  code = strNum(code).replace(/\s/g, '');
   if (!/^\d{6}$/.test(code)) return -1;
   const step = Math.floor(Date.now() / 30000);
   for (const d of [0, -1, 1]) {
@@ -328,7 +328,7 @@ export function newRecoveryCodes() {
 /** Förbrukar en reservkod om den stämmer. */
 export function useRecoveryCode(user, code) {
   if (!user?.recovery) return false;
-  const c = String(code || '').toLowerCase().replace(/[^a-f0-9]/g, '');
+  const c = strNum(code).toLowerCase().replace(/[^a-f0-9]/g, '');
   if (c.length !== 10) return false;
   let list; try { list = JSON.parse(user.recovery || '[]'); } catch { list = []; }
   const h = sha(c), i = list.indexOf(h);

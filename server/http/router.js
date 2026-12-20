@@ -10,7 +10,7 @@
 // routefilerna i en fast ordning; mönster som kan överlappa (t.ex. /api/music/:lib/albums och
 // /api/music/albums/:aid) ligger i samma fil och i samma inbördes ordning.
 import { getSetting, get, dbProblem, DB_TEXT } from '../db.js';
-import { clientIp, isPrivate, inCidr, fail, isHttps, send, viaRelay } from '../util.js';
+import { clientIp, isPrivate, inCidr, fail, isHttps, send, viaRelay, RESPONSE } from '../util.js';
 import { userFromReq, calendarUser, require2faRemote, audit, cookieHeader, rootOf, trackLive, AUTH_ROOT } from '../auth.js';
 import * as acme from '../acme.js';
 import * as pk from '../passkeys.js';
@@ -135,6 +135,7 @@ function sameOrigin(req) {
 
 /** Tar emot alla HTTP-förfrågningar (både http och https, se server/index.js). */
 export async function handle(req, res) {
+  req[RESPONSE] = res; // readJson stänger anslutningen efter svaret när kroppen är för stor
   let url;
   try { url = new URL(req.url, 'http://x'); } catch { return fail(res, 400, 'Ogiltig adress'); }
   // Säkerhetsrubriker på alla svar

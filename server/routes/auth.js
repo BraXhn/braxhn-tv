@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { get, getSetting, setSetting, run, now, all, tx } from '../db.js';
 import * as privacy from '../privacy.js';
-import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, isLocalReq, viaPortForward } from '../util.js';
+import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, isLocalReq, viaPortForward, str, strNum } from '../util.js';
 import { weakPassword, hashPw, audit, cookieHeader, createSession, ipBlocked, userLocked, noteFail, checkPw, dummyCheck, require2faRemote, verifyTotp, useRecoveryCode, clearFails, clearCookies, newTotpSecret, totpUri, newRecoveryCodes, listSessions, ipKey, endSessions,
   quickConnectOn, qcCreate, qcFind, qcFindCode, qcApprove, qcRemove, QC_TTL } from '../auth.js';
 import { hasTmdb } from '../scanner.js';
@@ -85,9 +85,9 @@ route('POST', '/api/setup', pub, async (c) => {
   if (viaPortForward(c.req)) return fail(c.res, 403, 'Det första kontot kan inte skapas via den här adressen. Öppna servern med dess IPv4-adress i hemnätet, t.ex. http://192.168.1.10:8420.');
   if (get('SELECT 1 FROM users LIMIT 1')) return fail(c.res, 403, 'Redan konfigurerad');
   const { name, password } = await readJson(c.req);
-  if (!name?.trim()) return fail(c.res, 400, 'Namn krävs');
+  if (!str(name).trim()) return fail(c.res, 400, 'Namn krävs');
   const weak = weakPassword(password, name); if (weak) return fail(c.res, 400, weak);
-  const hash = await hashPw(password);
+  const hash = await hashPw(strNum(password));
   // Atomiskt: skapas bara om det fortfarande inte finns några användare (två samtidiga förfrågningar)
   const r = run('INSERT INTO users(name,pass,is_admin,created,pw_changed) SELECT ?,?,1,?,? WHERE NOT EXISTS (SELECT 1 FROM users)', name.trim(), hash, now(), now());
   if (!r.changes) return fail(c.res, 403, 'Redan konfigurerad');
@@ -100,14 +100,14 @@ route('POST', '/api/setup', pub, async (c) => {
 route('POST', '/api/login', pub, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req); // rip: gissningsspärrens adress (påhittad hemadress räknas på avsändaren)
   const { name, password, app, code, remember } = await readJson(c.req);
-  const uname = String(name || '').trim().slice(0, 64);
+  const uname = str(name).trim().slice(0, 64), pw = strNum(password);
   const generic = () => fail(c.res, 401, 'Fel namn eller lösenord');
   if (ipBlocked(rip)) { audit('login_denied', { ip, detail: 'ip-spärr' }); return fail(c.res, 429, 'För många försök – vänta en stund och försök igen'); }
   // Kontospärren gäller inte från hemnätet – annars kan en angripare låsa ute dig från ditt eget nät
   if (userLocked(uname) && !isTrusted(c.req)) { noteFail(rip); audit('login_locked', { ip, user: { name: uname } }); return fail(c.res, 429, 'För många försök – vänta en stund och försök igen'); }
   const u0 = get('SELECT * FROM users WHERE name=?', uname);
   let u = u0 && !u0.parent_id ? u0 : null; // profiler nås bara via profilbyte i sitt hushåll
-  let ok = u ? await checkPw(String(password || ''), u.pass) : await dummyCheck(String(password || ''));
+  let ok = u ? await checkPw(pw, u.pass) : await dummyCheck(pw);
   // Enkel inloggning (sso.js): "bara administratörer med lösenord" – andra loggar in via leverantören (LDAP nedan eller
   // "Logga in med …"). Administratörernas lokala lösenord fungerar alltid (reservinloggning).
   const adminOnly = ok && !u.is_admin && sso.localLogin() === 'admin';
@@ -115,8 +115,8 @@ route('POST', '/api/login', pub, async (c) => {
   // LDAP: samma formulär. Lokala konton provas först; ett lokalt konto tas aldrig över av en LDAP-användare med samma
   // namn – då krävs bekräftelse med det lokala lösenordet (biljett, #/login/link/…).
   let via = null, ldapDown = false;
-  if (!ok && uname && password && sso.ldapProviders().length) {
-    const l = await sso.ldapLogin(uname, String(password));
+  if (!ok && uname && pw && sso.ldapProviders().length) {
+    const l = await sso.ldapLogin(uname, pw);
     if (l?.id) {
       const bc = sso.bindCookie(); // biljetten gäller bara i den här webbläsaren
       const r = await sso.resolve(l.p, l.id, { hashPw: () => hashPw(crypto.randomBytes(24).toString('hex')), remember: remember !== false, app: !!app, bind: bc.bind });
@@ -153,7 +153,7 @@ route('POST', '/api/login', pub, async (c) => {
   clearFails(uname);
   audit('login_ok', { ip, user: u, detail: (app ? 'app' : 'webb') + (via ? ', ' + via : '') });
   const meta = { ua: c.req.headers['user-agent'], ip };
-  const pwOld = !via && weakPassword(password, u.name) ? true : false; // LDAP-lösenordet ägs av katalogen
+  const pwOld = !via && weakPassword(pw, u.name) ? true : false; // LDAP-lösenordet ägs av katalogen
 
   if (app) return send(c.res, 200, { ok: true, token: createSession(u.id, 'app', meta), user: { id: u.id, name: u.name, is_admin: u.is_admin }, weakPassword: pwOld });
   const keep = remember !== false; // äldre klienter skickar inget: håll inloggad som förut
@@ -177,7 +177,7 @@ route('POST', '/api/invite/:token', pub, async (c) => {
   const r = invites.find(c.p.token);
   if (!r) return inviteGone(c, rip);
   const { name, password, app, remember } = await readJson(c.req);
-  const nm = String(name || '').replace(/[\u0000-\u001f]/g, '').trim();
+  const nm = str(name).replace(/[\u0000-\u001f]/g, '').trim();
   if (!nm || nm.length > 64) return fail(c.res, 400, 'Ange ett namn (högst 64 tecken)');
   const weak = weakPassword(password, nm); if (weak) return fail(c.res, 400, weak);
   const p = invites.normPerms(JSON.parse(r.perms || '{}'));
@@ -185,7 +185,7 @@ route('POST', '/api/invite/:token', pub, async (c) => {
   if (remote && !p.remoteAllowed) return fail(c.res, 403, 'Den här inbjudan gäller bara hemnätverket – öppna länken hemma');
   if (remote && require2faRemote()) return fail(c.res, 403, 'Servern kräver tvåstegsverifiering utanför hemmet – öppna länken hemma och aktivera den under Mitt konto');
   let uid;
-  try { uid = invites.accept(c.p.token, nm, await hashPw(String(password))); }
+  try { uid = invites.accept(c.p.token, nm, await hashPw(strNum(password))); }
   catch (e) { if (e.status === 410) return inviteGone(c, rip); return fail(c.res, e.status || 400, e.message); }
   audit('invite_used', { ip, user: { id: uid, name: nm }, detail: r.note || null });
   const meta = { ua: c.req.headers['user-agent'], ip };
@@ -218,9 +218,9 @@ route('POST', '/api/me/password', user, async (c) => {
   const { current, password } = await readJson(c.req);
   const u = get('SELECT pass,name FROM users WHERE id=?', c.user.id);
   if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
-  if (!await checkPw(String(current || ''), u.pass)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, 'Nuvarande lösenord stämmer inte'); }
+  if (!await checkPw(strNum(current), u.pass)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, 'Nuvarande lösenord stämmer inte'); }
   const weak = weakPassword(password, u.name); if (weak) return fail(c.res, 400, weak);
-  run('UPDATE users SET pass=?, pw_changed=? WHERE id=?', await hashPw(password), now(), c.user.id);
+  run('UPDATE users SET pass=?, pw_changed=? WHERE id=?', await hashPw(strNum(password)), now(), c.user.id);
   // Logga ut alla andra enheter
   // alla andra, även media/bildtoken och profilernas sessioner (en profil kan byta tillbaka till kontot)
   endSessions(OTHERS, [c.user.id, c.user.sid]);
@@ -248,7 +248,7 @@ route('POST', '/api/me/2fa/enable', user, async (c) => {
   if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
   if (!u.totp_pending) return fail(c.res, 400, 'Starta inställningen först');
   // Kräv lösenord – annars kan någon med en stulen session byta ut din tvåstegsverifiering
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (!await checkPw(strNum(password), u.pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
   if (u.totp_enabled && !useTotp(u, currentCode)) { noteFail(rip, u.name); return fail(c.res, 400, 'Ange en kod från din nuvarande autentiseringsapp'); }
   const step = verifyTotp(u.totp_pending, code, 0);
   if (step < 0) return fail(c.res, 400, 'Koden stämmer inte – kontrollera att klockan i telefonen går rätt');
@@ -265,7 +265,7 @@ route('POST', '/api/me/2fa/disable', user, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req);
   const u = get('SELECT * FROM users WHERE id=?', c.user.id);
   if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (!await checkPw(strNum(password), u.pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel lösenord'); }
   if (u.totp_enabled && !useTotp(u, code) && !useRecoveryCode(u, code)) { noteFail(rip, u.name); return fail(c.res, 400, 'Fel kod'); }
   run('UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_pending=NULL, recovery=NULL WHERE id=?', c.user.id);
   audit('2fa_disabled', ctx(c));
@@ -276,7 +276,7 @@ route('POST', '/api/me/2fa/recovery', user, async (c) => {
   const u = get('SELECT * FROM users WHERE id=?', c.user.id);
   if (!u.totp_enabled) return fail(c.res, 400, 'Tvåstegsverifiering är inte aktiverad');
   if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (!await checkPw(strNum(password), u.pass)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, 'Fel lösenord'); }
   const rc = newRecoveryCodes();
   run('UPDATE users SET recovery=? WHERE id=?', JSON.stringify(rc.hashes), u.id);
   audit('2fa_recovery_regenerated', ctx(c));
@@ -287,7 +287,8 @@ route('POST', '/api/me/2fa/recovery', user, async (c) => {
 route('GET', '/api/me/sessions', user, (c) => send(c.res, 200, listSessions(c.user.id, c.user.tokenHash)));
 route('DELETE', '/api/me/sessions/:sid', user, (c) => {
   // Enhetens media- och bildtoken och pågående strömmar följer med (andra enheter påverkas inte)
-  endSessions('rowid=? AND user_id=?', [+c.p.sid, c.user.id], { except: c.res });
+  // Ingen sådan inloggning på kontot (redan utloggad, eller någon annans): 404 och ingen rad i granskningsloggen
+  if (!endSessions('rowid=? AND user_id=?', [+c.p.sid, c.user.id], { except: c.res })) return fail(c.res, 404, 'Inloggningen finns inte längre');
   audit('session_revoked', ctx(c));
   send(c.res, 200, { ok: true });
 });
@@ -309,7 +310,7 @@ route('POST', '/api/me/passkeys/options', user, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req);
   const u = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', c.user.id);
   if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök – vänta en stund');
-  if (!await checkPw(String(password || ''), u.pass)) { noteFail(rip, u.name); return fail(c.res, 401, 'Fel lösenord'); }
+  if (!await checkPw(strNum(password), u.pass)) { noteFail(rip, u.name); return fail(c.res, 401, 'Fel lösenord'); }
   // En passkey loggar in utan tvåstegskod – kräv koden när den läggs till, annars kringgår en stulen session 2FA
   if (u.totp_enabled && !useTotp(u, code)) { noteFail(rip, u.name); return send(c.res, 401, { error: 'Ange koden från din autentiseringsapp', need2fa: true }); }
   send(c.res, 200, pk.registrationOptions(c.user, rpFor(c.req)));
@@ -449,14 +450,14 @@ route('POST', '/api/profiles', user, async (c) => {
   const me = get('SELECT * FROM users WHERE id=?', c.user.id), root = householdRoot(me);
   if (!canManage(c, root)) return fail(c.res, 403, 'Bara huvudkontot kan skapa profiler');
   const { name, maxAge, pin, color } = await readJson(c.req);
-  const nm = String(name || '').trim().slice(0, 40);
+  const nm = str(name).trim().slice(0, 40);
   if (!nm) return fail(c.res, 400, 'Namn krävs');
-  if (pin != null && pin !== '' && !/^\d{4,8}$/.test(String(pin))) return fail(c.res, 400, 'PIN ska vara 4–8 siffror');
+  if (pin != null && pin !== '' && !/^\d{4,8}$/.test(strNum(pin))) return fail(c.res, 400, 'PIN ska vara 4–8 siffror');
   if (all('SELECT id FROM users WHERE parent_id=?', root).length >= 10) return fail(c.res, 400, 'Max 10 profiler per hushåll');
   const pass = await hashPw(crypto.randomBytes(24).toString('hex')); // profiler loggar aldrig in med lösenord
   try {
     run('INSERT INTO users(name,pass,is_admin,created,parent_id,pin,max_age,color,remote_allowed) VALUES(?,?,0,?,?,?,?,?,?)', nm, pass, now(), root,
-      pin ? await hashPw(String(pin)) : null, maxAge === '' || maxAge == null ? null : Math.max(0, Math.min(18, parseInt(maxAge) || 0)), color ? String(color).slice(0, 20) : null,
+      pin ? await hashPw(strNum(pin)) : null, maxAge === '' || maxAge == null ? null : Math.max(0, Math.min(18, parseInt(maxAge) || 0)), color ? String(color).slice(0, 20) : null,
       get('SELECT remote_allowed FROM users WHERE id=?', root).remote_allowed);
   } catch { return fail(c.res, 409, 'Namnet är upptaget'); }
   audit('profile_created', { ...ctx(c), detail: nm + (maxAge != null && maxAge !== '' ? ` (max ${maxAge} år)` : '') });
@@ -469,11 +470,14 @@ route('PUT', '/api/profiles/:pid', user, async (c) => {
   if (!canManage(c, root)) return fail(c.res, 403, 'Bara huvudkontot kan ändra profiler');
   const { name, maxAge, pin, color, familyFilter } = await readJson(c.req);
   if (familyFilter !== undefined && familyFilter !== null && familyFilter !== '' && !family.MODES.includes(familyFilter)) return fail(c.res, 400, 'Ogiltigt läge för familjefiltret');
-  if (name && p.id !== root) { try { run('UPDATE users SET name=? WHERE id=?', String(name).trim().slice(0, 40), p.id); } catch { return fail(c.res, 409, 'Namnet är upptaget'); } }
+  if (name && p.id !== root) {
+    const nm = str(name).trim().slice(0, 40);
+    if (!nm) return fail(c.res, 400, 'Namn krävs');
+    try { run('UPDATE users SET name=? WHERE id=?', nm, p.id); } catch { return fail(c.res, 409, 'Namnet är upptaget'); } }
   if (maxAge !== undefined && p.id !== root) run('UPDATE users SET max_age=? WHERE id=?', maxAge === '' || maxAge == null ? null : Math.max(0, Math.min(18, parseInt(maxAge) || 0)), p.id);
   if (pin !== undefined) {
-    if (pin && !/^\d{4,8}$/.test(String(pin))) return fail(c.res, 400, 'PIN ska vara 4–8 siffror');
-    run('UPDATE users SET pin=? WHERE id=?', pin ? await hashPw(String(pin)) : null, p.id);
+    if (pin && !/^\d{4,8}$/.test(strNum(pin))) return fail(c.res, 400, 'PIN ska vara 4–8 siffror');
+    run('UPDATE users SET pin=? WHERE id=?', pin ? await hashPw(strNum(pin)) : null, p.id);
   }
   if (color !== undefined) run('UPDATE users SET color=? WHERE id=?', color ? String(color).slice(0, 20) : null, p.id);
   if (familyFilter !== undefined) family.setMode(p.id, familyFilter || '');
@@ -525,12 +529,12 @@ route('POST', '/api/profiles/switch', user, async (c) => {
     if (t.pin) {
       // Utan PIN (appen frågar först) räknas inte som ett fel
       if (!pin) return send(c.res, 401, { error: 'Fel PIN', needPin: true });
-      if (!await checkPw(String(pin), t.pin)) { noteFail(rip); switchFail(t.id); audit('profile_pin_fail', { ip, user: t }); return send(c.res, 401, { error: 'Fel PIN', needPin: true }); }
+      if (!await checkPw(strNum(pin), t.pin)) { noteFail(rip); switchFail(t.id); audit('profile_pin_fail', { ip, user: t }); return send(c.res, 401, { error: 'Fel PIN', needPin: true }); }
     } else if (needs) {
       // Från en barnprofil till en profil med högre åldersgräns, eller till en administratör, utan PIN: kräv huvudkontots lösenord
       const r = get('SELECT * FROM users WHERE id=?', root);
       if (!password) return send(c.res, 401, { error: 'Ange huvudkontots lösenord', needPassword: true });
-      if (!await checkPw(String(password), r.pass)) { noteFail(rip, isTrusted(c.req) ? null : r.name); switchFail(t.id); return send(c.res, 401, { error: 'Ange huvudkontots lösenord', needPassword: true }); }
+      if (!await checkPw(strNum(password), r.pass)) { noteFail(rip, isTrusted(c.req) ? null : r.name); switchFail(t.id); return send(c.res, 401, { error: 'Ange huvudkontots lösenord', needPassword: true }); }
     }
     if (needs) switchFails.delete(t.id);
   }
