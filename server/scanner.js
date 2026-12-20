@@ -569,6 +569,10 @@ async function scanLibrary(lib) {
           else newEpisodes.push(Number(run(`INSERT INTO items(library_id,kind,parent_id,title,sort_title,season,episode,abs_episode,ep_guess,path,size,mtime,duration,container,vcodec,acodec,width,height,streams,added)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, lib.id, 'episode', showId, title, sortTitle(title), p.season, p.episode, p.absolute ? p.episode : null, guess, f,
             st.size, saveMtime, info.duration, info.container, info.vcodec, info.acodec, info.width, info.height, info.streams, now()).lastInsertRowid));
+          // Omdöpt eller ändrad fil med avsnittstitel i namnet ("Serie - 1x02 - Titel"): titeln ersätter platshållaren
+          // "Avsnitt N" (inte en titel från TMDB, NFO eller administratören)
+          if (k && p.epTitle) run(`UPDATE items SET title=?, sort_title=? WHERE id=? AND title IN (?,?) AND match_locked=0 AND nfo IS NULL`,
+            p.epTitle, sortTitle(p.epTitle), k.id, `Avsnitt ${p.episode}`, `Avsnitt ${k.episode}`);
           // Hämta om seriens metadata så att nya avsnitt får namn (och absolut numrering mappas till säsonger).
           // Även serier som inte hittades förut får ett nytt försök när avsnitt tillkommer.
           run(`UPDATE items SET added=?, meta_done=CASE WHEN meta_done=1 OR (meta_done=2 AND match_locked=0) THEN 0 ELSE meta_done END WHERE id=?`, now(), showId);
