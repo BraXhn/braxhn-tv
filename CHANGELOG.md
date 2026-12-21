@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.5.9 – 2026-12-21
 - **Hela projektet genomtestat med testbottar.** 59 av 61 bekräftade fel är rättade. Viktigast: hemma via domänen,
   tunneln eller reläet blir det nu full kvalitet utan onödig omkodning, och ett barnkonto kan inte längre skapa en
   profil utan åldersgräns.

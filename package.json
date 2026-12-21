@@ -1,6 +1,6 @@
 {
   "name": "braxhn-tv",
-  "version": "1.5.8",
+  "version": "1.5.9",
   "description": "BraXhn TV - fri, självhostad mediaserver (inga prenumerationer, inga externa konton)",
   "type": "module",
   "private": true,
