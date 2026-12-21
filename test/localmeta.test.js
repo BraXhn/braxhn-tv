@@ -300,29 +300,42 @@ test('raderingsskyddet >50 % gäller per mapp', { skip: !hasFfmpeg }, async () =
 test('ändrad NFO och bild läses om (ändringstid); borttagen NFO ger TMDB:s värden igen', { skip: !hasFfmpeg }, async () => {
   const dir = path.join(F1, 'Rear Window (1954)');
   const rw = () => item("path LIKE '%Rear Window (1954).mp4'");
-  const oldSig = JSON.parse(rw().local_img).poster;
-  write(path.join(dir, 'movie.nfo'), MOVIE_NFO.replace('Fönstret mot gården', 'Fönstret mot gården (restaurerad)'));
-  const later = new Date(Date.now() + 5000);
-  fs.utimesSync(path.join(dir, 'movie.nfo'), later, later);
-  pic(path.join(dir, 'poster.png'), '500x750', 'testsrc2');
-  fs.utimesSync(path.join(dir, 'poster.png'), later, later);
-  await scanner.scan(ids.movies);
-  assert.equal(rw().title, 'Fönstret mot gården (restaurerad)');
-  assert.notEqual(JSON.parse(rw().local_img).poster, oldSig, 'ny bild → ny signatur');
-  assert.equal(rw().poster_color, null, 'platshållarfärgen räknas om');
-  // NFO:n tas bort: nästa matchning ger TMDB:s titel
-  fs.rmSync(path.join(dir, 'movie.nfo'));
-  await scanner.scan(ids.movies);
-  assert.equal(rw().nfo, null);
-  assert.equal(rw().title, 'Rear Window');
-  assert.equal(rw().overview, 'Från TMDB');
-  // poster.png bort: den lokala affischen glöms (TMDB har ingen här)
-  fs.rmSync(path.join(dir, 'poster.png'));
-  await scanner.scan(ids.movies);
-  assert.equal(rw().poster, 0);
-  assert.ok(!JSON.parse(rw().local_img || '{}').poster);
-  write(path.join(dir, 'movie.nfo'), MOVIE_NFO);
-  await scanner.scan(ids.movies);
+  const { fillAll } = await import('../server/imgcolor.js');
+  await fillAll();
+  const oldSig = JSON.parse(rw().local_img).poster, oldColor = rw().poster_color;
+  try {
+    write(path.join(dir, 'movie.nfo'), MOVIE_NFO.replace('Fönstret mot gården', 'Fönstret mot gården (restaurerad)'));
+    const later = new Date(Date.now() + 5000);
+    fs.utimesSync(path.join(dir, 'movie.nfo'), later, later);
+    pic(path.join(dir, 'poster.png'), '500x750', 'testsrc2');
+    fs.utimesSync(path.join(dir, 'poster.png'), later, later);
+    await scanner.scan(ids.movies);
+    assert.equal(rw().title, 'Fönstret mot gården (restaurerad)');
+    assert.notEqual(JSON.parse(rw().local_img).poster, oldSig, 'ny bild → ny signatur');
+    // Platshållarfärgen räknas om: forget() nollar den och bakgrundsjobbet (kick) räknar fram den nya –
+    // hur snabbt beror på maskinen, så slutläget kontrolleras och inte det tillfälliga NULL
+    await fillAll();
+    assert.match(rw().poster_color, /^#[0-9a-f]{6}$/);
+    assert.notEqual(rw().poster_color, oldColor, 'platshållarfärgen räknas om');
+    // NFO:n tas bort: nästa matchning ger TMDB:s titel
+    fs.rmSync(path.join(dir, 'movie.nfo'));
+    await scanner.scan(ids.movies);
+    assert.equal(rw().nfo, null);
+    assert.equal(rw().title, 'Rear Window');
+    assert.equal(rw().overview, 'Från TMDB');
+    // poster.png bort: den lokala affischen glöms (TMDB har ingen här)
+    fs.rmSync(path.join(dir, 'poster.png'));
+    await scanner.scan(ids.movies);
+    assert.equal(rw().poster, 0);
+    assert.ok(!JSON.parse(rw().local_img || '{}').poster);
+  } finally {
+    // Samma utgångsläge för nästa test även om något ovan fallerade: ursprungliga NFO:n och ingen lokal affisch
+    fs.rmSync(path.join(dir, 'poster.png'), { force: true });
+    write(path.join(dir, 'movie.nfo'), MOVIE_NFO);
+    const newer = new Date(Date.now() + 10000);
+    fs.utimesSync(path.join(dir, 'movie.nfo'), newer, newer);
+    await scanner.scan(ids.movies);
+  }
   assert.equal(rw().title, 'Fönstret mot gården');
 });
 

@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
@@ -98,4 +99,55 @@ test('ingen top-level await efter första test(): node:test kan då köra after(
 test('testservrarnas portar kommer från helpers/port.js', () => {
   const bad = TESTS.filter(t => /\b(PORT|port)\s*=\s*\d+\s*\+\s*Math\.floor\(Math\.random\(\)/.test(fs.readFileSync(path.join(import.meta.dirname, t), 'utf8')));
   assert.deepEqual(bad, [], 'slumpad port – använd freePort() från ./helpers/port.js');
+});
+
+test('syntaxkontrollen tar med Pi-agentens inställningssida och alla stilmallar', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-syntax-'));
+  try {
+    const put = (f, text) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), text); };
+    const check = () => spawnSync(process.execPath, [path.join(REPO, 'scripts', 'check-syntax.mjs')], { cwd: dir, encoding: 'utf8', timeout: 30000 });
+    put('web/style.css', 'a { color: red }\n');
+    put('apps/pi/agent/setup.js', 'const a = 1;\n');
+    put('apps/pi/agent/setup.css', 'b { color: blue }\n');
+    put('web/vendor/lib.js', 'trasig (');
+    let r = check();
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /Syntax OK \(3 filer\)/, 'vendor räknas inte');
+    put('apps/pi/agent/setup.js', 'function (');
+    put('apps/pi/agent/setup.css', '@media (max-width: 600px) {\n  b { color: blue }\n');
+    r = check();
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /apps\/pi\/agent\/setup\.js/);
+    assert.match(r.stderr, /apps\/pi\/agent\/setup\.css: 1 block stängs aldrig \(det yttersta börjar på rad 1\)/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('tillfälliga mappar tas bort: tmpDir() eller rmSync för varje mkdtempSync i /tmp', () => {
+  // En mapp som skapas med mkdtempSync i os.tmpdir() och som ingen tar bort ligger kvar efter varje körning
+  const bad = [];
+  for (const t of TESTS) {
+    const src = fs.readFileSync(path.join(import.meta.dirname, t), 'utf8');
+    for (const m of src.matchAll(/mkdtempSync\(path\.join\(os\.tmpdir\(\)/g)) {
+      const start = src.lastIndexOf('\n', m.index) + 1, line = src.slice(start, src.indexOf('\n', m.index));
+      const v = src.slice(start, m.index).match(/(?:const|let|var)?\s*([A-Za-z_$][\w$]*)\s*=\s*fs\.$/);
+      if (!v || !new RegExp(`rmSync\\(${v[1].replace(/\$/g, '\\$')}\\b`).test(src)) bad.push(`${t}: ${line.trim()}`);
+    }
+  }
+  assert.deepEqual(bad, [], 'använd tmpDir() från helpers/tmp.js (eller ta bort mappen i after())');
+});
+
+test('helpers/tmp.js: mappen finns under testet och är borta när processen avslutats', () => {
+  const code = `const { tmpDir } = await import(${JSON.stringify(path.join(REPO, 'test', 'helpers', 'tmp.js'))});
+    const fs = await import('node:fs'); const d = tmpDir('bxtv-tmpprov-'); fs.mkdirSync(d + '/a/b', { recursive: true });
+    fs.writeFileSync(d + '/a/b/f', 'x'); console.log(d);`;
+  const run = (env) => spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, ...env }, encoding: 'utf8', timeout: 30000 });
+  let r = run({ BXTV_KEEP_TMP: '' });
+  assert.equal(r.status, 0, r.stderr);
+  const d = r.stdout.trim();
+  assert.match(path.basename(d), /^bxtv-tmpprov-/);
+  assert.equal(fs.existsSync(d), false, 'mappen togs bort vid avslut');
+  r = run({ BXTV_KEEP_TMP: '1' });
+  const kept = r.stdout.trim();
+  try { assert.equal(fs.existsSync(path.join(kept, 'a', 'b', 'f')), true, 'BXTV_KEEP_TMP=1 behåller mappen'); }
+  finally { fs.rmSync(kept, { recursive: true, force: true }); }
 });

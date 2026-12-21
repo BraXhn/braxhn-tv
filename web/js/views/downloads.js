@@ -68,7 +68,7 @@ async function render(who) {
   const head = `<div class="toolbar"><h1>${t('Nedladdat')}</h1><span class="muted">${l.length ? `${l.length} ${l.length === 1 ? t('sparad') : t('sparade')}` : ''}</span>
     ${l.length ? t('<button class="ghost small" id="dlclear">Ta bort allt</button>') : ''}</div>
     ${!me ? `<div class="dlbanner" role="status">${t('<b>Ingen kontakt med servern.</b> Här är det {name} har sparat offline.', { name: esc(who.name) })} <button class="ghost small" id="reconn">${t('Försök ansluta igen')}</button></div>` : ''}
-    <p class="muted small" id="dlspace">${s.quota ? t('Använder {usage} av {quota} i webbläsaren', { usage: fmtSize(s.usage), quota: fmtSize(s.quota) }) : ''}${s.quota && !s.persisted ? t(' · webbläsaren kan rensa nedladdningarna om utrymmet tar slut') : ''}${pend ? ` ${t('· {pend} {v} skickas till servern{v2}', { pend, v: pend === 1 ? 'position' : t('positioner'), v2: offline ? t(' när den svarar') : '' })}` : ''}</p>`;
+    <p class="muted small" id="dlspace">${s.quota ? t('Använder {usage} av {quota} i webbläsaren', { usage: fmtSize(s.usage), quota: fmtSize(s.quota) }) : ''}${s.quota && !s.persisted ? t(' · webbläsaren kan rensa nedladdningarna om utrymmet tar slut') : ''}${pend ? ` ${t('· {pend} {v} skickas till servern{v2}', { pend, v: pend === 1 ? t('position') : t('positioner'), v2: offline ? t(' när den svarar') : '' })}` : ''}</p>`;
   if (!off.supported()) {
     main.innerHTML = head + emptyState({ icon: '⤓', title: t('Inte tillgängligt här'), text: t('Att spara offline kräver att BraXhn TV öppnas via HTTPS (eller på den här datorn).') });
     return;

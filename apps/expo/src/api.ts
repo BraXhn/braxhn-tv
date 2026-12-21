@@ -381,7 +381,8 @@ async function getJson(url: string, timeoutMs: number): Promise<any> {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { headers: { Accept: 'application/json' }, signal: ctl.signal });
+    // X-BraXhn-Home: appens egen rubrik – först då bevisar pingen hemmets publika adress (server/homewan.js)
+    const res = await fetch(url, { headers: { Accept: 'application/json', 'X-BraXhn-Home': '1' }, signal: ctl.signal });
     if (!res.ok) throw new Error(String(res.status));
     return await res.json();
   } finally { clearTimeout(timer); }
@@ -394,7 +395,7 @@ export async function goHomeIfHere(): Promise<boolean> {
   if (!saved || !token || isLocalUrl(saved)) return false;
   let info: LocalInfo | null = null;
   try { info = await api<LocalInfo>('/api/local', { server: saved, timeout: 5000 }); } catch { return session.server !== saved; }
-  const hit = await pickLocal(info, getJson);
+  const hit = await pickLocal(info, getJson, undefined, saved);
   // Servern, profilen eller ett nyare prov kom emellan: låt det gälla
   if (gen !== localGen || saved !== session.saved || token !== session.token) return session.server !== session.saved;
   session.server = hit || saved;

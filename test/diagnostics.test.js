@@ -10,9 +10,10 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { startServer, PW } from './media/server.mjs';
 import { freePort } from './helpers/port.js';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-diag-cfg-'));
-const { maskSupport, safeEnv, tarGz, untarGz } = await import('../server/supportpack.js');
+process.env.CONFIG_DIR = tmpDir('bxtv-diag-cfg-');
+const { maskSupport, safeEnv, tarGz, untarGz, ownHosts } = await import('../server/supportpack.js');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-diag-'));
 const MEDIA = path.join(ROOT, 'media');
 const PORT = await freePort();
@@ -63,6 +64,33 @@ test('miljövariablerna: hemligheter och personliga adresser visas bara som "(sa
   assert.ok(!JSON.stringify(env).includes('tv.example.com'));
 });
 
+test('miljövariablerna: egna domäner, klient-id och mappar följer inte med (names=false)', () => {
+  const raw = { RADARR_URL: 'http://radarr.antonshem.se:7878', SONARR_URL: 'https://sonarr.antonshem.se', LIDARR_URL: 'http://lidarr:8686',
+    READARR_URL: 'http://192.168.1.30:8787/readarr', LOCAL_URL: 'http://tv.lan.antonshem.se:8420,http://192.168.1.5:8420', PUBLIC_URL: 'https://tv.antonshem.se',
+    TRAKT_CLIENT_ID: 'SECRETTRAKTID0003', DONATE_URL_OVERRIDE: 'https://paypal.me/antonsecret', S3_PREFIX: 'antonshem/', OFFSITE_DIR: '/mnt/remotes/antonsnas/backup',
+    SHRINK_TRASH_DIR: '/mnt/user/HemligPapperskorg', PRESTART_DIR: '/mnt/cache/antonprestart', ARR_PATH_MAP: '/tv=/media/HemligaSerier',
+    VAAPI_DEVICE: '/dev/dri/renderD128', DVR_DIR: '/recordings', TZ: 'Europe/Stockholm' };
+  const hosts = ownHosts(Object.entries(raw).filter(([k]) => /_URL$/.test(k)).map(([, v]) => v));
+  assert.deepEqual(hosts, ['antonshem.se'], 'IP-adresser och containernamn är inga egna domäner');
+  const env = safeEnv(raw, null, { names: false, hosts }), txt = JSON.stringify(env);
+  for (const bad of ['antonshem', 'SECRETTRAKTID0003', 'antonsecret', 'antonsnas', 'HemligPapperskorg', 'antonprestart', 'HemligaSerier', '192.168.1.']) assert.ok(!txt.includes(bad), `${bad} syns: ${txt}`);
+  assert.equal(env.RADARR_URL, 'http://<värd>:7878'); assert.equal(env.SONARR_URL, 'https://<värd>');
+  assert.equal(env.LIDARR_URL, 'http://lidarr:8686'); assert.equal(env.READARR_URL, 'http://<lan-ip>:8787/…');
+  assert.equal(env.LOCAL_URL, 'http://<värd>:8420,http://<lan-ip>:8420');
+  for (const k of ['PUBLIC_URL', 'TRAKT_CLIENT_ID', 'DONATE_URL_OVERRIDE', 'S3_PREFIX']) assert.equal(env[k], '(satt)', k);
+  assert.equal(env.OFFSITE_DIR, '/mnt/…'); assert.equal(env.ARR_PATH_MAP, '/tv=/media/…');
+  // Det som behövs för felsökningen finns kvar
+  assert.equal(env.VAAPI_DEVICE, '/dev/dri/renderD128'); assert.equal(env.DVR_DIR, '/recordings'); assert.equal(env.TZ, 'Europe/Stockholm');
+  // Med fil- och mappnamn (valt): mapparna syns, men aldrig domänen
+  const withNames = safeEnv(raw, null, { names: true, hosts });
+  assert.equal(withNames.OFFSITE_DIR, '/mnt/remotes/antonsnas/backup');
+  assert.ok(!JSON.stringify(withNames).includes('antonshem'));
+  // Domänen maskeras också i loggen (stackrader från webbappen), med underdomäner – men inte andra domäner
+  const log = maskSupport('TypeError at https://tv.antonshem.se/js/app.js:12:5 (sonarr.antonshem.se) och api.example.org, notantonshem.se', { names: true, hosts });
+  assert.ok(!/(^|[^t])antonshem\.se/.test(log.replace('notantonshem.se', '')), log);
+  assert.match(log, /https:\/\/<värd>\/js\/app\.js:12:5/); assert.match(log, /api\.example\.org/); assert.match(log, /notantonshem\.se/);
+});
+
 test('tar.gz utan beroenden: läses tillbaka och av systemets tar', () => {
   const files = [{ name: 'p/README.txt', text: 'hej\n' }, { name: 'p/log.txt', text: 'å'.repeat(700) }, { name: 'p/tom.json', text: '' }];
   const buf = tarGz(files, 1700000000);
@@ -83,7 +111,8 @@ test('tar.gz utan beroenden: läses tillbaka och av systemets tar', () => {
 let srv;
 before(async () => {
   fs.mkdirSync(path.join(MEDIA, 'Hemliga filmer'), { recursive: true });
-  srv = await startServer({ root: ROOT, media: MEDIA, port: PORT, env: { TMDB_API_KEY: 'k-abc123secretvalue', WATCH_FILES: '0', BACKUP_PASSPHRASE: 'MinLösenfras', HWACCEL: 'none' } });
+  srv = await startServer({ root: ROOT, media: MEDIA, port: PORT, env: { TMDB_API_KEY: 'k-abc123secretvalue', WATCH_FILES: '0', BACKUP_PASSPHRASE: 'MinLösenfras', HWACCEL: 'none',
+    SONARR_URL: 'https://sonarr.hemligdoman.se', TRAKT_CLIENT_ID: 'TraktKlientId77', OFFSITE_DIR: '/mnt/HemligNas/backup' } });
 });
 after(async () => { await srv?.stop(); fs.rmSync(ROOT, { recursive: true, force: true }); });
 
@@ -94,6 +123,7 @@ test('servern: förhandsvisningen är exakt arkivet, och inget hemligt ur loggen
   assert.equal(r.status, 200, JSON.stringify(r.data));
   // Loggrader med hemligheter, som om de kommit från webbappen eller servern själv
   for (const line of LOG.replaceAll('/media/', MEDIA + '/').split('\n')) assert.equal((await srv.req('/api/clientlog', { method: 'POST', body: { msg: line, where: 'test' } })).status, 200);
+  assert.equal((await srv.req('/api/clientlog', { method: 'POST', body: { msg: 'TypeError at https://tv.hemligdoman.se/js/app.js:3:7', where: 'test' } })).status, 200);
   const cookie = /kt=([^;]+)/.exec((await srv.req('/api/login', { method: 'POST', body: { name: 'admin', password: PW } })).headers.get('set-cookie'))[1];
 
   r = await srv.req('/api/admin/health/diagnostics', { method: 'POST', body: {} });
@@ -105,7 +135,7 @@ test('servern: förhandsvisningen är exakt arkivet, och inget hemligt ur loggen
   for (const f of ['README.txt', 'system.json', 'environment.json', 'hardware.json', 'database.json', 'libraries.json', 'settings.json', 'jobs.json', 'log.txt']) assert.ok(names.includes(f), f);
   const by = Object.fromEntries(p.files.map(f => [f.name, f.text]));
   const all = p.files.map(f => f.text).join('\n');
-  for (const bad of [...SECRETS, PW, cookie, 'k-abc123secretvalue', 'Hemliga filmer', 'Hemliga Familjefilmen']) assert.ok(!all.includes(bad), `${bad} syns i paketet`);
+  for (const bad of [...SECRETS, PW, cookie, 'k-abc123secretvalue', 'Hemliga filmer', 'Hemliga Familjefilmen', 'hemligdoman', 'TraktKlientId77', 'HemligNas']) assert.ok(!all.includes(bad), `${bad} syns i paketet`);
   // Innehållet: version, databasens migreringsversion och storlek, bibliotekens antal utan namn, miljön utan hemligheter
   const sys = JSON.parse(by['system.json']), dbi = JSON.parse(by['database.json']), libs = JSON.parse(by['libraries.json']), env = JSON.parse(by['environment.json']);
   assert.equal(sys.braxhnTv, JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', 'package.json'), 'utf8')).version);

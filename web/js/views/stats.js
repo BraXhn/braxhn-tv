@@ -40,6 +40,7 @@ views.stats = async () => {
       <input id="bkkeep" aria-label="${t('Antal kopior att behålla')}" type="number" min="1" max="365" value="${B.keep}" style="width:90px"> <span class="muted small">${t('kopior')}</span>
       <button class="ghost small" id="bksave">${t('Spara')}</button><button class="primary small" id="bknow">${t('Säkerhetskopiera nu')}</button></div>
     <table>${B.files.map(f => `<tr><td>${esc(f.name)}</td><td class="muted small">${fmtDate(f.mtime)}</td><td class="muted small">${(f.size / 1e6).toFixed(1)} MB</td><td class="r">${t('<a class="btn small" href="/api/backups/{name}">Ladda ner</a>', { name: encodeURIComponent(f.name) })} <button class="ghost small" data-rlocal="${esc(f.name)}">${t('Återställ')}</button></td></tr>`).join('') || t('<tr><td class="muted">Inga kopior ännu.</td></tr>')}</table>
+    ${OF.restoreFailed ? `<p class="warn-badge" style="display:inline-block;margin-top:10px">${t('Återställningen {date} gjordes inte: säkerhetskopian var trasig eller ofullständig, så databasen är oförändrad. Välj en annan kopia.', { date: fmtDate(OF.restoreFailed.at) })}</p> <button class="ghost small" id="rfhide">${t('Dölj')}</button>` : ''}
     ${OF.restorePending ? `<p class="warn-badge" style="display:inline-block;margin-top:10px">${t('En återställning väntar – starta om containern i Unraid för att använda den.')}</p> <button class="ghost small" id="rcancel">${t('Avbryt återställningen')}</button>` : ''}
   </div>
   <div class="panel"><h2>${t('Extern säkerhetskopia {v}', { v: OF.kind !== 'none' ? (OF.state.error ? t('<span class="warn-badge">Fel</span>') : OF.state.last ? '<span class="ok-badge">OK</span>' : '') : '' })}</h2>
@@ -76,6 +77,7 @@ views.stats = async () => {
   };
   $$('[data-rlocal]').forEach(b => b.onclick = () => restore({ local: b.dataset.rlocal }, b.dataset.rlocal));
   if ($('#rcancel')) $('#rcancel').onclick = act(async () => { await api('/restore', { method: 'DELETE' }); route(); });
+  if ($('#rfhide')) $('#rfhide').onclick = act(async () => { await api('/restore', { method: 'DELETE' }); route(); });
   if (OF.kind !== 'none') api('/offsite/list').then(list => {
     if (!$('#oflist')) return;
     $('#oflist').innerHTML = list.length ? `<table>${list.map(f => `<tr><td>${esc(f.name)}</td><td class="muted small">${fmtDate(f.mtime)}</td><td class="muted small">${(f.size / 1e6).toFixed(1)} MB</td><td class="r"><button class="ghost small" data-rremote="${esc(f.name)}">${t('Återställ')}</button></td></tr>`).join('')}</table>` : t('<p class="muted small">Inga externa kopior ännu.</p>');

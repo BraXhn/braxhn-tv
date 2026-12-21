@@ -122,6 +122,8 @@ sealed partial class MainForm : Form
         core.WebMessageReceived += OnMessage;
         core.NavigationStarting += OnNavigationStarting;
         core.NavigationCompleted += OnNavigationCompleted;
+        core.SourceChanged += OnSourceChangedHome;      // inloggningen klar: hemadressen (MainForm.Hemma.cs)
+        core.WebResourceRequested += OnHomeRequest;     // spärrad hemadress efter nätbyte (MainForm.Hemma.cs)
         core.NewWindowRequested += OnNewWindow;
         core.DownloadStarting += OnDownload;
         core.ContainsFullScreenElementChanged += (_, _) => SetFullScreen(core.ContainsFullScreenElement);
@@ -139,6 +141,7 @@ sealed partial class MainForm : Form
     {
         current = sv;
         homeOrigin = null; homeTried = DateTime.MinValue; // hemadressen provas igen när sidan laddats
+        ResumeHome();
         cfg.LastServer = sv.Id;
         cfg.Save();
         var core = await EnsureWeb(sv.Id);

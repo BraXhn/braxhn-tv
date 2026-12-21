@@ -50,3 +50,11 @@ test('README: länkar mellan språken, integritet och GitHub-filerna för en int
   // Lokala länkar i README.en.md pekar på filer som finns
   for (const m of en.matchAll(/\]\(((?!https?:|#)[^)]+)\)/g)) assert.ok(fs.existsSync(path.join(REPO, m[1].split('#')[0])), `README.en.md länkar till ${m[1]}`);
 });
+
+test('reläets README beskriver rättning av metadata som koden gör (2FA bara när ägaren valt det)', () => {
+  const r = read('relay/README.md');
+  assert.doesNotMatch(r, /rättning av metadata kräver tvåstegsverifiering,/, 'standard är curate_require_2fa=0');
+  assert.match(r, /CURATE_REQUIRE_2FA/);
+  assert.match(read('server/http/router.js'), /CURATE_REQUIRE_2FA \|\| '0'/);
+  for (const f of ['README.md', 'README.en.md']) for (const v of ['CURATE_ANYWHERE', 'CURATE_REQUIRE_2FA']) assert.match(read(f), new RegExp('\\| `' + v + '`'), `${f}: ${v}`);
+});

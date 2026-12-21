@@ -65,11 +65,14 @@ export function heicSupported() {
 const ffmpegVersion = async () => { try { return /ffmpeg version (\S+)/.exec((await pexec('ffmpeg', ['-hide_banner', '-version'], { timeout: 10000 })).stdout)?.[1] || '?'; } catch { return '?'; } };
 
 // ---------- skanning ----------
+/** Bildens uppgifter, eller { bad } när filen inte gick att läsa (bad: 'read') eller inte är en bild (bad: 'format':
+ *  fel innehåll, t.ex. en textfil eller en avbruten kopiering som heter .jpg) */
 async function imageRecord(f, st) {
-  let info = { format: null, width: null, height: null, orientation: 1, exif: {} };
-  try { info = await readImageInfo(f); } catch (e) { console.warn('[foton] kunde inte läsa', f, e.message); }
+  let info;
+  try { info = await readImageInfo(f); } catch (e) { console.warn('[foton] kunde inte läsa', f, e.message); return { bad: 'read' }; }
+  if (!info.format) return { bad: 'format' };
   const x = info.exif;
-  return { kind: 'image', format: info.format || ext(f).slice(1), taken: x.date ?? fileTime(st), width: info.width, height: info.height,
+  return { kind: 'image', format: info.format, taken: x.date ?? fileTime(st), width: info.width, height: info.height,
     orientation: info.orientation || 1, duration: null, make: x.make ?? null, model: x.model ?? null, lens: x.lens ?? null,
     fnumber: x.fnumber ?? null, exposure: x.exposure ?? null, iso: x.iso ?? null, focal: x.focal ?? null, focal35: x.focal35 ?? null,
     lat: x.lat ?? null, lon: x.lon ?? null, alt: x.alt ?? null };
@@ -121,10 +124,11 @@ export async function scanPhotos(lib, status = {}) {
   status.phase = 'Söker foton'; status.done = 0; status.total = 0;
   const roots = rootsOf(lib);
   const list = await listRoots(roots, isPhotoFile, (n) => SKIP_DIR.test(n));
-  const res = { found: 0, changed: 0, removed: 0, skippedHeic: 0 };
+  const res = { found: 0, changed: 0, removed: 0, skippedHeic: 0, notImages: 0 };
+  const notImages = [];
   for (const w of listWarnings(lib.name, list)) scanWarning(w);
   if (!list.rootOk) { scanWarning(`${lib.name}: biblioteksmappen går inte att läsa – inga foton tas bort (är disken/NAS:en monterad?)`); return res; }
-  const known = new Map(all('SELECT id, path, size, mtime, kind, item_id FROM photos WHERE library_id=?', lib.id).map(r => [r.path, r]));
+  const known = new Map(all('SELECT id, path, size, mtime, kind, width, item_id FROM photos WHERE library_id=?', lib.id).map(r => [r.path, r]));
   const seen = new Set();
   let files = list.files;
   if (!(await heicSupported())) {
@@ -152,13 +156,25 @@ export async function scanPhotos(lib, status = {}) {
       if (pending.length >= 200 || Date.now() - flushed > 2000) flush();
       let st; try { st = await fs.promises.stat(f); } catch { continue; }
       const k = known.get(f);
-      if (k && k.size === st.size && k.mtime === Math.floor(st.mtimeMs / 1000)) continue;
+      // (en bild utan storlek läses om – billigt, bara filens början – så att en trasig fil från en äldre version rensas)
+      const same = !!k && k.size === st.size && k.mtime === Math.floor(st.mtimeMs / 1000);
+      if (same && (k.kind !== 'image' || k.width != null)) continue;
       const rec = VIDEO_EXT.has(ext(f)) ? await videoRecord(f, st) : await imageRecord(f, st);
+      // Läsfel (disken vaknar, NAS:en tappades): en inläst bild behålls som den är, en ny försöks igen nästa skanning.
+      // Ingen bild alls (textfil, trasig kopiering): räknas inte som foto – en tidigare inläst rad tas bort som försvunnen.
+      if (rec.bad === 'read') continue;
+      if (rec.bad === 'format') { seen.delete(f); notImages.push(f); continue; }
+      // En oförändrad bild vars storlek fortfarande inte går att läsa sparas inte om (annars görs miniatyren om varje skanning)
+      if (same && rec.width == null) continue;
       res.changed++;
       pending.push(() => save(lib, f, st, rec, k, roots));
       if (k) dropVariants(f);
     }
   } finally { flush(); }
+  res.notImages = notImages.length;
+  if (notImages.length) scanWarning(notImages.length === 1
+    ? `${lib.name}: 1 fil är ingen bild som går att visa och hoppas över (${notImages[0]}) – ta bort den eller ersätt den med originalet`
+    : `${lib.name}: ${notImages.length} filer är inga bilder som går att visa och hoppas över (t.ex. ${notImages[0]}) – ta bort dem eller ersätt dem med originalen`);
   const missing = removable({ name: lib.name, list, rows: [...known.values()], seen, found: files,
     allowMass: getSetting('scan_allow_mass_delete', '0') === '1', warn: scanWarning });
   if (missing.length) {

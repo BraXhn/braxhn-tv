@@ -201,3 +201,56 @@ test('servern startas om mitt i en inspelning: den fortsätter efter omstarten o
   assert.match(r.error || '', /avbruten/i);
   assert.match(sent.filter(x => x.event === 'dvr').pop()?.title || '', /Inspelningen blev avbruten \d+ min/);
 });
+
+// Två kanaler på samma källa med en tuner: en som fungerar och en trasig (404)
+function sharedTuner() {
+  const tid = Number(run("INSERT INTO tuners(kind,name,url,tuner_count) VALUES('m3u',?,?,1)", 'Delad ' + (++tunerN), `${base}/list${tunerN}.m3u`).lastInsertRowid);
+  const ok = Number(run('INSERT INTO channels(tuner_id,name,stream_url) VALUES(?,?,?)', tid, 'Hel ' + tunerN, `${base}/ch-hel${tunerN}`).lastInsertRowid);
+  const bad = Number(run('INSERT INTO channels(tuner_id,name,stream_url) VALUES(?,?,?)', tid, 'Trasig ' + tunerN, `${base}/trasig${tunerN}`).lastInsertRowid);
+  return { ok, bad };
+}
+
+test('efter en omstart får inspelningen som pågick tunern före en schemalagd som väntade på den', { skip: !hasFfmpeg, timeout: 60000 }, async () => {
+  const { ok, bad } = sharedTuner(), t0 = now();
+  // Som efter en omstart: A spelade in (ingen ffmpeg nu), C var planerad som missad och väntade på tunern
+  const ins = (ch, title, status, error) => Number(run('INSERT INTO recordings(channel_id,channel_name,title,start,stop,priority,status,error,created) VALUES(?,?,?,?,?,0,?,?,?)',
+    ch, title, title, t0 - 5, t0 + 20, status, error, t0).lastInsertRowid);
+  const a = ins(ok, 'Pågick', 'recording', 'Fortsätter efter omstart');
+  const c = ins(bad, 'Väntade', 'scheduled', 'Väntar på ledig tuner');
+  let ra, rc;
+  for (let i = 0; i < 40; i++) { await sleep(250); ra = get('SELECT * FROM recordings WHERE id=?', a); if (ra.status === 'recording' && ra.file) break; }
+  await sleep(2000);
+  ra = get('SELECT * FROM recordings WHERE id=?', a); rc = get('SELECT * FROM recordings WHERE id=?', c);
+  assert.equal(ra.status, 'recording'); assert.ok(ra.file, 'A fortsätter med tunern');
+  assert.notEqual(ra.error, 'Väntar på ledig tuner', ra.error || '');
+  assert.equal(rc.status, 'scheduled'); assert.equal(rc.error, 'Väntar på ledig tuner', 'C väntar fortfarande');
+  dvr.removeRecording(a); dvr.removeRecording(c);
+});
+
+test('en trasig kanal släpper tunern mellan försöken, och felet säger varför (inte "tom fil")', { skip: !hasFfmpeg, timeout: 120000 }, async () => {
+  setSetting('notify_kind', 'webhook'); setSetting('notify_url', base + '/hook'); setSetting('notify_events', 'dvr');
+  const { ok, bad } = sharedTuner();
+  const b = dvr.scheduleManual({ channelId: bad, start: now() - 2, stop: now() + 22, title: 'Trasigt program', format: 'ts' }, { id: 1 });
+  const d = dvr.scheduleManual({ channelId: ok, start: now() - 1, stop: now() + 12, title: 'Helt program', format: 'ts' }, { id: 1 });
+  let rd;
+  for (let i = 0; i < 60; i++) { await sleep(250); rd = get('SELECT * FROM recordings WHERE id=?', d); if (rd.status === 'recording' && rd.file) break; }
+  assert.equal(rd.status, 'recording', 'den fungerande kanalen fick tunern: ' + (rd.error || ''));
+  let rb;
+  for (let i = 0; i < 90; i++) { await sleep(1000); rb = get('SELECT * FROM recordings WHERE id=?', b); if (['done', 'failed'].includes(rb.status)) break; }
+  assert.equal(rb.status, 'failed');
+  assert.match(rb.error || '', /finns inte hos leverantören \(404\)/, rb.error || '');
+  const n = notify.sent.filter(x => x.event === 'dvr' && /Trasigt program/.test(x.message)).pop();
+  assert.ok(n, 'notis om den trasiga');
+  assert.doesNotMatch(n.message, /tom fil|Avbröts av omstart/); assert.match(n.message, /404/);
+  for (let i = 0; i < 60; i++) { rd = get('SELECT * FROM recordings WHERE id=?', d); if (['done', 'failed'].includes(rd.status)) break; await sleep(1000); }
+  assert.equal(rd.status, 'done', rd.error || '');
+  dvr.removeRecording(b); dvr.removeRecording(d);
+  setSetting('notify_kind', 'none');
+});
+
+test('strömfelet ur radens error används när inget kom med', () => {
+  assert.equal(dvr.streamErrOf('Strömmen bröts – försöker igen (Kanalen finns inte hos leverantören (404). Uppdatera kanallistan eller kontrollera adressen.)'),
+    'Kanalen finns inte hos leverantören (404). Uppdatera kanallistan eller kontrollera adressen.');
+  assert.equal(dvr.streamErrOf('Väntar på ledig tuner'), null);
+  assert.equal(dvr.streamErrOf(null), null);
+});

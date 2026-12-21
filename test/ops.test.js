@@ -315,6 +315,32 @@ test('dlna: Browse av bibliotek, serier → säsonger → avsnitt, metadata och 
   assert.equal(dlna.maxAge(), null, 'standard: som huvudkontot (ingen gräns)');
 });
 
+test('dlna: fotobibliotekets videoklipp nås inte, och serier med samma namn får året', async () => {
+  // Fotobibliotekets klipp är items (kind 'movie') – de får inte ges ut genom att man provar id i tur och ordning
+  const clipPath = path.join(MEDIA, 'Foton', 'VID_0001.mp4');
+  touch(clipPath);
+  run("INSERT INTO libraries(id,name,type,path) VALUES(3,'Foton','photo',?)", path.join(MEDIA, 'Foton'));
+  const clip = item({ lib: 3, kind: 'movie', title: 'VID_0001', path: clipPath, duration: 5 });
+  const r = browse(`I${clip}`, 'BrowseMetadata');
+  assert.equal(r.status, 500); assert.match(r.body, /<errorCode>701<\/errorCode>/);
+  const res = { headers: {}, statusCode: 0, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, writeHead(c, h) { this.statusCode = c; Object.assign(this.headers, h || {}); }, end() { this.done = true; }, write() { return true; }, on() {}, once() {}, emit() {} };
+  setSetting('dlna_enabled', '1');
+  try {
+    await dlna.handle({ method: 'GET', headers: { host: '127.0.0.1:8420' }, socket: {} }, res, new URL(`http://127.0.0.1:8420/dlna/media/${clip}.mp4`), { trusted: true });
+    assert.equal(res.statusCode, 404, 'klippet strömmas inte');
+  } finally { setSetting('dlna_enabled', '0'); }
+  assert.ok(!result(browse('0')).includes('Foton'), 'fotobiblioteket visas inte');
+  run('DELETE FROM items WHERE id=?', clip); run('DELETE FROM libraries WHERE id=3');
+  // Två serier som heter likadant: året skiljer dem åt; en serie utan namne behåller sitt namn
+  const bron2 = item({ lib: 2, kind: 'show', title: 'Bron', year: 2020 });
+  const e2 = item({ lib: 2, kind: 'episode', title: 'Avsnitt 1', parent: bron2, season: 1, episode: 1, path: path.join(TV, 'Bron 2020', 'Bron S01E01.mkv'), duration: 3600 });
+  const d = result(browse('L2'));
+  assert.match(d, new RegExp(`<container id="S${bron}"[^>]*><dc:title>Bron \\(2011\\)</dc:title>`));
+  assert.match(d, new RegExp(`<container id="S${bron2}"[^>]*><dc:title>Bron \\(2020\\)</dc:title>`));
+  run('DELETE FROM items WHERE id IN (?,?)', e2, bron2);
+  assert.match(result(browse('L2')), /<dc:title>Bron<\/dc:title>/);
+});
+
 test('dlna: enhetsbeskrivning, tjänstebeskrivningar och SSDP-meddelanden', () => {
   setSetting('dlna_name', 'Vardagsrum <TV> & co');
   const desc = dlna.description();
@@ -337,6 +363,23 @@ test('dlna: enhetsbeskrivning, tjänstebeskrivningar och SSDP-meddelanden', () =
 
 // ---------- HTTP: skydd mot obehöriga ----------
 const B = `http://127.0.0.1:${PORT}`;
+test('metrics: en METRICS_TOKEN som aldrig kan matcha räknas inte som påslagen och förklaras', () => {
+  assert.equal(metrics.envProblem('kort123'), 'short');
+  assert.equal(metrics.envProblem('med mellanslag 123'), 'space');
+  assert.equal(metrics.envProblem('x'.repeat(513)), 'long');
+  assert.equal(metrics.envProblem('lagom-lång-token'), null);
+  assert.equal(metrics.envProblem(''), null);
+  process.env.METRICS_TOKEN = 'kort123';
+  try {
+    assert.equal(metrics.fromEnv(), false);
+    assert.equal(metrics.enabled(), false, '/metrics är inte påslaget med en token som aldrig fungerar');
+    assert.equal(metrics.checkToken('Bearer kort123'), false);
+    assert.match(metrics.ENV_TEXT.short[0], /kortare än 8 tecken/);
+  } finally { delete process.env.METRICS_TOKEN; }
+  process.env.METRICS_TOKEN = 'lagom-lång-token';
+  try { assert.ok(metrics.fromEnv() && metrics.checkToken('Bearer lagom-lång-token')); } finally { delete process.env.METRICS_TOKEN; }
+});
+
 test('http: /metrics kräver token, DLNA och driftsidan bara från hemnätet', async () => {
   const cfg = path.join(ROOT, 'srv');
   const srv = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', 'server/index.js'], {
@@ -398,5 +441,19 @@ test('http: /metrics kräver token, DLNA och driftsidan bara från hemnätet', a
     assert.ok(no2fa && /gast/.test(no2fa.detail), JSON.stringify(no2fa));
     assert.doesNotMatch(no2fa.detail, /Barnet/);
     assert.ok('disk' in (await req('/api/stats')).json);
+    // Inställningar: ett felskrivet skanningsintervall eller språk ger 400 och ändrar ingenting (stänger inte av skanningen)
+    assert.equal((await req('/api/settings', { method: 'PUT', body: { scanInterval: 45, language: 'en-US' } })).status, 200);
+    for (const v of [-5, 'abc', 99999999, 1.5, '']) {
+      const r = await req('/api/settings', { method: 'PUT', body: { scanInterval: v, tmdbKey: 'ska-inte-sparas' } });
+      assert.equal(r.status, 400, String(v)); assert.match(r.json.error, /minuter/);
+    }
+    const bad = await req('/api/settings', { method: 'PUT', body: { language: 'xx-YY' } });
+    assert.equal(bad.status, 400); assert.match(bad.json.error, /språken/);
+    let S = (await req('/api/settings')).json;
+    assert.equal(S.scanInterval, 45); assert.equal(S.language, 'en-US');
+    assert.equal((await req('/api/settings', { method: 'PUT', body: { scanInterval: '0' } })).status, 200, '0 = av');
+    assert.equal((await req('/api/settings', { method: 'PUT', body: { scanInterval: 10080 } })).status, 200);
+    S = (await req('/api/settings')).json;
+    assert.equal(S.scanInterval, 10080);
   } finally { srv.kill(); await new Promise(r => srv.once('exit', r)); }
 });

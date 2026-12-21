@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Microsoft.Web.WebView2.Core;
 
 namespace BraXhnTV;
 
@@ -12,13 +13,18 @@ namespace BraXhnTV;
 /// hemnätet öppnar appen därför serverns hemadress: samma inloggning (en engångskod från /api/local/handoff) och samma
 /// sida, men förfrågningarna kommer från hemnätet, så filmerna spelas orörda (i den inbyggda spelaren när den kan).
 ///
-/// När: efter att serverns sida laddats på den sparade adressen (start, inloggning, Ladda om), när fönstret aktiveras
-/// och när nätet ändras – men aldrig medan något spelas. Hemadressen kontrolleras igen när fönstret aktiveras och när
-/// nätet ändras; svarar den inte, eller inte med rätt bevis, går appen tillbaka till den sparade adressen och samma sida.
+/// När: efter att serverns sida laddats på den sparade adressen (start, Ladda om), direkt efter inloggningen i webbvyn
+/// (som inte laddar om sidan: SourceChanged från #/login), när fönstret aktiveras och när nätet ändras – men aldrig
+/// medan något spelas. Hemadressen kontrolleras igen när fönstret aktiveras och när nätet ändras; svarar den inte, eller
+/// inte med rätt bevis, går appen tillbaka till den sparade adressen och samma sida. Engångskoden tar med sidan man var
+/// på (#/login/home/&lt;kod&gt;/&lt;sida&gt;, webbens homeLogin), och är man redan inloggad på hemadressen med samma profil
+/// (GET /api/status) öppnas samma sida där direkt.
 ///
 /// SÄKERHET: hemadressen är oftast http. Inloggningen (kakan för den sparade adressen) skickas bara till den sparade
 /// adressen. Pingen till hemadressen görs utan kakor och utan omdirigeringar; först när den svarat med serverns id och
-/// rätt bevis öppnas den, och då med en engångskod som bara gäller på hemnätet i två minuter.
+/// rätt bevis öppnas den, och då med en engångskod som bara gäller på hemnätet i två minuter. När nätet ändras slutar
+/// hemadressen gälla direkt: webbvyns förfrågningar dit stoppas (WebResourceRequested, så att kakan inte når en annan
+/// maskin med samma IP på det nya nätet) tills den bevisat sig igen med ett nytt prov – annars tillbaka till den sparade.
 /// </summary>
 sealed partial class MainForm
 {
@@ -27,6 +33,9 @@ sealed partial class MainForm
     DateTime homeTried, homeLost, homeVerified;
     bool homeWatching;
     System.Windows.Forms.Timer? homeNetTimer;
+    string? homeBlocked;           // hemadressen vars förfrågningar stoppas tills den bevisats på det nya nätet
+    string? homePrevSource;        // webbvyns förra adress (för att se när inloggningen är klar)
+    int homeNetGen;                // räknas upp när nätet ändras: ett prov från det förra nätet gäller inte
 
     /// <summary>Hör adressen till servern som är öppen (den sparade adressen eller hemadressen)?</summary>
     bool IsServerUri(string? uri) => current != null && uri != null
@@ -41,6 +50,8 @@ sealed partial class MainForm
     {
         var http = new HttpClient(new HttpClientHandler { UseCookies = false, AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMilliseconds(ms) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("BraXhnTV-Windows/" + AppInfo.Version);
+        // Appens egen rubrik: först då bevisar pingen hemmets publika adress (server/homewan.js, full kvalitet via domänen)
+        http.DefaultRequestHeaders.Add("X-BraXhn-Home", "1");
         return http;
     }
 
@@ -114,8 +125,54 @@ sealed partial class MainForm
         homeWatching = true;
         // Nätet ändras (annat wifi, kabeln ur, VPN): kontrollera hemadressen en stund senare (flera händelser i rad)
         homeNetTimer = new System.Windows.Forms.Timer { Interval = 3000 };
-        homeNetTimer.Tick += (_, _) => { homeNetTimer.Stop(); homeTried = homeVerified = DateTime.MinValue; _ = HomeCheckAsync("nätet ändrades"); };
-        NetworkChange.NetworkAddressChanged += (_, _) => { if (!IsDisposed) BeginInvoke(() => { homeNetTimer.Stop(); homeNetTimer.Start(); }); };
+        homeNetTimer.Tick += (_, _) =>
+        {
+            homeNetTimer.Stop();
+            if (homeBusy) { homeNetTimer.Start(); return; } // ett prov pågår (från det gamla nätet): försök igen strax
+            homeTried = homeVerified = DateTime.MinValue;
+            _ = HomeCheckAsync("nätet ändrades");
+        };
+        // Hemadressen slutar gälla direkt (inte först när provet är klart) – se SÄKERHET överst
+        NetworkChange.NetworkAddressChanged += (_, _) => { if (!IsDisposed) BeginInvoke(() => { homeNetGen++; SuspendHome(); homeNetTimer.Stop(); homeNetTimer.Start(); }); };
+    }
+
+    /// <summary>Nätet ändrades: stoppa webbvyns förfrågningar till hemadressen tills den bevisat sig igen</summary>
+    void SuspendHome()
+    {
+        var core = web?.CoreWebView2;
+        if (homeOrigin == null || homeBlocked != null || core == null) return;
+        homeBlocked = homeOrigin;
+        serverHttp?.Dispose(); serverHttp = null; // spelarradens anrop med hemadressens kaka
+        try { core.AddWebResourceRequestedFilter(homeBlocked + "/*", CoreWebView2WebResourceContext.All); }
+        catch (Exception ex) { Logg.Write("hemma: kunde inte stoppa hemadressen – " + ex.GetType().Name); }
+    }
+
+    /// <summary>Hemadressen bevisad igen eller lämnad: släpp spärren</summary>
+    void ResumeHome()
+    {
+        var o = homeBlocked;
+        if (o == null) return;
+        homeBlocked = null;
+        try { web?.CoreWebView2?.RemoveWebResourceRequestedFilter(o + "/*", CoreWebView2WebResourceContext.All); } catch { }
+    }
+
+    /// <summary>Förfrågan till en spärrad hemadress besvaras här (503) och skickas aldrig ut på nätet</summary>
+    void OnHomeRequest(object? sender, CoreWebView2WebResourceRequestedEventArgs e)
+    {
+        var core = web?.CoreWebView2;
+        if (homeBlocked is not string o || core == null || !Address.SameOrigin(e.Request.Uri, o)) return;
+        e.Response = core.Environment.CreateWebResourceResponse(null, 503, "Service Unavailable", "Cache-Control: no-store");
+    }
+
+    /// <summary>Webbvyns adress ändrades (även bara ankaret): efter inloggningen provas hemadressen direkt</summary>
+    void OnSourceChangedHome(object? sender, CoreWebView2SourceChangedEventArgs e)
+    {
+        var src = web?.CoreWebView2?.Source;
+        var before = homePrevSource;
+        homePrevSource = src;
+        if (homeOrigin != null || current == null || !IsServerUri(src) || !HomePick.LeftLogin(before, src)) return;
+        homeTried = DateTime.MinValue; // förra försöket kan ha gjorts utan inloggning
+        _ = HomeCheckAsync("inloggning");
     }
 
     /// <summary>
@@ -143,7 +200,10 @@ sealed partial class MainForm
         if (!cfg.HomeAddress || HomePick.IsLocalUrl(sv.Url)) return;
         var now = DateTime.UtcNow;
         if (now - homeTried < TimeSpan.FromSeconds(20) || now - homeLost < TimeSpan.FromMinutes(1)) return;
+        // Inte inloggad än (inga kakor): inget prov och ingen spärr – inloggningen provar igen (OnSourceChangedHome)
+        if (await CookiesFor(sv.Url) == null) return;
         homeTried = now;
+        var gen = homeNetGen;
         var info = await LocalInfoAsync(sv);
         if (info == null || !HomePick.ShouldProbe(info) || current != sv) return;
         var candidates = HomePick.Candidates(info, sv.Url);
@@ -154,18 +214,20 @@ sealed partial class MainForm
         }
         var hit = await ProbeAsync(info, candidates);
         if (hit == null || current != sv || homeOrigin != null) return;
+        if (gen != homeNetGen) { homeTried = DateTime.MinValue; return; } // nätet ändrades under provet: provas om (timern)
         if (await BusyPlayingAsync()) { homeTried = DateTime.MinValue; Logg.Write("hemma: hemadressen svarar, men något spelas – byter senare"); return; }
         var core = web?.CoreWebView2;
         if (core == null) return;
-        // Inloggad på hemadressen sedan förut: samma sida där. Annars en engångskod från den sparade adressen.
+        // Inloggad på hemadressen sedan förut, med samma profil: samma sida där. Annars en engångskod från den sparade
+        // adressen, med sidan man var på (webben går dit efter inloggningen).
         string target;
-        var homeCk = await CookiesFor(hit);
-        if (homeCk != null && await LoggedInAsync(hit, homeCk)) target = HomePick.Rebase(core.Source, hit);
+        if (await SameUserAtHomeAsync(sv, hit)) target = HomePick.Rebase(core.Source, hit);
         else
         {
             var code = await HandoffAsync(sv);
             if (code == null || current != sv) return;
-            target = hit + "/#/login/home/" + code;
+            if (gen != homeNetGen) { homeTried = DateTime.MinValue; return; }
+            target = HomePick.HandoffUrl(hit, code, core.Source);
         }
         homeOrigin = hit;
         homeVerified = DateTime.UtcNow;
@@ -175,17 +237,29 @@ sealed partial class MainForm
     }
     bool homeNoAddrLogged;
 
-    static async Task<bool> LoggedInAsync(string origin, string cookies)
+    /// <summary>Är webbvyn redan inloggad på hemadressen (hit, bevisad), och med samma profil som på den sparade?</summary>
+    async Task<bool> SameUserAtHomeAsync(ServerEntry sv, string hit)
+    {
+        var homeCk = await CookiesFor(hit);
+        if (homeCk == null) return false;
+        var savedCk = await CookiesFor(sv.Url);
+        if (savedCk == null) return false;
+        var (home, saved) = (StatusUserAsync(hit, homeCk), StatusUserAsync(sv.Url, savedCk));
+        return await home is long h && await saved is long s && h == s;
+    }
+
+    /// <summary>GET /api/status med kakorna: profilen som är inloggad där (user.id), annars null</summary>
+    static async Task<long?> StatusUserAsync(string origin, string cookies)
     {
         try
         {
             using var http = HomeHttp(3000);
-            using var req = new HttpRequestMessage(HttpMethod.Get, origin + "/api/me");
+            using var req = new HttpRequestMessage(HttpMethod.Get, origin + "/api/status");
             req.Headers.Add("Cookie", cookies);
             using var r = await http.SendAsync(req);
-            return r.StatusCode == HttpStatusCode.OK;
+            return r.StatusCode == HttpStatusCode.OK ? HomePick.StatusUser(await r.Content.ReadAsStringAsync()) : null;
         }
-        catch { return false; }
+        catch { return null; }
     }
 
     /// <summary>POST /api/local/handoff på den sparade adressen (inloggad): engångskoden för hemadressen</summary>
@@ -210,19 +284,27 @@ sealed partial class MainForm
     async Task HomeStillAsync(ServerEntry sv, string why)
     {
         var home = homeOrigin;
-        if (home == null || DateTime.UtcNow - homeVerified < TimeSpan.FromSeconds(20)) return;
+        // Nätet har ändrats sedan hemadressen bevisades (den är spärrad): bara ett nytt prov räcker
+        var netChanged = homeBlocked != null;
+        if (home == null || !netChanged && DateTime.UtcNow - homeVerified < TimeSpan.FromSeconds(20)) return;
         homeVerified = DateTime.UtcNow;
+        var gen = homeNetGen;
         var info = await LocalInfoAsync(sv);
         bool ok;
-        if (info != null && HomePick.ShouldProbe(info)) ok = await ProbeAsync(info, [home]) != null;
-        else if (info is { Here: true }) ok = true;   // den sparade adressen ser oss hemma ändå (t.ex. via VPN)
+        // Provet görs även när den sparade adressen ser oss hemma (t.ex. via VPN): hemadressen kan vara en annan maskin
+        if (info != null && HomePick.CanProve(info)) ok = await ProbeAsync(info, [home]) != null;
+        else if (netChanged) ok = false; // inget prov att få (den sparade adressen svarar inte): tillbaka till den sparade
         else
         {
-            // Den sparade adressen svarar inte (internet nere hemma?): räcker att hemadressen svarar som hemnät (400 = prov saknas)
+            // Samma nät som när hemadressen bevisades, men den sparade adressen svarar inte (internet nere hemma?):
+            // räcker att hemadressen fortfarande svarar (400 = prov saknas). Aldrig efter ett nätbyte (se ovan).
             try { using var http = HomeHttp(HomePick.ProbeMs); using var r = await http.GetAsync(home + "/api/local/ping"); ok = r.StatusCode == HttpStatusCode.BadRequest; }
             catch { ok = false; }
         }
-        if (!ok && homeOrigin == home && current == sv) LeaveHome($"hemadressen svarar inte längre ({why})");
+        if (homeOrigin != home || current != sv) return;
+        if (gen != homeNetGen) return; // nätet ändrades igen under provet: timern provar på nytt
+        if (!ok) LeaveHome($"hemadressen svarar inte längre ({why})");
+        else if (netChanged && homeBlocked == home) { ResumeHome(); Logg.Write("hemma: hemadressen bevisad på det nya nätet"); }
     }
 
     /// <summary>Tillbaka till den sparade adressen och samma sida (utanför hemmet nu, eller hemadressen slutade svara)</summary>
@@ -231,6 +313,7 @@ sealed partial class MainForm
         var sv = current;
         if (homeOrigin == null || sv == null) return;
         homeOrigin = null;
+        ResumeHome();
         homeLost = DateTime.UtcNow;
         serverHttp?.Dispose(); serverHttp = null;
         Logg.Write("hemma: " + why + " – tillbaka till " + Address.Label(sv.Url));

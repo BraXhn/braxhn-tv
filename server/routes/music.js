@@ -18,6 +18,7 @@ import * as screen from '../screentime.js';
 import * as pace from '../pace.js';
 import { sendSized } from '../imgsize.js';
 import { route, user, img, audio, admin, pub } from '../http/router.js';
+import { reqLang, tr, trMessage } from '../i18n.js';
 import { screenBlock, libOk, ctx, canDownload, countStream, countListen } from '../http/context.js';
 import { libraryView } from '../libpaths.js';
 import { canRequest as canRequestMusic } from '../lidarr.js';
@@ -114,7 +115,7 @@ const artistImage = (kind) => async (c) => {
   if (lib == null || !libOk(c.user.id, lib)) return fail(c.res, 404, 'Ingen bild');
   const f = mmeta.photoPath(+c.p.arid, kind);
   if (!f) return fail(c.res, 404, 'Ingen bild');
-  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, '');
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Ingen bild');
 };
 route('GET', '/api/music/artists/:arid/image', img, artistImage('photo'));
 route('GET', '/api/music/artists/:arid/backdrop', img, artistImage('bg'));
@@ -125,8 +126,10 @@ route('GET', '/api/music/pubimg/:kind/:id/:sig', pub, async (c) => {
   if (!['artist', 'album'].includes(kind) || !(id > 0) || !mmeta.checkImageSig(kind, id, c.p.sig)) return fail(c.res, 404, 'Ingen bild');
   const f = kind === 'artist' ? (mmeta.photoPath(id) || music.coverPath(get('SELECT id FROM albums WHERE artist_id=? AND cover=1 ORDER BY year DESC LIMIT 1', id)?.id || 0)) : music.coverPath(id);
   if (!f) return fail(c.res, 404, 'Ingen bild');
-  if (!await sendSized(c.res, f, c.q.get('w'), 'public, max-age=86400')) fail(c.res, 404, '');
+  if (!await sendSized(c.res, f, c.q.get('w'), 'public, max-age=86400')) fail(c.res, 404, 'Ingen bild');
 });
+/** "Sökningen misslyckades: <orsak>" på mottagarens språk – orsaken (nätet, tjänsten) översätts för sig */
+const searchFailed = (c, e) => { const lang = reqLang(c.req); return tr(lang, 'Sökningen misslyckades: {e}', { e: trMessage(lang, String(e?.message || e)) }); };
 // "Fel artist?" (administratör): sök i MusicBrainz och välj rätt artist – matchningen låses
 const artistOr404 = (c) => { const a = get('SELECT id, name, library_id FROM artists WHERE id=?', +c.p.arid); if (!a) fail(c.res, 404, 'Finns inte'); return a; };
 route('GET', '/api/music/artists/:arid/match', admin, async (c) => {
@@ -136,7 +139,7 @@ route('GET', '/api/music/artists/:arid/match', admin, async (c) => {
     const res = await mmeta.search(String(c.q.get('q') ?? a.name).slice(0, 200));
     send(c.res, 200, { current: m?.mbid ? { mbid: m.mbid, name: m.name } : null, locked: !!m?.locked, state: m?.state ?? 0,
       results: res.slice(0, 15).map(x => ({ mbid: x.mbid, name: x.name, disambiguation: x.disambiguation, type: x.type, country: x.country, area: x.area, begin: x.begin, score: x.score })) });
-  } catch (e) { fail(c.res, 502, 'Sökningen misslyckades: ' + e.message); }
+  } catch (e) { fail(c.res, 502, searchFailed(c, e)); }
 });
 route('POST', '/api/music/artists/:arid/match', admin, async (c) => {
   const a = artistOr404(c); if (!a) return;
@@ -155,16 +158,18 @@ route('POST', '/api/music/artists/:arid/match', admin, async (c) => {
   } catch (e) { fail(c.res, e.status || 502, e.status ? e.message : 'Hämtningen misslyckades: ' + e.message); }
 });
 // Inställningar och förlopp för metadata och låttexter från nätet (administrationen)
-route('GET', '/api/music/meta', admin, (c) => send(c.res, 200, mmeta.adminInfo()));
+// Senaste felet (nätet, MusicBrainz …) sparas på svenska och visas på profilens språk
+const metaInfo = (c, info) => { const lang = reqLang(c.req); return info?.status?.error && lang !== 'sv' ? { ...info, status: { ...info.status, error: trMessage(lang, info.status.error) } } : info; };
+route('GET', '/api/music/meta', admin, (c) => send(c.res, 200, metaInfo(c, mmeta.adminInfo())));
 route('PUT', '/api/music/meta', admin, async (c) => {
-  try { send(c.res, 200, mmeta.configure(await readJson(c.req))); } catch (e) { fail(c.res, e.status || 400, e.message); }
+  try { send(c.res, 200, metaInfo(c, mmeta.configure(await readJson(c.req)))); } catch (e) { fail(c.res, e.status || 400, e.message); }
 });
 route('GET', '/api/music/cover/:aid', img, async (c) => {
   const al = get('SELECT library_id FROM albums WHERE id=?', +c.p.aid);
   if (!al || !libOk(c.user.id, al.library_id)) return fail(c.res, 404, 'Inget omslag');
   const f = music.coverPath(+c.p.aid);
   if (!f) return fail(c.res, 404, 'Inget omslag');
-  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=604800')) fail(c.res, 404, '');
+  if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=604800')) fail(c.res, 404, 'Ingen bild');
 });
 const trackRow = (c) => { const t = get('SELECT * FROM tracks WHERE id=?', +c.p.tid); if (!t || !libOk(c.user.id, t.library_id)) { fail(c.res, 404, 'Spåret finns inte'); return null; } return t; };
 // Skärmtid för ljud: låten räknas på servern som spelad från hämtningen tills den tar slut (countListen), för alla klienter
@@ -267,7 +272,7 @@ route('GET', '/api/music/:lib/smart/:sid', user, (c) => {
 });
 // ---------- Smarta spellistor med egna regler (privata, kan delas med alla på servern) ----------
 // Fält och operatorer är vitlistade i server/smartlists.js; ogiltiga regler ger 400 med svensk text.
-route('GET', '/api/music/smartlists', user, (c) => send(c.res, 200, { lists: smartl.listFor(c.user.id), ...smartl.catalog() }));
+route('GET', '/api/music/smartlists', user, (c) => send(c.res, 200, { lists: smartl.listFor(c.user.id), ...smartl.catalog(reqLang(c.req)) }));
 route('POST', '/api/music/smartlists/preview', user, async (c) => {
   const b = await readJson(c.req, 64 * 1024);
   const def = smartl.normalize(b);

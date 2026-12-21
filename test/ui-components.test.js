@@ -119,6 +119,10 @@ test('card: Plex-rader under affischen, ▶ med namn, märke för osedda avsnitt
   assert.match(sh, /<div class="s">3 säsonger<\/div>/);
   assert.match(sh, /class="badge" aria-hidden="true">6</);
   assert.match(sh, /aria-label="Serie, 3 säsonger, 6 osedda avsnitt"/);
+  // Två serier med samma namn går att skilja åt: året står under titeln (som för filmer), säsongerna på raden under
+  const dw = card({ id: 24, kind: 'show', title: 'Doctor Who', year: 2005, seasons: 1, episodes: 2 });
+  assert.match(dw, /<div class="s">2005<\/div><div class="s s2">1 säsong<\/div>/);
+  assert.match(card({ id: 25, kind: 'show', title: 'Okänt år', seasons: 2 }), /<div class="s">2 säsonger<\/div>(?!<div class="s s2">)/);
 });
 
 test('seasonCard: ett kort per säsong med nyaste avsnittet och antal nya', () => {
@@ -226,6 +230,12 @@ test('undertextspårens namn: språkkoden blir språkets namn, tilläggen behål
   assert.equal(subLabel(sub('Signs & Songs', null, 'embedded')), 'Signs & Songs');
   assert.equal(subLabel(sub('Spår 3', null, 'embedded')), 'Spår 3');
   assert.equal(subLabel({}), '');
+  // Utan språk ("und"): inte "Root" (Intl.DisplayNames ger "root" för und) – bot-fel 13
+  assert.equal(subLabel(sub('und', 'und', 'embedded')), 'Okänt språk');
+  assert.equal(subLabel(sub('Kommentar · und', 'und', 'embedded')), 'Kommentar · Okänt språk');
+  assert.equal(subLabel(sub('und (fil)', 'und')), 'Okänt språk (fil)');
+  assert.equal(langName('und'), 'Okänt språk');
+  assert.equal(langName('UND', 'en'), 'Okänt språk', 'svensk text utan översättning i testet (t() i core.js)');
   // Okänd eller trasig kod: som den är (aldrig ett undantag)
   assert.equal(langName('xx'), 'xx');
   assert.equal(langName('<b>'), '<b>');

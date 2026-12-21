@@ -9,7 +9,7 @@
 // omslag, fragmenterade filer (moof) och allt som inte går att tolka skickas som förut (plan = null).
 import fs from 'node:fs';
 import { Readable, pipeline } from 'node:stream';
-import { send } from './util.js';
+import { send, parseRange } from './util.js';
 
 export const EXTS = new Set(['.m4a', '.m4b', '.mp4']);
 const MAX_MOOV = 24 << 20;      // större moov (långa ljudböcker) skrivs inte om – skickas som förut
@@ -163,13 +163,9 @@ async function* bytesOf(file, plan, start, end) {
 export function servePlan(req, res, file, plan, headers = {}, { through = null } = {}) {
   const size = plan.size;
   let start = 0, end = size - 1, code = 200;
-  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim());
-  if (m && (m[1] !== '' || m[2] !== '')) {
-    if (m[1] === '') start = Math.max(0, size - +m[2]);
-    else { start = +m[1]; if (m[2] !== '') end = Math.min(+m[2], size - 1); }
-    if (start > end || start >= size) return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
-    code = 206;
-  }
+  const r = parseRange(req.headers.range, size);
+  if (r === 'bad') return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
+  if (r) { ({ start, end } = r); code = 206; }
   const h = { ...headers, 'Content-Length': end - start + 1, 'Accept-Ranges': 'bytes', 'X-Moov-First': '1' };
   if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
   res.writeHead(code, h);

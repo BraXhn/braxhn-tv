@@ -96,6 +96,8 @@ enum HomePing {
     static func ping(_ url: URL, _ ms: Int) async -> LocalPing? {
         var r = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: Double(ms) / 1000)
         r.setValue("application/json", forHTTPHeaderField: "Accept")
+        // Appens egen rubrik: först då bevisar pingen hemmets publika adress (server/homewan.js)
+        r.setValue("1", forHTTPHeaderField: "X-BraXhn-Home")
         guard let pair = try? await session.data(for: r), (pair.1 as? HTTPURLResponse)?.statusCode == 200,
               pair.0.count <= 4096 else { return nil }
         return try? JSONDecoder().decode(LocalPing.self, from: pair.0)

@@ -12,7 +12,7 @@ import * as feeds from '../bookfeeds.js';
 import * as pods from '../podcasts.js';
 import * as screen from '../screentime.js';
 import * as pace from '../pace.js';
-import { reqLang } from '../i18n.js';
+import { reqLang, tr, trMessage } from '../i18n.js';
 import { sendSized } from '../imgsize.js';
 import { route, user, img, admin, feed, remoteDenied, isTrusted, adminHere } from '../http/router.js';
 import { screenBlock, ctx, libOk, canDownload, otherProfile } from '../http/context.js';
@@ -87,6 +87,8 @@ route('GET', '/api/audiobooks/cover/:bid', img, async (c) => {
   // ?w= = nedskalad (imgsize.js)
   if (!await sendSized(c.res, f, c.q.get('w'), 'private, max-age=86400')) fail(c.res, 404, 'Inget omslag');
 });
+/** "Sökningen misslyckades: <orsak>" på mottagarens språk – orsaken (nätet, tjänsten) översätts för sig */
+const searchFailed = (c, e) => { const lang = reqLang(c.req); return tr(lang, 'Sökningen misslyckades: {e}', { e: trMessage(lang, String(e?.message || e)) }); };
 // "Fel bok?" och redigering (administratör): sök i Google Books/Open Library/Audnexus och välj rätt bok – matchningen låses
 const bookOr404 = (c) => { const b = get('SELECT id, library_id, title, author FROM books WHERE id=?', +c.p.bid); if (!b) fail(c.res, 404, 'Finns inte'); return b; };
 route('GET', '/api/audiobooks/book/:bid/match', admin, async (c) => {
@@ -99,7 +101,7 @@ route('GET', '/api/audiobooks/book/:bid/match', admin, async (c) => {
       results: res.map(x => ({ source: x.source, id: x.id, title: x.title, subtitle: x.subtitle, authors: x.authors.slice(0, 4), narrators: x.narrators.slice(0, 4),
         year: x.year, publisher: x.publisher, series: x.series, seriesNo: x.seriesNo, description: (x.description || '').slice(0, 300),
         cover: x.cover && bookmeta.coverUrlOk(x.cover) ? `/api/audiobooks/match/art?u=${encodeURIComponent(x.cover)}` : null })) });
-  } catch (e) { fail(c.res, 502, 'Sökningen misslyckades: ' + e.message); }
+  } catch (e) { fail(c.res, 502, searchFailed(c, e)); }
 });
 route('POST', '/api/audiobooks/book/:bid/match', admin, async (c) => {
   const b = bookOr404(c); if (!b) return;

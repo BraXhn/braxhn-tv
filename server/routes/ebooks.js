@@ -13,7 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { get, run } from '../db.js';
-import { send, fail, readJson, clientIp, rateIp, streamFile } from '../util.js';
+import { send, fail, readJson, clientIp, rateIp, streamFile, strNum } from '../util.js';
 import { audit, checkPw, ipBlocked, noteFail, verifyTotp } from '../auth.js';
 import * as eb from '../ebooks.js';
 import * as opds from '../opds.js';
@@ -165,7 +165,7 @@ route('POST', '/api/me/opds', user, async (c) => {
   if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
   const { password, code } = await readJson(c.req);
   const root = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', householdRoot(c.user));
-  if (!root || !await checkPw(String(password || ''), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
+  if (!root || !await checkPw(strNum(password), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
   const trusted = isTrusted(c.req);
   if (!trusted) {
     if (!root.totp_enabled) return fail(c.res, 403, 'Utanför hemmet kan lösenord för läsappar bara skapas om kontot har tvåstegsverifiering med autentiseringsapp. Skapa det hemifrån.');

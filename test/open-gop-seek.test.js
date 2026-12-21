@@ -395,5 +395,8 @@ test('omkodning: spolning långt fram fastnar inte när förra segmentets begär
     assert.equal(res.status, 200);
     assert.ok(res.len > 1000, `${res.len} byte`);
     try { process.kill(p1, 'SIGCONT'); } catch {}
+    // Spelaren stänger uppspelningen (som webbspelaren gör) – annars räknas den som använd i profilens omkodningstak
+    // (stream.js ensureCapacity) och nästa varvs nya uppspelning får 503
+    assert.equal((await fetch(`${B}/api/stream/${row.id}/stop?pid=${pid}`, { method: 'POST', headers: A() })).status, 200);
   }
 });

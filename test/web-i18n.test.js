@@ -15,6 +15,7 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import { startServer, PW } from './media/server.mjs';
 import { auditPage } from './helpers/a11y-audit.js';
 import { epub, cbz, png, paragraphs } from './helpers/ebook-fixtures.js';
+import { tmpDir } from './helpers/tmp.js';
 
 const WEB = path.join(import.meta.dirname, '..', 'web');
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -72,13 +73,16 @@ function plainSource(src) {
 const PLAIN_OK = [/lang="\$\{lang === 'en' \? 'sv' : 'en'\}">\$\{lang === 'en' \? 'Språk' : 'Language'\}/];
 test('webben: ingen svensk text utanför t() i web/js (HTML-text, attribut, toast och dialoger)', () => {
   const found = [];
-  const SVW = new Set([...SV_WORDS, 'hittad', 'hittades', 'av', 'nya', 'ny', 'klar', 'laddar']);
+  // Korta ord utan å/ä/ö som annars slinker igenom: fil och film (bok, kod och nej finns i SV_WORDS)
+  const SVW = new Set([...SV_WORDS, 'hittad', 'hittades', 'av', 'nya', 'ny', 'klar', 'laddar', 'fil', 'film']);
   for (const f of fs.readdirSync(path.join(WEB, 'js'), { recursive: true }).filter(f => f.endsWith('.js'))) {
     const src = plainSource(fs.readFileSync(path.join(WEB, 'js', f), 'utf8'));
     src.split('\n').forEach((line, i) => {
       let l = line; for (const re of PLAIN_OK) l = l.replace(re, ' ');
       // Ord med å/ä/ö i strängar och mallar
       if (/[åäöÅÄÖ]/.test(l)) found.push(`${f}:${i + 1}: ${l.trim().slice(0, 160)}`);
+      // Singular eller plural utanför t() i ett val: n === 1 ? 'bok' : t('böcker') (ska vara tn() eller t() i båda grenarna)
+      for (const m of l.matchAll(/\?\s*'([A-Za-z]+)'\s*:\s*t\(|t\(K\)?\s*:\s*'([A-Za-z]+)'/g)) if (SVW.has((m[1] || m[2]).toLowerCase())) found.push(`${f}:${i + 1}: '${m[1] || m[2]}' utanför t()`);
       // Vanliga svenska ord i synlig HTML-text och i attribut som läses upp
       const bits = [...l.matchAll(/(?<![=-])>([^<>`$]*?)(?=<|\$\{|`)/g), ...l.matchAll(/\}([^<>`$"='()]*?)(?=<|\$\{|`)/g), ...l.matchAll(/(?:aria-label|title|placeholder|alt)="([^"$]*)"/g)].map(m => m[1]);
       for (const b of bits) {
@@ -151,7 +155,7 @@ test('webben: katalogen är inget startberoende – bara ett vanligt skript i de
   assert.ok(en.indexOf(src) < en.indexOf('type="module"'), 'katalogen före modulerna');
   assert.match(fs.readFileSync(path.join(WEB, 'sw.js'), 'utf8'), /'\/i18n\/en\.js'/);
   // router.js laddar databasen – utan egen mapp skulle den skapa /config (nekas i CI)
-  process.env.CONFIG_DIR ||= fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-i18n-cfg-'));
+  process.env.CONFIG_DIR ||= tmpDir('bxtv-i18n-cfg-');
   const { acceptLang } = await import('../server/http/router.js');
   assert.equal(acceptLang('en-US,en;q=0.9'), 'en');
   assert.equal(acceptLang('sv-SE,sv;q=0.9,en;q=0.8'), 'sv');
@@ -266,11 +270,11 @@ bt('förberedelse: konto, språk per profil och sidans språk från servern', as
 
 const VIEWS = () => [
   ['', 'Hem'], [`lib/${S.movie}`, 'Filmer'], [`lib/${S.show}`, 'Serier'], [`item/${S.alfa}`, 'Film'], [`item/${S.show}`, 'Serie'],
-  [`music/${S.music}`, 'Musik'], ...(S.album ? [[`album/${S.album}`, 'Album']] : []), ...(S.artist ? [[`artist/${S.artist}`, 'Artist']] : []), [`books/${S.audiobook}`, 'Ljudböcker'], ...(S.book ? [[`book/${S.book}`, 'Ljudbok']] : []),
+  [`music/${S.music}`, 'Musik'], [`smartedit/${S.music}/new`, 'Ny smart spellista'], ...(S.album ? [[`album/${S.album}`, 'Album']] : []), ...(S.artist ? [[`artist/${S.artist}`, 'Artist']] : []), [`books/${S.audiobook}`, 'Ljudböcker'], ...(S.book ? [[`book/${S.book}`, 'Ljudbok']] : []),
   ['podcasts', 'Poddar'], [`photos/${S.photo}`, 'Foton'], [`ebooks/${S.ebook}`, 'E-böcker'], [`ebook/${S.epub}`, 'E-bok'], [`read/${S.epub}`, 'Läsaren (EPUB)'], [`read/${S.comic}`, 'Läsaren (serietidning)'], ['search', 'Sök (tom)'], ['search/alpha', 'Sök'], ['watchlist', 'Min lista'], ['calendar', 'Kommande'],
   ['collections', 'Samlingar'], ['account', 'Mitt konto'], ['admin', 'Administration'], ['stats', 'Statistik'], ['wrapped', 'Årssammanfattning'],
   ['requests', 'Önskningar'], ['support', 'Mina ärenden'], ['history', 'Historik'], ['playstats', 'Tittarstatistik'], ['webhooks', 'Webhooks'], ['downloads', 'Nedladdat'],
-  ['live', 'Live-TV'], ['epg', 'TV-guide'], ['vod', 'VOD'], ['iptvadmin', 'IPTV'], ['dvr', 'Inspelningar'], ['health', 'Hälsokontroll'],
+  ['live', 'Live-TV'], ['epg', 'TV-guide'], ['guide', 'TV-guide (rutnät)'], ['vod', 'VOD'], ['iptvadmin', 'IPTV'], ['dvr', 'Inspelningar'], ['health', 'Hälsokontroll'],
   ['quickconnect', 'Godkänn TV'], ['streaming', 'Strömmande'], ['setup', 'Installation'], ['setup/libraries', 'Installation: bibliotek'],
   ['setup/transcode', 'Installation: omkodning'], ['setup/household', 'Installation: hushållet'], ['iptvadmin/channels', 'IPTV: kanaler'], ['dvr/rules', 'Inspelningar: serier'],
   ['shrink', 'Diskrådgivaren'], ['shrink/titles', 'Diskrådgivaren: titlar'], ['shrink/versions', 'Diskrådgivaren: versioner'], ['shrink/jobs', 'Diskrådgivaren: kö'], ['shrink/settings', 'Diskrådgivaren: inställningar'],
@@ -300,7 +304,7 @@ async function open(page, hash) {
 }
 
 // Vanliga svenska ord som inte är engelska (ord med å/ä/ö flaggas alltid)
-const SV_WORDS = ['och', 'att', 'inte', 'för', 'med', 'som', 'till', 'eller', 'inga', 'ingen', 'inget', 'finns', 'visa', 'spela', 'spara', 'avbryt',
+const SV_WORDS = ['bok', 'kod', 'nej', 'och', 'att', 'inte', 'för', 'med', 'som', 'till', 'eller', 'inga', 'ingen', 'inget', 'finns', 'visa', 'spela', 'spara', 'avbryt',
   'alla', 'nytt', 'nya', 'kan', 'ska', 'har', 'din', 'dina', 'ditt', 'efter', 'filmer', 'serier', 'musik', 'ljud', 'bilder', 'avsnitt', 'titlar', 'titel',
   'sedd', 'osedd', 'kanaler', 'bibliotek', 'biblioteket', 'konto', 'kontot', 'profil', 'profiler', 'logga', 'skapa', 'lagg', 'kommande', 'titta', 'lyssna',
   'senaste', 'tillagda', 'poddar', 'foton', 'samlingar', 'samling', 'mitt', 'mina', 'historik', 'nedladdat', 'inspelningar', 'guiden', 'statistik',

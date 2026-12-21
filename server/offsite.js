@@ -98,6 +98,26 @@ export async function list() {
   return [];
 }
 
+/** Filfel i målmappen → svensk text som säger vad man ska göra (i stället för "ENOENT: no such file or directory, open …") */
+export function folderError(e, dir) {
+  const t = {
+    EACCES: `Mappen ${dir} går inte att skriva i – ge containerns användare (PUID/PGID) skrivrätt till den`,
+    EPERM: `Mappen ${dir} går inte att skriva i – ge containerns användare (PUID/PGID) skrivrätt till den`,
+    EROFS: `Mappen ${dir} är skrivskyddad – mappa den med skrivrätt (Read/Write) i Unraid`,
+    ENOENT: `Mappen ${dir} går inte att skriva i – välj en mapp som är mappad från Unraid, t.ex. /backup`,
+    ENOTDIR: `${dir} är ingen mapp – ange en mapp, t.ex. /backup`,
+    ENOSPC: `Disken för ${dir} är full – frigör utrymme eller välj en annan mapp`,
+    EDQUOT: `Disken för ${dir} är full – frigör utrymme eller välj en annan mapp`,
+    EIO: `Nätverksresursen eller disken för ${dir} svarar inte – kontrollera att den är monterad`,
+    ESTALE: `Nätverksresursen för ${dir} har tappats – montera den igen`,
+    ENOTCONN: `Nätverksresursen för ${dir} är inte ansluten – montera den igen`,
+    EHOSTDOWN: `Nätverksresursen för ${dir} svarar inte – kontrollera att den är monterad`
+  }[e?.code];
+  return t ? Object.assign(new Error(t), { code: e.code }) : e;
+}
+/** Kör en filoperation mot målmappen och gör ett filfel begripligt */
+const inFolder = (c, fn) => { try { return fn(); } catch (e) { throw folderError(e, c.dir); } };
+
 function validate(c) {
   if (c.kind === 'none') throw new Error('Ingen extern säkerhetskopiering vald');
   if (!c.passphrase || c.passphrase.length < 12) throw new Error('Ange en lösenfras på minst 12 tecken – utan den går kopian inte att läsa');
@@ -120,7 +140,7 @@ export async function upload(localDb) {
     validate(c);
     fs.mkdirSync(CACHE, { recursive: true });
     await encryptFile(localDb, tmp, c.passphrase);
-    if (c.kind === 'folder') { fs.copyFileSync(tmp, path.join(c.dir, name + '.part')); fs.renameSync(path.join(c.dir, name + '.part'), path.join(c.dir, name)); }
+    if (c.kind === 'folder') inFolder(c, () => { fs.copyFileSync(tmp, path.join(c.dir, name + '.part')); fs.renameSync(path.join(c.dir, name + '.part'), path.join(c.dir, name)); });
     else await s3Upload(c, tmp, name);
     state.last = Date.now(); state.lastName = name;
     console.log('[offsite] skickade', name);
@@ -146,7 +166,7 @@ export async function upload(localDb) {
 export async function test() {
   const c = cfg();
   validate(c);
-  if (c.kind === 'folder') { const f = path.join(c.dir, '.braxhn-test'); fs.writeFileSync(f, 'ok'); fs.rmSync(f); return true; }
+  if (c.kind === 'folder') { const f = path.join(c.dir, '.braxhn-test'); inFolder(c, () => { fs.writeFileSync(f, 'ok'); fs.rmSync(f); }); return true; }
   const key = c.prefix + '.braxhn-test';
   await s3(c, 'PUT', key, { headers: { 'content-length': 2 }, body: 'ok', payloadHash: sha256('ok') });
   await s3(c, 'DELETE', key, { payloadHash: sha256('') });

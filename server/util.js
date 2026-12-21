@@ -5,7 +5,7 @@ import path from 'node:path';
 import { pipeline } from 'node:stream';
 import net from 'node:net';
 import os from 'node:os';
-import { spawn as spawnProc } from 'node:child_process';
+import { spawn as spawnProc, execFile as execFileProc } from 'node:child_process';
 import { reqLang, trMessage, localizeJson } from './i18n.js';
 // Text som lönar sig att komprimera (bibliotekslistor i JSON är ~15 ggr mindre med gzip)
 const COMPRESSIBLE = /^(application\/(json|javascript|manifest\+json|vnd\.apple\.mpegurl)|text\/|image\/svg)/;
@@ -62,21 +62,55 @@ export function send(res, code, body, headers = {}) {
 }
 export const fail = (res, code, msg) => send(res, code, { error: msg });
 
-export async function readJson(req, limit = 1 << 20) {
-  let size = 0; const chunks = [];
-  for await (const c of req) {
-    size += c.length;
-    if (size > limit) throw Object.assign(new Error('För stor förfrågan'), { status: 413 });
-    chunks.push(c);
-  }
-  if (!size) return {};
-  let v;
-  try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
-  catch { throw Object.assign(new Error('Ogiltig JSON'), { status: 400 }); }
-  // Routerna destrukturerar svaret – null, tal och strängar ska ge 400, inte ett internt fel
-  if (v === null || typeof v !== 'object') throw Object.assign(new Error('Ogiltig JSON'), { status: 400 });
-  return v;
+// Text ur en JSON-kropp. Klienten bestämmer typen: ett objekt där en text väntas gav förut 500 (name?.trim är ingen
+// funktion, String({ toString: 1 }) kastar) eller namnet "[object Object]". str: bara strängar, allt annat blir ''.
+export const str = (v) => typeof v === 'string' ? v : '';
+/** Som str men tal godtas också (PIN och lösenord som en app skickar som tal) */
+export const strNum = (v) => typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
+// Svaret som hör till en förfrågan (sätts av router.handle): readJson stänger anslutningen efter svaret när kroppen är för stor
+export const RESPONSE = Symbol.for('braxhn.response');
+/**
+ * Läser en JSON-kropp. För stor kropp (> limit): 413, och anslutningen stängs efter svaret (Connection: close).
+ * Resten av kroppen läses aldrig: förut låg den kvar på en keep-alive-anslutning, så klientens nästa förfrågan
+ * på samma anslutning blev aldrig besvarad. Förfrågan förstörs inte heller (req.socket finns kvar), så en route
+ * som fångar felet och fortsätter kan fortfarande läsa klientens adress.
+ */
+export function readJson(req, limit = 1 << 20) {
+  const tooBig = () => {
+    const res = req[RESPONSE];
+    if (res && !res.headersSent) res.setHeader('Connection', 'close');
+    return Object.assign(new Error('För stor förfrågan'), { status: 413 });
+  };
+  if (Number(req.headers?.['content-length']) > limit) return Promise.reject(tooBig());
+  // Kroppen är redan läst (eller förfrågan avbruten): inga fler händelser kommer
+  if (req.readableEnded) return Promise.resolve({});
+  if (req.destroyed) return Promise.reject(Object.assign(new Error('Förfrågan avbröts'), { status: 400 }));
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    const done = (fn, v) => { req.off('data', onData); req.off('end', onEnd); req.off('error', onErr); req.off('close', onClose); fn(v); };
+    const onData = (c) => {
+      size += c.length;
+      if (size > limit) { req.pause(); return done(reject, tooBig()); }
+      chunks.push(c);
+    };
+    const onEnd = () => {
+      if (!size) return done(resolve, {});
+      let v;
+      try { v = JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+      catch { return done(reject, Object.assign(new Error('Ogiltig JSON'), { status: 400 })); }
+      // Routerna destrukturerar svaret – null, tal och strängar ska ge 400, inte ett internt fel
+      if (v === null || typeof v !== 'object') return done(reject, Object.assign(new Error('Ogiltig JSON'), { status: 400 }));
+      done(resolve, v);
+    };
+    const onErr = (e) => done(reject, e);
+    // Klienten avbröt innan kroppen kom fram
+    const onClose = () => done(reject, Object.assign(new Error('Förfrågan avbröts'), { status: 400 }));
+    req.on('data', onData); req.on('end', onEnd); req.on('error', onErr); req.on('close', onClose);
+  });
 }
+
+/** Som readJson men en tom eller ogiltig kropp ger {} (valfria fält). För stor kropp ger ändå 413. */
+export const readJsonLoose = (req, limit) => readJson(req, limit).catch((e) => { if (e.status === 413) throw e; return {}; });
 
 export function cookies(req) {
   const out = {};
@@ -92,7 +126,10 @@ export const MIME = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.jpg': 'image/jpeg', '.json': 'application/json', '.ico': 'image/x-icon',
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/mp4', '.webm': 'video/webm',
-  '.mkv': 'video/x-matroska', '.webmanifest': 'application/manifest+json'
+  '.mkv': 'video/x-matroska', '.webmanifest': 'application/manifest+json',
+  // Filmer som bara den inbyggda spelaren (mpv) får direkt (stream.js CONTAINER)
+  '.avi': 'video/x-msvideo', '.ts': 'video/mp2t', '.m2ts': 'video/mp2t', '.mts': 'video/mp2t', '.mpg': 'video/mpeg', '.mpeg': 'video/mpeg',
+  '.wmv': 'video/x-ms-wmv', '.flv': 'video/x-flv'
 };
 
 // ---- klientens IP och om den är på hemnätverket ----
@@ -120,7 +157,7 @@ export const viaRelay = (req) => !!req?.socket?.[RELAY];
 export function clientIp(req) {
   const relayed = req.socket?.[RELAY];
   if (relayed) return relayed.ip; // BraXhn Relay: adressen reläet uppgav, aldrig X-Forwarded-For
-  let ip = norm(req.socket.remoteAddress);
+  let ip = norm(req.socket?.remoteAddress);
   const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(hopIp).filter(Boolean);
   while (isProxy(ip) && hops.length) {
     const next = hops.pop();
@@ -175,7 +212,7 @@ export function viaPortForward(req) {
 function notePortForward(req) { if (!portForwardAt || Date.now() - portForwardAt > 60e3) { if (viaPortForward(req)) portForwardAt = Date.now(); } }
 /** När en förfrågan senast kom via Dockers vidarebefordran (ms, 0 = aldrig sedan start) */
 export const lastPortForward = () => portForwardAt;
-export const peerIp = (req) => norm(req.socket.remoteAddress);
+export const peerIp = (req) => norm(req.socket?.remoteAddress);
 /**
  * Adressen som gissningsspärren (auth.js ipBlocked/noteFail) räknar på. Normalt klientens (clientIp), men en adress i
  * hemnätet eller VPN-nätet som bara står i X-Forwarded-For räknas på den direkta motparten: varje enhet i hemnätet
@@ -192,7 +229,7 @@ export function rateIp(req) {
   return ip !== peer && (isPrivate(ip) || inCidr(ip, '100.64.0.0/10')) ? peer : ip;
 }
 export const isLocalReq = (req) => !viaRelay(req) && isPrivate(clientIp(req));
-export const isHttps = (req) => viaRelay(req) ? !!req.socket[RELAY].https : !!req.socket.encrypted || (isProxy(norm(req.socket.remoteAddress)) && String(req.headers['x-forwarded-proto'] || '').split(',').pop().trim() === 'https');
+export const isHttps = (req) => viaRelay(req) ? !!req.socket[RELAY].https : !!req.socket?.encrypted || (isProxy(norm(req.socket?.remoteAddress)) && String(req.headers['x-forwarded-proto'] || '').split(',').pop().trim() === 'https');
 
 /** IPv4-CIDR-matchning, t.ex. inCidr('100.70.1.2', '100.64.0.0/10'). IPv6 stöds för exakta adresser. */
 export function inCidr(ip, cidr) {
@@ -316,6 +353,24 @@ export const syncAt = (at) => Number.isFinite(+at) && +at > 0 ? Math.min(Math.fl
 
 // ---- filströmning med Range-stöd ----
 /**
+ * Range-rubriken för en fil med size byte: { start, end } (206), 'bad' (416 – början ligger efter filens slut) eller null
+ * (hela filen, 200). En ogiltig range ("bytes=abc", "bytes=100-50" där slutet ligger före början, flera intervall)
+ * ignoreras enligt RFC 9110 14.2 – den är inget fel. Används av streamFile, prestart.js och moovfirst.js.
+ */
+export function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '') || !(size > 0)) return null;
+  let start, end = size - 1;
+  if (m[1] === '') {
+    if (+m[2] === 0) return 'bad'; // bytes=-0: inga byte alls
+    start = Math.max(0, size - +m[2]);
+  } else {
+    start = +m[1];
+    if (m[2] !== '') { if (+m[2] < start) return null; end = Math.min(+m[2], size - 1); }
+  }
+  return start >= size ? 'bad' : { start, end };
+}
+/**
  * Skickar en fil (ev. del av den enligt Range). pipeline stänger filen även om klienten avbryter,
  * och läsfel kraschar inte servern. Tomma filer ger 200 med tom kropp. through: funktion som ger en Transform som
  * datan går genom (takten för /direct) – anropas bara när data faktiskt skickas.
@@ -324,13 +379,9 @@ export function streamFile(req, res, file, size, headers = {}, { ranges = true, 
   // Filer från biblioteket och inspelningar är privata: aldrig i en delad cache (proxy, CDN) om anroparen inte valt annat
   if (!Object.keys(headers).some(k => k.toLowerCase() === 'cache-control')) headers = { ...headers, 'Cache-Control': 'private' };
   let start = 0, end = size - 1, code = 200;
-  const m = ranges && size > 0 ? /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || '').trim()) : null;
-  if (m && (m[1] !== '' || m[2] !== '')) {
-    if (m[1] === '') start = Math.max(0, size - +m[2]);
-    else { start = +m[1]; if (m[2] !== '') end = Math.min(+m[2], size - 1); }
-    if (start > end || start >= size) return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
-    code = 206;
-  }
+  const r = ranges ? parseRange(req.headers.range, size) : null;
+  if (r === 'bad') return send(res, 416, '', { 'Content-Range': `bytes */${size}` });
+  if (r) { ({ start, end } = r); code = 206; }
   const h = { ...headers, 'Content-Length': size > 0 ? end - start + 1 : 0 };
   if (ranges) h['Accept-Ranges'] = 'bytes';
   if (code === 206) h['Content-Range'] = `bytes ${start}-${end}/${size}`;
@@ -339,6 +390,22 @@ export function streamFile(req, res, file, size, headers = {}, { ranges = true, 
   if (through) pipeline(fs.createReadStream(file, { start, end }), through({ start, end }), res, () => {}); // through får byteintervallet (server/pace.js)
   else pipeline(fs.createReadStream(file, { start, end }), res, () => {});
 }
+
+// ---- underprocesser som dör med servern ----
+// En omkodning (ffmpeg) fortsatte förut till filmens slut när servern dog hårt (SIGKILL, krasch i node): den fick
+// förälder 1 och kodade vidare utan att någon hämtade segmenten (bot-fel 59). På Linux startas ffmpeg därför via
+// setpriv --pdeathsig KILL (util-linux, finns i Docker-imagen): kärnan dödar processen när servern försvinner. setpriv
+// byter ut sig själv mot programmet (samma pid), så stopp, paus och prioritet fungerar som förut. Provas en gång vid
+// start (probeParentDeath); saknas setpriv, eller programmet, startas det som förut (ENOENT syns då som vanligt).
+// PDEATHSIG=0 stänger av.
+let pdeath = null; // null = inte provat än
+export function probeParentDeath(cmd = 'ffmpeg', args = ['-version']) {
+  if (pdeath !== null) return Promise.resolve(pdeath);
+  if (process.platform !== 'linux' || process.env.PDEATHSIG === '0') { pdeath = false; return Promise.resolve(false); }
+  return new Promise((ok) => execFileProc('setpriv', ['--pdeathsig', 'KILL', '--', cmd, ...args], { timeout: 15000 }, (e) => { pdeath = !e; ok(pdeath); }));
+}
+/** [kommando, argument] för spawn: via setpriv --pdeathsig KILL när det fungerar här, annars som det är */
+export const boundToParent = (cmd, args) => pdeath ? ['setpriv', ['--pdeathsig', 'KILL', '--', cmd, ...args]] : [cmd, args];
 
 // Bakgrundsjobb (förhandsbilder, intro-detektering, platshållarfärger …) körs med lägsta prioritet – processor (nice 19)
 // och disk (ionice "idle", om verktyget finns) – så att strömning och omkodning alltid går före.

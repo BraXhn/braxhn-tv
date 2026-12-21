@@ -4,7 +4,7 @@
 // Behörighet: alla inloggade får skapa privata samlingar (syns bara för dem själva). Delade samlingar skapas och
 // ändras bara av administratörer på betrott nät (samma krav som admin-routes, se http/router.js).
 // Smarta samlingar ({ smart: { library, query } }): ett sparat biblioteksfilter – inga titlar läggs till för hand.
-import { send, readJson, fail } from '../util.js';
+import { send, readJson, fail, str } from '../util.js';
 import { audit } from '../auth.js';
 import { route, user, adminHere } from '../http/router.js';
 import { allowedFor, ctx } from '../http/context.js';
@@ -27,7 +27,7 @@ route('GET', '/api/custom-collections', user, (c) => {
 });
 route('POST', '/api/custom-collections', user, async (c) => {
   const b = await readJson(c.req);
-  if (!String(b.name || '').trim()) return fail(c.res, 400, 'Samlingen behöver ett namn');
+  if (!str(b.name).trim()) return fail(c.res, 400, 'Samlingen behöver ett namn');
   const shared = !!b.shared;
   if (shared && !adminHere(c)) return fail(c.res, 403, 'Bara administratörer kan skapa delade samlingar (från hemnätverket)');
   if (cc.countOwned(c.user.id) >= cc.MAX_PER_USER) return fail(c.res, 400, `Högst ${cc.MAX_PER_USER} samlingar per profil`);
@@ -54,7 +54,7 @@ route('GET', '/api/custom-collections/:cid/shuffle', user, (c) => {
 route('PUT', '/api/custom-collections/:cid', user, async (c) => {
   const col = editable(c); if (!col) return;
   const b = await readJson(c.req);
-  if (b.name !== undefined && !String(b.name || '').trim()) return fail(c.res, 400, 'Samlingen behöver ett namn');
+  if (b.name !== undefined && !str(b.name).trim()) return fail(c.res, 400, 'Samlingen behöver ett namn');
   // Delad ↔ privat: bara administratörer (på betrott nät) får göra en samling delad
   const shared = b.shared === undefined ? col.shared === 1 : !!b.shared;
   if (shared && !adminHere(c)) return fail(c.res, 403, 'Bara administratörer kan dela samlingar');

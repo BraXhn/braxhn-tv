@@ -4,7 +4,7 @@
 //   DELETE /api/me               – radera det egna kontot (inte administratörer och profiler; kräver lösenordet)
 //   GET    /api/tmdbimg/:size/:f – TMDB-bilder via servern, så att webbläsaren aldrig kontaktar TMDB (CSP spärrar det)
 import { get, run, tx } from '../db.js';
-import { send, fail, readJson, clientIp, rateIp, localDate } from '../util.js';
+import { send, fail, readJson, clientIp, rateIp, localDate, str, strNum } from '../util.js';
 import { audit, checkPw, ipBlocked, noteFail, clearCookies } from '../auth.js';
 import * as privacy from '../privacy.js';
 import { route, user } from '../http/router.js';
@@ -37,7 +37,7 @@ route('DELETE', '/api/me', user, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req);
   if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
   // Konton med lösenord bekräftar med lösenordet, konton utan (enkel inloggning) med sitt namn
-  const ok = u.pass ? await checkPw(String(b.password || ''), u.pass) : String(b.confirm || '').trim() === u.name;
+  const ok = u.pass ? await checkPw(strNum(b.password), u.pass) : str(b.confirm).trim() === u.name;
   if (!ok) { noteFail(rip, u.name); return fail(c.res, 400, u.pass ? 'Lösenordet stämmer inte' : 'Skriv kontots namn för att bekräfta'); }
   const ids = privacy.householdIds(u.id);
   tx(() => {

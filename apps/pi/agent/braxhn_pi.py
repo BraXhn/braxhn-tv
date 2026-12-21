@@ -34,7 +34,7 @@ import time
 import urllib.parse
 import urllib.request
 
-AGENT_VERSION = "1.0.1"
+AGENT_VERSION = "1.0.2"
 PORT = int(os.environ.get("BRAXHN_PORT", "8771"))
 STATE_DIR = os.environ.get("BRAXHN_STATE", "/var/lib/braxhn")
 # Agenten körs från en kopia i STATE_DIR/agent (launcher.py kopierar fabriksversionen från /opt/braxhn/agent)
@@ -155,10 +155,12 @@ def parse_boot_txt(text):
 def pi_caps(cfg):
     """Det mpv på en Raspberry Pi 4 avkodar utan att hacka (skickas till webben i native-ready).
     HEVC i hårdvara upp till 4K60 (även 10 bitar), H.264 i hårdvara upp till 1080p60. AV1, VP9 och övriga i
-    processorn – 1080p klarar den. HDR visas inte (cage/Chromium har inget HDR-läge): servern tonmappar till SDR."""
+    processorn – 1080p klarar den. HDR visas inte (cage/Chromium har inget HDR-läge): servern tonmappar till SDR.
+    AVI, MPEG-TS, MPEG-PS, WMV och FLV spelas också direkt. H.264 i 10 bitar (h10) skickas inte: det avkodas bara i
+    processorn, och det klarar inte Pi:n."""
     audio = "aac,mp3,mp2,ac3,eac3,dts,truehd,mlp,flac,alac,opus,vorbis,wmav2,pcm_s16le,pcm_s24le,pcm_s32le,pcm_bluray,pcm_dvd"
     return {
-        "c": "mp4,mkv,webm",
+        "c": "mp4,mkv,webm,avi,mpegts,mpeg,asf,flv",
         "v": "hevc,h264,av1,vp9,vp8,mpeg2video,mpeg4,vc1,wmv3,msmpeg4v3",
         "a": audio,
         "hdr": "0", "dv": "0",

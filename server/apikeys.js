@@ -5,6 +5,7 @@
 // utvecklarteamet läsa de felrapporter administratören godkänt och sätta status och svar på dem (routes/support.js).
 import crypto from 'node:crypto';
 import { db, all, get, run, now } from './db.js';
+import { str } from './util.js';
 import * as act from './activity.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL,
@@ -27,7 +28,7 @@ export const list = () => all('SELECT * FROM api_keys ORDER BY created DESC').ma
 
 const bad = (message) => Object.assign(new Error(message), { status: 400 });
 const cleanName = (name) => {
-  const n = String(name || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60);
+  const n = str(name).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 60);
   if (!n) throw bad('Ge nyckeln ett namn, t.ex. var den ska användas');
   return n;
 };

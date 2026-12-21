@@ -323,6 +323,38 @@ test('telefon: musikfältet är en rad när filmens lilla fönster eller fjärrk
   await A.ctx.close(); await tv.ctx.close();
 });
 
+test('telefon: filmens lilla fönster förstoras med knappen Helskärmsläge (tangentbord) eller ett tryck på titeln (390×844)', { skip, timeout: 90000 }, async () => {
+  assert.ok(film);
+  await req('/api/me/queue', { method: 'DELETE' });
+  const A = await page({ width: 390, height: 844 }, true);
+  await A.p.goto(B + '/'); await A.p.waitForSelector('#userbtn');
+  await A.p.evaluate(async (id) => { const l = await import('/m/js/lazy.js'); await l.play(id); }, film);
+  await A.p.waitForSelector('#player:not([hidden]) #vid', { timeout: 20000 });
+  const mini = () => A.p.evaluate(() => document.querySelector('#player').classList.contains('mini'));
+  const toMini = async () => { await A.p.evaluate(async () => { (await import('/m/js/player/overlay.js')).setMini(true); }); await A.p.waitForFunction(() => document.body.classList.contains('hasmini')); await sleep(300); };
+  await toMini();
+  const info = await A.p.evaluate(() => {
+    const b = document.querySelector('#cmini'), r = b.getBoundingClientRect(), pl = document.querySelector('#player');
+    const shown = [...pl.querySelectorAll('.crow button')].filter(e => e.offsetWidth > 1 && getComputedStyle(e).display !== 'none').map(e => e.id);
+    return { label: b.getAttribute('aria-label'), w: r.width, h: r.height, inside: r.bottom <= pl.getBoundingClientRect().bottom + 0.5 && r.right <= innerWidth, ph: pl.offsetHeight, shown };
+  });
+  if (SHOTS) await A.p.screenshot({ path: path.join(SHOTS, 'film-litet-fonster-390x844.png') });
+  assert.equal(info.label, 'Helskärmsläge', JSON.stringify(info));
+  assert.ok(info.w >= 24 && info.h >= 24 && info.inside, `knappen syns i fönstret (${JSON.stringify(info)})`);
+  assert.ok(info.ph <= 70, `fortfarande en rad (${info.ph} px)`);
+  assert.deepEqual(info.shown.sort(), ['cmini', 'cplay', 'cstop'], JSON.stringify(info));
+  // Tangentbordet: fokus på knappen och Enter förstorar
+  await A.p.focus('#cmini'); await A.p.keyboard.press('Enter');
+  await A.p.waitForFunction(() => !document.querySelector('#player').classList.contains('mini'), null, { timeout: 5000 });
+  // Ett tryck på titeln förstorar också
+  await toMini();
+  assert.equal(await mini(), true);
+  await A.p.tap('#player .cinfo b');
+  await A.p.waitForFunction(() => !document.querySelector('#player').classList.contains('mini'), null, { timeout: 5000 });
+  assert.deepEqual(A.errors, []);
+  await A.ctx.close();
+});
+
 test('datorn (1280×800): musikfältet fälls aldrig ihop', { skip, timeout: 60000 }, async () => {
   const A = await page({ width: 1280, height: 800 }, false);
   await withQueue(A.p);

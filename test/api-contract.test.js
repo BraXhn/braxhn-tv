@@ -348,6 +348,13 @@ async function syncCases(app) {
 }
 const CASES = {
   'GET /api/status': () => [{}, { auth: false }],
+  // Hemma via den publika adressen: provet hämtas inloggad, pingen görs utan inloggning med provets n (testservern nås
+  // från 127.0.0.1, som räknas som hemnätet – utifrån finns pingen inte)
+  'GET /api/local': () => [{}],
+  'GET /api/local/ping': async (app) => {
+    const i = ok(await call(app, 'GET', '/api/local'), 'prov');
+    return [{ url: '/api/local/ping?n=' + encodeURIComponent(i.n), auth: false }];
+  },
   'POST /api/login': () => [{ auth: false }],
   'POST /api/media-token': () => [{}],
   'POST /api/quickconnect': () => [{ auth: false }],

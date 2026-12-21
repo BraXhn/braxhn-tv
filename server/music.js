@@ -58,12 +58,28 @@ function artistId(lib, name) {
   if (r) return r.id;
   return Number(run('INSERT INTO artists(library_id,name,sort_name) VALUES(?,?,?)', lib.id, name, sortName(name)).lastInsertRowid);
 }
-function albumId(lib, artist, title, year, genre, dir) {
+/**
+ * Albumet för en låt: samma titel och albumartist. byDir: låten saknar albumartist-tagg – då hör den till ett album med
+ * samma titel i samma mapp även om artisttaggen skiljer sig (samlingsskiva utan taggen, en låt med "feat.").
+ */
+function albumId(lib, artist, title, year, genre, dir, byDir = false) {
   title = String(title || 'Okänt album').trim().slice(0, 300) || 'Okänt album';
-  const r = get('SELECT id FROM albums WHERE library_id=? AND title=? COLLATE NOCASE AND COALESCE(artist_id,0)=? ', lib.id, title, artist || 0);
+  const r = get('SELECT id FROM albums WHERE library_id=? AND title=? COLLATE NOCASE AND COALESCE(artist_id,0)=? ', lib.id, title, artist || 0)
+    || (byDir && get('SELECT id FROM albums WHERE library_id=? AND title=? COLLATE NOCASE AND dir=? ORDER BY id LIMIT 1', lib.id, title, dir));
   if (r) return r.id;
   return Number(run('INSERT INTO albums(library_id,artist_id,title,sort_title,year,genre,dir,added) VALUES(?,?,?,?,?,?,?,?)',
     lib.id, artist, title, sortName(title), year, genre, dir, now()).lastInsertRowid);
+}
+
+/** Albumartist för samlingsskivor (compilation=1, TCMP, cpil) som saknar albumartist-tagg – samma namn som taggarna brukar ha */
+export const VARIOUS = 'Various Artists';
+export const isCompilation = (t) => ['1', 'true', 'yes'].includes(String(t.compilation ?? t.tcmp ?? t.cpil ?? t.itunescompilation ?? '').trim().toLowerCase());
+/** Huvudartisten i en artisttagg utan albumartist: "ABBA feat. Björn" → "ABBA", "Daft Punk; Pharrell Williams" → "Daft Punk".
+ *  "&" och "och" delas inte (Simon & Garfunkel är en artist). */
+export function mainArtist(name) {
+  const s = String(name ?? '').trim();
+  if (!s) return null;
+  return s.split(/\s*;\s*|\s+(?:feat\.?|ft\.|featuring)\s+|\s+[([](?:feat\.?|ft\.|featuring)\s+/i)[0].trim() || s;
 }
 
 async function ensureCover(albumIdNum, dir, file, hasPic) { return makeCover(coverFile(albumIdNum), dir, file, hasPic); }
@@ -176,11 +192,12 @@ export async function scanMusic(lib, status) {
     let info;
     try { info = await probe(f); } catch (e) { console.warn('[music] ffprobe', f, e.message); continue; }
     const t = info.tags, fp = fromPath(lib, f);
-    const albumArtist = t.album_artist || t.albumartist || t['album artist'] || t.artist || fp.artist;
+    const tagged = t.album_artist || t.albumartist || t['album artist'];
+    const albumArtist = tagged || (isCompilation(t) ? VARIOUS : mainArtist(t.artist)) || fp.artist;
     const aId = artistId(lib, albumArtist);
     const trackArtist = t.artist && t.artist !== albumArtist ? artistId(lib, t.artist) : aId;
     const year = parseInt(t.date || t.year || t.originaldate) || null;
-    const alId = albumId(lib, aId, t.album || fp.album, year, t.genre || null, path.dirname(f));
+    const alId = albumId(lib, aId, t.album || fp.album, year, t.genre || null, path.dirname(f), !tagged);
     const trackNo = parseInt(String(t.track || t.tracknumber || '').split('/')[0]) || fp.track;
     const discNo = parseInt(String(t.disc || t.discnumber || '').split('/')[0]) || 1;
     const title = String(t.title || fp.title).slice(0, 300);
@@ -222,6 +239,13 @@ export async function scanMusic(lib, status) {
         run('UPDATE playlist_items SET track_id=? WHERE track_id=?', nu.id, r.id);
         run('INSERT OR IGNORE INTO favorites(user_id,track_id) SELECT user_id, ? FROM favorites WHERE track_id=?', nu.id, r.id);
         run('UPDATE track_plays SET track_id=? WHERE track_id=?', nu.id, r.id);
+        // Betyg, Subsonic-bokmärken, låttext och musikvideon följer också med (annars tar ON DELETE CASCADE bort dem)
+        run('INSERT OR IGNORE INTO track_ratings(user_id,track_id,value,updated) SELECT user_id, ?, value, updated FROM track_ratings WHERE track_id=?', nu.id, r.id);
+        run(`INSERT OR IGNORE INTO subsonic_bookmarks(user_id,track_id,position,comment,created,changed)
+          SELECT user_id, ?, position, comment, created, changed FROM subsonic_bookmarks WHERE track_id=?`, nu.id, r.id);
+        run(`INSERT OR IGNORE INTO track_lyrics(track_id,state,fetched,synced,instrumental,lyrics,source,ext_id)
+          SELECT ?, state, fetched, synced, instrumental, lyrics, source, ext_id FROM track_lyrics WHERE track_id=?`, nu.id, r.id);
+        run('UPDATE music_videos SET track_id=? WHERE track_id=?', nu.id, r.id);
         drop.push(r.id);
       } else if (r.missing_since != null && r.missing_since <= limit) drop.push(r.id); // saknats för länge
       else { if (r.missing_since == null) run('UPDATE tracks SET missing_since=? WHERE id=?', t0, r.id); marked++; }

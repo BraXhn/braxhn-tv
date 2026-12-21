@@ -9,8 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { CORPUS } from './fixtures/match/corpus.js';
 import { startFakeTmdb } from './fixtures/match/tmdb.js';
+import { tmpDir } from './helpers/tmp.js';
 
-const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-corpus-'));
+const ROOT = tmpDir('bxtv-corpus-');
 const fake = await startFakeTmdb();
 process.env.CONFIG_DIR = path.join(ROOT, 'config');
 process.env.TRANSCODE_DIR = path.join(ROOT, 'tc');

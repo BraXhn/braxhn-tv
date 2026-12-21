@@ -3,8 +3,9 @@
 // (förfrågningarna kommer från en adress i hemnätet och räknas som hemma av isTrusted, som vanligt). Webben kan inte
 // prova en http-adress från en https-sida, så den byter hela sidan till hemadressen med en engångskod (handoff/redeem).
 //
-// SÄKERHET – ingenting här gör någon till "hemma". Hemma avgörs fortfarande bara av isTrusted/isLocalReq (router.js,
-// util.js) för varje förfrågan. Det här modulen gör är:
+// SÄKERHET – ingenting här gör någon till "hemma" för behörigheter. Hemma avgörs fortfarande bara av isTrusted/isLocalReq
+// (router.js, util.js) för varje förfrågan. Ett besvarat prov lär servern hemmets publika adress, men den används bara för
+// uppspelningens kvalitet (server/homewan.js). Det här modulen gör är:
 //   - addresses(): adresserna (bara origin: schema, IP/namn och port) – visas bara för inloggade (routes/local.js).
 //   - challenge()/proof(): n = "<utgång>.<slump>", proof = HMAC(serverns nyckel, n). Klienten får (n, proof) över den
 //     inloggade, publika förbindelsen och frågar sedan hemadressen /api/local/ping?n=… . Pingen svarar med proof bara
@@ -77,10 +78,13 @@ export function learn(req, user) {
   try { setSetting('local_seen', o); } catch {}
 }
 
-function inDocker() { try { return fs.existsSync('/.dockerenv'); } catch { return false; } }
+/** Körs servern i Docker (/.dockerenv)? Där ser den inte sin adress på hemnätet (se överst). */
+export function inDocker() { try { return fs.existsSync('/.dockerenv'); } catch { return false; } }
+/** Letar servern själv upp nätverkskortens adresser? Inte i Docker och inte med LOCAL_DETECT=0. */
+export const detects = () => process.env.LOCAL_DETECT !== '0' && !inDocker();
 /** Nätverkskortens privata IPv4-adresser (inte i Docker, se överst) */
 export function interfaceOrigins() {
-  if (process.env.LOCAL_DETECT === '0' || inDocker()) return [];
+  if (!detects()) return [];
   const port = +process.env.PORT || 8420, out = [];
   for (const list of Object.values(os.networkInterfaces())) {
     for (const a of list || []) if (a.family === 'IPv4' && !a.internal && isPrivate(a.address)) out.push(`http://${a.address}:${port}`);
@@ -113,14 +117,15 @@ const codes = new Map(); // sha256(kod) → { uid, remember, exp, sid } (sid = w
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 function sweep() { const t = now(); for (const [k, v] of codes) if (v.exp < t) codes.delete(k); }
 /** Ny engångskod för användaren (högst fem samtidigt per användare, de äldsta tas bort). sid = inloggningen som
- *  begär den: när den loggas ut eller tas bort slutar koden gälla (endSessions i auth.js). */
-export function newCode(uid, remember, sid = null) {
+ *  begär den: när den loggas ut eller tas bort slutar koden gälla (endSessions i auth.js). wan = den publika adress koden
+ *  begärdes från – löses koden in på hemnätet är den adressen hemmets (homewan.js, bara för kvaliteten). */
+export function newCode(uid, remember, sid = null, wan = null) {
   sweep();
   const mine = [...codes].filter(([, v]) => v.uid === uid);
   for (const [k] of mine.slice(0, Math.max(0, mine.length - 4))) codes.delete(k);
   if (codes.size >= 1000) codes.delete(codes.keys().next().value);
   const code = rand(32);
-  codes.set(sha(code), { uid, remember: !!remember, exp: now() + TTL, ...(sid != null ? { sid } : {}) });
+  codes.set(sha(code), { uid, remember: !!remember, exp: now() + TTL, ...(sid != null ? { sid } : {}), ...(wan ? { wan } : {}) });
   return code;
 }
 /** Löser in en kod (en gång): { uid, remember } eller null */

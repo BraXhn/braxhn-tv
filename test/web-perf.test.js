@@ -9,9 +9,10 @@ import http from 'node:http';
 import zlib from 'node:zlib';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { freePort } from './helpers/port.js';
+import { tmpDir } from './helpers/tmp.js';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-perf-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-perf-');
 const { db, run, all, IMAGES } = await import('../server/db.js');
 const { listItems, PROG, FROM } = await import('../server/http/context.js');
 const { send } = await import('../server/util.js');

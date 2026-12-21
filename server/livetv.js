@@ -14,6 +14,7 @@ import { TRANSCODE, liveEncoder } from './stream.js';
 import { send, fail, streamFile } from './util.js';
 import { onSessionsEnded, noteRoot, rootsGone } from './auth.js';
 import { listSize, rewritePlaylist, enforceCap, SEG_RE, segNum } from './timeshift.js';
+import { localPath, sourceUrlOk, sourceUrlText, streamReason } from './iptv/net.js';
 import * as iptv from './iptv/live.js'; // IPTV: listor/Xtream, flera guider, rubriker, reservström (server/iptv/)
 
 db.exec(`CREATE TABLE IF NOT EXISTS tuners(id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN('hdhr','m3u')), name TEXT NOT NULL, url TEXT NOT NULL,
@@ -32,14 +33,6 @@ searchKeys('channels', ['name']);
 searchKeys('programs', ['title']);
 
 // ---------- hjälp ----------
-function localPath(url) {
-  const p = url.replace(/^file:\/\//, '');
-  // Den verkliga sökvägen (symlänkar följda) måste ligga i /config – inte bara börja likadant (/config2/…)
-  let rel;
-  try { rel = path.relative(fs.realpathSync(CONFIG), fs.realpathSync(p)); } catch { rel = '..'; }
-  if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) throw new Error('Lokala filer måste ligga i /config');
-  return p;
-}
 async function fetchText(url, { timeout = 60000, max = 200 << 20 } = {}) {
   if (/^file:/.test(url) || url.startsWith('/')) {
     const p = localPath(url);
@@ -241,6 +234,7 @@ async function hdhrInfo(base) {
 }
 
 // ---------- källor ----------
+export { sourceUrlOk, guideUrlText } from './iptv/net.js';
 export async function addTuner({ kind, url, name, epgUrl, tuners }) {
   if (kind === 'hdhr') {
     const info = await hdhrInfo(url);
@@ -249,7 +243,7 @@ export async function addTuner({ kind, url, name, epgUrl, tuners }) {
     return id;
   }
   if (kind === 'm3u') {
-    if (!/^(https?:\/\/|\/config\/)/.test(url)) throw new Error('Ange en http(s)-adress eller en fil under /config');
+    if (!sourceUrlOk(url)) throw new Error(sourceUrlText());
     const id = Number(run('INSERT INTO tuners(kind,name,url,epg_url,tuner_count) VALUES(?,?,?,?,?)', 'm3u', name || 'IPTV', url, epgUrl || null, Math.max(1, Math.min(20, +tuners || 2))).lastInsertRowid);
     try { await refreshTuner(id); } catch (e) { run('DELETE FROM tuners WHERE id=?', id); throw e; }
     return id;
@@ -578,7 +572,7 @@ function startLive(ch) {
       g.release();
       releaseTuner(ch.tuner_id, key); // nyckeln är unik för sessionen
       // Adresser i ffmpegs fel kan innehålla inloggning (Xtream) – bara värden visas
-      if (sessions.get(ch.id) === s) { s.error = iptv.redact(msg || (code ? (err.trim().split('\n').pop() || 'Strömmen avbröts') : '')) || null; s.proc = null; }
+      if (sessions.get(ch.id) === s) { s.error = streamReason(msg || (code ? (err.trim().split('\n').pop() || 'Strömmen avbröts') : '')) || null; s.proc = null; }
     };
     proc.on('error', (e) => end(1, 'ffmpeg kunde inte startas: ' + e.message));
     proc.on('close', (code) => end(code));

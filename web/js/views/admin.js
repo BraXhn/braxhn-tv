@@ -105,7 +105,7 @@ async function unsureAdmin(panel) {
     <ul style="list-style:none;margin:0;padding:0">${r.items.map((x, i) => `<li style="padding:10px 0;border-top:1px solid var(--line)">
       <div class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:12px"><div style="min-width:0">
         <b>${esc(x.title)}</b>${x.year ? ` <span class="muted">(${+x.year})</span>` : ''} <span class="warn-badge">${t('osäker')}</span>
-        <div class="muted small">${esc(x.library)} · ${x.kind === 'show' ? t('Serie') : 'Film'} · ${t('tolkat som {title}', { title: esc(x.parsed.title) })}</div>
+        <div class="muted small">${esc(x.library)} · ${x.kind === 'show' ? t('Serie') : t('Film')} · ${t('tolkat som {title}', { title: esc(x.parsed.title) })}</div>
         <div class="muted small" style="overflow-wrap:anywhere">${esc(x.file || '')}</div></div>
         <div class="row" style="flex-wrap:nowrap;gap:6px"><button class="primary small" data-uok="${i}" aria-label="${t('Godkänn {title}', { title: esc(x.title) })}">${t('Godkänn')}</button>
         <button class="ghost small" style="white-space:nowrap" data-uwrong="${i}"${r.tmdb ? '' : ' disabled'} aria-label="${t('Fel titel för {title}', { title: esc(x.title) })}">${t('Fel titel?')}</button></div></div>
@@ -136,7 +136,7 @@ async function unmatchedAdmin(panel) {
     <span class="muted small">${r.total > r.items.length ? t('Visar {itemsN} av {total}', { itemsN: r.items.length, total: r.total }) : `${r.total} ${r.total === 1 ? t('titel') : t('titlar')}`}</span></div>
     <ul class="unm-list" style="list-style:none;margin:0;padding:0">${r.items.map((x, i) => `<li class="row" style="justify-content:space-between;flex-wrap:nowrap;gap:12px;padding:10px 0;border-top:1px solid var(--line)">
       <div style="min-width:0"><b>${esc(x.parsed.title)}</b>${x.parsed.year ? ` <span class="muted">(${+x.parsed.year})</span>` : ''}
-        <div class="muted small">${esc(x.library)} · ${x.kind === 'show' ? t('Serie') : 'Film'}</div>
+        <div class="muted small">${esc(x.library)} · ${x.kind === 'show' ? t('Serie') : t('Film')}</div>
         <div class="muted small" style="overflow-wrap:anywhere">${esc(x.file || x.title)}</div>
         ${x.suggestions?.length ? `<div class="row small" style="gap:6px;margin-top:6px"><span class="muted">${t('Förslag:')}</span> ${suggestionButtons(x, i)}</div>` : ''}</div>
       <button class="primary small" data-um="${i}"${r.tmdb ? '' : ' disabled'} aria-label="${t('Matcha {title}', { title: esc(x.parsed.title) })}">${t('Matcha')}</button></li>`).join('')}</ul>`;
@@ -323,7 +323,7 @@ views.admin = async (sec) => {
     <input id="tk" type="password" placeholder="${S.tmdbKeySet ? (S.tmdbFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad – lämna tomt för att behålla)')) : t('Ingen nyckel – endast filnamn och miniatyrer används')}">
     <div class="row"><div style="flex:1"><label for="lang">${t('Språk för metadata')}</label><select id="lang">
       ${[['sv-SE', t('Svenska')], ['en-US', t('Engelska')], ['nb-NO', t('Norska')], ['da-DK', t('Danska')], ['fi-FI', t('Finska')], ['de-DE', t('Tyska')]].map(([v, n]) => `<option value="${v}" ${S.language === v ? 'selected' : ''}>${n}</option>`).join('')}
-    </select></div><div style="flex:1"><label for="si">${t('Automatisk skanning (minuter, 0 = av)')}</label><input id="si" type="number" min="0" value="${S.scanInterval}"></div></div>
+    </select></div><div style="flex:1"><label for="si">${t('Automatisk skanning (minuter, 0 = av)')}</label><input id="si" type="number" min="0" max="10080" value="${S.scanInterval}"></div></div>
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Undertexter (OpenSubtitles.com)')}</h3>
     <p class="muted" style="font-size:.8125rem;margin:4px 0 0">${t('Gratis API-nyckel under <i>API Consumers</i> på opensubtitles.com. Konto ger fler nedladdningar per dygn.')}</p>
     <label for="osk">${t('API-nyckel')}</label><input id="osk" type="password" placeholder="${S.osKeySet ? t('•••••••• (sparad)') : t('Ingen nyckel')}">
@@ -342,7 +342,7 @@ views.admin = async (sec) => {
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Bio-läge')}</h3>
     <p class="muted small" style="margin:4px 0 0">${t('Var och en väljer under <i>Mitt konto</i> om trailers ska spelas före filmer. Här kan du dessutom ange en egen förfilm (t.ex. en "stäng av mobilen"-film) som spelas allra sist före filmen: en videofil eller en mapp att slumpa från, under {mediaRoot}. Lägg den utanför biblioteksmapparna, annars blir den en egen film.', { mediaRoot: esc(S.mediaRoot) })}</p>
     <label for="cpre">${t('Förfilm (fil eller mapp, tomt = ingen)')}</label><input id="cpre" value="${esc(S.cinemaPreroll || '')}" placeholder="${t('{mediaRoot}/Förfilmer', { mediaRoot: esc(S.mediaRoot) })}">
-    ${S.cinemaPreroll ? `<p class="muted small" style="margin:4px 0 0">${S.cinemaPrerollFiles ? t('{cinemaPrerollFiles} {v} att välja bland.', { cinemaPrerollFiles: S.cinemaPrerollFiles, v: S.cinemaPrerollFiles === 1 ? 'fil' : t('filer') }) : t('<span class="err">Inga spelbara videofiler hittades.</span>')}</p>` : ''}
+    ${S.cinemaPreroll ? `<p class="muted small" style="margin:4px 0 0">${S.cinemaPrerollFiles ? t('{cinemaPrerollFiles} {v} att välja bland.', { cinemaPrerollFiles: S.cinemaPrerollFiles, v: S.cinemaPrerollFiles === 1 ? t('fil') : t('filer') }) : t('<span class="err">Inga spelbara videofiler hittades.</span>')}</p>` : ''}
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Utanför hemmet')}</h3>
     <div class="row"><div style="flex:1"><label for="rq">${t('Maxkvalitet utanför hemmet (automatisk)')}</label><select id="rq">
       ${[['orig', t('Original (ingen gräns)')], ...QUALITY_STEPS.map(([q, mb]) => [q, qualityLabel(q, mb, locale)])].map(([v, n]) => `<option value="${v}" ${S.remoteQuality === v ? 'selected' : ''}>${n}</option>`).join('')}

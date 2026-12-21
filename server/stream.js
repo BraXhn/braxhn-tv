@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pipeline } from 'node:stream';
-import { send, fail, MIME, streamFile, writeAtomic, lowPriority, clientIp } from './util.js';
+import { send, fail, MIME, streamFile, writeAtomic, lowPriority, clientIp, boundToParent, probeParentDeath } from './util.js';
 import { CACHE, SUBS_DIR, getSetting } from './db.js';
 import { fastKeyframes } from './keyframes.js';
 import * as jobs from './jobs.js';
@@ -32,6 +32,7 @@ export const TRANSCODE = process.env.TRANSCODE_DIR || path.join(os.tmpdir(), 'br
 // Rensa gamla sessioner från förra körningen – bara innehållet: mappen är ofta en monterad volym
 // (/transcode i Docker) som användaren inte får ta bort, och ett fel här får aldrig stoppa starten
 fs.mkdirSync(TRANSCODE, { recursive: true });
+probeParentDeath().catch(() => {}); // omkodningarna dör med servern där det går (util.js boundToParent)
 try {
   for (const f of fs.readdirSync(TRANSCODE)) {
     try { fs.rmSync(path.join(TRANSCODE, f), { recursive: true, force: true }); } catch (e) { console.warn('[hls] kunde inte rensa', f, e.message); }
@@ -347,7 +348,10 @@ const hwDecode = () => process.env.HW_DECODE === '0' ? []
 
 const TEXT_SUBS = new Set(['subrip', 'ass', 'ssa', 'mov_text', 'webvtt', 'text']);
 const BITMAP_SUBS = new Set(['hdmv_pgs_subtitle', 'dvd_subtitle', 'dvb_subtitle', 'xsub']);
-const CONTAINER = { '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mp4', '.webm': 'webm', '.mkv': 'mkv' };
+// Filändelse → containernamnet som klienterna anger i c= (parseCaps). Webbläsarna anger bara mp4,webm; den inbyggda
+// spelaren (mpv i Windows-appen och på Pi-skärmen) spelar även AVI, MPEG-TS, MPEG-PS, WMV och FLV direkt.
+const CONTAINER = { '.mp4': 'mp4', '.m4v': 'mp4', '.mov': 'mp4', '.webm': 'webm', '.mkv': 'mkv', '.avi': 'avi', '.ts': 'mpegts', '.m2ts': 'mpegts',
+  '.mts': 'mpegts', '.mpg': 'mpeg', '.mpeg': 'mpeg', '.wmv': 'asf', '.flv': 'flv' };
 
 export const QUALITIES = {
   orig: { h: null, br: null }, '2160': { h: 2160, br: 25000 }, '1080': { h: 1080, br: 8000 },
@@ -801,7 +805,9 @@ export function parseCaps(q, ua = '') {
     tc: new Set([...list('tc', '')].filter(c => c === 'hevc' || c === 'av1')),
     // Högsta höjd per videoformat som enheten avkodar (Raspberry Pi 4: H.264 i hårdvara bara till 1080p, HEVC till 4K):
     // vmax=h264:1080,av1:1080. Saknas = ingen gräns.
-    vmax: parseVmax(q.get('vmax'))
+    vmax: parseVmax(q.get('vmax')),
+    // h10=1: klienten avkodar H.264 i 10 bitar (Hi10P) – mpv i Windows-appen. Webbläsare och de flesta hårdvaruavkodare kan inte.
+    h264hi10: q.get('h10') === '1'
   };
 }
 /** "h264:1080,av1:1080" → Map { h264 → 1080, av1 → 1080 } (felaktiga delar hoppas över) */
@@ -839,17 +845,20 @@ export function decide(it, o) {
   const srcKbps = it.size && it.duration ? it.size * 8 / it.duration / 1000 : 0;
   // Sänk även om bithastigheten är för hög för vald kvalitet (t.ex. 4K-remux utanför hemmet) – utom när klienten
   // buffrar själv och den uppmätta bandbredden rymmer filen (o.bwFits, routes/playback.js)
-  const scale = !!(Q.h && ((v?.height && v.height > Q.h) || (Q.br && srcKbps > Q.br * 1.3 && !o.bwFits)));
+  const scaleH = !!(Q.h && v?.height && v.height > Q.h);
+  const scale = !!(Q.h && (scaleH || (Q.br && srcKbps > Q.br * 1.3 && !o.bwFits)));
   let tonemap = !!(it.hdr && !hdrShown(it.hdr, o));
   const ext = CONTAINER[path.extname(it.path).toLowerCase()];
   const reasons = [];
   if (burn) reasons.push(reason('burn'));
-  if (scale) reasons.push(reason('scale', { q: o.q }));
+  // Högre upplösning än vald kvalitet: bilden blir mindre. Samma upplösning men för hög bithastighet: bara bithastigheten.
+  if (scale) reasons.push(reason(scaleH ? 'scale' : 'bitrate', { q: o.q }));
   if (tonemap) reasons.push(reason('tonemap', { hdr: it.hdr.toUpperCase() }));
   // Dolby Vision profil 5 saknar HDR10-baslager – kräver en enhet med Dolby Vision
   const dv5 = v?.dovi && v?.dvProfile === 5;
   const big = overVmax(v, o.vmax);
-  const vOk = v && o.vcodecs.has(v.codec) && !(v.codec === 'h264' && is10bit(v)) && !(dv5 && !o.dv) && !big;
+  const hi10 = v?.codec === 'h264' && is10bit(v) && !o.h264hi10; // H.264 i 10 bitar som klienten inte avkodar
+  const vOk = v && o.vcodecs.has(v.codec) && !hi10 && !(dv5 && !o.dv) && !big;
   const aOk = !aSel || o.acodecs.has(aSel.codec);
   const audioDefault = !aSel || aSel === defAudio || o.localAudio;
   let mode, fmt = 'ts', tag = '';
@@ -877,7 +886,7 @@ export function decide(it, o) {
   const kf2 = (keyframesReady(it) || [])[1] ?? 0;
   const gopTc = (gopKind === 'tc' || avTc) && (o.start || 0) >= kf2 - 0.05;
   if (!comfort && !fam && !burn && !scale && !tonemap && vOk && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
-  else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !is10bit(v) && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
+  else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !hi10 && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
   else if (!burn && !scale && !tonemap && o.force !== 'transcode' && v?.codec === 'hevc' && vOk && (o.assumeKf || remuxBounds(it, 'fmp4'))) {
     mode = 'remux'; fmt = 'fmp4'; tag = dv5 ? 'dvh1' : 'hvc1';
   } else mode = 'transcode';
@@ -897,9 +906,11 @@ export function decide(it, o) {
     (am === 'aac' ? ', ' + reason('aac') : am === 'eac3' ? ', ' + reason('eac3') : ''));
   if (mode !== 'direct' && am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)) reasons.push(reason(aSel.codec === 'eac3' ? 'ddp' : 'dd'));
   if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(reason(gopKind === 'tc' ? 'gopWeb' : 'gopApp'));
+  // Omkodning för att den uppmätta bandbredden inte räcker för filen (routes/playback.js sätter forceWhy)
+  if (mode === 'transcode' && o.force === 'transcode' && o.forceWhy === 'bandwidth') reasons.push(reason('bandwidth'));
   if (mode === 'transcode' && !reasons.length) {
     if (!vOk) reasons.push(big && o.vcodecs.has(v.codec) ? reason('vsize', { codec: VC_LABEL[v.codec] || v.codec, q: o.vmax.get(v.codec) })
-      : v?.codec === 'h264' && is10bit(v) ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
+      : hi10 ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
     else if (['h264', 'hevc'].includes(v?.codec) && !keyframesReady(it)) reasons.push(reason('keyframes'));
     else reasons.push(reason('format'));
   }
@@ -1395,7 +1406,8 @@ function startFfmpeg(s, it, n) {
   }
   // -progress: ffmpeg skriver hur långt utdata kommit varje sekund – serverns hastighet (× realtid) i Statistik
   // och i diagnosen vid hack (hinner omkodningen med?)
-  const p = spawn('ffmpeg', ['-progress', 'pipe:1', '-stats_period', '1', ...args], { stdio: [pipeIn ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, SVT_LOG: '1' } });
+  // boundToParent: ffmpeg dör med servern (setpriv --pdeathsig, util.js) – annars kodade den vidare efter en krasch
+  const p = spawn(...boundToParent('ffmpeg', ['-progress', 'pipe:1', '-stats_period', '1', ...args]), { stdio: [pipeIn ? 'pipe' : 'ignore', 'pipe', 'pipe'], env: { ...process.env, SVT_LOG: '1' } });
   // Strömmens ffmpeg något under serverns egen prioritet (nice 3, bakgrundsjobben har 19): en omkodning som tar alla
   // kärnor trängde annars undan Node-tråden som skickar segmenten (händelseslingan stod still upp till 0,24 s)
   if (STREAM_NICE) { try { os.setPriority(p.pid, Math.min(19, os.getPriority(process.pid) + STREAM_NICE)); } catch {} }
@@ -1567,13 +1579,43 @@ export function limits() {
   // Utan inställning: efter grafikkort, kärnor och minne (envcheck.js – en Raspberry Pi klarar inte fyra samtidiga)
   return { global: +getSetting('max_transcodes', process.env.MAX_TRANSCODES || autoMaxTranscodes({ hw: HW })), user: +getSetting('max_transcodes_user', process.env.MAX_TRANSCODES_USER || 2) };
 }
+// Används sessionen just nu? Någon väntar på ett segment, eller ett segment hämtades nyss. En sådan stoppas aldrig för att
+// ge plats åt en ny ström: förut stoppade profilens tredje spelare den äldsta, som startade om sin ffmpeg och stoppade
+// nästa – spelarna turades om tills alla fick "ffmpeg misslyckades" (bot-fel 55). Nu får den nya strömmen 503 i stället.
+export const BUSY_MS = 20000;
+const busy = (x, t = Date.now()) => x.waiting > 0 || (!!x.reqAt && t - x.reqAt < BUSY_MS);
+/** Stoppar profilens äldsta lediga sessioner tills färre än lim återstår. false = alla som är kvar används just nu. */
+function makeRoom(list, lim) {
+  const t = Date.now();
+  while (list.length >= lim) {
+    const i = list.findIndex(x => !busy(x, t));
+    if (i < 0) return false;
+    capacityStop(list.splice(i, 1)[0]);
+  }
+  return true;
+}
+/** Stopp för att ge plats. En session som ingen hämtat något från (förstartad vid /playback, spelaren valde annat) tas
+ *  bort direkt med sin mapp – förut låg mapparna kvar i 15 minuter (bot-fel 58). */
+function capacityStop(x) {
+  x.capStopped = Date.now();
+  stopProc(x);
+  if (!x.reqAt && !x.waiting && !x.warm && sessions.get(x.key) === x) { sessions.delete(x.key); rmLater(x.dir); }
+}
+/** Svar när en ny ström inte får plats: profilens tak eller serverns */
+function capacityFail(res, s) {
+  return s.capFull === 'user'
+    ? fail(res, 503, 'Ditt konto spelar redan så många omkodade filmer samtidigt som det får – stoppa någon av dem och försök igen')
+    : fail(res, 503, 'Servern har för många samtidiga omkodningar just nu – försök igen strax eller välj Original');
+}
 function ensureCapacity(s, userId) {
+  s.capFull = '';
   if (s.d.mode !== 'transcode') {
     // Remux kostar lite CPU men läser disk – begränsa ändå (4 per användare, 16 totalt)
     const rem = [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'remux');
     const mineR = rem.filter(x => x.key.startsWith(userId + '-')).sort((a, b) => a.last - b.last);
-    while (mineR.length >= 4) stopProc(mineR.shift());
-    return [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'remux').length < 16;
+    if (!makeRoom(mineR, 4)) { s.capFull = 'user'; return false; }
+    if ([...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'remux').length < 16) return true;
+    s.capFull = 'global'; return false;
   }
   const lim = limits();
   // ABR: spelaren har bytt kvalitetssteg i samma uppspelning (samma pid) – det gamla steget behövs inte längre.
@@ -1584,8 +1626,9 @@ function ensureCapacity(s, userId) {
   const active = [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'transcode');
   // Användarens äldsta omkodningar stoppas först (t.ex. vid byte av kvalitet eller enhet)
   const mine = active.filter(x => x.key.startsWith(userId + '-')).sort((a, b) => a.last - b.last);
-  while (mine.length >= lim.user) stopProc(mine.shift());
-  return [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'transcode').length < lim.global;
+  if (!makeRoom(mine, lim.user)) { s.capFull = 'user'; return false; }
+  if ([...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'transcode').length < lim.global) return true;
+  s.capFull = 'global'; return false;
 }
 
 /** Sessionens parametrar och nyckel för en strömadress (samma adress = samma session) */
@@ -1632,14 +1675,35 @@ function sessionFor(it, query, userId) {
 
 /** Startar ffmpeg direkt när uppspelningen begärs, så att första segmentet är på väg medan spelaren
  *  hämtar spellistorna (sparar några rundresor innan bilden kommer). */
-export function prewarm(it, query, userId, start = 0) {
+// Upprepade förstarter: profilen har redan en förstartad ström av titeln som ingen hämtat från, och frågar /playback
+// igen. Högst PREWARM_MAX sådana per profil inom PREWARM_WINDOW ms. Varje förstart startar ffmpeg (spawn tar tiotals ms
+// av händelseslingan); en klient som frågade /playback om och om igen fick förut en ny ffmpeg och en ny sessionsmapp
+// varje gång (bot-fel 58). Utan förstart startar strömmen ändå när spelaren hämtar första segmentet. Vanlig uppspelning
+// och spolning (den förra strömmen har hämtats från) räknas inte.
+export const PREWARM_MAX = 4, PREWARM_WINDOW = 10000;
+const prewarms = new Map(); // userId → tider (ms)
+function prewarmAllowed(userId, t = Date.now()) {
+  const list = (prewarms.get(userId) || []).filter(x => t - x < PREWARM_WINDOW);
+  if (list.length >= PREWARM_MAX) { prewarms.set(userId, list); return false; }
+  list.push(t);
+  if (prewarms.size > 1000) prewarms.clear();
+  prewarms.set(userId, list);
+  return true;
+}
+export function prewarm(it, query, userId, start = 0, { limit = true } = {}) {
   try {
+    if (!it.duration) return;
+    const key = keyFor(it, query, userId).key, had = sessions.get(key);
+    if (had?.proc) return;
+    const repeat = [...sessions.values()].some(x => x.key !== key && x.user === userId && x.item === it.id && x.proc && !x.reqAt && !x.waiting && !x.warm);
+    if (limit && !had && repeat && !prewarmAllowed(userId)) return;
     const s = sessionFor(it, query, userId);
-    if (s.proc || !it.duration) return;
     const segs = segmentsOf(it, s.d);
     let n = 0;
     while (n + 1 < segs.length && segs[n + 1].start <= start) n++;
     if (ensureCapacity(s, userId)) startFfmpeg(s, it, n);
+    // Ingen plats: den nya, tomma sessionen behövs inte förrän spelaren frågar (då skapas den igen)
+    else if (!had && !s.reqAt && !s.waiting && sessions.get(s.key) === s) { sessions.delete(s.key); rmLater(s.dir); }
   } catch (e) { console.warn('[hls] förstart:', e.message); }
 }
 
@@ -1677,7 +1741,7 @@ export function warm(it, query, userId, start = 0) {
     const lim = limits();
     if (tc.length >= lim.global || tc.filter(x => x.user === userId).length >= lim.user) return false;
   }
-  prewarm(it, query, userId, start);
+  prewarm(it, query, userId, start, { limit: false }); // förvärmningen har en egen gräns (warmAllowed, routes/playback.js)
   const s = sessions.get(key);
   if (!s) return false;
   if (!s.proc) { dropWarm(s); return false; }
@@ -1715,18 +1779,24 @@ export async function serveInit(req, res, it, query, userId) {
     : () => { const f = initFile(s); return f && fs.statSync(f).size > 0 && fs.readdirSync(s.dir).some(x => /^seg_\d+\.m4s$/.test(x)); };
   let starts = 0;
   resume(s);
-  while (!ready()) {
-    if (!s.proc) {
-      if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
-      // ffmpeg som dör direkt (trasig fil) ska inte startas om var 100:e ms
-      if (++starts > 3) return ffmpegFailed(res, it);
-      if (!ensureCapacity(s, userId)) return fail(res, 503, 'För många samtidiga strömmar');
-      startFfmpeg(s, it, 0);
+  // Någon väntar på initsegmentet: sessionen används (busy i ensureCapacity) – en annan ström får inte stoppa den och ta
+  // bort dess mapp medan spelaren startar (två startande strömmar turades annars om att stoppa varandra)
+  s.waiting++;
+  try {
+    while (!ready()) {
+      if (!s.proc) {
+        if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
+        // ffmpeg som dör direkt (trasig fil) ska inte startas om var 100:e ms
+        // Stoppad för att ge plats åt en annan ström: inget ffmpeg-fel
+        if (++starts > 3) return s.capStopped >= t0 ? capacityFail(res, s) : ffmpegFailed(res, it);
+        if (!ensureCapacity(s, userId)) return capacityFail(res, s);
+        startFfmpeg(s, it, 0);
+      }
+      if (Date.now() - t0 > (tc ? 90000 : 30000) || req.destroyed) return fail(res, 504, 'Initsegmentet blev inte klart');
+      s.last = Date.now();
+      await dirChange(s, 100);
     }
-    if (Date.now() - t0 > (tc ? 90000 : 30000) || req.destroyed) return fail(res, 504, 'Initsegmentet blev inte klart');
-    s.last = Date.now();
-    await dirChange(s, 100);
-  }
+  } finally { s.waiting--; }
   let buf;
   if (tc) { buf = Buffer.from(s.init); s.initServed = true; }
   else try { buf = fs.readFileSync(initFile(s)); } catch { return fail(res, 404, 'Segmentet försvann – försök igen'); }
@@ -1884,7 +1954,7 @@ async function awaitSegment(req, res, it, s, n, userId) {
     const covered = s.proc && n >= s.start && n <= Math.max(hi, s.start) + 4;
     let starts = 0;
     if (!covered) {
-      if (!ensureCapacity(s, userId)) return fail(res, 503, 'Servern har för många samtidiga omkodningar just nu – försök igen strax eller välj Original');
+      if (!ensureCapacity(s, userId)) return capacityFail(res, s);
       startFfmpeg(s, it, n); starts++;
     }
     const t0 = Date.now();
@@ -1900,8 +1970,8 @@ async function awaitSegment(req, res, it, s, n, userId) {
       if (s.paused) resume(s);
       if (!s.proc && !complete(s, n)) {
         if (stoppedSince(s, t0)) return fail(res, 409, 'Uppspelningen stoppades');
-        if (++starts > 3) return ffmpegFailed(res, it);
-        if (!ensureCapacity(s, userId)) return fail(res, 503, 'Servern har för många samtidiga omkodningar just nu');
+        if (++starts > 3) return s.capStopped >= t0 ? capacityFail(res, s) : ffmpegFailed(res, it);
+        if (!ensureCapacity(s, userId)) return capacityFail(res, s);
         startFfmpeg(s, it, n);
       }
       // Väck direkt när ffmpeg skapar nästa fil (= segmentet är klart), annars efter högst 50 ms
@@ -2049,3 +2119,5 @@ export function liveEncoder({ deinterlace = true, maxHeight = null, bitrate = nu
 // För tester
 export const _segs = { trimBehind, highestFile, videoArgs, transcodeInit, fallbackH264, dirChange };
 export const _slots = { subSlot, kfAcquire, kfRelease, kf: () => ({ active: kfActive, waiting: kfWait.length }), listDir, liveSubs, sessions };
+/** Bara för testerna: kapacitetsgränserna (test/stream-capacity.test.js) */
+export const _capacity = { ensureCapacity, capacityFail, prewarmAllowed, reset: () => prewarms.clear() };

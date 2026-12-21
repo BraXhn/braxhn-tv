@@ -3,8 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
-import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE } from '../db.js';
-import { send, readJson, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
+import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE, restoreFailed } from '../db.js';
+import { send, readJson, readJsonLoose, str, strNum, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
 import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
 import * as st from '../stream.js';
@@ -39,6 +39,8 @@ import { execFile } from 'node:child_process';
 import { configuredDonateUrl, donateShown } from '../project.js';
 import * as privacy from '../privacy.js';
 import * as localaddr from '../localaddr.js';
+import * as homewan from '../homewan.js';
+import { paired as relayPaired } from '../relay.js';
 
 // Integritetskontroll: vid start och högst var 10:e minut (läser alla programfiler)
 let integCache = null, integAt = 0;
@@ -110,12 +112,12 @@ const permsText = (p) => [p.libraries !== undefined && (p.libraries == null ? 'a
   p.maxStreams !== undefined && `samtidiga strömmar ${p.maxStreams || 'obegränsat'}`].filter(Boolean);
 route('POST', '/api/users', admin, async (c) => {
   const b = await readJson(c.req);
-  const { name, password, isAdmin, remoteAllowed } = b;
-  if (!name?.trim() || name.trim().length > 64) return fail(c.res, 400, 'Namn krävs');
+  const { password, isAdmin, remoteAllowed } = b, name = str(b.name);
+  if (!name.trim() || name.trim().length > 64) return fail(c.res, 400, 'Namn krävs');
   const weak = weakPassword(password, name); if (weak) return fail(c.res, 400, weak);
   let perms; try { perms = permsBody(b); } catch (e) { return fail(c.res, 400, e.message); }
   let uid;
-  try { uid = Number(run('INSERT INTO users(name,pass,is_admin,created,remote_allowed,pw_changed) VALUES(?,?,?,?,?,?)', name.trim(), await hashPw(password), isAdmin ? 1 : 0, now(), remoteAllowed === false ? 0 : 1, now()).lastInsertRowid); }
+  try { uid = Number(run('INSERT INTO users(name,pass,is_admin,created,remote_allowed,pw_changed) VALUES(?,?,?,?,?,?)', name.trim(), await hashPw(strNum(password)), isAdmin ? 1 : 0, now(), remoteAllowed === false ? 0 : 1, now()).lastInsertRowid); }
   catch { return fail(c.res, 409, 'Namnet är upptaget'); }
   savePerms(uid, perms);
   audit('user_created', { ...ctx(c), detail: `${name.trim()}${isAdmin ? ' (admin)' : ''}` });
@@ -177,12 +179,14 @@ route('DELETE', '/api/invites/:iid', admin, (c) => {
 route('DELETE', '/api/users/:id', admin, (c) => {
   if (+c.p.id === c.user.id) return fail(c.res, 400, 'Du kan inte ta bort dig själv');
   const t = get('SELECT name FROM users WHERE id=?', +c.p.id);
+  // Ingen sådan användare: 404 och ingen rad i granskningsloggen (som borttagning av inbjudningar och API-nycklar)
+  if (!t) return fail(c.res, 404, 'Finns inte');
   // Profilerna försvinner med kontot (deras sessioner tas bort via ON DELETE CASCADE)
   // Historik, loggrader och liknande som inte följer med automatiskt rensas först (privacy.js)
   // Inloggningar, token och pågående strömmar först – med ON DELETE CASCADE försvann raderna men strömmarna fortsatte
   endSessions(HOUSEHOLD, [+c.p.id]);
   tx(() => { privacy.eraseTraces(privacy.householdIds(+c.p.id)); run('DELETE FROM users WHERE parent_id=?', +c.p.id); run('DELETE FROM users WHERE id=?', +c.p.id); });
-  audit('user_deleted', { ...ctx(c), detail: t ? `#${+c.p.id}` : null });
+  audit('user_deleted', { ...ctx(c), detail: `#${+c.p.id}` });
   send(c.res, 200, { ok: true });
 });
 route('GET', '/api/settings', admin, (c) => {
@@ -198,6 +202,9 @@ route('GET', '/api/settings', admin, (c) => {
     remoteQuality: getSetting('remote_quality', process.env.REMOTE_QUALITY || '1080'), publicUrl: getSetting('public_url', process.env.PUBLIC_URL || ''),
     // Hemma via den publika adressen (server/localaddr.js): egen hemadress och de adresser klienterna provar
     localUrl: getSetting('local_url', process.env.LOCAL_URL || ''), localAddrs: localaddr.addresses(),
+    // Hemmets bevisade publika adresser (server/homewan.js) – räknas som hemma BARA för uppspelningens kvalitet
+    homeWan: homewan.homeAddrs(), homeWanDays: homewan.DAYS,
+    localDocker: localaddr.inDocker(), localDetects: localaddr.detects(),
     youAreLocal: isLocalReq(c.req), https: isHttps(c.req), tlsBuiltin: !!globalThis.__braxhnTls,
     adminAnywhere: adminAnywhere(), curateAnywhere: curateAnywhere(), curateRequire2fa: curate2fa(), require2faRemote: require2faRemote(), quickConnect: quickConnectOn(), subsonic: subsonic.enabled(), trustedNetworks: getSetting('trusted_networks', ''), trustVpnRange: trustVpn(),
     clientIp: clientIp(c.req), peerIp: peerIp(c.req),
@@ -213,12 +220,22 @@ route('GET', '/api/settings', admin, (c) => {
     privacyContact: privacy.contact(), auditDays: privacy.auditDays(), supportDays: privacy.supportDays()
   });
 });
+// Språk för metadata (TMDB) som går att välja i guiden och under Inställningar, och längsta skanningsintervall (en vecka)
+const META_LANGS = ['sv-SE', 'en-US', 'nb-NO', 'da-DK', 'fi-FI', 'de-DE'];
+const MAX_SCAN_MIN = 10080;
 route('PUT', '/api/settings', admin, async (c) => {
   const b = await readJson(c.req);
   const changed = Object.keys(b).filter(k => !/pass|key/i.test(k));
+  // Kontrolleras innan något sparas: ett felskrivet värde ska ge ett besked, inte tyst stänga av skanningen
+  let scanMin = null;
+  if (b.scanInterval != null) {
+    scanMin = /^\s*\d{1,5}\s*$/.test(String(b.scanInterval)) ? parseInt(b.scanInterval, 10) : NaN;
+    if (!(scanMin >= 0 && scanMin <= MAX_SCAN_MIN)) return fail(c.res, 400, 'Ange antal minuter för automatisk skanning, t.ex. 60 (0 = av, högst 10080 = en vecka)');
+  }
+  if (b.language && !META_LANGS.includes(String(b.language))) return fail(c.res, 400, 'Välj ett av språken i listan');
   if (typeof b.tmdbKey === 'string') setSetting('tmdb_key', b.tmdbKey.trim());
-  if (b.language) setSetting('language', String(b.language).slice(0, 10));
-  if (b.scanInterval != null) setSetting('scan_interval', Math.max(0, parseInt(b.scanInterval) || 0));
+  if (b.language) setSetting('language', String(b.language));
+  if (scanMin != null) setSetting('scan_interval', scanMin);
   if (b.resetMeta) run('UPDATE items SET meta_done=0');
   if (typeof b.osKey === 'string') setSetting('os_key', b.osKey.trim());
   if (typeof b.osUser === 'string') setSetting('os_user', b.osUser.trim());
@@ -236,6 +253,7 @@ route('PUT', '/api/settings', admin, async (c) => {
     if (list.length > localaddr.MAX_ADDRS || list.some(x => !localaddr.normOrigin(x))) return fail(c.res, 400, 'Hemadressen ska vara t.ex. http://192.168.1.10:8420');
     setSetting('local_url', list.map(localaddr.normOrigin).join(','));
   }
+  if (b.forgetHomeWan === true) homewan.forget();
   if (b.resetMarkers) run("UPDATE items SET markers_done=0 WHERE kind='episode'");
   if (b.adminAnywhere != null) {
     // Får bara slås på/av från ett betrott nät (annars kan man låsa ute sig själv eller en angripare öppna upp)
@@ -333,7 +351,7 @@ route('GET', '/api/backups/:name', admin, (c) => {
 route('GET', '/api/offsite', admin, (c) => {
   const k = offsite.cfg();
   send(c.res, 200, { kind: k.kind, dir: k.dir, endpoint: k.endpoint, region: k.region, bucket: k.bucket, prefix: k.prefix, accessKey: k.accessKey, vhost: k.vhost, keep: k.keep,
-    secretSet: !!k.secretKey, passSet: !!k.passphrase, state: offsite.state, restorePending: fs.existsSync(RESTORE_FILE) });
+    secretSet: !!k.secretKey, passSet: !!k.passphrase, state: offsite.state, restorePending: fs.existsSync(RESTORE_FILE), restoreFailed: restoreFailed() });
 });
 route('PUT', '/api/offsite', admin, async (c) => {
   const b = await readJson(c.req);
@@ -376,11 +394,13 @@ route('POST', '/api/restore', admin, async (c) => {
       fs.renameSync(RESTORE_FILE + '.part', RESTORE_FILE);
     }
     else return fail(c.res, 400, 'Välj en säkerhetskopia');
+    setSetting('restore_failed', ''); // ett nytt försök: det gamla beskedet gäller inte längre
     audit('restore_prepared', { ...ctx(c), detail: local || remote });
     send(c.res, 200, { ok: true });
   } catch (e) { for (const f of [RESTORE_FILE, RESTORE_FILE + '.part']) fs.rmSync(f, { force: true }); fail(c.res, 400, e.message); }
 });
-route('DELETE', '/api/restore', admin, (c) => { fs.rmSync(RESTORE_FILE, { force: true }); send(c.res, 200, { ok: true }); });
+// Avbryter en väntande återställning och döljer beskedet om en underkänd
+route('DELETE', '/api/restore', admin, (c) => { fs.rmSync(RESTORE_FILE, { force: true }); setSetting('restore_failed', ''); send(c.res, 200, { ok: true }); });
 
 // Revisionslogg och säkerhetskontroll
 route('GET', '/api/audit', admin, (c) => {
@@ -404,6 +424,16 @@ route('GET', '/api/security-check', admin, (c) => {
   if (pub && !pub.startsWith('https://')) add('bad', L('Publik adress använder inte HTTPS', 'The public address does not use HTTPS'), L('Lösenord och strömmar skickas okrypterat över internet. Använd en omvänd proxy med Let\'s Encrypt eller inbyggd HTTPS.', 'Passwords and streams are sent unencrypted over the internet. Use a reverse proxy with Let\'s Encrypt or the built-in HTTPS.'));
   else if (pub) add('ok', L('Publik adress använder HTTPS', 'The public address uses HTTPS'), pub);
   else add('info', L('Ingen publik adress angiven', 'No public address set'), L('Servern verkar bara användas på hemnätet/VPN. Ange publik adress om den nås från internet.', 'The server seems to be used only on the home network/VPN. Set a public address if it is reached from the internet.'));
+  // Hemma via den publika adressen: i Docker ser servern inte sin adress på hemnätet. Utan den kodas filmer om även
+  // hemma när apparna (och webben) använder den publika adressen eller reläet – det märks inte för användarna.
+  if ((pub || relayPaired()) && !localaddr.addresses().length) {
+    const why = localaddr.inDocker() ? L('Servern körs i Docker och ser inte sin egen adress på hemnätet.', 'The server runs in Docker and cannot see its own address on the home network.')
+      : localaddr.detects() ? L('Servern hittar ingen adress på hemnätet.', 'The server finds no address on the home network.')
+        : L('Servern letar inte upp sin adress på hemnätet (LOCAL_DETECT=0).', 'The server does not look up its address on the home network (LOCAL_DETECT=0).');
+    add('warn', L('Apparna hittar inte serverns hemadress', 'The apps cannot find the server\'s home address'),
+      why + ' ' + L('Hemma via den publika adressen eller BraXhn Relay kodas filmerna därför om i apparna. Skriv in serverns adress på hemnätet under Administration → Hemadressen, t.ex. http://192.168.1.10:8420 (serverns IP-adress hemma och porten du öppnar BraXhn TV med), eller sätt LOCAL_URL.',
+        'At home through the public address or BraXhn Relay, films are therefore transcoded in the apps. Enter the server\'s address on the home network under Administration → Home address, e.g. http://192.168.1.10:8420 (the server\'s IP address at home and the port you open BraXhn TV with), or set LOCAL_URL.'));
+  }
   if (!isLocalReq(c.req) && !https) add('bad', L('Du är ansluten utifrån utan HTTPS', 'You are connected from outside without HTTPS'), L('Den här anslutningen är okrypterad.', 'This connection is unencrypted.'));
   const cip = clientIp(c.req), pip = peerIp(c.req);
   add('info', L(`Din adress enligt servern: ${cip}`, `Your address according to the server: ${cip}`), pip !== cip ? L(`Via proxy ${pip}. Stämmer inte adressen? Kontrollera att proxyn skickar X-Forwarded-For.`, `Via proxy ${pip}. Is the address wrong? Check that the proxy sends X-Forwarded-For.`) :
@@ -434,6 +464,9 @@ route('GET', '/api/security-check', admin, (c) => {
   if (old.length) add('warn', L('Konton med äldre lösenordsformat', 'Accounts with an older password format'), old.join(', ') + L(' – uppgraderas automatiskt vid nästa lösenordsbyte.', ' – upgraded automatically at the next password change.'));
   items.push(...diskmon.checkItems(en ? 'en' : 'sv'));
   items.push(...envcheck.checkItems(en ? 'en' : 'sv')); // databas som inte kan skriva, tjänster som inte nås, minne
+  const rf = restoreFailed();
+  if (rf) add('warn', L('Återställningen gjordes inte', 'The restore was not done'), L(`Säkerhetskopian som skulle återställas var trasig eller ofullständig och användes inte – databasen är oförändrad. Filen sparades som ${rf.file} i /config. Välj en annan kopia under Statistik → Säkerhetskopior.`, `The backup to restore was damaged or incomplete and was not used – the database is unchanged. The file was saved as ${rf.file} in /config. Choose another copy under Statistics → Backups.`));
+  if (metrics.envProblem()) add('warn', L('METRICS_TOKEN fungerar inte', 'METRICS_TOKEN does not work'), metrics.ENV_TEXT[metrics.envProblem()][en ? 1 : 0]);
   if (dlna.enabled()) add('info', L('DLNA är påslaget', 'DLNA is on'), L('Alla enheter på hemnätet kan se och spela upp det som DLNA visar, utan inloggning', 'All devices on the home network can see and play what DLNA shows, without signing in') + (dlna.maxAge() != null ? L(` (titlar upp till ${dlna.maxAge()} år).`, ` (titles up to ${dlna.maxAge()} years).`) : '.'));
   send(c.res, 200, items);
 });
@@ -443,7 +476,7 @@ const opsInfo = () => {
   const th = diskmon.thresholds();
   return {
     disk: diskmon.snapshot(), diskMinPct: th.pct, diskMinGb: th.gb,
-    metrics: { enabled: metrics.enabled(), fromEnv: metrics.fromEnv() },
+    metrics: { enabled: metrics.enabled(), fromEnv: metrics.fromEnv(), envProblem: metrics.envProblem() },
     dlna: { enabled: dlna.enabled(), name: dlna.friendlyName(), maxAge: getSetting('dlna_max_age', ''), effectiveMaxAge: dlna.maxAge(), libraries: dlna.libraries(),
       running: dlna.state.running, error: dlna.state.error, addresses: dlna.state.addresses },
     users: all('SELECT id, name, parent_id FROM users ORDER BY COALESCE(parent_id, id), id')
@@ -569,7 +602,7 @@ route('POST', '/api/clientlog', user, async (c) => {
   if (!fresh && n.count >= 20) return send(c.res, 200, { ok: true });
   clientErr.set(k, fresh ? { at: Date.now(), count: 1 } : { ...n, count: n.count + 1 });
   if (clientErr.size > 1000) clientErr.clear();
-  const b = await readJson(c.req, 16 << 10).catch(() => ({}));
+  const b = await readJsonLoose(c.req, 16 << 10);
   const clean = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]+/g, ' ').slice(0, max);
   console.warn(`[webb] ${clean(b.msg, 300)} | ${clean(b.where, 200)} | ${clean(b.ua, 160)} | användare ${k}${b.stack ? '\n  ' + clean(b.stack, 1500).replace(/ {2,}at /g, '\n  at ') : ''}`);
   send(c.res, 200, { ok: true });

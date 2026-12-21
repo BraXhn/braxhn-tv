@@ -5,9 +5,11 @@
 import { lang, t } from '../core.js';
 
 const names = new Map();
-/** Språkets namn (Intl.DisplayNames) med stor bokstav; okänd kod eller ingen Intl: koden som den är */
+/** Språkets namn (Intl.DisplayNames) med stor bokstav; okänd kod eller ingen Intl: koden som den är.
+ *  "und" (inget angivet språk) heter Okänt språk – Intl.DisplayNames ger annars "root". */
 export function langName(code, loc = lang) {
   if (!code || !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(code)) return code || '';
+  if (code.toLowerCase() === 'und') return t('Okänt språk');
   try {
     if (!names.has(loc)) names.set(loc, new Intl.DisplayNames([loc], { type: 'language' }));
     const n = names.get(loc).of(code);

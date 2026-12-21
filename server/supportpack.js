@@ -28,12 +28,15 @@ function ipKind(ip) {
 /**
  * Maskerar text för diagnostikpaketet.
  * @param {string} text
- * @param {{ names?: boolean, roots?: string[], words?: [string, string][] }} [o] names: behåll fil- och mappnamn;
+ * @param {{ names?: boolean, roots?: string[], words?: [string, string][], hosts?: string[] }} [o] names: behåll fil- och mappnamn;
  *   roots: mediamapparna (bibliotekens mappar och MEDIA_ROOT) – utan names blir allt under dem "<rot>/…";
- *   words: [namn, ersättning] som byts ut utan names (bibliotekens namn – ofta samma som mappen)
+ *   words: [namn, ersättning] som byts ut utan names (bibliotekens namn – ofta samma som mappen);
+ *   hosts: egna domäner (från ownHosts) – blir alltid "<värd>", även med names, med alla underdomäner
  */
-export function maskSupport(text, { names = false, roots = [], words = [] } = {}) {
+export function maskSupport(text, { names = false, roots = [], words = [], hosts = [] } = {}) {
   let s = mask(String(text ?? ''));
+  const hs = [...new Set(hosts.filter(h => h && h.includes('.')).map(h => h.toLowerCase()))].sort((a, b) => b.length - a.length);
+  if (hs.length) s = s.replace(new RegExp(`(?<![\\w.-])(?:[\\w-]+\\.)*(?:${hs.map(escRe).join('|')})(?![\\w-]|\\.[\\w-])`, 'gi'), '<värd>');
   s = s
     // Token och lösenord i adresser (?t=, Subsonic u/t/s/p, kakan kt) och rubriker
     .replace(/([?&;](?:t|kt|u|p|s|pw|token|access_token|refresh_token|code|state|nonce|api_key|apikey|key|x-plex-token|sig)=)[^&\s"'<>]+/gi, '$1***')
@@ -57,17 +60,62 @@ export function maskSupport(text, { names = false, roots = [], words = [] } = {}
   return s;
 }
 
-/** Miljövariablernas värden: hemligheter och personliga adresser visas bara som "(satt)" */
-const SECRET_ENV = /KEY|SECRET|TOKEN|PASS|PASSWORD|PASSPHRASE|CREDENTIAL|COOKIE|PRIVATE|AUTH|EMAIL|CONTACT|^PUBLIC_URL$|DOMAIN|^HOSTNAME$|^HOST_HOSTNAME$|^S3_ENDPOINT$|^S3_BUCKET$|^NOTIFY_URL$|^NOTIFY_USER$/i;
+/** Miljövariablernas värden: hemligheter, egna länkar och id visas bara som "(satt)" */
+const SECRET_ENV = /KEY|SECRET|TOKEN|PASS|PASSWORD|PASSPHRASE|CREDENTIAL|COOKIE|PRIVATE|AUTH|EMAIL|CONTACT|CLIENT_ID|DONATE|^PUBLIC_URL$|DOMAIN|^HOSTNAME$|^HOST_HOSTNAME$|^S3_ENDPOINT$|^S3_BUCKET$|^S3_PREFIX$|^NOTIFY_URL$|^NOTIFY_USER$/i;
 // Systemets egna variabler som inte säger något om installationen
 const SKIP_ENV = /^(PATH|HOME|PWD|OLDPWD|SHLVL|TERM|_|LS_COLORS|NODE_TEST_CONTEXT|NODE_OPTIONS|INIT_CWD|LANGUAGE|LC_\w+|SSH_\w+|DISPLAY|XDG_\w+|npm_\w+|GPG_KEY|YARN_VERSION)$/;
-/** allow: bara de här namnen (diagnostikpaketet: variablerna som servern läser) – annars alla utom systemets egna */
-export function safeEnv(env = process.env, allow = null) {
+const isIp = (h) => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(h) || h.includes(':');
+const LOCAL_HOST = /^(localhost|host\.docker\.internal)$/i;
+/** Domänen (de två sista leden) för ett värdnamn – null för IP-adresser, localhost och namn utan punkt */
+function domainOf(h) {
+  h = String(h || '').replace(/^\[|\]$/g, '').toLowerCase();
+  if (!h || isIp(h) || LOCAL_HOST.test(h) || !h.includes('.')) return null;
+  return h.split('.').slice(-2).join('.');
+}
+/** Egna domäner i adresserna (PUBLIC_URL, LOCAL_URL, *_URL, ACME_DOMAIN …): maskeras i hela paketet */
+export function ownHosts(values) {
+  const out = new Set();
+  for (const v of values) for (const part of String(v || '').split(/[\s,]+/)) {
+    if (!part) continue;
+    let h = part;
+    try { h = new URL(/^[a-z][\w+.-]*:\/\//i.test(part) ? part : 'http://' + part).hostname; } catch {}
+    const d = domainOf(h);
+    if (d) out.add(d);
+  }
+  return [...out];
+}
+/** En adress utan eget värdnamn: schema, IP-adressens sort och port finns kvar (det supporten behöver), resten "<värd>" och "/…" */
+function maskAddr(u) {
+  let x;
+  try { x = new URL(u.trim()); } catch { return u.trim() ? '(satt)' : ''; }
+  const host = x.hostname.replace(/^\[|\]$/g, '');
+  // IP-adresser maskeras som i loggen (<lan-ip>), localhost och containernamn utan punkt (radarr) säger inget om användaren
+  const keep = isIp(host) || LOCAL_HOST.test(host) || !host.includes('.');
+  const h = keep ? x.host : '<värd>' + (x.port ? ':' + x.port : '');
+  return maskSupport(`${x.protocol}//${h}${x.pathname !== '/' || x.search ? '/…' : ''}`, { names: true });
+}
+// Systemmappar säger inget om användaren och behövs vid felsökning (/dev/dri/renderD128)
+const SYSTEM_DIRS = new Set(['dev', 'usr', 'opt', 'etc', 'proc', 'sys', 'lib', 'bin', 'app']);
+/** Sökvägar med mer än en nivå blir "/första/…" (/mnt/user/Hemligt → /mnt/…) */
+const maskPaths = (v) => v.replace(/(^|[\s=,;])(\/[^\s=,;]+)/g, (m, pre, p) => {
+  const segs = p.split('/').filter(Boolean);
+  return pre + (segs.length <= 1 || SYSTEM_DIRS.has(segs[0]) ? p : `/${segs[0]}/…`);
+});
+/**
+ * allow: bara de här namnen (diagnostikpaketet: variablerna som servern läser) – annars alla utom systemets egna.
+ * names: false maskerar mappar (OFFSITE_DIR, ARR_PATH_MAP …) som i resten av paketet; hosts: egna domäner (ownHosts).
+ * Adresser (*_URL) visas utan värdnamn: "http://<lan-ip>:7878", "https://<värd>".
+ */
+export function safeEnv(env = process.env, allow = null, { names = true, hosts = [] } = {}) {
   const out = {};
   for (const k of Object.keys(env).sort()) {
     if (SKIP_ENV.test(k) || !/^[A-Z][A-Z0-9_]*$/.test(k) || (allow && !allow.has(k))) continue;
     const v = String(env[k] ?? '');
-    out[k] = SECRET_ENV.test(k) ? (v ? '(satt)' : '(tom)') : maskSupport(v, { names: true }).slice(0, 300);
+    let x;
+    if (SECRET_ENV.test(k)) x = v ? '(satt)' : '(tom)';
+    else if (/_URLS?$/.test(k)) x = v.split(',').map(maskAddr).join(',');
+    else { x = maskSupport(v, { names: true, hosts }); if (!names) x = maskPaths(x); }
+    out[k] = x.slice(0, 300);
   }
   return out;
 }

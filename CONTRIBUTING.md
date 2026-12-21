@@ -25,7 +25,7 @@ Everything must be green before a pull request is merged. The tests need `ffmpeg
 node --test test/diagnostics.test.js
 ```
 
-The tests must also pass as a non-root user: set `CONFIG_DIR` to a temporary folder before importing server modules, and get ports from `test/helpers/port.js` (see `test/hygiene.test.js`).
+The tests must also pass as a non-root user: set `CONFIG_DIR` to a temporary folder (`tmpDir()` from `test/helpers/tmp.js`, removed when the test file finishes) before importing server modules, and get ports from `test/helpers/port.js` (see `test/hygiene.test.js`).
 
 The apps (`apps/apple`, `apps/automotive`) are not part of the test suite – they are compiled by GitHub Actions on push; check the workflow run.
 

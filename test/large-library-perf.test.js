@@ -8,8 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { StatementSync } from 'node:sqlite';
+import { tmpDir } from './helpers/tmp.js';
 
-process.env.CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-large-'));
+process.env.CONFIG_DIR = tmpDir('bxtv-large-');
 process.env.MEDIA_ROOT = path.join(process.env.CONFIG_DIR, 'media');
 const { db, all, get, refreshKeys } = await import('../server/db.js');
 const C = await import('../server/http/context.js');
