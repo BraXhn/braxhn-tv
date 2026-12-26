@@ -109,6 +109,9 @@ test('utan bevis: den publika adressen är utanför hemmet (omkodning), hemnäte
   const out = await pb(B, OUT);
   assert.equal(out.remote, true); assert.equal(out.mode, 'transcode');
   assert.equal((await status(B, OUT)).remote, true);
+  // /api/local säger samma sak som /api/status (apparna mäter uppkopplingen bara när remote är true)
+  assert.equal((await req(B, '/api/local', { headers: OUT })).data.remote, true);
+  assert.equal((await req(B, '/api/local')).data.remote, false);
   // Ett prov som hämtas utan att pingen besvaras sparar ingenting
   await req(B, '/api/local', { headers: OUT });
   assert.equal((await pb(B, OUT)).remote, true);
@@ -133,7 +136,9 @@ test('bevisat prov: hemmets publika adress får hemmets kvalitet – men inga be
   // Behörigheter som förut: administration, pingen och /api/local here räknar inte adressen som hemma
   const a = await req(B, '/api/settings', { tok: admin, headers: OUT });
   assert.equal(a.status, 403, 'administration kräver fortfarande hemnätet');
-  assert.equal((await req(B, '/api/local', { headers: OUT })).data.here, false);
+  const li = (await req(B, '/api/local', { headers: OUT })).data;
+  assert.equal(li.here, false);
+  assert.equal(li.remote, false, 'apparna räknar sig som hemma (samma som /api/status)');
   const n = (await req(B, '/api/local', { headers: OUT })).data.n;
   assert.equal((await req(B, '/api/local/ping?n=' + n, { tok: '', headers: OUT })).status, 404, 'pingen svarar fortfarande bara på hemnätet');
   // Konto utan fjärråtkomst släpps inte in från hemmets publika adress

@@ -96,11 +96,16 @@ object Home {
         lastCheck = System.currentTimeMillis()
         if (saved.isEmpty() || token == null || LocalPick.isLocalUrl(saved)) return false
         val net = cm?.activeNetwork
-        val info = try { Api.localInfo(saved) } catch (e: CancellationException) { throw e } catch (e: Exception) { return via.value != null }
+        val info = try { Api.localInfo(saved) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+            // Inget svar: hemma eller utanför är okänt – appen gissar inte (BwCore.place), servern väljer själv
+            if (g == gen.get() && saved == Api.saved) { Bandwidth.here = null; Bandwidth.remote = null }
+            return via.value != null
+        }
         val hit = LocalPick.pick(info, Api.appScope) { url, ms -> ping(url, ms) }
         // Servern, profilen eller ett nyare prov kom emellan: låt det gälla
         if (g != gen.get() || saved != Api.saved || token != Api.token.value) return via.value != null
         Bandwidth.here = info.here // servern ser förfrågan som hemma (då mäts inget)
+        Bandwidth.remote = info.remote // servern räknar förfrågan som utanför hemmet (då mäts uppkopplingen)
         if (hit == null || hit == saved || net == null) { leave(); return false }
         proven.add(hit)
         homeNet = net
