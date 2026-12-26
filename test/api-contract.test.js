@@ -1,4 +1,4 @@
-// Kontraktstester mot apparna: varje /api-anrop som iOS/tvOS- och Android-appen gör körs mot en riktig server
+// Kontraktstester mot apparna: varje /api-anrop som iOS/tvOS-, Android- och Expo-appen gör körs mot en riktig server
 // med filmer, serier, musik, ljudböcker, poddar och live-TV, och svaret kontrolleras mot test/contracts/apps.json
 // (det apparna faktiskt avkodar). Installerade appar uppdateras inte med servern – ett fält som saknas eller har
 // fel typ gör att appens avkodning misslyckas och vyn blir tom. Kräver ffmpeg. Se test/contracts/README.md.
@@ -15,8 +15,9 @@ import { startServer, PW } from './media/server.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const C = JSON.parse(fs.readFileSync(path.join(HERE, 'contracts', 'apps.json'), 'utf8'));
-const APPS = { ios: 'iOS/tvOS-appen', android: 'Android-appen (bil och Google TV)' };
-const UA = { ios: 'BraXhnTV/1.0 CFNetwork Darwin', android: 'BraXhnTV-Android' };
+const APPS = { ios: 'iOS/tvOS-appen', android: 'Android-appen (bil och Google TV)', expo: 'Expo-appen (telefon)' };
+// Expo-appen skickar React Natives egen User-Agent (okhttp på Android, CFNetwork på iPhone)
+const UA = { ios: 'BraXhnTV/1.0 CFNetwork Darwin', android: 'BraXhnTV-Android', expo: 'okhttp/4.12.0' };
 
 // ---------------- validering (inga beroenden) ----------------
 const typeOf = (v) => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
@@ -97,7 +98,7 @@ test('validatorn: fångar de fel som får apparnas avkodning att misslyckas', ()
 test('kontraktet: varje typhänvisning finns och varje post anger sin källa i appen', () => {
   const refs = new Set();
   const walk = (s) => { if (typeof s === 'string') { if (s.startsWith('@')) refs.add(s.slice(1)); } else if (Array.isArray(s)) s.forEach(walk); else if (s && typeof s === 'object') { if (s.media) return; Object.values(s.required || {}).forEach(walk); Object.values(s.optional || {}).forEach(walk); } };
-  for (const [n, d] of Object.entries(C.typer)) { assert.ok(d.källa, `typen ${n} saknar källa`); walk(d); assert.match(n, /\.(ios|android)$/, `typen ${n} ska sluta på .ios eller .android`); }
+  for (const [n, d] of Object.entries(C.typer)) { assert.ok(d.källa, `typen ${n} saknar källa`); walk(d); assert.match(n, /\.(ios|android|expo)$/, `typen ${n} ska sluta på .ios, .android eller .expo`); }
   for (const [k, e] of Object.entries(C.endpoints)) {
     assert.match(k, /^(GET|POST|PUT|DELETE) \/api\//, k);
     for (const app of Object.keys(e)) { assert.ok(APPS[app], `${k}: okänd app ${app}`); assert.ok(e[app].källa, `${k} (${app}) saknar källa`); walk(e[app].svar); }
@@ -314,6 +315,8 @@ const VARS = { $namn: 'admin', get $nyss() { return Math.floor(Date.now() / 1000
 const sub = (v) => typeof v === 'string' && v.startsWith('$') ? VARS[v] : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
 const playbackQ = (app, i = 0) => new URLSearchParams([C.endpoints['GET /api/items/:id/playback'][app].query].flat()[i]).toString();
 const json = async (app, p) => ok(await call(app, 'GET', p), p);
+/** Ljudformaten appen anger (a=) för musik och ljudböcker – Expo: iPhones (audioCaps i apps/expo/src/api.ts) */
+const CAPS = { ios: 'mp3,aac,flac,alac', expo: 'mp3,aac,flac' };
 /** Ett eget ärende där teamet (API-nyckel med behörigheten support) bett om mer information – id:t */
 async function needInfoTicket(app) {
   const id = ok(await call(app, 'POST', '/api/support', { body: { kind: 'idea', area: 'annat', text: 'Kontrakt: svar på en fråga' } }), 'ärende').id;
@@ -335,7 +338,8 @@ const imageCases = async (app) => {
   const out = [];
   for (const id of [S.film, S.remux, S.show, S.ep1]) {
     const it = await json(app, `/api/items/${id}`);
-    for (const t of ['poster', 'backdrop', 'thumb']) if (it[t]) out.push({ url: `/api/image/${id}/${t}?t=${TOK[app + 'Img']}`, auth: false });
+    // Expo-appen ber om en bredd (imageUrl i api.ts)
+    for (const t of ['poster', 'backdrop', 'thumb']) if (it[t]) out.push({ url: `/api/image/${id}/${t}?${app === 'expo' ? 'w=300&' : ''}t=${TOK[app + 'Img']}`, auth: false });
   }
   return out;
 };
@@ -424,10 +428,11 @@ const CASES = {
   'GET /api/music/playlists': () => [{}],
   'GET /api/music/playlists/:pid': () => [{ p: { pid: S.playlist } }],
   'GET /api/music/tracks/:tid/play': () => [{ p: { tid: S.track } }],
-  'GET /api/music/tracks/:tid/stream': async (app) => app === 'ios'
-    // iOS: strömmen med play-adressen, och nedladdningen (bakgrundssessionen) med adresserna ur albumets /offline
-    ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=mp3,aac,flac,alac', auth: false },
-      ...(await json(app, `/api/music/albums/${S.album}/offline?a=mp3,aac,flac,alac`)).tracks.map(t => ({ url: t.url, auth: false }))]
+  'GET /api/music/tracks/:tid/stream': async (app) => app !== 'android'
+    // iOS och Expo: strömmen med play-adressen, och nedladdningen med adresserna ur albumets /offline (Expo: iPhones
+    // förmågor, audioCaps i api.ts)
+    ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=' + CAPS[app], auth: false },
+      ...(await json(app, `/api/music/albums/${S.album}/offline?a=${CAPS[app]}`)).tracks.map(t => ({ url: t.url, auth: false }))]
     // Android: strömmen med Bearer, och nedladdningen av albumet (DownloadManager) med låtarnas adresser ur /offline
     : [{ p: { tid: S.track } }, ...(await json(app, `/api/music/albums/${S.album}/offline?a=mp3,aac,flac,opus,vorbis`)).tracks.map(t => ({ url: t.url, auth: false }))],
   'POST /api/music/tracks/:tid/played': () => [{ p: { tid: S.track } }],
@@ -446,8 +451,10 @@ const CASES = {
   'POST /api/audiobooks/book/:bid/watched': () => [{ p: { bid: S.book } }],
   'POST /api/audiobooks/book/:bid/continue': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/book/:bid/offline': () => [{ p: { bid: S.book } }],
-  'GET /api/audiobooks/files/:fid/stream': async (app) => app === 'ios'
-    ? (await json(app, `/api/audiobooks/book/${S.book}/play?a=mp3,aac,flac,alac`)).files.map(f => ({ url: f.url, auth: false }))
+  'GET /api/audiobooks/files/:fid/stream': async (app) => app !== 'android'
+    ? [...(await json(app, `/api/audiobooks/book/${S.book}/play?a=${CAPS[app]}`)).files.map(f => ({ url: f.url, auth: false })),
+      // Expo: nedladdningen med adresserna ur /offline
+      ...(app === 'expo' ? (await json(app, `/api/audiobooks/book/${S.book}/offline?a=${CAPS[app]}`)).files.map(f => ({ url: f.url, auth: false })) : [])]
     // Android: strömmen med Bearer, och nedladdningen (DownloadManager) med adressen ur /offline
     : [{ p: { fid: S.bookFile } }, ...(await json(app, `/api/audiobooks/book/${S.book}/offline?a=mp3,aac,flac,opus,vorbis`)).files.map(f => ({ url: f.url, auth: false }))],
   'GET /api/audiobooks/cover/:bid': (app) => [{ url: `/api/audiobooks/cover/${S.book}?t=${TOK[app + 'Img']}`, auth: false }],
@@ -456,7 +463,7 @@ const CASES = {
   'GET /api/podcasts/:pid/image': (app) => [{ url: `/api/podcasts/${S.podcast}/image?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/podcasts/episodes/:eid': () => [{ p: { eid: S.episode } }],
   'GET /api/podcasts/episodes/:eid/play': () => [{ p: { eid: S.episode } }],
-  'GET /api/podcasts/episodes/:eid/stream': async (app) => app === 'ios'
+  'GET /api/podcasts/episodes/:eid/stream': async (app) => app !== 'android'
     ? [{ url: (await json(app, `/api/podcasts/episodes/${S.episode}/play`)).url, auth: false }]
     // Android: strömmen med Bearer, och nedladdningen (DownloadManager) med play-adressen
     : [{ p: { eid: S.episode } }, { url: (await json(app, `/api/podcasts/episodes/${S.episode}/play`)).url, auth: false }],
@@ -510,6 +517,8 @@ const CASES = {
   'GET /api/support': async (app) => { await needInfoTicket(app); return [{}]; },
   'GET /api/support/count': () => [{}],
   'POST /api/support/:id/reply': async (app) => [{ p: { id: await needInfoTicket(app) } }],
+  // Expo: Ta bort en nedladdning medan servern förbereder filen (stoppar omkodningen; en kvalitet som inget annat använder)
+  'DELETE /api/items/:id/offline': () => [{ p: { id: S.remux } }],
   // Utloggning med en egen inloggning, så att apparnas token gäller för resten av testet
   'POST /api/logout': async (app) => [{ token: ok(await srv.req('/api/login', { method: 'POST', body: { name: 'admin', password: PW, app: true }, auth: false }), 'inloggning').token }]
 };

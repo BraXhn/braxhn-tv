@@ -24,7 +24,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
-import { absolute, api, currentBw, imageFailed, imagePathUrl, imageToken, playBw, playbackQuery, resumeAt, sxe, warmPlay, type ItemDetail, type MediaItem, type Playback } from '../api';
+import { absolute, api, currentBw, imageFailed, imagePathUrl, imageToken, playBw, playbackQuery, sxe, warmPlay, type ItemDetail, type MediaItem, type Playback } from '../api';
 import { Button } from '../components/ui';
 import { nowPlaying, pause as pauseAudio } from '../music';
 import * as off from '../offline';
@@ -34,7 +34,7 @@ import { decideSeek, fragAt, gopRestart, gopRestartsOn, indexUrl, parseFrags, pi
 import type { Props } from '../nav';
 import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
-import { nextCard, nextPlan, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
+import { nextCard, nextPlan, nextToPlay, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
 import { endAction, SLEEP_MINUTES, SLEEP_OFF, sleepCarry, sleepOn, sleepSet, sleepStopsNext, sleepTick, type SleepState } from '../sleepcore';
 import { t } from '../i18n';
 
@@ -134,7 +134,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   // Titeln (förvalt ljudspår, längd, nästa avsnitt) och sedan hur den ska spelas
   useEffect(() => {
     let live = true;
-    const nextOf = (x: MediaItem) => ({ id: x.id, start: resumeAt(x.position, x.duration), title: `${x.showTitle || ''} · ${sxe(x)}` });
+    const num = (season: number, episode: number) => sxe({ season, episode } as MediaItem);
     (async () => {
       if (local) {
         // Nedladdad: skärmtiden först (servern om den svarar, annars den senaste statusen och tiden räknad här)
@@ -160,11 +160,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
           if (!live) return;
           setItem(it);
           if (info) setPb({ ...info, mode: 'direct', url: local.uri });
-          if (!nl && it.kind === 'episode' && it.show) {
-            const show = await api<ItemDetail>('/api/items/' + it.show, { timeout: 6000 }).catch(() => null);
-            const eps = show?.children || [], i = eps.findIndex((x) => x.id === it.id);
-            if (live && i >= 0 && eps[i + 1]) setNext(nextOf({ ...eps[i + 1], showTitle: it.showTitle }));
-          }
+          // Nästa avsnitt (som inte är nedladdat): nextId i titeln – serien hämtas inte
+          const nx = nl ? null : nextToPlay(it, num);
+          if (nx) setNext(nx);
         } catch {}
         return;
       }
@@ -196,11 +194,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         await player.replaceAsync({ uri: absolute(p.url), contentType: p.mode === 'direct' ? 'auto' : 'hls',
           metadata: { title: titleOf(it) } });
         if (!live) return;
-        if (it.kind === 'episode' && it.show) {
-          const show = await api<ItemDetail>('/api/items/' + it.show).catch(() => null);
-          const eps = show?.children || [], i = eps.findIndex((e) => e.id === it.id);
-          if (live && i >= 0 && eps[i + 1]) setNext(nextOf(eps[i + 1]));
-        }
+        // Nästa avsnitt: nextId i titeln (som webben och Android) – hela serien hämtas inte
+        const nx = nextToPlay(it, num);
+        if (nx) setNext(nx);
       } catch (e: any) { if (live) { setError(e?.message || t('Uppspelningen kunde inte startas')); setStartFailed(true); } }
     })();
     return () => { live = false; };

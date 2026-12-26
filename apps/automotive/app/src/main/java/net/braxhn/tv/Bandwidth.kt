@@ -19,6 +19,8 @@ object Bandwidth {
     private val pairs = BwCore.Pairs()
     /** here i /api/local: servern ser förfrågan som hemma. null = okänt (inget svar än, äldre server). */
     @Volatile var here: Boolean? = null
+    /** remote i /api/local: servern räknar förfrågan som utanför hemmet. null = okänt (inget svar än, äldre server). */
+    @Volatile var remote: Boolean? = null
     /** Appens vyer syns (MainActivity): bara då mäts i bakgrunden, inte för musiktjänsten ensam */
     @Volatile var visible = false
     private val lock = Any()
@@ -26,7 +28,8 @@ object Bandwidth {
 
     private fun now() = System.currentTimeMillis()
 
-    fun away(): Boolean = BwCore.away(LocalPick.isLocalUrl(Api.saved), Home.via.value != null, here)
+    /** Utanför hemmet bara när servern sagt det; okänt räknas inte som utanför (BwCore.place) */
+    fun away(): Boolean = BwCore.away(LocalPick.isLocalUrl(Api.saved), Home.via.value != null, here, remote)
 
     /** Färsk mätning utanför hemmet, annars null (t.ex. spolning i en omkodning) */
     fun current(): Int? = if (away()) meter.fresh(now()).takeIf { it > 0 } else null
@@ -35,7 +38,7 @@ object Bandwidth {
     fun note(kbps: Int) { if (kbps > 0 && away()) meter.note(kbps, now()) }
 
     /** Nytt nät, ny server eller utloggning: mätningen gäller inte längre */
-    fun reset() { meter.clear(); pairs.clear(); here = null }
+    fun reset() { meter.clear(); pairs.clear(); here = null; remote = null }
 
     /** Mätningen som pågår, annars en ny (i appens scope – den fortsätter även om den som väntar ger upp) */
     fun measure(): Deferred<Int> = synchronized(lock) {

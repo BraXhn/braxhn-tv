@@ -11,11 +11,23 @@ const skip = process.features?.typescript ? false : 'Node utan TypeScript-stöd'
 const c = skip ? null : await import('../apps/expo/src/bwcore.ts');
 
 test('mäter bara utanför hemmet', { skip }, async () => {
-  assert.equal(c.away({ savedIsLocal: false, viaHome: false, here: false }), true);
-  assert.equal(c.away({ savedIsLocal: false, viaHome: false, here: null }), true, 'okänt räknas som utanför (publik adress)');
-  assert.equal(c.away({ savedIsLocal: false, viaHome: true, here: false }), false, 'hemadressen används');
-  assert.equal(c.away({ savedIsLocal: false, viaHome: false, here: true }), false, 'servern ser förfrågan som hemma');
-  assert.equal(c.away({ savedIsLocal: true, viaHome: false, here: null }), false, 'sparad adress i hemnätet');
+  const o = (savedIsLocal, viaHome, here, remote) => ({ savedIsLocal, viaHome, here, remote });
+  assert.equal(c.away(o(false, false, false, true)), true, 'servern säger utanför');
+  assert.equal(c.away(o(false, false, null, null)), false, 'okänt (äldre server, provet inte klart) räknas inte som utanför');
+  assert.equal(c.away(o(false, false, false, null)), false, 'okänt även när förfrågan inte kommer från hemnätet');
+  assert.equal(c.away(o(false, true, false, true)), false, 'hemadressen används');
+  assert.equal(c.away(o(false, false, true, null)), false, 'servern ser förfrågan som hemma');
+  assert.equal(c.away(o(false, false, false, false)), false, 'servern säger hemma (betrott nät)');
+  assert.equal(c.away(o(true, false, null, null)), false, 'sparad adress i hemnätet');
+  // Samma tabell som BwCore.place i Android (BwCoreTest.kt) och iOS (BwCore.swift)
+  assert.equal(c.place(o(true, false, null, true)), 'home');
+  assert.equal(c.place(o(false, true, null, null)), 'home');
+  assert.equal(c.place(o(false, false, true, true)), 'home');
+  assert.equal(c.place(o(false, false, null, false)), 'home');
+  assert.equal(c.place(o(false, false, false, true)), 'away');
+  assert.equal(c.place(o(false, false, null, true)), 'away');
+  assert.equal(c.place(o(false, false, null, null)), 'unknown');
+  assert.equal(c.place(o(false, false, false, null)), 'unknown');
   // Hemma: ingen mätning och inget bw, varken till förvärmningen eller uppspelningen
   let asked = 0;
   assert.equal(await c.forPlay(false, null, 0, async () => { asked++; return 5000; }), null);

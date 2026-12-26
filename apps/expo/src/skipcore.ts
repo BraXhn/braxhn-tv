@@ -88,3 +88,19 @@ export function nextCard(ne: NextEpisode | null | undefined, nextId: number | nu
   const image = typeof ne.image === 'string' && ne.image.startsWith('/api/') && !ne.image.includes('://') ? ne.image : null;
   return num || title || image ? { image, num, title } : null;
 }
+
+export interface NextToPlay { id: number; start: number; title: string }
+/**
+ * Nästa avsnitt att spela: nextId i /api/items/:id, som webben och Android-appen. Servern har redan hoppat över
+ * avsnitt som profilen inte får se (åldersgräns, bibliotek) och andra versioner av samma avsnitt, så appen behöver
+ * inte hämta hela serien. Börjar från början (som webben och Android). Rubriken = serien · S1 · A2 när nextEpisode
+ * gäller samma avsnitt (num formaterar numret), annars bara serien. null = inget nästa avsnitt (film, sista avsnittet
+ * eller en äldre server utan nextId).
+ */
+export function nextToPlay(it: { kind?: string; nextId?: number | null; showTitle?: string | null; nextEpisode?: NextEpisode | null } | null | undefined,
+  num: (season: number, episode: number) => string): NextToPlay | null {
+  if (!it || it.kind !== 'episode' || !Number.isInteger(it.nextId) || (it.nextId as number) <= 0) return null;
+  const id = it.nextId as number, ne = it.nextEpisode;
+  const n = ne && ne.id === id && Number.isInteger(ne.season) && Number.isInteger(ne.episode) ? num(ne.season as number, ne.episode as number) : '';
+  return { id, start: 0, title: [it.showTitle || '', n].filter(Boolean).join(' · ') };
+}

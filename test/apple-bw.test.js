@@ -62,8 +62,13 @@ test('takten: efter första tredjedelen, som webbens rateOf (svarstid och TCP:s 
 });
 
 test('utanför hemmet = servern säger remote och appen går inte via hemadressen; hemma mäts och skickas inget', () => {
-  assert.match(body(core, 'static func outside('), /remote && !viaHome/);
-  assert.match(bw, /BwCore\.outside\(remote: model\.remote, viaHome: model\.home\.via != nil\)/);
+  assert.match(body(core, 'static func outside('), /place\(viaHome: viaHome, remote: remote\) == \.away/);
+  // Samma regel som Android (BwCore.kt) och Expo (bwcore.ts): okänt (remote nil) räknas inte som utanför
+  const place = body(core, 'static func place(');
+  assert.match(place, /if savedIsLocal \|\| viaHome \|\| here == true \|\| remote == false \{ return \.home \}/);
+  assert.match(place, /return remote == true \? \.away : \.unknown/);
+  assert.match(bw, /BwCore\.outside\(remote: model\.remoteSaid, viaHome: model\.home\.via != nil\)/);
+  assert.equal((appModel.match(/remote = s\.remote \?\? false; remoteSaid = s\.remote/g) || []).length, 2, 'remoteSaid följer /api/status');
   assert.match(body(bw, 'static func fresh('), /guard outside\(model\), bookServer == model\.server else \{ return nil \}/);
   assert.match(body(bw, 'static func note(_ model: AppModel, kbps'), /guard outside\(model\), kbps > 0 else \{ return \}/);
   const kick = body(bw, 'static func kick(');

@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     }
     /// Servern ser anslutningen som utanför hemmet (t.ex. via BraXhn Relay) – kvaliteten kan vara begränsad
     @Published private(set) var remote = false
+    /// remote i /api/status som servern sagt det: nil = inget svar än eller en äldre server (BwCore.place: okänt)
+    private(set) var remoteSaid: Bool?
     /// Donationslänk från servern (donateUrl i /api/status) – bara https till paypal.com/paypal.me, annars nil
     @Published private(set) var donateURL: URL?
     /// Meddelande som visas som en ruta över flikarna (t.ex. när skärmtiden pausade en ljudbok)
@@ -168,7 +170,7 @@ final class AppModel: ObservableObject {
         guard isLoggedIn else { return }
         if let s: ServerStatus = try? await get("/api/status") {
             user = s.user
-            remote = s.remote ?? false
+            remote = s.remote ?? false; remoteSaid = s.remote
             donateURL = safeDonateURL(s.donateUrl)
             if s.user == nil { logout() } else { await refreshImageToken() }
             Bandwidth.kick(self)
@@ -180,7 +182,7 @@ final class AppModel: ObservableObject {
     func refreshUser() async {
         guard let s: ServerStatus = try? await get("/api/status"), let u = s.user else { return }
         user = u
-        remote = s.remote ?? false
+        remote = s.remote ?? false; remoteSaid = s.remote
         donateURL = safeDonateURL(s.donateUrl)
         // Utanför hemmet nu (t.ex. efter ett byte av nät): mät uppkopplingen i bakgrunden (Bandwidth.swift)
         Bandwidth.kick(self)

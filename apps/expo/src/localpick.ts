@@ -5,7 +5,8 @@
 // /api/local/ping?n=… svarar med samma id och proof bara när förfrågan kommer från hemnätet. En annan maskin med
 // samma IP på ett annat nät kan inte svara rätt, så appen skickar sin inloggning dit först när beviset stämmer.
 
-export interface LocalInfo { id: string; here?: boolean; addrs: string[]; n: string; proof: string }
+/** remote = servern räknar förfrågan som utanför hemmet (saknas hos äldre servrar; bwcore.ts place) */
+export interface LocalInfo { id: string; here?: boolean; remote?: boolean; addrs: string[]; n: string; proof: string }
 /** Hämtar JSON från adressen utan inloggning, med tidsgräns (ms). Kastar vid fel. */
 export type GetJson = (url: string, timeoutMs: number) => Promise<any>;
 

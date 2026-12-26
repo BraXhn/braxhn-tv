@@ -1151,11 +1151,13 @@ hemma. Inget av detta gör någon till "hemma": det avgörs som förut av vilket
 (`isTrusted`/`isLocalReq`). Vinsten kommer av att appen sedan talar med hemadressen, så att förfrågningarna kommer
 från hemnätet.
 
-- `GET /api/local` (inloggad: webb eller app, inte media-/bildtoken) → `{ id, here, addrs, n, proof, ttl }`. `addrs` =
+- `GET /api/local` (inloggad: webb eller app, inte media-/bildtoken) → `{ id, here, remote, addrs, n, proof, ttl }`. `addrs` =
   serverns adresser på hemnätet (bara origin, högst fyra: administratörens `LOCAL_URL`/Hemadress, adressen en
   administratör senast öppnade servern på direkt i hemnätet, och utanför Docker nätverkskortens privata IPv4-adresser med
-  `PORT`). `here` = förfrågan kommer redan från hemnätet (prova inget). `n`/`proof` = ett nytt prov som gäller `ttl`
-  sekunder (120). `Cache-Control: no-store`.
+  `PORT`). `here` = förfrågan kommer redan från hemnätet (prova inget). `remote` = servern räknar förfrågan som utanför
+  hemmet när den väljer kvalitet (samma som `remote` i `/api/status`; en bevisad publik hemadress räknas som hemma).
+  Android- och Expo-appen mäter uppkopplingen och skickar `bw` bara när `remote` är `true` (saknas fältet, hos äldre
+  servrar, skickar de inget `bw`). `n`/`proof` = ett nytt prov som gäller `ttl` sekunder (120). `Cache-Control: no-store`.
 - `GET <hemadress>/api/local/ping?n=<n>` (utan inloggning) → `{ id, proof }`, **bara när förfrågan kommer från hemnätet**.
   Utifrån och via reläet: 404 (som en okänd adress). Gammalt eller ogiltigt `n`: 400. Appen använder hemadressen bara när
   `id` och `proof` är exakt desamma som i `/api/local` – en annan maskin med samma IP på ett annat nät kan inte svara
@@ -1240,7 +1242,8 @@ Formatet beskrivs i [test/contracts/README.md](../test/contracts/README.md).
 
 1. Nytt fält i en `Decodable`-struct eller `@Serializable data class`: lägg till det under typens `required`
    (icke-optional i Swift, eller utan standardvärde i Kotlin) eller `optional` (`T?` i Swift, eller med
-   standardvärde/`= null` i Kotlin). Uppdatera `källa` om raden flyttats.
+   standardvärde/`= null` i Kotlin). Expo-appen (`.expo`, TypeScript): `required` för fält utan `?` och utan
+   `| null` i appens typ, annars `optional`. Uppdatera `källa` om raden flyttats.
 2. Nytt anrop: lägg till endpointen under `endpoints` med `källa` (fil:rad), ev. `query`/`body` som appen
    skickar och `svar` (en typ, `null` om svaret inte läses, eller `{ "media": "^audio/" }` för strömmar och
    bilder). Lägg sedan till hur anropet provas i `CASES` i testet. Testet misslyckas om de två listorna inte

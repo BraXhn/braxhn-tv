@@ -8,7 +8,7 @@ import java.io.InputStream
 //
 // Servern väljer startsteget efter bw (kbit/s): den listar steget som ryms först, förstartar det och kodar om en
 // remux eller direktuppspelning som inte ryms i nätet (server/routes/playback.js). Utan bw gäller serverns gissning.
-// Hemma bryr sig servern inte om bw, så appen mäter bara utanför hemmet.
+// Hemma bryr sig servern inte om bw, så appen mäter bara när servern säger att den är utanför hemmet (place nedan).
 //
 // - Mätningen: 4 MB från /api/speedtest, högst 1 s. Takten räknas på det som kommer efter första tredjedelen
 //   (svarstid och TCP:s långsamma början hör inte till uppkopplingens takt).
@@ -28,12 +28,27 @@ object BwCore {
     /** ExoPlayers mätning används först när en hämtning varit så här stor (små svar säger inget om takten) */
     const val MIN_PLAYER_BYTES = 128 * 1024L
 
+    /** Hemma, utanför eller okänt (place) */
+    enum class Place { HOME, AWAY, UNKNOWN }
+
     /**
-     * Är appen utanför hemmet? Nej när den sparade adressen redan är en hemadress, när hemadressen används (Hemma.kt)
-     * och när servern säger att förfrågan kommer från hemnätet (here i /api/local). Okänt (gammal server, inget svar
-     * än) räknas som utanför när adressen är publik.
+     * Hemma eller utanför – samma regel i Expo-appen (bwcore.ts place) och iOS/tvOS-appen (BwCore.swift), se
+     * docs/arkitektur.md:
+     * - hemma: den sparade adressen är en hemadress, hemadressen används (bevisad med provet, Hemma.kt), eller servern
+     *   säger hemma (here i /api/local, eller remote = false)
+     * - utanför: servern säger remote = true (/api/local) – då mäts uppkopplingen och bw skickas
+     * - okänt (provet inte klart, misslyckat eller en äldre server): appen gissar inte. Inget bw skickas och inget
+     *   mäts, så servern väljer själv efter var förfrågan kommer ifrån.
      */
-    fun away(savedIsLocal: Boolean, viaHome: Boolean, here: Boolean?): Boolean = !savedIsLocal && !viaHome && here != true
+    fun place(savedIsLocal: Boolean, viaHome: Boolean, here: Boolean?, remote: Boolean?): Place = when {
+        savedIsLocal || viaHome || here == true || remote == false -> Place.HOME
+        remote == true -> Place.AWAY
+        else -> Place.UNKNOWN
+    }
+
+    /** Ska appen mäta och skicka bw? Bara när servern säger utanför hemmet (place) */
+    fun away(savedIsLocal: Boolean, viaHome: Boolean, here: Boolean?, remote: Boolean?): Boolean =
+        place(savedIsLocal, viaHome, here, remote) == Place.AWAY
 
     /**
      * Takten (kbit/s) ur märken [ms, byte hittills]. Det första märket är när svaret började komma. Räknas från första

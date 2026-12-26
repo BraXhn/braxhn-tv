@@ -269,6 +269,8 @@ export interface ItemDetail extends MediaItem {
   defaultAudio?: number | null; audio?: { index: number }[]; similar?: MediaItem[];
   /** Kortet i slutet (skipcore.ts nextCard; saknas hos äldre servrar) */
   nextEpisode?: NextEpisode | null;
+  /** Avsnitt: nästa avsnitt som profilen får se (skipcore.ts nextToPlay; saknas hos äldre servrar) */
+  nextId?: number | null;
 }
 export interface Library { id: number; name: string; type: string; count?: number }
 /** listening: Fortsätt lyssna (påbörjade ljudböcker och poddavsnitt, listencore.ts) – saknas från äldre servrar */
@@ -338,10 +340,11 @@ export function warmPlay(id: number, start = 0) {
 }
 
 // ---------- uppkopplingen utanför hemmet ----------
-// Reglerna står i bwcore.ts. here = servern såg förfrågan som hemma (/api/local), null = okänt.
-const net = { meter: new bwc.Meter(), pairs: new bwc.Pairs(), here: null as boolean | null, running: null as Promise<number> | null };
-/** Är appen utanför hemmet (då skickas bw)? */
-export const bwAway = () => bwc.away({ savedIsLocal: !session.saved || isLocalUrl(session.saved), viaHome: viaHome(), here: net.here });
+// Reglerna står i bwcore.ts. here = servern såg förfrågan som hemma och remote = servern räknar den som utanför
+// hemmet (båda från /api/local till den sparade adressen); null = okänt (inget svar än, äldre server).
+const net = { meter: new bwc.Meter(), pairs: new bwc.Pairs(), here: null as boolean | null, remote: null as boolean | null, running: null as Promise<number> | null };
+/** Är appen utanför hemmet (då skickas bw)? Okänt räknas inte som utanför: då väljer servern själv. */
+export const bwAway = () => bwc.away({ savedIsLocal: !session.saved || isLocalUrl(session.saved), viaHome: viaHome(), here: net.here, remote: net.remote });
 /** Mätningen som pågår, annars en ny: 4 MB från /api/speedtest i högst en sekund */
 export function measureBandwidth(): Promise<number> {
   if (net.running) return net.running;
@@ -370,7 +373,7 @@ export function playBw(id: number, start = 0): Promise<number | null> {
 /** Färsk mätning utanför hemmet utan att vänta (spolning i en omkodning), annars null */
 export const currentBw = (): number | null => (bwAway() ? net.meter.fresh(Date.now()) || null : null);
 /** Ny server eller utloggning: mätningen gäller inte längre */
-function resetBandwidth() { net.meter.clear(); net.pairs.clear(); net.here = null; }
+function resetBandwidth() { net.meter.clear(); net.pairs.clear(); net.here = null; net.remote = null; }
 
 // ---------- hemma via den publika adressen ----------
 // Servern ger sina adresser på hemnätet (/api/local). Svarar en av dem rätt på provet inom 800 ms (localpick.ts)
@@ -394,12 +397,17 @@ export async function goHomeIfHere(): Promise<boolean> {
   localAt = Date.now();
   if (!saved || !token || isLocalUrl(saved)) return false;
   let info: LocalInfo | null = null;
-  try { info = await api<LocalInfo>('/api/local', { server: saved, timeout: 5000 }); } catch { return session.server !== saved; }
+  try { info = await api<LocalInfo>('/api/local', { server: saved, timeout: 5000 }); } catch {
+    // Inget svar: hemma eller utanför är okänt – appen gissar inte (bwcore.ts place), servern väljer själv
+    if (gen === localGen && saved === session.saved) { net.here = null; net.remote = null; }
+    return session.server !== saved;
+  }
   const hit = await pickLocal(info, getJson, undefined, saved);
   // Servern, profilen eller ett nyare prov kom emellan: låt det gälla
   if (gen !== localGen || saved !== session.saved || token !== session.token) return session.server !== session.saved;
   session.server = hit || saved;
   net.here = !!info?.here;
+  net.remote = typeof info?.remote === 'boolean' ? info.remote : null;
   // Utanför hemmet: uppkopplingen mäts nu i bakgrunden, så att starten inte behöver vänta på den
   refreshBandwidth();
   return !!hit;
