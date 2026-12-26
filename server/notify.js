@@ -28,11 +28,20 @@ function pruneLast() {
 }
 export const sent = []; // senaste notiser (för test och visning)
 
-// Språk (server/i18n.js): larmen går till administratören – huvudadministratörens val (users.lang), annars svenska.
+// Språk (server/i18n.js): larmen skickas på mottagarens språk. Mottagaren är den som läser tjänsten (ntfy, Telegram …):
+// språket väljs bredvid tjänsten under Administration → Notiser (notify_lang) och sparas första gången med språket
+// för administratören som ställer in den. Utan sparat val: huvudadministratörens språk (users.lang), annars svenska.
 // Personliga notiser följer mottagarens profil (userLang).
+export const LANGS = ['sv', 'en'];
 export const userLang = (uid) => { try { return get('SELECT lang FROM users WHERE id=?', uid)?.lang === 'en' ? 'en' : 'sv'; } catch { return 'sv'; } };
 export function adminLang() {
   try { return get('SELECT lang FROM users WHERE is_admin=1 AND parent_id IS NULL ORDER BY id LIMIT 1')?.lang === 'en' ? 'en' : 'sv'; } catch { return 'sv'; }
+}
+/** Larmens språk: det valda (notify_lang), annars huvudadministratörens */
+export function alarmLang() {
+  let l = '';
+  try { l = getSetting('notify_lang', ''); } catch {}
+  return LANGS.includes(l) ? l : adminLang();
 }
 
 /** Skicka en notis. title/message: svensk text eller msg() (server/i18n.js). key + minIntervalSec begränsar upprepningar. */
@@ -45,7 +54,7 @@ export async function notify(event, title, message, { priority = 3, key = null, 
     last.set(key, Date.now() + minInterval * 1000);
     pruneLast();
   }
-  const lang = adminLang();
+  const lang = alarmLang();
   const t = `BraXhn TV: ${resolve(lang, title)}`;
   message = resolve(lang, message);
   sent.push({ event, title: t, message, at: Date.now() }); if (sent.length > 50) sent.shift();

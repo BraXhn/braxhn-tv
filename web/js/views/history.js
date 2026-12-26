@@ -2,7 +2,7 @@
 // historik med filter, topplistor, fördelning per dag/veckodag/timme, samtidiga strömmar och bandbredd (SVG utan
 // beroenden) och export till CSV.
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, fmtDate, fmtDur, main, me, toast, views, libs, t, locale } from '../core.js';
+import { $, $$, act, api, esc, fmtDate, fmtDur, main, me, toast, views, libs, t, tn, locale } from '../core.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { emptyState, errorState, bindRetry, loadingState } from '../ui/states.js';
 import { tabsHtml, bindTabs } from '../ui/tabs.js';
@@ -162,7 +162,7 @@ views.playstats = async () => {
     }
     const pct = (n) => O.totals.plays ? Math.round(n / O.totals.plays * 100) + ' %' : '';
     P.innerHTML = `<div class="grid2">
-      <div class="panel"><h2>${t('Mest sett')}</h2>${list(O.top, (t, i) => `<tr><td class="muted">${i + 1}</td><td><button class="linkbtn" data-fitem="${t.id}" data-name="${esc(t.title)}">${esc(t.title)}</button></td><td class="r muted small">${t.plays} ggr · ${t.viewers} pers · ${hours(t.played)} h</td></tr>`)}</div>
+      <div class="panel"><h2>${t('Mest sett')}</h2>${list(O.top, (x, i) => `<tr><td class="muted">${i + 1}</td><td><button class="linkbtn" data-fitem="${x.id}" data-name="${esc(x.title)}">${esc(x.title)}</button></td><td class="r muted small">${tn(x.plays, '{n} gång', '{n} gånger')} · ${tn(x.viewers, '{n} person', '{n} personer')} · ${hours(x.played)} h</td></tr>`)}</div>
       <div class="panel"><h2>${t('Mest aktiva profiler')}</h2>${list(O.users, u => `<tr><td><button class="linkbtn" data-fuser="${u.id}">${esc(u.name)}</button></td><td class="r muted small">${t('{plays} uppspelningar · {played} h · senast {last}', { plays: u.plays, played: hours(u.played), last: fmtDate(u.last) })}</td></tr>`)}</div>
       <div class="panel"><h2>${t('Plattformar')}</h2>${list(O.platforms, d => `<tr><td>${esc(d.key)}</td><td class="r muted small">${d.n} · ${pct(d.n)}</td></tr>`)}</div>
       <div class="panel"><h2>${t('Uppspelningsläge')}</h2>${list(O.modes, d => `<tr><td>${esc(MODE[d.key] || d.key)}</td><td class="r muted small">${d.n} · ${pct(d.n)}</td></tr>`)}<p class="muted small">${t('Remux och direktuppspelning belastar servern minst.')}</p></div>

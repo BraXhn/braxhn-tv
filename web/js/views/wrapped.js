@@ -1,6 +1,6 @@
 // Vy: årssammanfattning
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, api, esc, main, me, views, t, locale } from '../core.js';
+import { $, api, esc, main, me, views, t, tn, locale } from '../core.js';
 import { art } from '../ui/cards.js';
 import { emptyState } from '../ui/states.js';
 
@@ -30,13 +30,13 @@ views.wrapped = async (year, uid) => {
     </div>
     ${w.video.titles.length ? `<section class="section"><h2>${t('Mest sett')}</h2><div class="shelf">${w.video.titles.map((tt, i) =>
       `<a class="card" href="#/item/${+tt.id}">${art({ id: tt.id, title: tt.title, kind: tt.kind, poster: tt.poster, thumb: tt.thumb, ph: tt.ph, phThumb: tt.phThumb })}<div class="t">${i + 1}. ${esc(tt.title)}</div>
-      <div class="s">${tt.plays} ${tt.plays === 1 ? t('gång') : t('gånger')}</div></a>`).join('')}</div></section>` : ''}
+      <div class="s">${tn(tt.plays, '{n} gång', '{n} gånger')}</div></a>`).join('')}</div></section>` : ''}
     ${w.video.plays ? `<div class="panel"><h2>${t('Uppspelningar per månad')}</h2><div class="bars">${w.video.months.map((n, i) =>
       `<div class="bar" title="${MONTHS[i]}: ${n}"><i style="height:${Math.max(2, n / maxM * 100)}%"></i><span>${MONTHS[i]}</span></div>`).join('')}</div></div>` : ''}
     <div class="grid2">
       <div class="panel"><h2>${t('Genrer')}</h2>${rows(w.video.genres, g => `<td>${esc(g.name)}</td><td class="r">${g.plays}</td>`)}</div>
-      <div class="panel"><h2>${t('Mest spelade artister')}</h2>${rows(w.music.artists, a => `<td><a href="#/artist/${+a.id}">${esc(a.name)}</a></td><td class="r">${a.plays} ggr</td>`)}</div>
-      <div class="panel"><h2>${t('Mest spelade låtar')}</h2>${rows(w.music.tracks, t => `<td>${t.album ? `<a href="#/album/${+t.album}">${esc(t.title)}</a>` : esc(t.title)}<div class="muted small">${esc(t.artist || '')}</div></td><td class="r">${t.plays} ggr</td>`)}</div>
+      <div class="panel"><h2>${t('Mest spelade artister')}</h2>${rows(w.music.artists, a => `<td><a href="#/artist/${+a.id}">${esc(a.name)}</a></td><td class="r">${tn(a.plays, '{n} gång', '{n} gånger')}</td>`)}</div>
+      <div class="panel"><h2>${t('Mest spelade låtar')}</h2>${rows(w.music.tracks, x => `<td>${x.album ? `<a href="#/album/${+x.album}">${esc(x.title)}</a>` : esc(x.title)}<div class="muted small">${esc(x.artist || '')}</div></td><td class="r">${tn(x.plays, '{n} gång', '{n} gånger')}</td>`)}</div>
       <div class="panel"><h2>${t('Ljudböcker')}</h2>${rows(w.books.list, b => `<td><a href="#/book/${+b.id}">${esc(b.title)}</a><div class="muted small">${esc(b.author || '')}</div></td><td class="r">${b.finished ? t('Utläst') : t('Påbörjad')}</td>`)}</div>
     </div>`}`;
   const go = () => { const u = $('#wu')?.value; location.hash = `#/wrapped/${$('#wy').value}${u && +u !== me.id ? '/' + u : ''}`; };

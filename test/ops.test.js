@@ -116,7 +116,11 @@ test('disk: notis vid övergång, ingen spam, påminnelse efter ett dygn, hyster
   let r = diskmon.evaluate(g(500e9), st, th, t); st = r.state;
   assert.equal(r.notices.length, 0);
   r = diskmon.evaluate(g(50e9), st, th, t += 60e3); st = r.state;
-  assert.equal(r.notices.length, 1); assert.match(r.notices[0].title, /Lite ledigt/); assert.match(r.notices[0].message, /Konfiguration, Omkodning/);
+  assert.equal(r.notices.length, 1); assert.match(r.notices[0].title, /Lite ledigt/); assert.match(r.notices[0].message('sv'), /Konfiguration, Omkodning/);
+  // Texten skrivs på larmens språk när notisen skickas (notify.js): mappnamn, ord och tal på engelska
+  assert.equal(r.notices[0].message('sv'), 'Konfiguration, Omkodning: 50 GB ledigt av 1\u00a0000 GB (5 %).');
+  assert.equal(r.notices[0].message('en'), 'Configuration, Transcoding: 50 GB free of 1,000 GB (5 %).');
+  assert.equal(diskmon.lineOf({ labels: ['Bibliotek: Filmer'], free: 1.5e9, total: 100e9 }, 'en'), 'Library: Filmer: 1.5 GB free of 100 GB (2 %).');
   for (let i = 0; i < 20; i++) { r = diskmon.evaluate(g(49e9), st, th, t += 300e3); st = r.state; assert.equal(r.notices.length, 0, 'ingen notis vid varje kontroll'); }
   r = diskmon.evaluate(g(20e9), st, th, t += 300e3); st = r.state;
   assert.equal(r.notices.length, 1, 'värre nivå ger ny notis'); assert.match(r.notices[0].title, /nästan slut/);

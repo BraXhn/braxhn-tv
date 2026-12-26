@@ -144,11 +144,32 @@ t('startsidan: hyllnamnen och avsnitt utan namn på profilens språk', async () 
   assert.equal(en.recent, 'Recently added'); assert.equal(sv.recent, 'Nyligen tillagda');
   assert.equal(en.continue, 'Continue watching'); assert.equal(sv.continue, 'Fortsätt titta');
   assert.deepEqual(Object.keys(en), Object.keys(sv), 'samma id:n');
+  // Hyllan Samlingar är filmsamlingar ("Collections"), inte musikens samlingsalbum ("Compilations")
+  assert.equal(en.collections, 'Collections'); assert.equal(sv.collections, 'Samlingar');
+  assert.equal(en.custom, 'My collections');
   assert.equal((await req('/api/home', { tok: S.anna })).data.homeLayout.shelves.find(s => s.id === 'because').name, 'Because you watched …');
   // Avsnittet saknar titel i filnamnet och TMDB: sparas som "Avsnitt 2", visas som "Episode 2" på engelska
   const ep = async (tok) => (await req(`/api/items/${S.show}`, { tok })).data.children[0].title;
   assert.equal(await ep(S.anna), 'Episode 2');
   assert.equal(await ep(S.sven), 'Avsnitt 2');
+});
+
+t('notiser: larmens språk väljs i Administration och föreslås med språket för den som ställer in tjänsten', async () => {
+  // Ingen tjänst än: förslaget följer den som tittar (här webbläsarens språk, administratören har inget sparat val)
+  assert.equal((await req('/api/notify', { headers: EN })).data.lang, 'en');
+  assert.equal((await req('/api/notify', { headers: SV })).data.lang, 'sv');
+  // Första gången en tjänst ställs in utan språk sparas språket för den som ställer in den
+  assert.equal((await req('/api/notify', { method: 'PUT', body: { kind: 'webhook', url: 'http://127.0.0.1:9/larm' }, headers: EN })).status, 200);
+  assert.equal((await req('/api/notify', { headers: SV })).data.lang, 'en');
+  // Ett valt språk sparas; ett okänt språk nekas och ändrar inget
+  assert.equal((await req('/api/notify', { method: 'PUT', body: { lang: 'sv' } })).status, 200);
+  const bad = await req('/api/notify', { method: 'PUT', body: { lang: 'de', kind: 'ntfy' }, headers: EN });
+  assert.equal(bad.status, 400); assert.equal(bad.data.error, 'Unknown language');
+  const now = (await req('/api/notify', { headers: EN })).data;
+  assert.equal(now.lang, 'sv'); assert.equal(now.kind, 'webhook', 'inget sparades när språket var fel');
+  // Bara administratören
+  assert.equal((await req('/api/notify', { tok: S.anna })).status, 403);
+  assert.equal((await req('/api/notify', { method: 'PUT', body: { kind: 'none' } })).status, 200);
 });
 
 t('spår- och versionsetiketter: undertextfilen på profilens språk', async () => {
@@ -264,6 +285,17 @@ t('notiser: administratörens språk för larmen, mottagarens språk för person
   notify.onAudit('password_changed', { user: { name: 'anna' }, ip: '81.2.3.4' });
   assert.equal(last().title, 'BraXhn TV: Password changed');
   assert.equal(last().message, "Password changed (anna) from 81.2.3.4. Wasn't it you? Sign in and change your password.");
+  // Språket som valts för larmen (Administration → Notiser) går före administratörens
+  setSetting('notify_lang', 'sv');
+  await notify.notify('security', msg('Testnotis'), msg('Det fungerar! Så här ser larm från BraXhn TV ut.'));
+  assert.equal(last().title, 'BraXhn TV: Testnotis', 'valt språk: svenska, fast administratören har engelska');
+  setSetting('notify_lang', 'en'); run("UPDATE users SET lang='sv' WHERE name='boss'");
+  await notify.notify('security', msg('Testnotis'), msg('Det fungerar! Så här ser larm från BraXhn TV ut.'));
+  assert.equal(last().title, 'BraXhn TV: Test notification', 'valt språk: engelska, fast administratören har svenska');
+  // Disklarmet skrivs på larmens språk (text som funktion av språket)
+  await notify.notify('disk', 'Lite ledigt diskutrymme', (lang) => lang === 'en' ? 'Recordings: 12 GB free' : 'Inspelningar: 12 GB ledigt');
+  assert.equal(last().message, 'Recordings: 12 GB free');
+  setSetting('notify_lang', ''); run("UPDATE users SET lang='en' WHERE name='boss'");
   // Färdig svensk text (disklarmet) översätts med mönster
   await notify.notify('disk', 'Lite ledigt diskutrymme', 'Recordings: 12 GB ledigt av 1 000 GB (1 %).');
   assert.equal(last().title, 'BraXhn TV: Low on free disk space');

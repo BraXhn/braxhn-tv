@@ -28,7 +28,7 @@ import { absolute, api, currentBw, imageFailed, imagePathUrl, imageToken, playBw
 import { Button } from '../components/ui';
 import { nowPlaying, pause as pauseAudio } from '../music';
 import * as off from '../offline';
-import { cueAt, isWatched, parseVtt, startAt, type Cue, type ScreenStatus } from '../offlinecore';
+import { cueAt, epCode, isWatched, parseVtt, startAt, titleOf as dlTitle, type Cue, type ScreenStatus } from '../offlinecore';
 import { gateLeft, leftView, playerLeft, type Left } from '../screenleft';
 import { decideSeek, fragAt, gopRestart, gopRestartsOn, indexUrl, parseFrags, pidOf, READY_EVERY_MS, readyFrom, readyUrl, restartsOn, runAfterSeek, seekJump, type Frag, type Known, type Sample } from '../seekcore';
 import type { Props } from '../nav';
@@ -145,14 +145,14 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         if (!g.allowed) { setError(g.message); return; }
         setLeft(gateLeft(g));
         setPb({ mode: 'direct', url: local.uri, duration: e.duration || null });
-        await player.replaceAsync({ uri: local.uri, contentType: 'auto', metadata: { title: e.kind === 'episode' ? `${e.show?.title || ''} – ${e.title}` : e.title } }).catch(() => {});
+        await player.replaceAsync({ uri: local.uri, contentType: 'auto', metadata: { title: e.kind === 'episode' ? `${e.show?.title || ''} – ${dlTitle(e)}` : e.title } }).catch(() => {});
         const loaded: { label: string; cues: Cue[]; forced: boolean }[] = [];
         for (const s of local.subs) { try { loaded.push({ label: s.label, forced: s.forced, cues: parseVtt(await off.readText(s.name)) }); } catch {} }
         if (!live) return;
         setSubs(loaded); setSubIdx(loaded.findIndex((x) => x.forced));
         const nl = off.nextLocalEpisode(e);
         nextLocal.current = !!nl;
-        if (nl) setNext({ id: nl.id, start: startAt(nl), title: `${nl.show?.title || ''} · ${nl.sub.split(' · ').slice(1).join(' · ')}` });
+        if (nl) setNext({ id: nl.id, start: startAt(nl), title: `${nl.show?.title || ''} · ${epCode(nl)}` });
         if (!reachable) return;
         // Servern svarar: titeln (nästa avsnitt) och intro/eftertexter (info=1 räknas inte som en ström)
         try {

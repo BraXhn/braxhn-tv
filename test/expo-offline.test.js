@@ -897,3 +897,29 @@ test('skärmtid utan nät: tiden till sluttiden i riktig tid 29 mars och 25 okto
   assert.equal(second.getHours(), 2);
   assert.equal(c.screenGate(c.freshScreen(night('2026-10-25')), second).left, 90 * 60);
 });
+
+test('Nedladdat: avsnittets rad och titel skrivs på appens språk när de visas, inte när posten skapades', { skip }, async () => {
+  const i18n = await import('../apps/expo/src/i18n.ts');
+  try {
+    // Posten skapas på svenska, avsnittet saknar namn ("Avsnitt 3" från servern)
+    const e = c.videoEntry(ep(3), '720');
+    assert.equal(e.sub, 'Serien · S1 · A3');
+    assert.equal(c.subOf(e), 'Serien · S1 · A3'); assert.equal(c.epCode(e), 'S1 · A3'); assert.equal(c.titleOf(e), 'Avsnitt 3');
+    // Byter appen till engelska visas samma post på engelska
+    i18n.setLangChoice('en');
+    assert.equal(c.subOf(e), 'Serien · S1 · E3'); assert.equal(c.epCode(e), 'S1 · E3'); assert.equal(c.titleOf(e), 'Episode 3');
+    // En post som skapades på engelska ("Episode 3") blir svensk igen
+    const en = c.videoEntry(ep(3), '720');
+    assert.equal(en.sub, 'Serien · S1 · E3');
+    i18n.setLangChoice('sv');
+    assert.equal(c.subOf({ ...en, title: 'Episode 3' }), 'Serien · S1 · A3'); assert.equal(c.titleOf({ ...en, title: 'Episode 3' }), 'Avsnitt 3');
+    // Äldre post utan show: seriens namn tas ur den sparade raden (utan koden sist), även med " · " i namnet
+    assert.equal(c.subOf({ ...e, show: null, sub: 'Serien · Del två · S1 · E3' }), 'Serien · Del två · S1 · A3');
+    assert.equal(c.subOf({ ...e, show: null, sub: 'S1 · E3' }), 'S1 · A3');
+    // Titlar med namn, filmer, böcker och avsnitt utan nummer lämnas som de är
+    assert.equal(c.titleOf({ kind: 'episode', title: 'Pilot' }), 'Pilot');
+    assert.equal(c.titleOf({ kind: 'movie', title: 'Avsnitt 3' }), 'Avsnitt 3');
+    assert.equal(c.subOf(c.videoEntry(movie, '480')), '2020');
+    assert.equal(c.subOf({ ...e, season: null }), e.sub);
+  } finally { i18n.setLangChoice('sv'); }
+});

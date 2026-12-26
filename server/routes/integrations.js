@@ -4,7 +4,7 @@ import { fail, send, readJson, clientIp } from '../util.js';
 import { audit, auditHooks } from '../auth.js';
 import { hasTmdb, scan, tmdbSearch, tvdbOf } from '../scanner.js';
 import * as notifier from '../notify.js';
-import { msg } from '../i18n.js';
+import { msg, reqLang } from '../i18n.js';
 import * as webhooks from '../webhooks.js';
 import * as arr from '../arr.js';
 import * as trakt from '../trakt.js';
@@ -214,9 +214,13 @@ route('DELETE', '/api/me/scrobble/:service', user, (c) => {
 auditHooks.push(notifier.onAudit);
 route('GET', '/api/notify', admin, (c) => send(c.res, 200, { kind: getSetting('notify_kind', process.env.NOTIFY_KIND || 'none'), url: getSetting('notify_url', process.env.NOTIFY_URL || ''),
   user: getSetting('notify_user', process.env.NOTIFY_USER || ''), tokenSet: !!getSetting('notify_token', process.env.NOTIFY_TOKEN || ''),
-  events: getSetting('notify_events', notifier.DEFAULT_EVENTS).split(',').filter(Boolean), kinds: notifier.KINDS, allEvents: notifier.EVENTS, recent: notifier.sent.slice(-10).reverse() }));
+  events: getSetting('notify_events', notifier.DEFAULT_EVENTS).split(',').filter(Boolean), kinds: notifier.KINDS, allEvents: notifier.EVENTS,
+  // Larmens språk – innan någon tjänst ställts in föreslås språket för den som ställer in den
+  lang: getSetting('notify_lang', '') || (getSetting('notify_kind', process.env.NOTIFY_KIND || 'none') === 'none' ? reqLang(c.req) : notifier.alarmLang()),
+  recent: notifier.sent.slice(-10).reverse() }));
 route('PUT', '/api/notify', admin, async (c) => {
   const b = await readJson(c.req);
+  if (b.lang != null && !notifier.LANGS.includes(b.lang)) return fail(c.res, 400, 'Okänt språk');
   if (b.kind != null) { if (!notifier.KINDS.includes(b.kind)) return fail(c.res, 400, 'Okänd typ'); setSetting('notify_kind', b.kind); }
   if (typeof b.url === 'string') {
     const u = b.url.trim();
@@ -226,6 +230,9 @@ route('PUT', '/api/notify', admin, async (c) => {
   if (typeof b.user === 'string') setSetting('notify_user', b.user.trim().slice(0, 200));
   if (typeof b.token === 'string' && b.token) setSetting('notify_token', b.token.trim().slice(0, 500));
   if (Array.isArray(b.events)) setSetting('notify_events', b.events.filter(e => notifier.EVENTS[e]).join(','));
+  // Larmens språk: valt i formuläret, annars (första gången en tjänst ställs in) språket för den som ställer in den
+  if (b.lang != null) setSetting('notify_lang', b.lang);
+  else if (b.kind && b.kind !== 'none' && !getSetting('notify_lang', '')) setSetting('notify_lang', reqLang(c.req));
   audit('settings_changed', { ...ctx(c), detail: 'notiser' });
   send(c.res, 200, { ok: true });
 });

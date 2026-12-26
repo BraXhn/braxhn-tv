@@ -42,8 +42,16 @@ export function targets() {
   return list.filter(t => t.path);
 }
 
-const fmtGb = (b) => (b / GB).toLocaleString('sv-SE', { maximumFractionDigits: b < 10 * GB ? 1 : 0 }) + ' GB';
-export const describe = (g) => `${fmtGb(g.free)} ledigt av ${fmtGb(g.total)} (${Math.round(g.free / g.total * 100)} %)`;
+const fmtGb = (b, lang = 'sv') => (b / GB).toLocaleString(lang === 'en' ? 'en-GB' : 'sv-SE', { maximumFractionDigits: b < 10 * GB ? 1 : 0 }) + ' GB';
+/** "12 GB ledigt av 500 GB (2 %)" – lang 'en' ger engelska */
+export const describe = (g, lang = 'sv') => lang === 'en'
+  ? `${fmtGb(g.free, lang)} free of ${fmtGb(g.total, lang)} (${Math.round(g.free / g.total * 100)} %)`
+  : `${fmtGb(g.free)} ledigt av ${fmtGb(g.total)} (${Math.round(g.free / g.total * 100)} %)`;
+/** Mappens namn på språket ("Bibliotek: Filmer" → "Library: Filmer" – bibliotekets eget namn behålls) */
+export const labelIn = (l, lang = 'sv') => lang !== 'en' ? l : /^Bibliotek: /.test(l) ? 'Library: ' + l.slice(11)
+  : ({ Konfiguration: 'Configuration', Omkodning: 'Transcoding', Inspelningar: 'Recordings', Poddar: 'Podcasts' }[l] || l);
+/** Notisens text för en grupp på mottagarens språk: "Konfiguration, Omkodning: 12 GB ledigt av 500 GB (2 %)." */
+export const lineOf = (g, lang = 'sv') => `${g.labels.map(l => labelIn(l, lang)).join(', ')}: ${describe(g, lang)}.`;
 
 let last = { at: 0, entries: [], groups: [], thresholds: thresholds() };
 export const snapshot = () => last;
@@ -66,15 +74,15 @@ export function evaluate(groups, state, th, nowMs = Date.now()) {
       if (RANK[m] > RANK[level]) level = m;
     }
     let notified = prev.notified || 0;
-    const where = g.labels.join(', ');
+    const message = (lang) => lineOf(g, lang); // skrivs på larmens språk när notisen skickas (notify.js)
     if (RANK[level] > RANK[prev.level]) {
-      out.push({ title: level === 'critical' ? 'Diskutrymmet är nästan slut' : 'Lite ledigt diskutrymme', message: `${where}: ${describe(g)}.`, priority: level === 'critical' ? 5 : 4 });
+      out.push({ title: level === 'critical' ? 'Diskutrymmet är nästan slut' : 'Lite ledigt diskutrymme', message, priority: level === 'critical' ? 5 : 4 });
       notified = nowMs;
     } else if (RANK[level] > 0 && nowMs - notified >= REMIND_MS) {
-      out.push({ title: 'Fortfarande lite diskutrymme', message: `${where}: ${describe(g)}.`, priority: 3 });
+      out.push({ title: 'Fortfarande lite diskutrymme', message, priority: 3 });
       notified = nowMs;
     } else if (level === 'ok' && prev.level !== 'ok') {
-      out.push({ title: 'Diskutrymmet räcker igen', message: `${where}: ${describe(g)}.`, priority: 2 });
+      out.push({ title: 'Diskutrymmet räcker igen', message, priority: 2 });
       notified = 0;
     }
     next[g.key] = { level, notified };
@@ -119,9 +127,8 @@ export function checkItems(lang = 'sv') {
   const s = last;
   if (!s.at) return [];
   const en = lang === 'en';
-  const lbl = (l) => !en ? l : /^Bibliotek: /.test(l) ? 'Library: ' + l.slice(11) : ({ Konfiguration: 'Configuration', Omkodning: 'Transcoding', Inspelningar: 'Recordings', Poddar: 'Podcasts' }[l] || l);
-  const labels = (g) => g.labels.map(lbl).join(', ');
-  const desc = (g) => en ? `${fmtGb(g.free)} free of ${fmtGb(g.total)} (${Math.round(g.free / g.total * 100)} %)` : describe(g);
+  const labels = (g) => g.labels.map(l => labelIn(l, lang)).join(', ');
+  const desc = (g) => describe(g, lang);
   const bad = s.groups.filter(g => g.level === 'low' || g.level === 'critical');
   if (!bad.length) return [{ level: 'ok', title: en ? 'Plenty of disk space' : 'Gott om diskutrymme', detail: s.groups.map(g => `${labels(g)}: ${desc(g)}`).join(' · ') }];
   return bad.map(g => ({ level: g.level === 'critical' ? 'bad' : 'warn', title: `${g.level === 'critical' ? (en ? 'Almost full' : 'Nästan fullt') : (en ? 'Low on free space' : 'Lite ledigt utrymme')}: ${labels(g)}`, detail: desc(g) + '.' }));
