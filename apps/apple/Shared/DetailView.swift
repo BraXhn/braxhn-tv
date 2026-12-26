@@ -122,7 +122,9 @@ struct ItemDetailView: View {
                 else if ph.error != nil { Color.secondary.opacity(0.15).onAppear { model.imageFailed(bg) } }
                 else { Color.secondary.opacity(0.15) }
             }
-            .frame(height: headerHeight).frame(maxWidth: .infinity).clipped()
+            // minWidth 0: en bred bakgrund (scaledToFill) får inte göra sidan bredare än skärmen (på iPhone hamnade
+            // knapparna och texten då delvis utanför till vänster)
+            .frame(height: headerHeight).frame(minWidth: 0, maxWidth: .infinity).clipped()
             .overlay(LinearGradient(colors: [.clear, Color.black.opacity(0.85)], startPoint: .center, endPoint: .bottom))
             VStack(alignment: .leading, spacing: 6) {
                 if it.isEpisode { Text("\(it.showTitle ?? "") · \(it.sxe)").font(.subheadline).foregroundStyle(.secondary) }

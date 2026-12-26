@@ -62,7 +62,7 @@ jobs:
                 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
               echo "::group::$mapp ($lang)"
               TEST_RUNNER_DEMO_URL="$url" TEST_RUNNER_DEMO_USER="$DEMO_USER" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
-              TEST_RUNNER_DEMO_LANG=$lang TEST_RUNNER_SHOT_DIR="$dir" \
+              TEST_RUNNER_DEMO_LANG=$lang TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$([ $mapp = ipad-13 ] && echo 1 || echo 0) \
                 xcodebuild -project BraXhnTV.xcodeproj -scheme "$schema" -destination "id=$udid" -derivedDataPath "$DD" \
                 -resultBundlePath "$RUNNER_TEMP/resultat/$mapp-$lang.xcresult" test-without-building > "$RUNNER_TEMP/test-$mapp-$lang.log" 2>&1 || fel=1
               grep -E "Skärmbild:|error:|XCTAssert|failed|passed" "$RUNNER_TEMP/test-$mapp-$lang.log" | grep -v "^$" | head -40

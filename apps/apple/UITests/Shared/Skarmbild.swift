@@ -37,12 +37,17 @@ struct Demo {
     }
 }
 
+extension Demo {
+    /// Etiketten börjar med någon av texterna (och, med fokus, elementet har fokus – Apple TV)
+    static func borjar(_ texts: [String], fokus: Bool = false) -> NSPredicate {
+        let p = NSCompoundPredicate(orPredicateWithSubpredicates: texts.map { NSPredicate(format: "label BEGINSWITH %@", $0) })
+        return fokus ? NSCompoundPredicate(andPredicateWithSubpredicates: [p, NSPredicate(format: "hasFocus == true")]) : p
+    }
+}
+
 extension XCUIElementQuery {
     /// Första elementet vars etikett börjar med någon av texterna
-    func starting(_ texts: [String]) -> XCUIElement {
-        let p = NSCompoundPredicate(orPredicateWithSubpredicates: texts.map { NSPredicate(format: "label BEGINSWITH %@", $0) })
-        return matching(p).firstMatch
-    }
+    func starting(_ texts: [String]) -> XCUIElement { matching(Demo.borjar(texts)).firstMatch }
 }
 
 extension XCUIElement {

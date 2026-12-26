@@ -14,18 +14,17 @@ final class SkarmbilderTV: XCTestCase {
         app.launch()
         try loggaIn(app)
 
-        // 1. Startsidan
-        let film = app.buttons.starting(["Tears of Steel", "Elephants Dream", "Sintel", "Big Buck Bunny", "Caminandes"])
-        XCTAssertTrue(film.wait(60), "Startsidan visade inga filmer")
-        vila(5)
+        // 1. Startsidan: ned till första hyllan (flikraden döljs och affischerna syns)
+        let filmer = ["Elephants Dream", "Tears of Steel", "Sintel", "Big Buck Bunny", "Caminandes"]
+        XCTAssertTrue(app.buttons.starting(filmer).wait(60), "Startsidan visade inga filmer")
+        vila(2)
+        let kort = fokusera(app, { app.buttons.matching(Demo.borjar(filmer, fokus: true)).count > 0 }, med: .down, max: 6)
+        XCTAssertTrue(kort, "Inget filmkort fick fokus")
+        vila(4)
         demo.shot("01-start", in: self)
 
-        // 2. Filmens sida: ned till första hyllan och välj kortet som har fokus
-        if fokusera(app, { app.buttons.starting(["Tears of Steel", "Elephants Dream", "Sintel", "Big Buck Bunny", "Caminandes"]).hasFocus }, med: .down, max: 6) {
-            remote.press(.select)
-        } else {
-            XCTFail("Inget filmkort fick fokus")
-        }
+        // 2. Filmens sida (kortet som har fokus: Fortsätt titta)
+        remote.press(.select)
         let spela = app.buttons.starting([demo.t("Spela", "Play"), demo.t("Fortsätt från", "Resume from")])
         XCTAssertTrue(spela.wait(), "Filmens sida visade ingen Spela-knapp")
         vila(4)

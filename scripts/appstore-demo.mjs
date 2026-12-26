@@ -106,14 +106,14 @@ function prepareFilm(f, cache) {
   }
   const dur = +probe(out).format.duration || 60;
   const at = (s) => String(Math.min(s, Math.max(0, dur - 2)));
-  // Svarta kanter (brevlåda) skärs bort från bilderna
+  // Svarta kanter (brevlåda) skärs bort från bilderna; bakgrunden blir 16:9 som TMDB:s
   const bars = (t) => {
     const r = spawnSync('ffmpeg', ['-hide_banner', '-ss', at(t), '-i', out, '-t', '1', '-vf', 'cropdetect=limit=24:round=2', '-f', 'null', '-'], { encoding: 'utf8' });
     const m = [...String(r.stderr || '').matchAll(/crop=(\d+:\d+:\d+:\d+)/g)].pop();
     return m ? `crop=${m[1]},` : '';
   };
   const fanart = path.join(dir, 'fanart.jpg'), poster = path.join(dir, 'poster.jpg');
-  if (!fs.existsSync(fanart)) ff(['-ss', at(f.fanart), '-i', out, '-frames:v', '1', '-vf', bars(f.fanart) + 'scale=1920:-2', '-q:v', '2', fanart]);
+  if (!fs.existsSync(fanart)) ff(['-ss', at(f.fanart), '-i', out, '-frames:v', '1', '-vf', bars(f.fanart) + "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',scale=1920:1080", '-q:v', '2', fanart]);
   if (!fs.existsSync(poster)) {
     // Affischen: en bildruta beskuren till 2:3 med titeln nederst
     const base = bars(f.poster) + `scale=-2:1500,crop=1000:1500`;
