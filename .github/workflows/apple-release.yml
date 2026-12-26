@@ -23,7 +23,8 @@ concurrency:
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    # Apple tar bara emot byggen gjorda med Xcode 26 eller senare (från april 2027 Xcode 27)
+    runs-on: macos-26
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +62,14 @@ jobs:
           if grep -nE '^[^#]*SWIFT_ACTIVE_COMPILATION_CONDITIONS:.*DONATION_LINK' apps/apple/project.yml; then
             echo "::error::DONATION_LINK är påslagen i project.yml – ta bort raden innan appen laddas upp"; exit 1
           fi
+      - name: Välj senaste Xcode (26 eller senare)
+        if: steps.val.outputs.kor == '1'
+        run: |
+          set -euo pipefail
+          xc=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | grep -v -i beta | sort -V | tail -1 || true)
+          [ -n "$xc" ] || { echo "::error::Ingen Xcode 26 eller senare på byggmaskinen – byt runs-on till en nyare macOS"; exit 1; }
+          sudo xcode-select -s "$xc"
+          xcodebuild -version
       - run: brew install xcodegen
         if: steps.val.outputs.kor == '1'
       - name: Generera Xcode-projekt
