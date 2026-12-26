@@ -68,7 +68,7 @@ granskningsinformationen – de fyller du i själv i App Store Connect. Skärmbi
 | Fält | Vad |
 |---|---|
 | Integritetspolicy (URL) | <https://github.com/BraXhn/braxhn-tv/blob/main/docs/integritet-appar.md> |
-| Appintegritet | *Data samlas inte in* (appen pratar bara med användarens egen server; inget skickas till oss) |
+| Appintegritet | *Kundsupport*, *Produktinteraktion* och *Annan diagnostikdata*: inte kopplat till identitet, ingen spårning, syfte *Appfunktionalitet* (samma som `PrivacyInfo.xcprivacy`) |
 | Kategori | Underhållning (sekundär: Foto och video) |
 | Åldersgräns | Svara på frågorna. Appen visar det som finns på användarens egen server, så svara ärligt om innehåll som kan förekomma; *Obegränsad webbåtkomst*: nej |
 | Exportregler | Besvaras redan i appen (`ITSAppUsesNonExemptEncryption = false`: bara Apples vanliga https) |

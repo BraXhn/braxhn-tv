@@ -5,9 +5,17 @@
 
 ## Kort sagt
 
-BraXhn TV är en app för **din egen mediaserver**. Appen pratar bara med den server du själv skriver in. Vi som gör
-appen samlar **inga** uppgifter om dig: ingen spårning, ingen reklam, ingen statistik och inga kraschrapporter skickas
-till oss eller till någon annan.
+BraXhn TV är en app för **din egen mediaserver**. Appen pratar bara med den server du själv skriver in. Ingen
+spårning, ingen reklam och ingen statistik åt annonsörer. Tre slags uppgifter kan ändå samlas in, och de används bara
+för att appen ska fungera och kopplas inte till vem du är:
+
+- **Kundsupport:** feedback och frågor som du själv skickar från appen.
+- **Hur du använder appen:** vad du spelat och hur långt du kommit, så att du kan fortsätta där du slutade.
+- **Övrig diagnostik:** tekniska uppgifter i felrapporter som du själv skickar, till exempel appversion och vad som
+  gick fel.
+
+Allt det går till din server. Feedback och felrapporter granskas av din administratör innan utvecklarna kan läsa dem,
+och utvecklarna ser aldrig ditt namn, dina adresser eller din inloggning.
 
 ## Vad appen gör med uppgifter
 
@@ -43,9 +51,17 @@ Frågor om appen: öppna ett ärende på <https://github.com/BraXhn/braxhn-tv/is
 
 ## In short
 
-BraXhn TV is an app for **your own media server**. The app only talks to the server you enter yourself. We, the
-makers of the app, collect **no** data about you: no tracking, no ads, no analytics and no crash reports are sent to
-us or to anyone else.
+BraXhn TV is an app for **your own media server**. The app only talks to the server you enter yourself. No
+tracking, no ads and no analytics for advertisers. Three kinds of data can still be collected. They are used only to
+make the app work and are not linked to who you are:
+
+- **Customer support:** feedback and questions you send from the app yourself.
+- **Product interaction:** what you have played and how far you got, so that you can continue where you left off.
+- **Other diagnostic data:** technical details in bug reports you send yourself, such as the app version and what went
+  wrong.
+
+All of it goes to your server. Feedback and bug reports are reviewed by your administrator before the developers can
+read them, and the developers never see your name, your addresses or your sign-in.
 
 ## What the app does with data
 

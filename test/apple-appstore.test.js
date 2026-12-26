@@ -31,10 +31,14 @@ test('appen: exportregler besvarade, samma app-id för iPhone/iPad och Apple TV'
   assert.doesNotMatch(project.split('\n').filter(l => !l.trim().startsWith('#')).join('\n'), /DONATION_LINK/);
 });
 
-test('integritetsmanifestet: ingen spårning, inga insamlade uppgifter', () => {
+test('integritetsmanifestet: ingen spårning, samma insamlade uppgifter som i App Store Connect', () => {
   const p = read('apps', 'apple', 'Shared', 'PrivacyInfo.xcprivacy');
   assert.match(p, /<key>NSPrivacyTracking<\/key>\s*<false\/>/);
-  assert.match(p, /<key>NSPrivacyCollectedDataTypes<\/key>\s*<array\/>/);
+  const typer = [...p.matchAll(/<string>NSPrivacyCollectedDataType(\w+)<\/string>/g)].map(m => m[1]).filter(t => !t.startsWith('Purpose'));
+  assert.deepEqual(typer.sort(), ['CustomerSupport', 'OtherDiagnosticData', 'ProductInteraction']);
+  assert.doesNotMatch(p, /<key>NSPrivacyCollectedDataTypeLinked<\/key>\s*<true\/>/);
+  assert.doesNotMatch(p, /<key>NSPrivacyCollectedDataTypeTracking<\/key>\s*<true\/>/);
+  assert.equal((p.match(/NSPrivacyCollectedDataTypePurposeAppFunctionality/g) || []).length, 3);
   const policy = read('docs', 'integritet-appar.md');
   assert.match(policy, /Integritetspolicy/); assert.match(policy, /Privacy policy/);
   assert.match(read('apps', 'apple', 'APPSTORE.md'), /docs\/integritet-appar\.md/);
