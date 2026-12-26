@@ -81,6 +81,25 @@ export function videoEntry(it: VideoLike, q: string, now = Date.now()): DlEntry 
     duration: it.duration || 0, position: it.watched ? 0 : it.position || 0, added: now,
   };
 }
+// Texterna i Nedladdat skrivs när de visas, på appens språk just då – inte när posten skapades (sub sparas också,
+// för poster från äldre versioner och för poddar, böcker och album där den bara är namn och år).
+const EP_NO = /^(?:Avsnitt|Episode) (\d{1,5})$/;
+/** Titeln: ett avsnitt utan namn ("Avsnitt 3", sparat på det språk som gällde då) på appens språk */
+export const titleOf = (e: Pick<DlEntry, 'kind' | 'title'>) => {
+  const m = e.kind === 'episode' ? EP_NO.exec(e.title || '') : null;
+  return m ? t('Avsnitt {n}', { n: m[1] }) : e.title;
+};
+/** Avsnittets kod på appens språk ("S1 · A3"), eller '' när säsong eller avsnitt saknas */
+export const epCode = (e: Pick<DlEntry, 'season' | 'episode'>) => (e.season != null && e.episode != null ? t('S{s} · A{e}', { s: e.season, e: e.episode }) : '');
+/** Raden under titeln: för avsnitt serien och koden på appens språk, annars det som sparades */
+export function subOf(e: DlEntry): string {
+  if (e.kind !== 'episode' || e.season == null || e.episode == null) return e.sub || '';
+  // Seriens namn: från show, annars ur den sparade raden (äldre poster utan show) – utan koden sist ("S1 · A3")
+  const parts = (e.sub || '').split(' · ');
+  const show = e.show?.title || (parts.length > 2 ? parts.slice(0, -2).join(' · ') : '');
+  return [show, epCode(e)].filter(Boolean).join(' · ');
+}
+
 interface BookLike { id: number; title: string; author?: string | null; narrator?: string | null; duration?: number | null; position?: number; speed?: number; chapters?: Chapter[]; files: { id: number; offset: number; duration: number }[] }
 export function bookEntry(b: BookLike, now = Date.now()): DlEntry {
   const key = keyOf('book', b.id);

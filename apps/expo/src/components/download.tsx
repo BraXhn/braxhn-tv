@@ -5,7 +5,7 @@ import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native
 import { Ionicons } from '@expo/vector-icons';
 import { C, R } from '../theme';
 import * as off from '../offline';
-import { fmtSize, isPartial, keyOf, progressOf, qualityLabel, qualityOptions, type DlEntry } from '../offlinecore';
+import { fmtSize, isPartial, keyOf, progressOf, qualityLabel, qualityOptions, titleOf, type DlEntry } from '../offlinecore';
 import { Button } from './ui';
 import { t, tn } from '../i18n';
 
@@ -16,7 +16,7 @@ export function confirm(title: string, text: string, ok: string, fn: () => void)
   if (Platform.OS === 'web') { if (globalThis.confirm?.(`${title}\n\n${text}`)) fn(); return; }
   Alert.alert(title, text, [{ text: t('Avbryt'), style: 'cancel' }, { text: ok, style: 'destructive', onPress: fn }]);
 }
-export const askRemove = (e: DlEntry) => confirm(t('Ta bort {title}?', { title: e.title }), t('Filen tas bort från telefonen. Du kan ladda ner den igen när du har nät.'), t('Ta bort'), () => { off.remove(e.key); });
+export const askRemove = (e: DlEntry) => confirm(t('Ta bort {title}?', { title: titleOf(e) }), t('Filen tas bort från telefonen. Du kan ladda ner den igen när du har nät.'), t('Ta bort'), () => { off.remove(e.key); });
 
 /** Förloppsrad med text */
 export function Progress({ e }: { e: DlEntry }) {

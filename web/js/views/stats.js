@@ -1,6 +1,6 @@
 // Vy: statistik och aktivitet (administratör)
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
-import { $, $$, act, api, esc, fmtDate, later, main, me, toast, views, toastErr, t, locale } from '../core.js';
+import { $, $$, act, api, esc, fmtDate, later, main, me, toast, views, toastErr, t, tn, locale } from '../core.js';
 import { route } from '../router.js';
 import { diskTable } from './admin-ops.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -26,7 +26,7 @@ views.stats = async () => {
   <div class="panel"><h2>${t('Uppspelningar per dag')}</h2>
     <div class="bars">${S.days.map(d => `<div class="bar" title="${esc(d.day)}: ${d.n}"><i style="height:${Math.max(4, d.n / maxDay * 100)}%"></i><span>${esc(d.day.slice(8))}</span></div>`).join('') || t('<p class="muted">Inga uppspelningar ännu.</p>')}</div></div>
   <div class="grid2">
-    <div class="panel"><h2>${t('Mest sett')}</h2><table>${S.top.map((t, i) => `<tr><td class="muted">${i + 1}</td><td><a href="#/item/${t.id}">${esc(t.title)}</a></td><td class="r">${t.plays} ggr · ${t.viewers} pers</td></tr>`).join('') || '<tr><td class="muted">–</td></tr>'}</table></div>
+    <div class="panel"><h2>${t('Mest sett')}</h2><table>${S.top.map((x, i) => `<tr><td class="muted">${i + 1}</td><td><a href="#/item/${x.id}">${esc(x.title)}</a></td><td class="r">${tn(x.plays, '{n} gång', '{n} gånger')} · ${tn(x.viewers, '{n} person', '{n} personer')}</td></tr>`).join('') || '<tr><td class="muted">–</td></tr>'}</table></div>
     <div class="panel"><h2>${t('Användare')}</h2><table>${S.users.map(u => `<tr><td>${esc(u.name)}</td><td class="r">${t('{plays} uppspelningar · {watched_seconds} h sett', { plays: u.plays, watched_seconds: hrs(u.watched_seconds) })}</td></tr>`).join('')}</table></div>
     <div class="panel"><h2>${t('Uppspelningsläge')}</h2><table>${S.modes.map(m => `<tr><td>${esc(modeName[m.mode] || m.mode)}</td><td class="r">${m.n}</td></tr>`).join('') || '<tr><td class="muted">–</td></tr>'}</table>
       <p class="muted small">${t('Remux och direktuppspelning belastar servern minst.')}</p></div>

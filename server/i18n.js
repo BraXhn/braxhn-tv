@@ -84,19 +84,26 @@ export function matchTemplate(s) {
   }
   return null;
 }
-/** Ett felmeddelande (svensk text) på språket: exakt nyckel, annars ett mönster, annars oförändrat */
+/** Ett felmeddelande (svensk text) på språket: exakt nyckel, annars ett mönster, annars oförändrat.
+ *  "TMDB: <svensk text>" (ett namn utan å/ä/ö, kolon och en känd text) får texten efter kolonet översatt. */
 export function trMessage(lang, s) {
   if (lang !== 'en' || typeof s !== 'string' || !s) return s;
   const r = EN[s];
   if (typeof r === 'string') return r;
-  return matchTemplate(s) ?? s;
+  const m = matchTemplate(s);
+  if (m != null) return m;
+  const p = /^([A-Za-z][\w .-]{0,30}): ([\s\S]+)$/.exec(s);
+  if (p) { const rest = typeof EN[p[2]] === 'string' ? EN[p[2]] : matchTemplate(p[2]); if (rest != null) return `${p[1]}: ${rest}`; }
+  return s;
 }
 
 // ---------- avsnitt utan namn ----------
 // Skannern sparar "Avsnitt N" när filen och TMDB saknar titel (och flera ställen känner igen just den formen).
-// På engelska skrivs den om i JSON-svaret, i fälten som bär en titel.
-const EP_RE = /"(title|epTitle|nextTitle|episodeTitle)":"Avsnitt (\d{1,5})"/g;
-export const localizeJson = (lang, body) => lang === 'en' && typeof body === 'string' && body.includes('"Avsnitt ') ? body.replace(EP_RE, (_, k, n) => `"${k}":${JSON.stringify(tr('en', 'Avsnitt {n}', { n }))}`) : body;
+// På engelska skrivs den om i JSON-svaret: i fälten som bär en titel, och efter avsnittskoden i titlar som servern
+// sätter ihop ("Serien – S01E02 Avsnitt 2" i Spelas nu, "S01E02 · Avsnitt 2", "Avsnitt 2 (S01E02)").
+const EP_RE = /("(?:title|epTitle|nextTitle|episodeTitle|subtitle|name)":"|E\d{2,5} (?:· )?)Avsnitt (\d{1,5})(?=")|("(?:title|name)":")Avsnitt (\d{1,5})(?= \(S\d{2,5}E\d{2,5}\)")/g;
+export const localizeJson = (lang, body) => lang === 'en' && typeof body === 'string' && body.includes('Avsnitt ')
+  ? body.replace(EP_RE, (_, a, n, b, n2) => (a ?? b) + tr('en', 'Avsnitt {n}', { n: n ?? n2 })) : body;
 
 // ---------- spårens etiketter ----------
 // stream.js subtitlesOf bygger etiketterna på svenska ("Spår 3", "swe (bild)", "Extern (fil)", "sv (nedladdad)") och
@@ -122,8 +129,9 @@ export const reasonsIn = (lang, list) => lang === 'en' && Array.isArray(list) ? 
 const MSG = Symbol('text');
 /** En text att översätta senare: msg('Konto spärrat'), msg('{n} nya avsnitt', { n }) – värdena kan själva vara msg() */
 export const msg = (key, vars) => ({ [MSG]: true, key, vars });
-/** msg() eller en färdig svensk text på språket */
+/** msg(), en funktion (lang) => text eller en färdig svensk text på språket */
 export function resolve(lang, x) {
+  if (typeof x === 'function') return x(lang);
   if (x && x[MSG]) return tr(lang, x.key, x.vars && Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, resolve(lang, v)])));
   return typeof x === 'string' ? trMessage(lang, x) : x;
 }

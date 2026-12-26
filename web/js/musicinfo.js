@@ -1,7 +1,7 @@
 // Musikmetadata från nätet i webben: artistsidan (bild, biografi, fakta, album per typ, relaterade artister, länkar),
 // albumets beskrivning, "Fel artist?" och inställningarna i administrationen. Servern: server/musicmeta.js.
 // Körs inget när modulen laddas utom definitioner (cirkulär import med views/music.js).
-import { $, $$, act, api, coverImg, esc, fmtDay, hue, heroUrl, me, routeGen, toast, toastErr, t } from './core.js';
+import { $, $$, act, api, coverImg, esc, fmtDay, hue, heroUrl, me, routeGen, toast, toastErr, t, tn } from './core.js';
 import { cover } from './views/music.js';
 import { openDialog } from './ui/dialog.js';
 import { emptyState, errorState, loadingState } from './ui/states.js';
@@ -14,7 +14,7 @@ export function artistArt(a, cls = '') {
   }
   return cover(a.cover_album || a.id, !!a.cover_album, cls);
 }
-export const artistCard = (x, sub) => `<a class="card mcard" href="#/artist/${+x.id}">${artistArt(x, 'round')}<div class="t">${esc(x.name)}</div><div class="s">${esc(sub ?? `${x.albums} album`)}</div></a>`;
+export const artistCard = (x, sub) => `<a class="card mcard" href="#/artist/${+x.id}">${artistArt(x, 'round')}<div class="t">${esc(x.name)}</div><div class="s">${esc(sub ?? tn(+x.albums || 0, '1 album', '{n} album'))}</div></a>`;
 
 const COUNTRY = { SE: t('Sverige'), NO: t('Norge'), DK: t('Danmark'), FI: t('Finland'), IS: t('Island'), GB: t('Storbritannien'), US: 'USA', DE: t('Tyskland'), FR: t('Frankrike'),
   IE: t('Irland'), CA: t('Kanada'), AU: t('Australien'), NL: t('Nederländerna'), BE: t('Belgien'), ES: t('Spanien'), IT: t('Italien'), JP: 'Japan', KR: 'Sydkorea', JM: 'Jamaica', NZ: t('Nya Zeeland') };
@@ -56,7 +56,7 @@ export function bindBio(id = 'arbio') {
 }
 
 // Album per typ i den ordning Apple Music/Plexamp visar dem
-const KINDS = [['album', 'Album'], ['ep', 'EP'], ['single', t('Singlar')], ['live', t('Livealbum')], ['compilation', t('Samlingar')], ['soundtrack', 'Soundtrack'], ['remix', t('Remixer')], ['other', t('Övrigt')]];
+const KINDS = [['album', 'Album'], ['ep', 'EP'], ['single', t('Singlar')], ['live', t('Livealbum')], ['compilation', t('Samlingsalbum')], ['soundtrack', 'Soundtrack'], ['remix', t('Remixer')], ['other', t('Övrigt')]];
 export const KIND_LABEL = { album: 'Album', ep: 'EP', single: t('Singel'), live: t('Livealbum'), compilation: t('Samling'), soundtrack: 'Soundtrack', remix: t('Remixer'), other: t('Övrigt') };
 export function albumGroups(albums, albumCard) {
   const by = new Map();
@@ -67,7 +67,7 @@ export function albumGroups(albums, albumCard) {
 }
 /** Relaterade artister från MusicBrainz/Last.fm (bara de som finns i biblioteket) */
 export const relatedHtml = (list = []) => list.length ? `<section class="section"><h2>${t('Relaterade artister')} <span class="muted small">${t('från MusicBrainz{v}', { v: list.some(x => x.source === 'lastfm') ? t(' och Last.fm') : '' })}</span></h2>
-  <div class="shelf">${list.map(x => artistCard(x, x.relation || `${x.albums} album`)).join('')}</div></section>` : '';
+  <div class="shelf">${list.map(x => artistCard(x, x.relation || tn(+x.albums || 0, '1 album', '{n} album'))).join('')}</div></section>` : '';
 
 /** Stora bilden överst: bakgrund (Fanart.tv) bakom en toning om den finns */
 export const heroBg = (a) => a.backdrop ? `<img class="arbg" alt="" decoding="async" src="${esc(heroUrl(`/api/music/artists/${+a.id}/backdrop`))}" data-fb="1">` : '';

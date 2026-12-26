@@ -378,6 +378,7 @@ const EN: Record<string, string> = {
   "Svaret är mottaget och väntar på granskning.": "The reply has been received and is awaiting review.",
   "Svaret är skickat till teamet.": "The reply has been sent to the team.",
   "S{s} · A{e}": "S{s} · E{e}",
+  "Avsnitt {n}": "Episode {n}",
   "Säsong {n}": "Season {n}",
   "säsong {n}": "season {n}",
   "Sök artist, album, låt": "Search artist, album, song",

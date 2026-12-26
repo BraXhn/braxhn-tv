@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import * as off from '../offline';
-import { albumTracks, fmtSize, isPartial, isVideo, partialText, pendingCount, qualityLabel, startAt, type DlEntry } from '../offlinecore';
+import { albumTracks, epCode, fmtSize, isPartial, isVideo, partialText, pendingCount, qualityLabel, startAt, subOf, titleOf, type DlEntry } from '../offlinecore';
 import { fmtDur } from '../api';
 import { downloadState } from '../lengthcore';
 import { playBook, playEpisode, playTracks } from '../music';
@@ -27,7 +27,7 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
     if (e.kind === 'book') playBook(e.id).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Boken gick inte att spela')));
     else if (e.kind === 'album') playTracks(albumTracks(e), 0).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Albumet gick inte att spela')));
     else if (e.kind === 'podcast') playEpisode(e.id).then(() => navigation.navigate('NowPlaying')).catch((x) => setErr(x?.message || t('Avsnittet gick inte att spela')));
-    else navigation.push('Player', { id: e.id, start: startAt(e), title: e.kind === 'episode' ? `${e.show?.title || ''} · ${e.title}` : e.title });
+    else navigation.push('Player', { id: e.id, start: startAt(e), title: e.kind === 'episode' ? `${e.show?.title || ''} · ${titleOf(e)}` : e.title });
   };
   const active = list.filter((e) => e.state !== 'done');
   const done = list.filter((e) => e.state === 'done');
@@ -72,8 +72,8 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
           <View key={e.key} style={st.row}>
             <Art e={e} />
             <View style={{ flex: 1, gap: 6 }}>
-              <Text style={st.t} numberOfLines={2}>{e.title}</Text>
-              <Text style={st.s} numberOfLines={1}>{[e.sub, isVideo(e) ? qualityLabel(e.q) : ''].filter(Boolean).join(' · ')}</Text>
+              <Text style={st.t} numberOfLines={2}>{titleOf(e)}</Text>
+              <Text style={st.s} numberOfLines={1}>{[subOf(e), isVideo(e) ? qualityLabel(e.q) : ''].filter(Boolean).join(' · ')}</Text>
               <Progress e={e} />
               <EntryActions e={e} />
             </View>
@@ -118,12 +118,12 @@ function Art({ e }: { e: DlEntry }) {
 
 function DoneRow({ e, onPlay }: { e: DlEntry; onPlay: () => void }) {
   // Tid kvar som på titelsidan (lengthcore.ts), eller sedd/utläst/lyssnat
-  const facts = [e.kind === 'episode' ? e.sub.split(' · ').slice(1).join(' · ') : e.sub, e.kind === 'album' && !isPartial(e) ? tn(e.files.length, '{n} låt', '{n} låtar') : '', fmtDur(e.duration), e.kind === 'album' ? '' : downloadState(e), fmtSize(e.size)].filter(Boolean);
+  const facts = [e.kind === 'episode' ? epCode(e) : e.sub, e.kind === 'album' && !isPartial(e) ? tn(e.files.length, '{n} låt', '{n} låtar') : '', fmtDur(e.duration), e.kind === 'album' ? '' : downloadState(e), fmtSize(e.size)].filter(Boolean);
   return (
-    <Pressable onPress={onPlay} onLongPress={() => askRemove(e)} style={({ pressed }) => [st.row, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={t('Spela {title}', { title: e.title })} accessibilityHint={t('Håll inne för att ta bort')}>
+    <Pressable onPress={onPlay} onLongPress={() => askRemove(e)} style={({ pressed }) => [st.row, pressed && { opacity: 0.75 }]} accessibilityRole="button" accessibilityLabel={t('Spela {title}', { title: titleOf(e) })} accessibilityHint={t('Håll inne för att ta bort')}>
       <Art e={e} />
       <View style={{ flex: 1, gap: 4 }}>
-        <Text style={st.t} numberOfLines={2}>{e.title}</Text>
+        <Text style={st.t} numberOfLines={2}>{titleOf(e)}</Text>
         <Text style={st.s} numberOfLines={2}>{facts.join(' · ')}</Text>
         {e.pending ? <Text style={st.s}>{t('Positionen skickas när nätet är tillbaka')}</Text> : null}
         {/* Albumet laddades bara delvis ner: de låtar som finns spelas, resten strömmas med nät eller hämtas med Försök igen */}
@@ -131,7 +131,7 @@ function DoneRow({ e, onPlay }: { e: DlEntry; onPlay: () => void }) {
         {isPartial(e) ? <Button small icon="refresh" label={t('Försök igen')} style={{ alignSelf: 'flex-start' }} onPress={() => off.retryAlbum(e.key)} /> : null}
       </View>
       <Ionicons name="play-circle" size={32} color={C.accent} />
-      <Pressable onPress={() => askRemove(e)} hitSlop={8} style={st.trash} accessibilityRole="button" accessibilityLabel={t('Ta bort {v}', { v: e.title })}>
+      <Pressable onPress={() => askRemove(e)} hitSlop={8} style={st.trash} accessibilityRole="button" accessibilityLabel={t('Ta bort {v}', { v: titleOf(e) })}>
         <Ionicons name="trash-outline" size={20} color={C.dim} />
       </Pressable>
     </Pressable>
