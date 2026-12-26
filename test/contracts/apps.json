@@ -501,7 +501,25 @@
     "LocalPing.ios": { "källa": "apps/apple/Shared/LocalPick.swift:33-37", "required": { "id": "string", "proof": "string" } },
     "LocalInfo.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LocalPick.kt:23 (standardvärden – saknas id, n eller proof provas ingen hemadress)",
       "optional": { "id": "string", "here": "boolean", "addrs": ["string"], "n": "string", "proof": "string" } },
-    "LocalPing.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LocalPick.kt:25", "optional": { "id": "string", "proof": "string" } }
+    "LocalPing.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LocalPick.kt:25", "optional": { "id": "string", "proof": "string" } },
+    "PhotoLib.ios": { "källa": "apps/apple/Shared/Photos.swift:11", "required": { "id": "integer", "name": "string" }, "optional": { "count": "integer" } },
+    "PhotoItem.ios": { "källa": "apps/apple/Shared/Photos.swift:19 (t = tagen som UTC-sekunder, v/d/item = videoklipp som spelas i spelaren)",
+      "required": { "id": "integer" },
+      "optional": { "t": "number", "w": "integer", "h": "integer", "v": "integer", "d": "integer", "item": "integer", "fav": "integer" } },
+    "PhotoTimeline.ios": { "källa": "apps/apple/Shared/Photos.swift:41 (dagarna [dag, antal] läses var för sig utan krasch: PhotoDay :31, PhotoCore.months)",
+      "required": { "days": [["any"]] }, "optional": { "total": "integer" } },
+    "PhotoMonth.ios": { "källa": "apps/apple/Shared/Photos.swift:46", "required": { "photos": ["@PhotoItem.ios"] } },
+    "PhotoCover.ios": { "källa": "apps/apple/Shared/Photos.swift:50", "required": { "id": "integer" } },
+    "PhotoFolder.ios": { "källa": "apps/apple/Shared/Photos.swift:54", "required": { "name": "string", "path": "string" }, "optional": { "count": "integer", "cover": "@PhotoCover.ios" } },
+    "PhotoAlbum.ios": { "källa": "apps/apple/Shared/Photos.swift:62", "required": { "folders": ["@PhotoFolder.ios"], "photos": ["@PhotoItem.ios"] }, "optional": { "name": "string" } },
+    "PhotoLib.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:56", "required": { "id": "integer", "name": "string" }, "optional": { "count": "integer" } },
+    "PhotoItem.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:58", "required": { "id": "integer" },
+      "optional": { "t": "number", "w": "integer", "h": "integer", "v": "integer", "d": "integer", "item": "integer", "fav": "integer" } },
+    "PhotoTimeline.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:60 (dagarna som JSON-listor, PhotoCore.months hoppar över trasiga)", "optional": { "days": [["any"]], "total": "integer" } },
+    "PhotoMonth.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:61", "optional": { "photos": ["@PhotoItem.android"] } },
+    "PhotoCover.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:62", "required": { "id": "integer" } },
+    "PhotoFolder.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:63", "required": { "name": "string", "path": "string" }, "optional": { "count": "integer", "cover": "@PhotoCover.android" } },
+    "PhotoAlbum.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:64", "optional": { "name": "string", "folders": ["@PhotoFolder.android"], "photos": ["@PhotoItem.android"] } }
   },
 
   "endpoints": {
@@ -823,6 +841,21 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Feedback.kt:106", "svar": "@SupportCount.android" } },
     "POST /api/support/:id/reply": {
       "ios": { "källa": "apps/apple/Shared/Feedback.swift:391-393 (svaret läses inte – Mina ärenden hämtas igen)", "body": { "text": "Kontrakt: det gäller alla filmer" }, "svar": null },
-      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Feedback.kt:104 (svaret läses inte – Mina ärenden hämtas igen)", "body": { "text": "Kontrakt: det gäller alla filmer" }, "svar": null } }
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Feedback.kt:104 (svaret läses inte – Mina ärenden hämtas igen)", "body": { "text": "Kontrakt: det gäller alla filmer" }, "svar": null } },
+    "GET /api/photos/libraries": {
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:130 (startsidans knappar, PhotosEntry – appar ser inte fotobiblioteken i /api/libraries)", "svar": ["@PhotoLib.ios"] },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:78 (startsidans knappar, MainActivity.kt HomeScreen)", "svar": ["@PhotoLib.android"] } },
+    "GET /api/photos/lib/:lib/timeline": {
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:180", "svar": "@PhotoTimeline.ios" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:121", "svar": "@PhotoTimeline.android" } },
+    "GET /api/photos/lib/:lib/month/:ym": {
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:216 (när månaden kommer i bild)", "svar": "@PhotoMonth.ios" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:138 (när månadens rubrik kommer i bild)", "svar": "@PhotoMonth.android" } },
+    "GET /api/photos/lib/:lib/albums": {
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:334 (folder tom = översta nivån)", "query": [{ "folder": "" }, { "folder": "Resa" }], "svar": "@PhotoAlbum.ios" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:167 (folder tom = översta nivån)", "query": [{ "folder": "" }, { "folder": "Resa" }], "svar": "@PhotoAlbum.android" } },
+    "GET /api/photos/:id/img": {
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:260 (bredden ur PhotoCore.width, bildtoken i ?t=)", "svar": { "media": "^image/" } },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:75 (bredden ur PhotoCore.width, bildtoken i ?t=)", "svar": { "media": "^image/" } } }
   }
 }

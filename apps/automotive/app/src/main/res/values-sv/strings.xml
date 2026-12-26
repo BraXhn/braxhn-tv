@@ -458,4 +458,16 @@
         <item quantity="one">Teamet väntar på ditt svar i %1$d ärende</item>
         <item quantity="other">Teamet väntar på ditt svar i %1$d ärenden</item>
     </plurals>
+    <!-- Fotobiblioteket (Photos.kt) -->
+    <string name="photos_timeline">Tidslinje</string>
+    <string name="photos_albums">Album</string>
+    <string name="photos_empty">Inga foton har lagts in i biblioteket än.</string>
+    <string name="photos_albums_empty">Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här.</string>
+    <string name="photos_play_video">Spela videoklippet</string>
+    <string name="photos_previous">Föregående</string>
+    <string name="photos_next">Nästa</string>
+    <plurals name="photos_n">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="other">%1$d foton</item>
+    </plurals>
 </resources>

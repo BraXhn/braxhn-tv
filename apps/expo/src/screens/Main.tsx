@@ -1,5 +1,6 @@
 // Skalet som i webbappen på en telefon: menyrad med logga och sök överst, flikarna Hem · Sök · Musik · Min lista · Konto
-// nederst och minispelaren ovanför flikarna när något spelas.
+// nederst och minispelaren ovanför flikarna när något spelas. Startsidans rad med bibliotek har också Live-TV och
+// fotobiblioteken när profilen får se dem.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -18,6 +19,7 @@ import { MiniPlayer } from '../components/audio';
 import * as off from '../offline';
 import { fmtSize, usedBytes } from '../offlinecore';
 import { needInfoCount, noteTab } from '../feedback';
+import { showLive } from '../livecore';
 
 const LIB_ICON: Record<string, keyof typeof Ionicons.glyphMap> = { movie: 'film-outline', show: 'tv-outline', music: 'musical-notes-outline', audiobook: 'book-outline', photo: 'images-outline', ebook: 'library-outline' };
 const VIDEO = (l: Library) => l.type === 'movie' || l.type === 'show';
@@ -32,6 +34,15 @@ export default function Main({ navigation, route, onLogout, onSwitch, onProfiles
   const open = useCallback((it: MediaItem) => navigation.push('Item', { id: it.kind === 'episode' && it.show ? it.show : it.id }), [navigation]);
 
   useEffect(() => { api<Library[]>('/api/libraries').then((l) => setLibs(l.filter((x) => VIDEO(x) || LISTEN(x)))).catch(() => {}); }, []);
+  // Fotobiblioteken (appar ser dem inte i /api/libraries) och Live-TV: bara det profilen får se (servern avgör)
+  const [photoLibs, setPhotoLibs] = useState<Library[]>([]);
+  const [channels, setChannels] = useState<number | null>(null);
+  useEffect(() => { api<Library[]>('/api/photos/libraries').then((l) => setPhotoLibs(Array.isArray(l) ? l : [])).catch(() => {}); }, []);
+  useEffect(() => {
+    // Äldre server utan liveTv i /api/status: kanallistan avgör
+    if (typeof user?.liveTv !== 'boolean') api<{ channels: unknown[] }>('/api/live/channels').then((r) => setChannels(r.channels?.length || 0)).catch(() => setChannels(0));
+  }, [user?.liveTv]);
+  const live = showLive(user?.liveTv, channels);
   useEffect(() => { noteTab(tab); }, [tab]);
   const goSearch = () => { setTab('search'); setTimeout(() => searchRef.current?.focus(), 50); };
 
@@ -49,7 +60,8 @@ export default function Main({ navigation, route, onLogout, onSwitch, onProfiles
       </View>
 
       <View style={{ flex: 1, backgroundColor: C.bg }}>
-        {tab === 'home' ? <Home kid={!!user?.kid} libs={libs} open={open} openLib={(l) => (LISTEN(l) ? setTab('music') : navigation.push('Library', { id: l.id, name: l.name }))} /> : null}
+        {tab === 'home' ? <Home kid={!!user?.kid} libs={libs} photoLibs={photoLibs} live={live} open={open} openLib={(l) => (LISTEN(l) ? setTab('music') : navigation.push('Library', { id: l.id, name: l.name }))}
+          openLive={() => navigation.push('Live')} openPhotos={(l) => navigation.push('Photos', { id: l.id, name: l.name })} /> : null}
         {tab === 'search' ? <Search query={query} open={open} /> : null}
         {tab === 'music' ? <Listen /> : null}
         {tab === 'list' ? <Watchlist open={open} /> : null}
@@ -69,7 +81,7 @@ export default function Main({ navigation, route, onLogout, onSwitch, onProfiles
   );
 }
 
-function Home({ kid, libs, open, openLib }: { kid: boolean; libs: Library[]; open: (it: MediaItem) => void; openLib: (l: Library) => void }) {
+function Home({ kid, libs, photoLibs, live, open, openLib, openLive, openPhotos }: { kid: boolean; libs: Library[]; photoLibs: Library[]; live: boolean; open: (it: MediaItem) => void; openLib: (l: Library) => void; openLive: () => void; openPhotos: (l: Library) => void }) {
   const [data, setData] = useState<HomeResponse | null>(null);
   const [error, setError] = useState('');
   const [refreshing, setRefreshing] = useState(false);
@@ -89,6 +101,16 @@ function Home({ kid, libs, open, openLib }: { kid: boolean; libs: Library[]; ope
         {libs.map((l) => (
           <Pressable key={l.id} style={st.chip} onPress={() => openLib(l)} accessibilityRole="button" accessibilityLabel={l.name}>
             <Ionicons name={LIB_ICON[l.type] || 'folder-outline'} size={16} color={C.dim} /><Text style={st.chipText}>{l.name}</Text>
+          </Pressable>
+        ))}
+        {live ? (
+          <Pressable style={st.chip} onPress={openLive} accessibilityRole="button" accessibilityLabel={t('Live-TV')}>
+            <Ionicons name="tv-outline" size={16} color={C.dim} /><Text style={st.chipText}>{t('Live-TV')}</Text>
+          </Pressable>
+        ) : null}
+        {photoLibs.map((l) => (
+          <Pressable key={'p' + l.id} style={st.chip} onPress={() => openPhotos(l)} accessibilityRole="button" accessibilityLabel={l.name}>
+            <Ionicons name={LIB_ICON.photo} size={16} color={C.dim} /><Text style={st.chipText}>{l.name}</Text>
           </Pressable>
         ))}
       </ScrollView>

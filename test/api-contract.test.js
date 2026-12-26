@@ -1,5 +1,5 @@
 // Kontraktstester mot apparna: varje /api-anrop som iOS/tvOS- och Android-appen gör körs mot en riktig server
-// med filmer, serier, musik, ljudböcker, poddar och live-TV, och svaret kontrolleras mot test/contracts/apps.json
+// med filmer, serier, musik, ljudböcker, poddar, live-TV och foton, och svaret kontrolleras mot test/contracts/apps.json
 // (det apparna faktiskt avkodar). Installerade appar uppdateras inte med servern – ett fält som saknas eller har
 // fel typ gör att appens avkodning misslyckas och vyn blir tom. Kräver ffmpeg. Se test/contracts/README.md.
 import { test, before, after } from 'node:test';
@@ -155,6 +155,10 @@ before(async () => {
   const bok = dir('Ljudböcker', 'Författaren', 'Boken');
   for (const n of [1, 2]) ff('-f', 'lavfi', '-i', `sine=frequency=${250 * n}:duration=30`, '-metadata', `title=Del ${n}`, '-metadata', 'album=Boken', '-metadata', 'artist=Författaren', path.join(bok, `0${n}.mp3`));
   ff('-f', 'lavfi', '-i', 'color=c=blue:s=300x300', '-frames:v', '1', path.join(bok, 'cover.jpg'));
+  // Fotobibliotek: ett foto direkt i biblioteket och två i mappen Resa (albumet, med omslag)
+  const foto = dir('Foton'), resa = dir('Foton', 'Resa');
+  ff('-f', 'lavfi', '-i', 'testsrc=size=320x240', '-frames:v', '1', path.join(foto, 'hemma.jpg'));
+  for (const n of [1, 2]) ff('-f', 'lavfi', '-i', `color=c=${n === 1 ? 'yellow' : 'purple'}:s=400x300`, '-frames:v', '1', path.join(resa, `bild${n}.jpg`));
   // Poddflöde, IPTV-lista och TV-guide från en lokal server
   ff('-f', 'lavfi', '-i', 'sine=frequency=440:duration=10', path.join(ROOT, 'avsnitt.mp3'));
   ff('-f', 'lavfi', '-i', 'color=c=green:s=200x200', '-frames:v', '1', path.join(ROOT, 'bild.jpg'));
@@ -188,7 +192,7 @@ before(async () => {
   srv = await startServer({ root: ROOT, media: MEDIA, env: { PODCAST_ALLOW_PRIVATE: '1', DVR_DIR: path.join(ROOT, 'dvr'), TMDB_API_KEY: '' } });
   // Administratör (webbkaka, hemnätet) skapar bibliotek, källor och väntar in skanningen
   ok(await srv.req('/api/setup', { method: 'POST', body: { name: 'admin', password: PW } }), 'setup');
-  for (const [name, type, p] of [['Filmer', 'movie', 'Filmer'], ['Serier', 'show', 'Serier'], ['Musik', 'music', 'Musik'], ['Ljudböcker', 'audiobook', 'Ljudböcker']]) {
+  for (const [name, type, p] of [['Filmer', 'movie', 'Filmer'], ['Serier', 'show', 'Serier'], ['Musik', 'music', 'Musik'], ['Ljudböcker', 'audiobook', 'Ljudböcker'], ['Foton', 'photo', 'Foton']]) {
     ok(await srv.req('/api/libraries', { method: 'POST', body: { name, type, path: path.join(MEDIA, p) } }), 'bibliotek ' + name);
   }
   let libs = [];
@@ -200,7 +204,7 @@ before(async () => {
   }
   assert.ok(libs.every(l => l.count > 0), 'skanningen blev inte klar: ' + JSON.stringify(libs));
   const lib = (t) => libs.find(l => l.type === t).id;
-  S.movieLib = lib('movie'); S.showLib = lib('show'); S.musicLib = lib('music'); S.bookLib = lib('audiobook');
+  S.movieLib = lib('movie'); S.showLib = lib('show'); S.musicLib = lib('music'); S.bookLib = lib('audiobook'); S.photoLib = lib('photo');
   const movies = (await srv.req(`/api/libraries/${S.movieLib}/items`)).data.items;
   S.film = movies.find(i => i.title === 'Direkt Film').id; S.remux = movies.find(i => i.title === 'Remux Film').id;
   S.show = (await srv.req(`/api/libraries/${S.showLib}/items`)).data.items[0].id;
@@ -471,6 +475,14 @@ const CASES = {
   'DELETE /api/dvr/recordings/:rid': (app) => [{ p: { rid: app === 'ios' ? S.rec3 : S.rec2 } }],
   'GET /api/live/guide': () => [{}],
   'POST /api/dvr/program': () => [{}],
+  // Fotobiblioteket (iOS och Android): biblioteken, tidslinjen, varje månad i den, albumen och bilderna i mappen Resa
+  'GET /api/photos/libraries': () => [{}],
+  'GET /api/photos/lib/:lib/timeline': () => [{ p: { lib: S.photoLib } }],
+  'GET /api/photos/lib/:lib/month/:ym': async (app) => [...new Set((await json(app, `/api/photos/lib/${S.photoLib}/timeline`)).days.map(([d]) => d.slice(0, 7)))]
+    .map(ym => ({ p: { lib: S.photoLib, ym } })),
+  'GET /api/photos/lib/:lib/albums': () => [{ p: { lib: S.photoLib } }],
+  'GET /api/photos/:id/img': async (app) => (await json(app, `/api/photos/lib/${S.photoLib}/albums?folder=Resa`)).photos
+    .map(p => ({ url: `/api/photos/${p.id}/img?w=320&t=${TOK[app + 'Img']}`, auth: false })),
   'GET /api/watchlist': () => [{}],
   'POST /api/items/:id/watchlist': () => [{ p: { id: S.remux } }, { p: { id: S.ep1 } }],
   'GET /api/profiles': () => [{}],

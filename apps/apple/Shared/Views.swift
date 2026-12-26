@@ -4,6 +4,7 @@ enum Route: Hashable {
     case item(Int)
     case library(Library)
     case watchlist
+    case photos(PhotoLib)
 }
 
 extension View {
@@ -13,6 +14,7 @@ extension View {
             case .item(let id): ItemDetailView(id: id).feedbackPage("Titelsidan")
             case .library(let l): LibraryView(library: l).feedbackPage("Bibliotek")
             case .watchlist: WatchlistView().feedbackPage("Min lista")
+            case .photos(let l): PhotoLibraryView(lib: l).feedbackPage("Foton")
             }
         }
     }
@@ -285,6 +287,8 @@ struct HomeView: View {
                                 }
                                 .buttonStyle(.bordered)
                             }
+                            // Fotobiblioteken (Photos.swift) – bara de profilen får se
+                            PhotosEntry()
                         }
                         .padding(.horizontal)
                     }

@@ -19,6 +19,8 @@ import { Loading } from './src/components/ui';
 import { AlbumScreen, ArtistScreen, PlaylistScreen } from './src/screens/Music';
 import { BookScreen, PodcastScreen } from './src/screens/Books';
 import NowPlaying from './src/screens/NowPlaying';
+import { LiveChannelScreen, LivePlayerScreen, LiveScreen } from './src/screens/Live';
+import { PhotoAlbumScreen, PhotosScreen, PhotoViewScreen } from './src/screens/Photos';
 import { reset as resetAudio, restoreQueue } from './src/music';
 import DownloadsScreen from './src/screens/Downloads';
 import * as off from './src/offline';
@@ -142,6 +144,12 @@ export default function App() {
               <Stack.Screen name="Book" component={BookScreen} />
               <Stack.Screen name="Podcast" component={PodcastScreen} />
               <Stack.Screen name="Downloads">{(p) => <DownloadsScreen {...p} offline={offlineStart} onRetry={() => { setState('loading'); enter(false); }} />}</Stack.Screen>
+              <Stack.Screen name="Live" component={LiveScreen} />
+              <Stack.Screen name="LiveChannel" component={LiveChannelScreen} />
+              <Stack.Screen name="LivePlayer" component={LivePlayerScreen} options={{ animation: 'fade', orientation: 'all', gestureEnabled: false }} />
+              <Stack.Screen name="Photos" component={PhotosScreen} />
+              <Stack.Screen name="PhotoAlbum" component={PhotoAlbumScreen} />
+              <Stack.Screen name="PhotoView" component={PhotoViewScreen} options={{ animation: 'fade', orientation: 'all' }} />
               <Stack.Screen name="NowPlaying" component={NowPlaying} options={{ animation: 'slide_from_bottom', presentation: 'fullScreenModal' }} />
               <Stack.Screen name="Feedback" options={{ animation: 'slide_from_bottom' }}>{(p) => <FeedbackScreen {...p} user={user} />}</Stack.Screen>
               <Stack.Screen name="Tickets">{(p) => <TicketsScreen {...p} user={user} />}</Stack.Screen>

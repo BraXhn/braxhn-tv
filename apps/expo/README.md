@@ -92,6 +92,18 @@ och sedan `npx expo install --fix`.
   startar appen om strömmen där du spolade till, så att bilden kommer på ungefär en sekund (se *Spolning* nedan).
 - Musik, ljudböcker och poddar med minispelare, helskärmsspelare, kö som delas med webben och låsskärmens reglage.
 - Nedladdning av filmer, avsnitt, ljudböcker och poddavsnitt som spelas utan nät (se *Nedladdat* nedan).
+- Live-TV (knappen *Live-TV* på startsidan, när profilen har kanaler att se): kanallistan med logotyp, programmet som går
+  nu med hur långt det kommit och nästa program, kanalens TV-guide tolv timmar framåt och telefonens egen spelare för
+  kanalen. Samma API som webben (`/api/live/channels`, `/api/live/guide`, `POST /api/live/:cid/play`). Knappen visas
+  efter `liveTv` i `/api/status`, som räknar med barnprofilens åldersgräns; en äldre server utan fältet: när
+  kanallistan har något. Får profilen inte se live-TV visas serverns förklaring. Reglerna (nu/sedan när listan blivit
+  gammal, framsteg): `src/livecore.ts`, testade i `test/expo-live.test.js`. Inspelningar finns inte här än.
+- Fotobiblioteken (en knapp per bibliotek på startsidan, bara de profilen får se – `/api/photos/libraries`): tidslinjen
+  per månad (fotona hämtas när månaden kommer i bild), albumen (bibliotekets mappar, med omslag och antal) och fotot i
+  helskärm med svep mellan fotona i månaden eller mappen. Ett videoklipp spelas i spelaren. Bilderna hämtas i den
+  storlek som behövs (`?w=`, serverns fasta bredder). Samma regler som iPhone- och Android-appen: `src/photocore.ts`,
+  fallen i `test/fixtures/photos.json`, testade i `test/expo-photos.test.js`. Favoriter, *Den här dagen*, bildspel
+  och information om fotot finns i webben.
 - Feedback och felrapporter (se *Feedback* nedan).
 - Svenska och engelska efter telefonens språk, eller valt under *Konto* (se *Språk* ovan).
 
@@ -328,7 +340,7 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
 - Expo Go spelar video med telefonens egen spelare. MKV, DTS och liknande kan den inte spela direkt, så servern
   packar om eller kodar om dem – precis som för webbappen. För att spela allt direkt krävs en egen spelare, och en
   sådan går inte att ladda i Expo Go.
-- Live-TV finns inte i den här appen än. Nedladdning finns (se *Nedladdat*), men utan automatisk synk av följda serier
+- Live-TV finns, men inte inspelningar och IPTV-filmer och serier. Nedladdning finns (se *Nedladdat*), men utan automatisk synk av följda serier
   (`/api/offline/sync`, som Android-appen har) och utan spellistor. Musik, ljudböcker och poddar finns (se ovan), men utan
   helt glapplösa låtbyten och utan jämn ljudnivå (ReplayGain), övertoning,
   sovtimer, låttexter, bokmärken och redigering av spellistor – det finns i webben.

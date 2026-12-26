@@ -460,4 +460,16 @@
         <item quantity="one">The team is waiting for your reply in %1$d report</item>
         <item quantity="other">The team is waiting for your reply in %1$d reports</item>
     </plurals>
+    <!-- Fotobiblioteket (Photos.kt) -->
+    <string name="photos_timeline">Timeline</string>
+    <string name="photos_albums">Albums</string>
+    <string name="photos_empty">No photos have been added to the library yet.</string>
+    <string name="photos_albums_empty">Albums are the folders in the photo library – put photos in subfolders and they are shown here.</string>
+    <string name="photos_play_video">Play the video clip</string>
+    <string name="photos_previous">Previous</string>
+    <string name="photos_next">Next</string>
+    <plurals name="photos_n">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
 </resources>

@@ -378,3 +378,16 @@
 "Ingen låt i %@ gick att ladda ner. Försök igen senare." = "No song in %@ could be downloaded. Try again later.";
 "Ingen kontakt med servern – spelar nästa nedladdade låt." = "No contact with the server – playing the next downloaded song.";
 "Ingen kontakt med servern – bara nedladdade låtar spelas utan nät." = "No contact with the server – only downloaded songs play offline.";
+
+/* Fotobiblioteket (Photos.swift) */
+"Foton" = "Photos";
+"Tidslinje" = "Timeline";
+"Album" = "Albums";
+"Visa" = "Show";
+"Föregående" = "Previous";
+"Nästa" = "Next";
+"Spela videoklippet" = "Play the video clip";
+"1 foto" = "1 photo";
+"%d foton" = "%d photos";
+"Inga foton har lagts in i biblioteket än." = "No photos have been added to the library yet.";
+"Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här." = "Albums are the folders in the photo library – put photos in subfolders and they are shown here.";

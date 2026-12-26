@@ -67,5 +67,6 @@ Varje typ och endpoint har `källa` med fil och rad i appen. Översikt:
 | Ljudböcker | `Listen.swift:7-33, 162-163, 197, 272, 321, 434-464, 659, 784` (Fortsätt lyssna: färdig, ej påbörjad, ta bort och Ångra: `ListenMenu.swift:34, 50`, typer i `ListenMenuCore.swift:29-51`) | `MusicService.kt:50-53, 233, 289, 296-304, 336, 488` |
 | Poddar | `Listen.swift:35-74, 174-176, 200, 324, 434-464, 622, 666, 814` (Fortsätt lyssna: som ljudböckerna) | `MusicService.kt:54-58, 236, 291-292, 338-342, 464, 489` |
 | Live-TV, guide och inspelningar | `Live.swift:8-56, 85, 149, 171, 276, 290, 298, 325, 385, 391, 419-420` | `Live.kt:57-65, 85, 103, 129, 136, 237-252`, `Guide.kt:49-67, 100, 149, 216-222, 244, 298-383`, `MainActivity.kt:138` |
+| Fotobibliotek (bibliotek, tidslinje, månad, album, bild med `?t=`) | `Photos.swift:11-62, 130, 180, 216, 260, 334` (regler: `PhotoCore.swift`) | `Photos.kt:56-64, 75, 78, 121, 138, 167` (regler: `PhotoCore.kt`) |
 | Profiler, Min lista, bio-läge, nattläge, startsidans nya hyllor | `Home.swift:82-98, 329, 398`, `AppModel.swift:322-366` | `Api.kt:331-354`, `Extras.kt:58-90, 246-254`, `PlayerScreen.kt:178-180`, `MainActivity.kt:286-288, 471` |
 | Feedback och Mina ärenden | `Feedback.swift:17-126, 372-399` (vyer: `FeedbackViews.swift`) | `Feedback.kt:43-57, 96-106` |
