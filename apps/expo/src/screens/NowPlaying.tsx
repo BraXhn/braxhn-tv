@@ -25,6 +25,8 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
   const [sleepMenu, setSleepMenu] = useState(false);
   const sl = useAudioSleep();
   const [favNote, setFavNote] = useState('');
+  const curId = np.mode === 'music' ? np.queue[np.idx]?.id : undefined;
+  useEffect(() => { setFavNote(''); }, [curId]); // felet gäller låten det sades om
   if (!np.mode) {
     return (
       <View style={[ns.root, { paddingTop: insets.top + 8 }]}>
