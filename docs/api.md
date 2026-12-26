@@ -261,18 +261,31 @@ Nya vägar, alla kräver inloggning. Apparna behöver inte använda dem, efterso
 
 ## Enkel inloggning: `/api/sso/*` och `/api/me/sso`
 
-Bara webben använder dem; apparna loggar in som förut (LDAP-användare med `POST /api/login`, se nedan).
+Webben använder dem, och apparna (iOS, Android och Expo) för "Logga in med …" i systemets webbläsarflik (se
+*Apparna* nedan). LDAP-användare loggar in med `POST /api/login` som förut.
 
-- `GET /api/sso/providers` (utan inloggning): `{ providers: [{ id, name, kind: "oidc" }], ldap: [namn], localLogin: "all" | "admin" }`.
-- `GET /api/sso/oidc/:id/start?remember=0|1[&link=1]` → 302 till leverantören (sätter kakan `bxsso`, Path=/api/sso/). Kommer
-  förfrågan till en annan värd än den vitlistade adressen skickas webbläsaren först dit. `link=1` kopplar det inloggade
-  webbkontot (huvudkontot) i stället för att logga in.
+- `GET /api/sso/providers` (utan inloggning): `{ providers: [{ id, name, kind: "oidc" }], ldap: [namn], localLogin: "all" | "admin", app: true }`.
+  `app` saknas hos servrar som inte kan logga in apparna – då visar apparna inga knappar.
+- `GET /api/sso/oidc/:id/start?remember=0|1[&link=1][&app=<state>]` → 302 till leverantören (sätter kakan `bxsso`,
+  Path=/api/sso/). Kommer förfrågan till en annan värd än den vitlistade adressen skickas webbläsaren först dit. `link=1`
+  kopplar det inloggade webbkontot (huvudkontot) i stället för att logga in. `app` = inloggningen som en app begärt
+  (en gång, samma leverantör, aldrig med `link`).
 - `GET /api/sso/oidc/:id/callback` (leverantören skickar hit) → 302 till `/#/login/done` (kakan för webben satt),
   `/#/login/link/<biljett>` (bekräfta koppling), `/#/account` (kopplat) eller `/#/login/sso/<kod>` med koden `state`,
   `denied`, `token`, `provider`, `groups`, `email`, `noaccount`, `linked`, `remote`, `2fa`, `disabled` eller `blocked`.
-- `GET /api/sso/link/:biljett` → `{ provider, account, canCreate, need2fa, expires }`; `POST` med `{ password, code? }`
-  kopplar och loggar in (kaka, eller `token` om inloggningen kom från en app), `{ create: true }` skapar ett nytt konto
+  Från en app: 302 till appens adress med `?code=<engångskod>&state=<state>` eller `?error=<kod>&state=<state>` i stället
+  för kakan och `/#/login/done|sso/<kod>` (koppling och tvåstegskod går via webbsidan som för webben).- `GET /api/sso/link/:biljett` → `{ provider, account, canCreate, need2fa, expires }`; `POST` med `{ password, code? }`
+  kopplar och loggar in (kaka, `token` om inloggningen kom från en app med `POST /api/login`, eller `{ ok, app: <adress> }`
+  med engångskoden till appen om den startades med `app`), `{ create: true }` skapar ett nytt konto
   med ledigt namn (bara när leverantören får skapa konton). Biljetten gäller 10 minuter, en gång, högst 5 fel lösenord.
+  `POST /api/sso/mfa/:biljett` (kontots tvåstegskod) svarar på samma sätt.
+- **Apparna**: `POST /api/sso/app/begin { provider, redirect }` (utan inloggning) → `{ url, state, secret, ttl }`.
+  `redirect` måste vara en av appernas adresser (`braxhntv://sso` för Expo, `net.braxhn.tv://sso` för iOS och Android),
+  annars 400; avstängd leverantör 404. `url` öppnas i systemets webbläsarflik, `secret` stannar i appen och skickas aldrig
+  via webbläsaren. När fliken når appens adress kontrollerar appen `state` och löser in koden:
+  `POST /api/sso/app/redeem { code, secret }` → `{ ok, token, user }` (apptoken). Koden gäller 2 minuter och en gång (även
+  ett försök med fel nyckel förbrukar den); fel eller utgången kod ger 400. Fjärråtkomst och krav på tvåstegsverifiering
+  utanför hemmet prövas här mot appens förfrågan: `403 { error, code: "remote" | "2fa" }`.
 - `POST /api/login` provar LDAP-leverantörerna när det lokala lösenordet inte stämmer (eller kontot inte finns). Nya svar:
   `409 { needLink: true, ticket, account, provider }` (LDAP-användaren heter som ett lokalt konto som inte är kopplat),
   `403` när lösenordsinloggning bara gäller administratörer eller kontot saknar rätt grupp, `503` när LDAP-servern inte svarar.
@@ -350,6 +363,21 @@ behöver inte göra något. Svaret cachas upp till 10 min (`Cache-Control: priva
   automatiskt resultat för samma fil och ljudspår används direkt (`result.cached`) om inte `force` anges.
 - `PUT` (`{ offset, ratio? }`) sparar en manuell justering (offset ±600 s, ratio 0,9–1,1, annars 1).
 - Bara undertextfiler kan synkas: inbäddade spår ger **400**. Gäller alla konton som får se titeln.
+
+## Automatiskt hämtade undertexter: `subsFetching`, `fetched`, `/api/items/:id/subfetch`
+
+Med en OpenSubtitles-nyckel hämtar servern saknade undertexter själv (`server/autosubs.js`): vid skanning och när
+profilens undertextval (`subMode` `always`, eller `foreign` med ljud på ett annat språk) vill visa en hel undertext på
+ett språk som titeln saknar. En vanlig träff (inte exakt filhash) synkas mot ljudet av servern. Allt är tillägg:
+
+- `/api/items/:id/playback`: `subsFetching` (bara när något hämtas, t.ex. `["sv"]`) – språken som servern hämtar för
+  titeln just nu. Högst ett försök per titel, språk och dygn; inget alls när administratören stängt av det.
+- Varje post i `subtitles`: `fetched` (bara automatiskt hämtade: `{ exact: bool, sync: null | "queued" | "running" |
+  "done" | "unsure" | "error" }` – `unsure`/`error` = behölls men kanske inte synkad) och `key`
+  (`"<källa>:<filnamn>"` för undertextfiler; `id` som `d0`/`x1` kan flyttas när en fil tillkommer).
+- `GET /api/items/:id/subfetch` (inloggad, samma behörighet som titeln): `{ fetching: ["sv"], subtitles: [...] }` med
+  `subtitles` i samma form som i `/playback` men adresserna utan token (webben skickar kakan). Webbspelaren frågar den
+  tills undertexten finns, och efter *Sök undertext…* i spelaren.
 
 ## Repliksökning: `/api/search/lines`
 
@@ -747,9 +775,13 @@ Bara tillägg – apparna påverkas inte.
   (inga bild- eller kommentarsspår) som WebVTT med samma kortlivade token som filen.
 - `GET /api/music/albums/:id/offline?a=<format>`: `{ id, title, artist, year, cover, duration, tracks: [{ id, title, track, disc,
   duration, artist, codec, gain, peak, url }] }` – en mediatoken per spår (scope −spårets id).
+- `GET /api/music/playlists/:id/offline?a=<format>&from=<n>` (tillägg): den egna spellistan på samma sätt, i delar om högst
+  100 låtar från `from` (ljudets medietoken har ett tak per användare): `{ id, name, title, duration, total, from, next,
+  tracks: [{ id, title, track, disc, duration, artist, artistId, album, albumId, cover, codec, gain, peak, url }] }`.
+  `next` = `from` för nästa del (`null` = sista delen). Låtar i bibliotek som användaren inte får se följer inte med.
 - `GET /api/audiobooks/book/:id/offline?a=<format>`: som `/play` (`files[].url` med en token för boken, `chapters`, `position`, `speed`).
   Används också av Expo-appen och Android-appen (`OfflineAudio.kt`); Android laddar ner poddavsnitt med `/api/podcasts/episodes/:eid/play`.
-- Båda kräver rätten att ladda ner (**403** annars) och användarens bibliotek (**404**).
+- Alla tre kräver rätten att ladda ner (**403** annars) och användarens bibliotek eller egen spellista (**404**).
 - `POST /api/music/plays` med `{ plays: [{ id, at }] }` (tillägg): lyssningar på nedladdad musik som spelades utan nät
   (Expo-appen), `at` = när låten startade (Unix-sekunder). Räknas som `/played` (historik, smarta listor, kön till
   ListenBrainz/Last.fm) men med sin egen tid och utan "spelas nu". Samma `id` och `at` igen räknas inte två gånger, ett
@@ -1151,11 +1183,13 @@ hemma. Inget av detta gör någon till "hemma": det avgörs som förut av vilket
 (`isTrusted`/`isLocalReq`). Vinsten kommer av att appen sedan talar med hemadressen, så att förfrågningarna kommer
 från hemnätet.
 
-- `GET /api/local` (inloggad: webb eller app, inte media-/bildtoken) → `{ id, here, addrs, n, proof, ttl }`. `addrs` =
+- `GET /api/local` (inloggad: webb eller app, inte media-/bildtoken) → `{ id, here, remote, addrs, n, proof, ttl }`. `addrs` =
   serverns adresser på hemnätet (bara origin, högst fyra: administratörens `LOCAL_URL`/Hemadress, adressen en
   administratör senast öppnade servern på direkt i hemnätet, och utanför Docker nätverkskortens privata IPv4-adresser med
-  `PORT`). `here` = förfrågan kommer redan från hemnätet (prova inget). `n`/`proof` = ett nytt prov som gäller `ttl`
-  sekunder (120). `Cache-Control: no-store`.
+  `PORT`). `here` = förfrågan kommer redan från hemnätet (prova inget). `remote` = servern räknar förfrågan som utanför
+  hemmet när den väljer kvalitet (samma som `remote` i `/api/status`; en bevisad publik hemadress räknas som hemma).
+  Android- och Expo-appen mäter uppkopplingen och skickar `bw` bara när `remote` är `true` (saknas fältet, hos äldre
+  servrar, skickar de inget `bw`). `n`/`proof` = ett nytt prov som gäller `ttl` sekunder (120). `Cache-Control: no-store`.
 - `GET <hemadress>/api/local/ping?n=<n>` (utan inloggning) → `{ id, proof }`, **bara när förfrågan kommer från hemnätet**.
   Utifrån och via reläet: 404 (som en okänd adress). Gammalt eller ogiltigt `n`: 400. Appen använder hemadressen bara när
   `id` och `proof` är exakt desamma som i `/api/local` – en annan maskin med samma IP på ett annat nät kan inte svara
@@ -1240,7 +1274,8 @@ Formatet beskrivs i [test/contracts/README.md](../test/contracts/README.md).
 
 1. Nytt fält i en `Decodable`-struct eller `@Serializable data class`: lägg till det under typens `required`
    (icke-optional i Swift, eller utan standardvärde i Kotlin) eller `optional` (`T?` i Swift, eller med
-   standardvärde/`= null` i Kotlin). Uppdatera `källa` om raden flyttats.
+   standardvärde/`= null` i Kotlin). Expo-appen (`.expo`, TypeScript): `required` för fält utan `?` och utan
+   `| null` i appens typ, annars `optional`. Uppdatera `källa` om raden flyttats.
 2. Nytt anrop: lägg till endpointen under `endpoints` med `källa` (fil:rad), ev. `query`/`body` som appen
    skickar och `svar` (en typ, `null` om svaret inte läses, eller `{ "media": "^audio/" }` för strömmar och
    bilder). Lägg sedan till hur anropet provas i `CASES` i testet. Testet misslyckas om de två listorna inte

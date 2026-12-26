@@ -18,7 +18,9 @@ import * as self from './remote.js';
 provide('remote', self); // fasaderna i lazy.js når modulen härifrån
 
 const R = { es: null, uid: null, id: null, name: '', hidden: false, timer: null, last: null, force: false, sentAt: 0, sending: false, watched: false,
-  replaced: false, retry: null, tap: null, ctlName: '', ctlAt: 0, ctl: null, ptimer: null };
+  replaced: false, retry: null, fails: 0, tap: null, ctlName: '', ctlAt: 0, ctl: null, ptimer: null, onList: null, listN: 0 };
+// Ny anslutning efter ett fel: 1 s, 2 s, 4 s … högst 15 s; nollställs när servern svarat (hello)
+export const retryDelay = (fails) => Math.min(15000, 1000 * 2 ** Math.max(0, fails));
 
 // ---------- enhetens namn och nyckel ----------
 /** Standardnamn från webbläsare och system (som Mitt konto → Enheter), t.ex. "Chrome på Windows" */
@@ -49,7 +51,9 @@ export function startRemote() {
   const q = new URLSearchParams({ key: devKey(), name: R.name }); if (R.hidden) q.set('hidden', '1');
   const es = R.es = new EventSource('/api/remote/events?' + q);
   const on = (ev, fn) => es.addEventListener(ev, (e) => { if (R.es !== es) return; let d = {}; try { d = JSON.parse(e.data); } catch {} fn(d); });
-  on('hello', (d) => { R.id = d.id; R.name = d.name; R.hidden = !!d.hidden; R.force = true; });
+  on('hello', (d) => { R.id = d.id; R.name = d.name; R.hidden = !!d.hidden; R.force = true; R.fails = 0; R.listN++; R.onList?.(); });
+  // Listan i "Spela på…" har ändrats (server/remote.js listChanged): en öppen meny frågar igen
+  on('devices', () => { R.listN++; R.onList?.(); });
   on('command', (d) => onCommand(d));
   on('status', (d) => onStatus(d));
   on('watched', () => { R.force = true; });
@@ -57,10 +61,12 @@ export function startRemote() {
   on('replaced', () => { es.close(); R.es = null; R.id = null; R.replaced = true; });
   on('closed', () => { es.close(); R.es = null; R.id = null; });
   es.onerror = () => {
-    // Nekad (t.ex. utloggad) eller servern borta länge: försök igen om en stund i stället för att ge upp
+    // Nekad (t.ex. utloggad, eller ett felsvar från en proxy medan servern startar om): webbläsaren ger då upp, så
+    // spelaren försöker själv igen – snabbt först, sedan glesare (retryDelay). Bruten anslutning (readyState 0)
+    // ansluter webbläsaren själv igen.
     if (es.readyState !== 2 || R.es !== es) return;
     R.es = null; R.id = null; clearTimeout(R.retry);
-    R.retry = setTimeout(() => { if (me && !R.es && !R.replaced) { R.uid = null; startRemote(); } }, 15000);
+    R.retry = setTimeout(() => { if (me && !R.es && !R.replaced) { R.uid = null; startRemote(); } }, retryDelay(R.fails++));
   };
   clearInterval(R.timer); R.timer = setInterval(tick, 1000);
 }
@@ -194,9 +200,10 @@ const devHint = (d) => d.playing ? `${d.playing.paused ? t('Pausad') : t('Spelar
 export const insteadLabel = (d, title) => title
   ? t('Spela {title} på {name} i stället för {v}', { title, name: d.name, v: d.playing?.title || '' })
   : t('Spela på {name} i stället för {v}', { name: d.name, v: d.playing?.title || '' });
-// Medan menyn är öppen frågas servern igen, så att en TV eller dator som ansluter under tiden dyker upp (en nyss
-// öppnad flik ansluter först när sidan är ritad, och efter en omstart av servern tar det några sekunder)
-const SEARCH = 5000, POLL = 1500, POLL_MAX = 5 * 60e3;
+// Medan menyn är öppen frågas servern igen när den säger att listan ändrats (händelsen devices på den egna
+// anslutningen), så att en TV eller dator som ansluter under tiden dyker upp direkt. Utan egen anslutning (servern
+// startar om) frågar menyn var 1,5:e sekund, och annars var 15:e som reserv.
+const SEARCH = 5000, POLL = 1500, POLL_IDLE = 15000, POLL_MAX = 5 * 60e3;
 /**
  * "Spela på…": lista över hushållets anslutna webbläsare (uppdateras medan menyn är öppen).
  * @param {HTMLElement} anchor
@@ -206,7 +213,7 @@ const SEARCH = 5000, POLL = 1500, POLL_MAX = 5 * 60e3;
  */
 export async function openRemotePicker(anchor, o = {}) {
   if (!R.es) startRemote();
-  const t0 = Date.now();
+  const t0 = Date.now(), n0 = R.listN;
   const load = async () => (await api('/remote/devices?me=' + encodeURIComponent(R.id || ''), { bg: true })).devices.filter(d => !d.self);
   let others;
   try { others = await load(); } catch (e) { return toastErr(e); }
@@ -227,18 +234,24 @@ export async function openRemotePicker(anchor, o = {}) {
     return items;
   };
   const sig = (items) => JSON.stringify(items.map(x => x.label ? [x.label, x.hint, !!x.submenu] : x));
-  let items = build(), last = sig(items), open = true, timer = null;
-  const m = openMenu(anchor, items, { title: o.item ? t('Spela på…') : t('Styr en annan enhet'), label: t('Spela på en annan enhet'),
-    onClose: () => { open = false; clearTimeout(timer); } });
+  let items = build(), last = sig(items), open = true, timer = null, searchT = null, seq = 0;
+  const redraw = () => { if (!open) return; items = build(); const s = sig(items); if (s !== last) { last = s; m.update(items); } };
   const poll = async () => {
-    try { others = await load(); } catch {} // servern startar om: försök igen nästa varv
-    if (!open) return;
-    items = build();
-    const s = sig(items);
-    if (s !== last) { last = s; m.update(items); }
-    if (Date.now() - t0 < POLL_MAX) timer = setTimeout(poll, POLL);
+    clearTimeout(timer); timer = null;
+    const n = ++seq;
+    try { const l = await load(); if (n === seq) others = l; } catch {} // servern startar om: försök igen nästa varv
+    if (!open || n !== seq) return;
+    redraw();
+    if (Date.now() - t0 < POLL_MAX) timer = setTimeout(poll, R.id ? POLL_IDLE : POLL);
   };
-  timer = setTimeout(poll, others.length ? POLL : 500);
+  const onList = () => { if (open) poll(); };
+  const m = openMenu(anchor, items, { title: o.item ? t('Spela på…') : t('Styr en annan enhet'), label: t('Spela på en annan enhet'),
+    onClose: () => { open = false; seq++; clearTimeout(timer); clearTimeout(searchT); if (R.onList === onList) R.onList = null; } });
+  R.onList = onList;
+  // "Letar efter enheter …" byts mot "Inga andra enheter är anslutna" efter en stund, också utan händelser
+  if (!others.length) searchT = setTimeout(redraw, SEARCH + 50);
+  if (R.listN !== n0) poll(); // listan ändrades medan den första frågan pågick
+  else timer = setTimeout(poll, R.id ? POLL_IDLE : POLL);
 }
 async function rename() {
   const n = await promptDialog(t('Namn på den här enheten'), { title: t('Byt namn'), value: R.name || defaultName(), maxlength: 40, hint: t('T.ex. "Vardagsrums-TV" eller "Jobbdatorn". Syns för de andra i hushållet.') });

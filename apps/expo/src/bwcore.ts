@@ -4,7 +4,7 @@
 //
 // Servern väljer startsteget efter bw (kbit/s): den listar steget som ryms först, förstartar det och kodar om en
 // remux eller direktuppspelning som inte ryms i nätet. Utan bw gäller serverns gissning. Hemma bryr sig servern inte
-// om bw, så appen mäter bara utanför hemmet.
+// om bw, så appen mäter bara när servern säger att den är utanför hemmet (place nedan).
 //
 // - Mätningen: 4 MB från /api/speedtest, högst 1 s. Takten räknas på det som kommer efter första tredjedelen
 //   (svarstid och TCP:s långsamma början hör inte till uppkopplingens takt).
@@ -22,12 +22,22 @@ export const WAIT_MS = 1500;
 export const PAIR_MS = 30e3;
 
 /**
- * Är appen utanför hemmet? Nej när den sparade adressen redan är en hemadress, när hemadressen används och när servern
- * säger att förfrågan kommer från hemnätet (here i /api/local). Okänt (äldre server, inget svar än) räknas som
- * utanför när adressen är publik.
+ * Hemma eller utanför (samma regel i Android-appen, BwCore.kt, och iOS/tvOS-appen, BwCore.swift; docs/arkitektur.md):
+ * - hemma: den sparade adressen är en hemadress, hemadressen används (bevisad med provet), eller servern säger hemma
+ *   (here i /api/local, eller remote: false i /api/local eller /api/status)
+ * - utanför: servern säger remote: true – då mäts uppkopplingen och bw skickas
+ * - okänt (provet inte klart, misslyckat eller en äldre server): appen gissar inte. Inget bw skickas och inget mäts, så
+ *   servern väljer själv efter var förfrågan kommer ifrån.
  */
-export function away(o: { savedIsLocal: boolean; viaHome: boolean; here: boolean | null }): boolean {
-  return !o.savedIsLocal && !o.viaHome && o.here !== true;
+export type Place = 'home' | 'away' | 'unknown';
+export function place(o: { savedIsLocal: boolean; viaHome: boolean; here: boolean | null; remote: boolean | null }): Place {
+  if (o.savedIsLocal || o.viaHome || o.here === true || o.remote === false) return 'home';
+  return o.remote === true ? 'away' : 'unknown';
+}
+
+/** Ska appen mäta och skicka bw? Bara när servern säger utanför hemmet (place) */
+export function away(o: { savedIsLocal: boolean; viaHome: boolean; here: boolean | null; remote: boolean | null }): boolean {
+  return place(o) === 'away';
 }
 
 /** Takten (kbit/s) ur märken [ms, byte hittills]; det första märket är när svaret började komma */

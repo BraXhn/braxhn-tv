@@ -612,6 +612,12 @@ addCol('users', 'theme_music', 'TEXT');
 db.exec(`CREATE TABLE IF NOT EXISTS sub_sync(item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, sub TEXT NOT NULL,
   sub_mtime INTEGER, shift REAL NOT NULL DEFAULT 0, ratio REAL NOT NULL DEFAULT 1, auto_shift REAL, auto_ratio REAL, auto_score REAL,
   auto_audio TEXT, auto_mtime INTEGER, updated INTEGER NOT NULL, PRIMARY KEY(item_id, sub));`);
+// Automatiskt hämtade undertexter (server/autosubs.js): en rad per nedladdad fil (file = filnamnet i subs/<id>/).
+// exact = filhash-träff (behöver ingen synk); sync = null (exakt), 'queued', 'running', 'done', 'unsure' (ingen säker
+// förskjutning hittades – filen behålls men märks) eller 'error'; via = 'scan' (skanningen) eller 'play' (uppspelning).
+db.exec(`CREATE TABLE IF NOT EXISTS sub_fetched(item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, file TEXT NOT NULL,
+  lang TEXT, exact INTEGER NOT NULL DEFAULT 0, via TEXT NOT NULL DEFAULT 'scan', sync TEXT, note TEXT, at INTEGER NOT NULL,
+  PRIMARY KEY(item_id, file));`);
 // Repliksökning (server/sublines.js): en rad per indexerad undertext (sub = 'e<strömindex>' för inbäddade spår, annars
 // '<källa>:<filnamn>' som i sub_sync), sig = filens version (ändras den indexeras undertexten om), fmtime = filens mtime
 // för att känna igen en giltig rad i sub_sync, state 1 = klar, 2 = misslyckad. sub_lines = replikerna (oförskjutna tider,
@@ -1250,6 +1256,11 @@ export function getSetting(k, def = '') {
 export function setSetting(k, v) {
   run('INSERT INTO settings(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, String(v));
   settingsCache.delete(k); // läses om från databasen nästa gång (rätt även om en transaktion rullas tillbaka)
+}
+/** Ta bort en inställning (standardvärdet gäller igen) */
+export function delSetting(k) {
+  run('DELETE FROM settings WHERE k=?', k);
+  settingsCache.delete(k);
 }
 export const now = () => Math.floor(Date.now() / 1000);
 // Utfallet av en återställning vid start (se överst): en underkänd fil visas i Administration tills någon döljer den

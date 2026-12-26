@@ -455,7 +455,7 @@ Servern kontaktar externa tjänster bara för funktioner du använder:
 |---|---|
 | TMDB (`api.themoviedb.org`, `image.tmdb.org`) | Bara med TMDB-nyckel: matchning, metadata, bilder, rollista, trailers, sändningsdatum för kalendern och *var kan jag se den?* (JustWatch via TMDB) |
 | GitHub (`raw.githubusercontent.com`) | Leta efter ny version – stäng av med `UPDATE_CHECK=0` eller under Administration |
-| OpenSubtitles | Bara med nyckel: sökning och nedladdning av undertexter |
+| OpenSubtitles | Bara med nyckel: sökning och nedladdning av undertexter, och automatisk hämtning av saknade undertexter (kan stängas av) |
 | MusicBrainz, Wikidata, Wikipedia, Wikimedia Commons, LRCLIB, fanart.tv (med nyckel) | Artist- och albuminformation, bilder och låttexter för musikbibliotek – stäng av med `MUSIC_METADATA=0`/`MUSIC_LYRICS_ONLINE=0` eller i webbgränssnittet |
 | Audible, Audnexus, Google Books, Open Library | Metadata och kapitel för ljudböcker – stäng av med `BOOK_METADATA=0` |
 | Apple Podcasts sökning (`itunes.apple.com`) och poddarnas egna flöden | Poddar |

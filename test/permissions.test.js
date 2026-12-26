@@ -157,7 +157,7 @@ t('testmatris: titlar, bilder och strömmar från det otillåtna biblioteket ger
   const h = S.h;
   const denied = [
     `/api/libraries/${S.X}/items`, `/api/items/${h}`, `/api/items/${h}/state`, `/api/items/${h}/trickplay`, `/api/items/${h}/trickplay/0`,
-    `/api/items/${h}/playback`, `/api/items/${h}/playback?info=1`, `/api/items/${h}/watch`, `/api/items/${h}/offline`, `/api/items/${h}/subsearch`,
+    `/api/items/${h}/playback`, `/api/items/${h}/playback?info=1`, `/api/items/${h}/watch`, `/api/items/${h}/offline`, `/api/items/${h}/subsearch`, `/api/items/${h}/subfetch`,
     `/api/image/${h}/thumb`, `/api/image/${h}/poster`, `/api/image/${h}/backdrop`,
     `/api/stream/${h}/direct`, `/api/stream/${h}/download`, `/api/stream/${h}/hls/master.m3u8?mode=transcode&q=360`,
     `/api/stream/${h}/hls/index.m3u8?mode=transcode&q=360`, `/api/stream/${h}/hls/seg-0.ts?mode=transcode&q=360`, `/api/stream/${h}/subs/e0.vtt`,

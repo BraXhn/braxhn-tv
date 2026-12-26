@@ -653,7 +653,7 @@ export async function online(canDownload?: boolean) {
     let status = 200;
     try { await api(core.accessPath(e), { timeout: 10000 }); } catch (err: any) { status = err?.status || 0; }
     if (status === 0) { checked.delete(my); return; } // nätet försvann: igen nästa gång
-    if (core.accessVerdict(status) === 'remove') { await remove(e.key); gone.push(e.title); }
+    if (core.accessVerdict(status) === 'remove') { await remove(e.key); gone.push(core.titleOf(e)); }
   }
   if (gone.length && scope === my) { notice = tn(gone.length, '{titles} togs bort från Nedladdat – profilen får inte se den längre, eller så finns den inte kvar på servern.', '{titles} togs bort från Nedladdat – profilen får inte se dem längre, eller så finns de inte kvar på servern.', { titles: gone.join(', ') }); emit(); }
 }

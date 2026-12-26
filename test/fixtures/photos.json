@@ -1,0 +1,19 @@
+{
+  "om": "Fall för fotobibliotekets regler i apparna: Expo-appens photocore.ts (test/expo-photos.test.js), iPhone-appens PhotoCore.swift (apps/apple/Tests/PhotoCoreTests.swift) och Android-appens PhotoCore.kt (PhotoCoreTest.kt). widths = serverns PHOTO_SIZES (server/imgsize.js). null = inget (första eller sista fotot).",
+  "widths": [160, 240, 320, 480, 720, 1280, 1920, 2560],
+  "width": [[0, 160], [-5, 160], [100, 160], [160, 160], [161, 240], [320.4, 480], [700, 720], [1000, 1280], [1281, 1920], [2560, 2560], [4000, 2560]],
+  "months": [
+    { "days": [], "months": [] },
+    { "days": [["2026-12-24", 3], ["2026-12-01", 1], ["2026-11-30", 2], ["2025-12-31", 5]], "months": [["2026-12", 4], ["2026-11", 2], ["2025-12", 5]] },
+    { "days": [["2026-01-02", 0], ["x", 3], ["2026-1-01", 4], ["2026-01-01", 2]], "months": [["2026-01", 2]] },
+    { "days": [["2026-03-01", 1], ["2026-02-01", 1], ["2026-03-02", 1]], "months": [["2026-03", 1], ["2026-02", 1], ["2026-03", 1]] }
+  ],
+  "crumbs": [
+    { "folder": "", "crumbs": [] },
+    { "folder": "Resor", "crumbs": [["Resor", "Resor"]] },
+    { "folder": "Resor/2024/Rom", "crumbs": [["Resor", "Resor"], ["2024", "Resor/2024"], ["Rom", "Resor/2024/Rom"]] },
+    { "folder": "/a//b/", "crumbs": [["a", "a"], ["b", "a/b"]] }
+  ],
+  "step": [[0, 3, -1, null], [0, 3, 1, 1], [2, 3, 1, null], [1, 3, -1, 0], [0, 0, 1, null], [0, 1, 1, null]],
+  "columns": [[390, 110, 3, 3], [1000, 110, 3, 8], [0, 110, 3, 3], [200, 110, 3, 3], [1280, 150, 4, 8]]
+}

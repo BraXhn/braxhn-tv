@@ -1,5 +1,5 @@
 {
- "om": "Låttexter i apparna. cases: LRC-text, vad GET /api/music/tracks/:tid/lyrics svarar för den (parseLrc i server/listening.js, utan ordtider) och raden som är markerad vid en position i låten: [sekunder, radens index] med webbens lineAt (web/js/audio-extras.js) och 0,2 s förhand (LEAD), -1 = ingen rad. trasiga: svar i fel form och vad apparna gör av dem. Kontrolleras mot servern och webben i test/expo-lyrics.test.js, mot Expo-appen (lyricscore.ts) där och mot iPhone-appen i apps/apple/Tests/LyricsCoreTests.swift.",
+ "om": "Låttexter i apparna. cases: LRC-text, vad GET /api/music/tracks/:tid/lyrics svarar för den (parseLrc i server/listening.js, utan ordtider) och raden som är markerad vid en position i låten: [sekunder, radens index] med webbens lineAt (web/js/audio-extras.js) och 0,2 s förhand (LEAD), -1 = ingen rad. trasiga: svar i fel form och vad apparna gör av dem. Kontrolleras mot servern och webben i test/expo-lyrics.test.js, mot Expo-appen (lyricscore.ts) där mot iPhone-appen i apps/apple/Tests/LyricsCoreTests.swift och mot Android-appen i apps/automotive/app/src/test/java/net/braxhn/tv/LyricsCoreTest.kt.",
  "lead": 0.2,
  "manualMs": 4000,
  "cases": [

@@ -105,6 +105,8 @@ struct MediaItem: Decodable, Identifiable, Hashable {
     let cast: [CastMember]?
     /// I Min lista (bara i detaljvyn; saknas hos äldre servrar)
     let inWatchlist: Bool?
+    /// Förhandsbilder vid spolning finns (/api/items/:id/trickplay, TrickCore.swift; saknas hos äldre servrar)
+    let trickplay: Bool?
 
     static func == (a: MediaItem, b: MediaItem) -> Bool { a.id == b.id && a.position == b.position && a.watched == b.watched }
     func hash(into h: inout Hasher) { h.combine(id) }

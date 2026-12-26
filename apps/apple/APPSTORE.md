@@ -1,0 +1,114 @@
+# BraXhn TV i App Store
+
+Så kommer iPhone/iPad- och Apple TV-appen till TestFlight och App Store. Det som bara ägaren kan göra står först;
+resten sköter repot (`.github/workflows/apple-release.yml`).
+
+## 1. Engångssteg (ägaren)
+
+1. **Apple Developer Program** (99 USD/år) på <https://developer.apple.com/programs/>. Som privatperson visas ditt
+   namn som säljare. Som företag behövs ett D-U-N-S-nummer.
+2. **App-id:** developer.apple.com → *Certificates, Identifiers & Profiles* → *Identifiers* → `+` → *App IDs* →
+   Bundle ID `net.braxhn.tv` (explicit). Inga extra förmågor behövs.
+3. **Appen i App Store Connect:** <https://appstoreconnect.apple.com> → *Appar* → `+` → *Ny app*. Välj både **iOS** och
+   **tvOS**, namnet *BraXhn TV* (är det upptaget: t.ex. *BraXhn TV – egen mediaserver*), primärt språk svenska,
+   Bundle ID `net.braxhn.tv`, SKU t.ex. `braxhn-tv`. iPhone, iPad och Apple TV delar app-id, så det blir en app i
+   butiken (Universal Purchase).
+4. **EU:s näringsidkarstatus (DSA):** App Store Connect → *Affärsverksamhet* → ange om du är näringsidkare. Utan svaret
+   syns appen inte i EU. Är du *näringsidkare* visas adress, telefon och e-post i App Store; för en gratis hobbyapp är
+   *inte näringsidkare* oftast rätt.
+5. **API-nyckel för uppladdning:** App Store Connect → *Användare och åtkomst* → *Integrationer* → *App Store Connect
+   API* → *Teamnycklar* → `+`, rollen **App Manager**. Ladda ner `AuthKey_<id>.p8` (går bara en gång).
+6. **Hemligheter i GitHub:** repot → *Settings* → *Secrets and variables* → *Actions* → *New repository secret*:
+
+   | Namn | Värde |
+   |---|---|
+   | `APPLE_TEAM_ID` | Team-ID (10 tecken), developer.apple.com → *Membership details* |
+   | `APPSTORE_KEY_ID` | Nyckelns id (Key ID) |
+   | `APPSTORE_ISSUER_ID` | *Issuer ID* överst på samma sida |
+   | `APPSTORE_KEY_P8` | Hela innehållet i `.p8`-filen, med raderna `-----BEGIN PRIVATE KEY-----` och `END` |
+
+   Klistra aldrig in nyckeln någon annanstans (chatt, ärenden, e-post). Läcker den: återkalla den på samma sida.
+
+## 2. Ladda upp ett bygge
+
+GitHub → *Actions* → **Apple-app till TestFlight och App Store** → *Run workflow* (från `main`, välj båda, iOS eller
+tvOS). Flödet signerar appen automatiskt med nyckeln, sätter versionen från `package.json` och ett byggnummer som
+stiger vid varje körning, och laddar upp. Efter en kvart syns bygget under *TestFlight* i App Store Connect.
+
+- **TestFlight för familjen:** *TestFlight* → *Interna testare* → lägg till upp till 100 personer med Apple-id i ditt
+  team, eller *Externa testare* med en offentlig länk (första bygget granskas kort av Apple).
+- **Till App Store:** fliken för iOS (och tvOS) → *+ Version* → välj bygget → fyll i det nedan → *Skicka för
+  granskning*.
+
+Flödet stoppar om raden *Stöd projektet* (`DONATION_LINK`) är påslagen i `project.yml` – donationer är inte tillåtna i
+App Store-appar (regel 3.2.1(vi)).
+
+## 3. Det som fylls i i App Store Connect
+
+| Fält | Vad |
+|---|---|
+| Integritetspolicy (URL) | <https://github.com/BraXhn/braxhn-tv/blob/main/docs/integritet-appar.md> |
+| Appintegritet | *Data samlas inte in* (appen pratar bara med användarens egen server; inget skickas till oss) |
+| Kategori | Underhållning (sekundär: Foto och video) |
+| Åldersgräns | Svara på frågorna. Appen visar det som finns på användarens egen server, så svara ärligt om innehåll som kan förekomma; *Obegränsad webbåtkomst*: nej |
+| Exportregler | Besvaras redan i appen (`ITSAppUsesNonExemptEncryption = false`: bara Apples vanliga https) |
+| Pris | Gratis, alla länder (eller bara Sverige) |
+| Skärmbilder | iPhone 6,9", iPad 13" och Apple TV (1920×1080). Ta dem i simulatorn mot en server med fria filmer, till exempel Blenders öppna filmer |
+| Support-URL | <https://github.com/BraXhn/braxhn-tv/issues> |
+
+### Beskrivning (svenska)
+
+> BraXhn TV spelar filmer, serier, musik, ljudböcker, poddar och foton från din egen BraXhn TV-server – hemma och på
+> resan. Appen innehåller inget eget innehåll: du ansluter till en server som du eller din familj driver.
+>
+> • Filmer och serier med undertexter, Fortsätt titta och nästa avsnitt
+> • Musik med låttexter, spellistor och nedladdning för bilen och flyget
+> • Ljudböcker och poddar som minns var du var
+> • Barnprofiler med åldersgräns och skärmtid
+> • Hemma spelas filerna orörda i full kvalitet; ute anpassas kvaliteten efter nätet
+> • Ingen reklam, ingen spårning
+
+### Description (English)
+
+> BraXhn TV plays movies, shows, music, audiobooks, podcasts and photos from your own BraXhn TV server – at home and on
+> the go. The app contains no content of its own: you connect to a server that you or your family run.
+>
+> • Movies and shows with subtitles, Continue watching and next episode
+> • Music with lyrics, playlists and downloads for the car and the plane
+> • Audiobooks and podcasts that remember where you were
+> • Child profiles with age limits and screen time
+> • At home files play untouched in full quality; away the quality adapts to the network
+> • No ads, no tracking
+
+Nyckelord: `mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,plex,jellyfin,streaming`
+(ta bort andra produkters namn om granskningen invänder – regel 2.3.7).
+
+### Information till granskningen (App Review Information → Notes, på engelska)
+
+> BraXhn TV is a client for the user's own, self-hosted media server (similar to Plex, Jellyfin or Infuse). The app
+> contains no content; users connect to a server they run at home.
+>
+> Demo account: server address `<https://demo.din-domän.se>`, user `granskning`, password `<lösenord>`. The demo
+> server only contains public-domain / Creative Commons films (Blender Foundation open movies) and music.
+>
+> NSAllowsArbitraryLoads: users connect to their own server, which on a home network is usually reached by IP address
+> or a local name (e.g. http://192.168.1.10:8420 or http://nas.local) without a public certificate. The app only uses
+> plain http for addresses on the local network and for the address the user typed in; sign-in is only sent to the
+> saved server address or to a home address the server has proven to be itself.
+>
+> Local network access is used only to find the user's own server at home.
+>
+> Background audio is used for music, audiobooks and podcasts.
+>
+> Single sign-on (if the server has it) uses the user's own identity provider, not a third-party social login.
+
+**Demoservern** fyller du i ovan: en BraXhn TV-server som går att nå utifrån under granskningen (några dagar), med ett
+vanligt konto utan administratör och bara fritt innehåll. Byt lösenordet efteråt.
+
+## 4. Kontrollera innan första inskick
+
+- [ ] Appen startar och går att logga in på i TestFlight på en riktig iPhone och Apple TV.
+- [ ] Demokontot fungerar utifrån (mobilnät, inte hemma).
+- [ ] Ikonerna ser rätt ut (`iOS/Assets.xcassets/AppIcon.appiconset/icon-1024.png` utan genomskinlighet, Apple TV:s
+      lager i `tvOS/Assets.xcassets`).
+- [ ] Skärmbilderna visar bara fritt innehåll.

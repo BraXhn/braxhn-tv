@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     }
     /// Servern ser anslutningen som utanför hemmet (t.ex. via BraXhn Relay) – kvaliteten kan vara begränsad
     @Published private(set) var remote = false
+    /// remote i /api/status som servern sagt det: nil = inget svar än eller en äldre server (BwCore.place: okänt)
+    private(set) var remoteSaid: Bool?
     /// Donationslänk från servern (donateUrl i /api/status) – bara https till paypal.com/paypal.me, annars nil
     @Published private(set) var donateURL: URL?
     /// Meddelande som visas som en ruta över flikarna (t.ex. när skärmtiden pausade en ljudbok)
@@ -168,7 +170,7 @@ final class AppModel: ObservableObject {
         guard isLoggedIn else { return }
         if let s: ServerStatus = try? await get("/api/status") {
             user = s.user
-            remote = s.remote ?? false
+            remote = s.remote ?? false; remoteSaid = s.remote
             donateURL = safeDonateURL(s.donateUrl)
             if s.user == nil { logout() } else { await refreshImageToken() }
             Bandwidth.kick(self)
@@ -180,7 +182,7 @@ final class AppModel: ObservableObject {
     func refreshUser() async {
         guard let s: ServerStatus = try? await get("/api/status"), let u = s.user else { return }
         user = u
-        remote = s.remote ?? false
+        remote = s.remote ?? false; remoteSaid = s.remote
         donateURL = safeDonateURL(s.donateUrl)
         // Utanför hemmet nu (t.ex. efter ett byte av nät): mät uppkopplingen i bakgrunden (Bandwidth.swift)
         Bandwidth.kick(self)
@@ -607,5 +609,40 @@ struct ImageTokenBook: Codable, Equatable {
 
     func encoded() -> String? {
         (try? JSONEncoder().encode(self)).flatMap { String(data: $0, encoding: .utf8) }
+    }
+}
+
+// MARK: - Enkel inloggning (SsoCore.swift, Sso.swift)
+
+// (sist i filen så att radhänvisningarna i test/contracts/apps.json står kvar; private-medlemmar nås från samma fil)
+extension AppModel {
+    /// Knapparna "Logga in med …" för adressen som skrivits (utan inloggning och utan att byta server).
+    /// Tom lista vid fel eller när servern är för gammal för att logga in appar.
+    func ssoProviders(server s: String) async -> [SsoProvider] {
+        guard let base = try? await resolveServer(s), let u = URL(string: base + "/api/sso/providers"),
+              let pair = try? await session.data(from: u), (pair.1 as? HTTPURLResponse)?.statusCode == 200 else { return [] }
+        return SsoCore.buttons(try? JSONDecoder().decode(SsoProviders.self, from: pair.0))
+    }
+
+    /// Startar inloggningen hos leverantören: adressen att öppna, state och nyckeln (stannar i appen)
+    func ssoBegin(server s: String, provider: Int) async throws -> SsoBegin {
+        let base = try await resolveServer(s)
+        server = base
+        let data = try await request("/api/sso/app/begin", method: "POST", body: ["provider": provider, "redirect": SsoCore.redirect])
+        let b = try? JSONDecoder().decode(SsoBegin.self, from: data)
+        guard let b, SsoCore.beginOk(b) else { throw APIError(message: L("Inloggningen misslyckades")) }
+        return b
+    }
+
+    /// Löser in engångskoden från inloggningsfliken med nyckeln. Token sparas som vid vanlig inloggning.
+    func ssoRedeem(code: String, secret: String) async throws {
+        let data = try await request("/api/sso/app/redeem", method: "POST", body: ["code": code, "secret": secret])
+        let r = try JSONDecoder().decode(LoginResponse.self, from: data)
+        UserDefaults.standard.set(server, forKey: "server")
+        Keychain.save("token", r.token)
+        token = r.token
+        user = r.user
+        await refreshImageToken()
+        await refreshUser()
     }
 }

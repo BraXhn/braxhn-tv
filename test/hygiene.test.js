@@ -14,7 +14,7 @@ const REPO = path.join(import.meta.dirname, '..');
 const TESTS = fs.readdirSync(import.meta.dirname).filter(f => f.endsWith('.test.js'));
 
 test('servermoduler vägrar /config under node --test när CONFIG_DIR saknas', () => {
-  for (const mod of ['server/db.js', 'server/logs.js']) {
+  for (const mod of ['server/db.js', 'server/logs.js', 'server/rescue.js']) {
     const env = { ...process.env, NODE_TEST_CONTEXT: 'child' }; delete env.CONFIG_DIR;
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--input-type=module', '-e', `await import(${JSON.stringify(path.join(REPO, mod))})`],
       { env, encoding: 'utf8', timeout: 30000 });
@@ -30,7 +30,7 @@ const GUARD = 'data:text/javascript,' + encodeURIComponent(`import fs from 'node
   const no = (p) => { if (/^\\/config(\\/|$)/.test(String(p))) throw new Error('RÖR /config: ' + p); };
   for (const k of ['mkdirSync', 'openSync', 'writeFileSync', 'appendFileSync', 'renameSync']) { const f = fs[k]; fs[k] = (p, ...a) => { no(p); return f.call(fs, p, ...a); }; }`);
 test('servermoduler vägrar /config utanför servern när CONFIG_DIR saknas (skript, node -e)', () => {
-  for (const mod of ['server/db.js', 'server/logs.js', 'server/activity.js', 'server/app.js']) {
+  for (const mod of ['server/db.js', 'server/logs.js', 'server/activity.js', 'server/app.js', 'server/rescue.js']) {
     const env = { ...process.env }; delete env.CONFIG_DIR; delete env.NODE_TEST_CONTEXT;
     const r = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', '--import', GUARD, '--input-type=module', '-e', `await import(${JSON.stringify(path.join(REPO, mod))})`],
       { env, encoding: 'utf8', timeout: 30000 });
@@ -51,11 +51,27 @@ test('/config utan CONFIG_DIR: bara för server/index.js (Docker sätter CONFIG_
     assert.throws(() => configDir({}, argv1), /CONFIG_DIR saknas – bara servern/, String(argv1));
   assert.throws(() => configDir({ NODE_TEST_CONTEXT: 'child' }, idx), /CONFIG_DIR saknas i testet/);
   assert.equal(isServerMain(path.relative(process.cwd(), idx)), true, 'relativ sökväg');
+  // Kommandoradsverktyget för återställning (docker exec … node server/restore.js) – bara när det är huvudskriptet
+  const tool = path.join(REPO, 'server', 'restore.js');
+  assert.equal(configDir({}, tool, { tool }), '/config');
+  assert.throws(() => configDir({}, path.join(REPO, 'server', 'db.js'), { tool }), /CONFIG_DIR saknas – bara servern/);
+  assert.throws(() => configDir({ NODE_TEST_CONTEXT: 'child' }, tool, { tool }), /CONFIG_DIR saknas i testet/);
   // Det som startar servern: Docker-imagen (ENV CONFIG_DIR=/config, CMD server/index.js) och npm start
   const docker = fs.readFileSync(path.join(REPO, 'Dockerfile'), 'utf8');
   assert.match(docker, /^ENV [^\n]*CONFIG_DIR=\/config/m);
   assert.match(docker, /^CMD \[.*"server\/index\.js"\]/m);
   assert.match(JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).scripts.start, /server\/index\.js$/);
+});
+
+test('ingen servermodul har en egen reserv till /config (alla går genom configdir.js)', () => {
+  const bad = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    const f = path.join(d, e.name);
+    if (e.isDirectory()) walk(f);
+    else if (f.endsWith('.js') && !f.endsWith('configdir.js') && /CONFIG_DIR\s*(\|\||\?\?)\s*['"`]\/config/.test(fs.readFileSync(f, 'utf8'))) bad.push(path.relative(REPO, f));
+  } };
+  walk(path.join(REPO, 'server'));
+  assert.deepEqual(bad, [], 'använd configDir() från server/configdir.js');
 });
 
 test('testfilerna sätter CONFIG_DIR före dynamisk import av servermoduler som når databasen', () => {

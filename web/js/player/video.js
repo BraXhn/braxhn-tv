@@ -1,7 +1,7 @@
 // Videospelaren: start, laddning (direkt/HLS), framsteg, nästa avsnitt och stängning
 import { $, $$, api, esc, fmtTime, imgUrl, locale, me, postProgress, status, store, sxe, toast, toastErr, t } from '../core.js';
 import { M, musicSession, videoSession } from '../audio.js';
-import { canAirPlay, capsQuery, lastBandwidth, measureBandwidth, nativeHls, noteBandwidth, saveData } from './caps.js';
+import { canAirPlay, capsQuery, lastBandwidth, measureBandwidth, mseNeeded, nativeHls, noteBandwidth, noteRemuxFailed, saveData } from './caps.js';
 import { watchStall } from './stall.js';
 import { watchNativeSeeks } from './nativeseek.js';
 import { abrClass, cleanRange, hlsConfig, openGopSeek, qualitySteps, randomAccess, randomAccessUrl, readyRange, recoverPlan, seekRestart, segNo, startEstimate, tcRestart } from './hlsconfig.js';
@@ -139,6 +139,7 @@ export async function play(id, start = 0, opts = {}) {
       <label>${t('Kvalitet')}<select id="pq"><option value="auto">Auto</option><option value="orig">Original</option>${qualitySteps(it.width, it.height, locale).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
       ${audios.length > 1 ? `<label>${t('Ljud')}<select id="pa">${audios.map(a => `<option value="${a.index}">${esc(audioLabel(a))}</option>`).join('')}</select></label>` : ''}
       <label>${t('Undertexter')}<select id="ps"><option value="">${t('Inga undertexter')}</option>${it.subtitles.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></label>
+      <button type="button" class="ghost small" id="pssearch" aria-haspopup="dialog">${t('Sök undertext…')}</button>
       ${textSubs.length > 1 ? `<label>${t('Andra undertext')}<select id="ps2"><option value="">${t('Ingen')}</option>${textSubs.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></label>` : ''}
       ${textSubs.length ? `<label class="chk"><input type="checkbox" id="plearn"> ${t('Språkinlärning')} <span class="muted">${t('klickbara ord, översättning och paus efter repliken')}</span></label>` : ''}
       <span id="poff" class="row" hidden>${t('Undertextens tid')} <button class="ghost small" data-off="-0.5" title="${t('Tidigare')}" aria-label="${t('Undertexten 0,5 s tidigare')}">−</button><button class="ghost small" data-off="-0.1" title="${t('0,1 s tidigare')}" aria-label="${t('Undertexten 0,1 s tidigare')}">−0,1</button><span class="small" id="poffv">0,0 s</span><button class="ghost small" data-off="0.1" title="${t('0,1 s senare')}" aria-label="${t('Undertexten 0,1 s senare')}">+0,1</button><button class="ghost small" data-off="0.5" title="${t('Senare')}" aria-label="${t('Undertexten 0,5 s senare')}">+</button></span>
@@ -217,6 +218,10 @@ export async function play(id, start = 0, opts = {}) {
     // Bildundertexter som inte är PGS bränns in av servern => ny ström. Text och PGS byts direkt.
     if (subBurns(s) || subBurns(prev)) reload(); else setSubs();
   };
+  // Sök undertext på OpenSubtitles utan att lämna uppspelningen (subsearch.js, samma sökning som på titelsidan);
+  // den hämtade slås på direkt (player/subfetch.js) och synkas av servern om profilen valt "Synka automatiskt"
+  q('#pssearch').onclick = () => need('subsearch.js').then(m => m.subSearch(cur.pb?.version ?? it.id, {
+    onGot: (res) => need('player/subfetch.js').then(f => f.gotManual(cur, res)) })).catch(toastErr);
   if (q('#ps2')) q('#ps2').onchange = (e) => { cur.sub2 = e.target.value; store.set('sub2lang', it.subtitles.find(x => x.id === cur.sub2)?.lang || ''); setSubs(); };
   // Språkinlärningen (player/learn.js) laddas först när den slås på; valet gäller även nästa film i webbläsaren
   const learn = (on) => need('player/learn.js').then(m => { if (P !== cur) return; if (on) m.startLearn(cur); else m.stopLearn(cur); }).catch(toastErr);
@@ -414,9 +419,10 @@ function playbackBase({ q, version, forceHls, forceTc, h264, cinema, start }, v 
   extra.ffc = '1'; // familjefiltret: spelaren tystar själv (player/familyfilter.js) – direktuppspelningen behålls
   if (canAirPlay()) extra.cast = '1'; // AirPlay-mottagaren hämtar strömmen själv och behöver token i URL:en
   if (nativeHls(v)) extra.nhls = '1'; // Safaris egen HLS-spelare (iPhone) – se servern
-  // hls.js med Media Source: servern omkodar då direkt filer med öppen GOP som avkodaren inte kan börja mitt i
-  // (server/opengop.js) – i stället för remux, fel och omkodning (remuxFallback)
-  else if (window.MediaSource || window.ManagedMediaSource) extra.mse = '1';
+  // hls.js med Media Source och en avkodare som inte kan börja mitt i en öppen GOP (Chromes mjukvaruavkodare):
+  // servern omkodar då direkt filer med öppen GOP (server/opengop.js) – i stället för remux, fel och omkodning
+  // (remuxFallback). Chrome med grafikkortsavkodning skickar det inte och får remux (needsMse i hlsconfig.js).
+  else if ((window.MediaSource || window.ManagedMediaSource) && mseNeeded()) extra.mse = '1';
   // Servern förbereder rätt segment direkt. Safaris egen HLS (iPhone) får startpositionen i spellistan
   // (EXT-X-START), så att den börjar där i stället för att hämta segment 0 först och sedan spola
   if (start > 0) extra.start = String(Math.floor(start));
@@ -538,6 +544,8 @@ async function load(start, { play = true } = {}) {
   }
   cur.pb = pb;
   applyFilter(cur, v, pb);
+  // Servern hämtar en undertext som förvalet vill visa (server/autosubs.js): visas och läggs till när den finns
+  if (pb.subsFetching?.length) need('player/subfetch.js').then(m => { if (P === cur) m.follow(cur, pb.subsFetching); }).catch(() => {});
   const label = { direct: t('Direkt'), remux: 'Remux', transcode: t('Omkodning') }[pb.mode];
   const pm = $('#pmode', el);
   const vcl = pb.mode === 'transcode' && pb.vcodec && pb.vcodec !== 'h264' ? ' · ' + pb.vcodec.toUpperCase() : '';
@@ -693,6 +701,7 @@ function remuxFallback(cur) {
   if (P !== cur || cur.forceTc || cur.pb?.mode !== 'remux') return false;
   cur.forceTc = true;
   noRemux.add(cur.it.id);
+  noteRemuxFailed(); // grafikkortet klarade det inte heller: mse=1 från och med nu
   // Servern provar själv samma ställe och minns filen om felet går att återskapa – då omkodas den direkt även
   // nästa besök och i andra webbläsare (filens id står i strömmens adress: versionen som faktiskt spelades)
   const v = $('#vid', cur.el), file = /\/api\/stream\/(\d+)\//.exec(cur.pb?.url || '')?.[1];

@@ -288,7 +288,8 @@ views.admin = async (sec) => {
     <form id="noform"><div class="row"><div><label for="nok">${t('Tjänst')}</label><select id="nok">${NO.kinds.map(k => `<option value="${k}" ${k === NO.kind ? 'selected' : ''}>${{ none: t('Av'), ntfy: 'ntfy', pushover: 'Pushover', gotify: 'Gotify', discord: 'Discord', telegram: 'Telegram', webhook: 'Webhook (JSON)' }[k]}</option>`).join('')}</select></div>
       <div style="flex:2;min-width:220px"><label for="nou">${t('Adress')} <span class="muted small">(ntfy/Gotify/Discord/webhook)</span></label><input id="nou" value="${esc(NO.url)}" placeholder="${t('https://ntfy.sh/mitt-hemliga-amne')}"></div></div>
       <div class="row"><div style="flex:1;min-width:180px"><label for="not">${t('Token/nyckel')} <span class="muted small">(Pushover app-token, Telegram bot-token, Gotify app-token)</span></label><input id="not" type="password" placeholder="${NO.tokenSet ? t('•••••• (sparad)') : ''}" autocomplete="off"></div>
-      <div style="flex:1;min-width:180px"><label for="nous">${t('Mottagare')} <span class="muted small">(Pushover user key / Telegram chat-id)</span></label><input id="nous" value="${esc(NO.user)}"></div></div>
+      <div style="flex:1;min-width:180px"><label for="nous">${t('Mottagare')} <span class="muted small">(Pushover user key / Telegram chat-id)</span></label><input id="nous" value="${esc(NO.user)}"></div>
+      <div><label for="nolang">${t('Larmens språk')}</label><select id="nolang">${[['sv', t('Svenska')], ['en', t('Engelska')]].map(([k, l]) => `<option value="${k}" ${k === NO.lang ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
       <label>${t('Skicka notis vid')}</label>${Object.entries(NO.allEvents).map(([k, v]) => `<label class="switch"><input type="checkbox" data-nev="${k}" ${NO.events.includes(k) ? 'checked' : ''}> ${esc(t(v))}</label>`).join('')}
       <div class="row" style="margin-top:12px"><button class="primary">${t('Spara')}</button><button type="button" class="ghost" id="notest">${t('Skicka testnotis')}</button><a class="btn" href="#/webhooks/server">${t('Webhooks för händelser')}</a></div></form>
     <p class="muted small">${t('Webhooks skickar uppspelningar (start, paus, stopp, sedd), nya titlar, skanningar, önskningar, inspelningar och nya versioner till Home Assistant, n8n, Discord eller ntfy.')}</p>
@@ -330,11 +331,12 @@ views.admin = async (sec) => {
     <div class="row"><div style="flex:1"><label for="osu">${t('Användarnamn (valfritt)')}</label><input id="osu" value="${esc(S.osUser || '')}" autocomplete="off"></div>
     <div style="flex:1"><label for="osp">${t('Lösenord')}</label><input id="osp" type="password" autocomplete="new-password" placeholder="${S.osPassSet ? t('•••••••• (sparat)') : ''}"></div></div>
     <label for="osl">${t('Språk att söka (kommaseparerade, t.ex. sv,en)')}</label><input id="osl" value="${esc(S.subLangs)}">
-    <label class="switch"><input type="checkbox" id="osa" ${S.subAuto ? 'checked' : ''}> ${t('Hämta undertexter automatiskt vid skanning när de saknas')}</label>
+    <label class="switch"><input type="checkbox" id="osa" ${S.subAuto ? 'checked' : ''}> ${t('Hämta och synka saknade undertexter automatiskt')}</label>
+    <p class="muted small" style="margin:4px 0 0">${S.osKeySet ? t('Saknas en undertext på språken nedan hämtas den när biblioteket skannas, och när någon börjar titta och har valt att se undertext. En exakt träff mot filen väljs först, annars den bästa träffen – den synkas då mot ljudet automatiskt.') : t('Lägg in en API-nyckel ovan, så hämtas saknade undertexter automatiskt.')}</p>
     <div class="row"><div style="flex:1"><label for="osal">${t('Språk att hämta automatiskt')}</label><input id="osal" value="${esc(S.subAutoLangs)}"></div>
     <div><label for="osam">${t('Max per skanning')}</label><input id="osam" type="number" min="1" max="100" value="${S.subAutoMax}" style="width:110px"></div></div>
-    <label class="switch"><input type="checkbox" id="osah" ${S.subAutoHash ? 'checked' : ''}> ${t('Bara exakta träffar (filhash) – rekommenderas, annars kan tiderna vara fel')}</label>
-    <p class="muted small" style="margin:4px 0 0">${t('Hämtade hittills: {downloaded}{v}. Gratiskonton får ett begränsat antal nedladdningar per dygn – resten hämtas vid nästa skanning.', { downloaded: S.subAutoStats.downloaded, v: S.subAutoStats.error ? t(' · senaste fel: ') + esc(S.subAutoStats.error) : '' })}</p>
+    <label class="switch"><input type="checkbox" id="osah" ${S.subAutoHash ? 'checked' : ''}> ${t('Bara exakta träffar (filhash) – annars hämtas bästa träffen och synkas mot ljudet')}</label>
+    <p class="muted small" style="margin:4px 0 0" id="osastat">${subAutoText(S)}</p>
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Ljudböcker')}</h3>
     <label class="switch"><input type="checkbox" id="bmeta" ${S.bookMeta ? 'checked' : ''}> ${t('Hämta beskrivning, omslag, serie och kapitel från nätet (Audible, Audnexus, Google Books, Open Library)')}</label>
     <label for="bmreg">${t('Audible-butik (region)')}</label><select id="bmreg">${(S.bookMetaRegions || ['us']).map(r => `<option value="${esc(r)}" ${r === S.bookMetaRegion ? 'selected' : ''}>${esc(r.toUpperCase())}</option>`).join('')}</select>
@@ -418,7 +420,7 @@ views.admin = async (sec) => {
   if ($('#sdon')) $('#sdon').onchange = act(async () => { await api('/settings', { method: 'PUT', body: { showDonate: $('#sdon').checked } }); $('#donate').hidden = !$('#sdon').checked; toast(t('Sparat')); });
   $('#upen').onchange = act(async () => { await api('/updates', { method: 'PUT', body: { enabled: $('#upen').checked } }); toast(t('Sparat')); });
   $('#upchk').onclick = act(async () => { const u = await api('/updates/check', { method: 'POST' }); toast(u.error ? t('Kunde inte kontrollera: ') + t(u.error) : u.available ? t('Version {latest} finns', { latest: u.latest }) : t('Du har senaste versionen')); route(); });
-  const noSave = () => { const body = { kind: $('#nok').value, url: $('#nou').value, user: $('#nous').value, events: $$('[data-nev]').filter(x => x.checked).map(x => x.dataset.nev) };
+  const noSave = () => { const body = { kind: $('#nok').value, url: $('#nou').value, user: $('#nous').value, lang: $('#nolang').value, events: $$('[data-nev]').filter(x => x.checked).map(x => x.dataset.nev) };
     if ($('#not').value) body.token = $('#not').value; return api('/notify', { method: 'PUT', body }); };
   $('#noform').onsubmit = async (e) => { e.preventDefault(); try { await noSave(); toast(t('Sparat')); } catch (er) { toastErr(er); } };
   $('#notest').onclick = async () => { try { await noSave(); await api('/notify/test', { method: 'POST' }); toast(t('Testnotis skickad')); } catch (er) { toastErr(er); } };
@@ -526,3 +528,13 @@ views.admin = async (sec) => {
   // (efter att route() skrollat till toppen)
   if (sec && /^[a-z]+$/.test(sec)) later(() => $('#adm-' + sec)?.scrollIntoView(), 50);
 };
+
+/** Automatiska undertexter: hur många som hämtats och synkats (server/autosubs.js counts) */
+function subAutoText(S) {
+  const c = S.subAutoCounts || { total: S.subAutoStats?.downloaded || 0 };
+  const parts = [t('{n} exakta', { n: c.exact || 0 }), t('{n} synkade', { n: c.synced || 0 })];
+  if (c.waiting) parts.push(t('{n} väntar på synk', { n: c.waiting }));
+  if (c.unsure || c.failed) parts.push(t('{n} kanske inte synkade', { n: (c.unsure || 0) + (c.failed || 0) }));
+  return t('Hämtade hittills: {total} ({parts}){v}. Gratiskonton får ett begränsat antal nedladdningar per dygn – resten hämtas senare.',
+    { total: c.total || 0, parts: parts.join(', '), v: S.subAutoStats?.error ? t(' · senaste fel: ') + esc(S.subAutoStats.error) : '' });
+}

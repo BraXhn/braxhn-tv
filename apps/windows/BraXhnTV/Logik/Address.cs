@@ -51,6 +51,15 @@ public static class Address
         Uri.TryCreate(url, UriKind.Absolute, out var a) && Uri.TryCreate(server, UriKind.Absolute, out var b)
         && a.Scheme == b.Scheme && string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase) && a.Port == b.Port;
 
+    /// <summary>
+    /// Ska en navigering till en annan webbplats öppnas i standardwebbläsaren? Bara när användaren själv klickar från
+    /// serverns sida (eller appens egna sidor). En sida man kommit till via serverns omdirigering, som leverantören vid
+    /// enkel inloggning, stannar i appen även när man skickar formulär där – annars skulle inloggningen fortsätta i
+    /// webbläsaren och appen aldrig bli inloggad. Omdirigeringar stannar alltid i appen.
+    /// </summary>
+    public static bool OpensOutside(bool toServer, bool fromServer, bool fromLocalPage, bool userInitiated, bool redirected) =>
+        !toServer && userInitiated && !redirected && (fromServer || fromLocalPage);
+
     /// <summary>Länkar som får öppnas i standardwebbläsaren eller e-postprogrammet</summary>
     public static bool External(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == "http" || u.Scheme == "https" || u.Scheme == "mailto");

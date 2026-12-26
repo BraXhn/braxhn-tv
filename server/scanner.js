@@ -10,6 +10,7 @@ import * as localMeta from './localmeta.js';
 import { AGE } from './nfo.js';
 import * as os from './opensubtitles.js';
 import * as backoff from './backoff.js';
+import * as autosubs from './autosubs.js';
 import * as people from './people.js';
 import { extraOf, isLegacy, syncExtras, syncThemes, THEME, pickYoutube } from './trailers.js';
 import { groupVersions, promoteVersions, moveImages, mergeInto, versionKey } from './versions.js';
@@ -617,13 +618,17 @@ async function scanLibrary(lib) {
         else { if (r.missing_since == null) run('UPDATE items SET missing_since=? WHERE id=?', t0, r.id); marked++; }
       }
       moves = promoteVersions(drop.map(r => r.id));
-      for (const r of drop) run('DELETE FROM items WHERE id=?', r.id);
+    });
+    moveImages(moves);
+    // Själva borttagningen i små omgångar med en paus emellan: ~1000 titlar i en transaktion (med framsteg, sedd och
+    // allt annat som följer med) stoppade servern i flera hundra ms. Framsteget har redan flyttats ovan.
+    await dropInChunks(drop.map(r => r.id), (ids) => { for (const id of ids) run('DELETE FROM items WHERE id=?', id); });
+    tx(() => {
       for (const s of all(`SELECT id FROM items WHERE library_id=? AND kind='show' AND NOT EXISTS(SELECT 1 FROM items e WHERE e.parent_id=items.id)`, lib.id)) {
         run('DELETE FROM items WHERE id=?', s.id); drop.push(s);
       }
     });
-    moveImages(moves);
-    for (const r of drop) removeImages(r.id);
+    await removeImagesMany(drop.map(r => r.id));
     if (marked) scanWarning(marked === 1
       ? `${lib.name}: 1 fil hittades inte – titeln döljs men sedd, framsteg och Min lista sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
       : `${lib.name}: ${marked} filer hittades inte – titlarna döljs men sedd, framsteg och Min lista sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
@@ -697,6 +702,26 @@ function showIdOfFolder(lib, folder) {
 // Kopplas in från stream.js / intro.js för att undvika cirkulära importer
 export const hooks = {};
 
+/**
+ * Kör del(ids) för ids i omgångar om size, var och en i en egen transaktion, med en paus emellan (pause), så att
+ * händelseslingan hinner svara på annat (segment, hälsokontrollen) under en stor borttagning.
+ * @param {number[]} ids
+ * @param {(part: number[]) => void} del
+ * @param {{ size?: number, pause?: () => Promise<void> }} [opts]
+ */
+export async function dropInChunks(ids, del, { size = 100, pause = () => new Promise(r => setTimeout(r, 10)) } = {}) {
+  for (let i = 0; i < ids.length; i += size) {
+    if (i) await pause();
+    tx(() => del(ids.slice(i, i + size)));
+  }
+}
+/** removeImages för många titlar, 50 åt gången med en paus emellan (1500 titlar på en gång stoppade servern ~0,3 s) */
+export async function removeImagesMany(ids, { size = 50, pause = () => new Promise(r => setImmediate(r)) } = {}) {
+  for (let i = 0; i < ids.length; i++) {
+    if (i && i % size === 0) await pause();
+    removeImages(ids[i]);
+  }
+}
 export function removeImages(id) {
   for (const t of ['poster', 'backdrop', 'thumb', 'logo']) { const f = localMeta.imageFile(id, t); fs.rm(f, { force: true }, () => {}); dropVariants(f); }
   // Lokala säsongsaffischer (localmeta.js)
@@ -729,7 +754,7 @@ export function purgeMissing() {
     }
   });
   moveImages(moves);
-  for (const id of gone) removeImages(id);
+  removeImagesMany(gone).catch(() => {});
   return rows.length;
 }
 
@@ -754,14 +779,14 @@ export function forgetFolder(lib, root, keep = []) {
       for (const t of all('SELECT id, path FROM trailers WHERE library_id=? AND substr(path, 1, ?)=?', lib.id, pre.length, pre)) if (!kept(t.path)) run('DELETE FROM trailers WHERE id=?', t.id);
     });
     moveImages(moves);
-    for (const id of gone) removeImages(id);
+    removeImagesMany(gone).catch(() => {});
     return gone.length;
   }
   // Fotobibliotek: videoklippens rader i items (spelaren) och fotona
   if (lib.type === 'photo') {
     const gone = [];
     tx(() => { for (const r of all('SELECT id, path FROM items WHERE library_id=? AND substr(path, 1, ?)=?', lib.id, pre.length, pre)) if (!kept(r.path)) { run('DELETE FROM items WHERE id=?', r.id); gone.push(r.id); } });
-    for (const id of gone) removeImages(id);
+    removeImagesMany(gone).catch(() => {});
   }
   const [table, col] = lib.type === 'music' ? ['tracks', 'path'] : lib.type === 'audiobook' ? ['books', 'key'] : lib.type === 'photo' ? ['photos', 'path']
     : lib.type === 'ebook' ? ['ebooks', 'path'] : [null, null];
@@ -1255,19 +1280,19 @@ export async function readChapters(file) {
   } catch { return []; }
 }
 
-// ---------- automatiska undertexter (OpenSubtitles) ----------
-const L3 = { sv: ['swe', 'sv'], en: ['eng', 'en'], no: ['nor', 'nob', 'no', 'nb'], da: ['dan', 'da'], fi: ['fin', 'fi'], de: ['ger', 'deu', 'de'], fr: ['fre', 'fra', 'fr'],
-  es: ['spa', 'es'], it: ['ita', 'it'], nl: ['dut', 'nld', 'nl'], pl: ['pol', 'pl'], pt: ['por', 'pt'], ja: ['jpn', 'ja'], ko: ['kor', 'ko'], zh: ['chi', 'zho', 'zh'], ar: ['ara', 'ar'] };
-export const langMatches = (code, want) => !!code && (L3[want] || [want]).includes(String(code).toLowerCase().split(/[-_]/)[0]);
-export const autoSubs = { downloaded: 0, last: null, error: null };
+// ---------- automatiska undertexter (OpenSubtitles, autosubs.js) ----------
+// Påslaget som standard när en OpenSubtitles-nyckel finns (autosubs.enabled). Exakt filhash-träff först, annars en
+// vanlig träff som synkas mot ljudet i bakgrunden (autosubs.fetchHit → kön i autosubs.js, en synk åt gången).
+export { langMatches } from './autosubs.js';
+export const autoSubs = autosubs.stats;
 async function autoSubtitles(lib, st = status) {
-  if (getSetting('sub_auto', '0') !== '1' || !os.enabled() || !hooks.subtitlesOf) return;
-  const langs = getSetting('sub_auto_langs', getSetting('sub_langs', 'sv,en')).split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
-  const onlyHash = getSetting('sub_auto_hash', '1') === '1';
+  if (!autosubs.enabled() || !hooks.subtitlesOf) return;
+  const langs = autosubs.scanLangs();
+  const exact = autosubs.exactOnly();
   const maxRun = Math.max(1, +getSetting('sub_auto_max', '10'));
   // Försök igen efter en vecka för titlar där inget hittades
   const todo = all(`SELECT * FROM items WHERE library_id=? AND kind IN('movie','episode') AND path IS NOT NULL AND sub_auto < ? ORDER BY added DESC LIMIT 200`, lib.id, now() - 7 * 86400);
-  if (!todo.length) return;
+  if (!todo.length || !langs.length) return;
   // OpenSubtitles har svarat 429 nyligen: inga anrop förrän pausen är slut (backoff.js loggar när den börjar och slutar)
   if (backoff.waitMs(os.SVC)) return;
   st.phase = 'Hämtar undertexter'; st.done = 0; st.total = todo.length;
@@ -1276,21 +1301,21 @@ async function autoSubtitles(lib, st = status) {
     st.done++;
     if (n >= maxRun) break;
     const have = hooks.subtitlesOf(it).filter(s => !s.forced && !s.bitmap);
-    const missing = langs.filter(l => !have.some(s => langMatches(s.lang, l)));
+    const missing = langs.filter(l => !have.some(s => autosubs.langMatches(s.lang, l)));
     if (missing.length) {
       try {
         const res = await os.search(it, missing);
         backoff.ok(os.SVC, { label: 'OpenSubtitles', tag: 'subs' });
         for (const l of missing) {
-          const best = res.find(r => langMatches(r.lang, l) && (r.hashMatch || !onlyHash) && !r.hi) || res.find(r => langMatches(r.lang, l) && (r.hashMatch || !onlyHash));
-          if (best && n < maxRun) { await os.download(it, best.fileId, l); n++; autoSubs.downloaded++; console.log(`[subs] ${it.title}: ${l}${best.hashMatch ? ' (exakt)' : ''}`); }
+          const best = autosubs.pickBest(res, l, { exact });
+          if (best && n < maxRun) { await autosubs.fetchHit(it, best, l, 'scan'); n++; }
         }
       } catch (e) {
         autoSubs.error = e.message;
         // För många anrop eller dygnskvoten slut (406): pausa tjänsten (exponentiellt, en loggrad) och flytta titeln
         // bakåt i kön till efter pausen – nästa skanning börjar inte med samma titel och samma 429
-        if (e.rateLimited || e.status === 406 || /quota|limit|allowed/i.test(e.message)) {
-          const ms = backoff.limited(os.SVC, { retryAfter: e.retryAfter, label: 'OpenSubtitles', tag: 'subs', why: e.message });
+        if (autosubs.isQuota(e)) {
+          const ms = autosubs.pause(e);
           run('UPDATE items SET sub_auto=? WHERE id=?', now() - 7 * 86400 + Math.ceil(ms / 1000), it.id);
           break;
         }

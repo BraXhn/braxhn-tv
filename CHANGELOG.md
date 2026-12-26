@@ -1,6 +1,77 @@
 # Ändringar
 
 ## Ej utgiven
+- **Apple-appen förberedd för App Store och TestFlight.** Ett nytt flöde i GitHub signerar och laddar upp
+  iPhone/iPad- och Apple TV-appen, med version från servern. iPhone, iPad och Apple TV är nu samma app i butiken.
+  Integritetspolicy och text till Apples granskning finns. Det du gör själv står i `apps/apple/APPSTORE.md`.
+
+### Undertexter
+- Saknade undertexter hämtas automatiskt från OpenSubtitles när en nyckel finns, både vid skanning och när du börjar
+  titta. Undertexter som inte är exakta träffar synkas mot ljudet, och de som inte gick att synka säkert märks
+  "kanske inte synkad". Har du stängt av automatisk hämtning slås den på en gång vid uppdateringen.
+- Nytt "Sök undertext…" under ⚙ i webbspelaren, även när titeln saknar undertexter. Den hämtade slås på direkt.
+- Administration visar hur många undertexter som hämtats och synkats. "Bara exakta träffar" är nu av som standard.
+
+### Apparna hemma
+- Apparna (Android, Expo, iPhone och Apple TV) avgör nu hemma eller borta på samma sätt. Innan servern har svarat
+  gissar appen inte, och då väljer servern själv. Det ger inte längre långsam start eller omkodad film hemma medan
+  provet pågår.
+- Expo-appen hämtar inte längre hela serien varje gång ett avsnitt startar för att hitta nästa avsnitt. Det sparar
+  data på mobilnätet.
+- Nästa avsnitt i Expo-appen börjar från början, som på webben och i Android-appen.
+- Det automatiska testet av apparnas kontakt med servern täcker nu även Expo-appen, så att serverändringar som skulle
+  slå sönder den märks direkt.
+
+### Drift dygnet runt
+- När många titlar tas bort vid en skanning (t.ex. över tusen filmer vars filer saknats länge) tas de bort lite i
+  taget, så att filmer som spelas inte hackar.
+- När servern stängs av tas omkodningarnas tillfälliga mappar bort, i stället för att bli kvar på disken.
+- På sidor med väldigt många nya affischer görs alla bilder i rätt storlek, inte bara de första 300. Resten görs i
+  lugn takt efteråt.
+- Servern, nödsidan och återställningsverktyget använder aldrig den riktiga /config av misstag när de körs i ett test
+  eller ett skript.
+
+### Språk
+- Engelska: fler felmeddelanden från servern (bibliotekets mappar, Sonarr/Radarr, inspelningar, hämtningar) och
+  avsnitt utan namn i Spelas nu och kalendern visas nu på engelska i stället för svenska.
+- Hyllan Samlingar heter "Collections" på engelska. Musikens samlingsskivor heter nu "Samlingsalbum".
+- Larmen till mobilen skickas på det språk du väljer under Administration → Notiser. Disklarmet är helt på det
+  språket.
+- Statistik, årssammanfattning och artistkort skriver "gånger", "personer" och "album" rätt på båda språken. I appen
+  visas nedladdade avsnitt på det språk appen har just nu.
+
+### Förhandsbilder vid spolning
+- Apparna för iPhone, iPad, Apple TV, Android, Google TV och Expo visar nu förhandsbilder när man spolar, som webben
+  och Windows-appen redan gör.
+- På Android och Google TV syns bilden ovanför tidslinjen medan man spolar, också med fjärrkontrollens pilar.
+- På iPhone, Apple TV och i Expo-appen syns bilden för det nya stället en kort stund efter spolningen och medan filmen
+  laddas där.
+
+### Enkel inloggning i apparna
+- Logga in med till exempel Authentik eller Authelia direkt i iPhone-, iPad-, Android- och Expo-appen. Inloggningen
+  sker i webbläsaren och appen blir inloggad när du kommer tillbaka.
+- Har du redan ett konto med samma namn, eller kräver kontot en kod från autentiseringsappen, gör du det i webbläsaren
+  som vanligt. Sedan skickas du tillbaka till appen.
+- Windows-appen: inloggningen hos leverantören hamnar inte längre i webbläsaren när man skickar formuläret där.
+
+### Musik i apparna
+- Spellistor kan laddas ner för att lyssna utan nät (servern; långa listor hämtas i delar). Apparna visar det inte än.
+- Android-appen visar låttexten till låten som spelas: Låttext i sidomenyn, och texten följer låten och spolar när du
+  trycker på en rad.
+- Expo-appen har fått sovtimer i ljudspelaren: 15–60 minuter eller när låten, kapitlet eller avsnittet tar slut.
+  Ljudet tonas ner innan spelaren pausar.
+- Expo-appen: tryck på hjärtat vid låtens namn för att spara den bland favoriterna.
+
+### Live-TV och foton i apparna
+- Expo-appen har fått live-TV: kanallistan med vad som går nu och sedan, kanalens TV-guide och uppspelning.
+  Barnprofiler ser bara de kanaler de får se.
+- Fotobiblioteken finns nu i iPhone-, Android- och Expo-appen: bläddra per månad eller i album och visa fotona i
+  helskärm.
+
+### Webbspelaren och Spela på…
+- "Spela på…" visar en TV eller dator direkt när den ansluter, i stället för efter några sekunder.
+- Efter ett avbrott ansluter webben igen inom någon sekund i stället för efter 15 sekunder.
+- Chrome och Edge som spelar video med grafikkortet slipper onödig omkodning av vissa filer när man fortsätter titta.
 
 ## 1.5.9 – 2026-12-21
 - **Hela projektet genomtestat med testbottar.** 59 av 61 bekräftade fel är rättade. Viktigast: hemma via domänen,

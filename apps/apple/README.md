@@ -28,6 +28,9 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   samma fråga som uppspelningen) när eftertexterna börjar och under nedräkningen. Reglerna: `Shared/NextCore.swift`.
   Kortet visar också vad som kommer: bild, *S1 · A2* och namnet (`nextEpisode` i `/api/items/:id`, som webben); en
   äldre server eller en nedladdad titel utan nät visar bara rubriken
+- förhandsbilder vid spolning (när servern gjort dem, `trickplay` i `/api/items/:id`): spelarens egen tidslinje har
+  ingen plats för egna bilder, så bilden för den nya positionen visas en stund efter en spolning och medan strömmen
+  startas om vid målet. Arken hämtas med bildtoken. Reglerna: `Shared/TrickCore.swift`, som webben och de andra apparna
 - *Tittar du fortfarande?* efter kontots val (`autoNext.stillWatching` i `/playback`, förval 3, 0 = aldrig; som webben och
   Expo-appen): har nästa avsnitt startat av sig självt så många gånger i rad (nedräkningen i slutet, 0 s eller
   eftertexternas hopp), eller har ingen rört något på `stillWatchingMinutes` minuter (150), visar kortet *Tittar du
@@ -67,6 +70,10 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
 - AirPlay och bild-i-bild (iPhone/iPad)
 - HDR-filer spelas i HDR på enheter som klarar det, annars tonmappar servern
 - live-TV: kanaler med logga och *Nu/Sen*, TV-guide, boka inspelning från ett program, inspelningar (spela, ta bort, avboka)
+- fotobibliotek (knappar på startsidan, bara de profilen får se – `/api/photos/libraries`): tidslinjen per månad,
+  albumen (mapparna) och fotot i helskärm med svep (pilar på iPhone och iPad) mellan fotona; videoklipp spelas i
+  spelaren. Reglerna: `Shared/PhotoCore.swift`, testade i `Tests/PhotoCoreTests.swift` (fallen i
+  `test/fixtures/photos.json`, samma som Expo- och Android-appen) och statiskt i `test/expo-photos.test.js`
 - byt profil (Inställningar → Byt profil) med PIN
 - Min lista: knapp på titelsidan, hylla på startsidan och egen sida
 - startsidans hyllor i din ordning från *Anpassa startsidan* i webben (egna samlingar, Kommer snart, Eftersom du såg …, Topprankat, Dagens genre, Fortsätt lyssna med mera – de hyllor servern har)
@@ -253,6 +260,11 @@ barnprofiler, aldrig på Apple TV och aldrig som en ruta. Sätt inte flaggan i e
 | Gratis Apple-ID | 0 kr | Appen fungerar i **7 dagar**, sedan installerar du om från Xcode. Max 3 egna appar per enhet. |
 | Apple Developer Program | 99 USD/år | Appen gäller i ett år. Du kan dela den via **TestFlight** med familj och vänner, upp till 100 interna testare. |
 
+**App Store och TestFlight:** se [APPSTORE.md](APPSTORE.md). Workflowet `apple-release.yml` signerar och laddar upp
+appen med en nyckel från App Store Connect. iPhone, iPad och Apple TV har samma app-id (`net.braxhn.tv`), så de blir
+en app i butiken. En Apple TV-app som installerats från Xcode med det gamla app-id:t (`net.braxhn.tv.appletv`) blir
+en ny app – ta bort den gamla.
+
 ## Top Shelf på Apple TV
 
 Top Shelf (raden högst upp när appen är markerad på hemskärmen) visar bara den fasta bilden i
@@ -275,7 +287,8 @@ Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärno
 (`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`) och nästa avsnitt med *Tittar du fortfarande?*
 (`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`), låttexten (`Shared/LyricsCore.swift`, `Tests/LyricsCoreTests.swift`)
 och nedladdad musik (`Shared/MusicOfflineCore.swift` med böckernas `Shared/AudioOfflineCore.swift`,
-`Tests/MusicOfflineCoreTests.swift`). Workflowet kör det i jobbet *Rena
+`Tests/MusicOfflineCoreTests.swift`) och förhandsbilderna vid spolning (`Shared/TrickCore.swift`, `Tests/TrickCoreTests.swift`,
+som läser `test/fixtures/trickplay.json`). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 

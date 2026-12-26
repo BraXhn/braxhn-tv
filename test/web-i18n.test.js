@@ -83,6 +83,8 @@ test('webben: ingen svensk text utanför t() i web/js (HTML-text, attribut, toas
       if (/[åäöÅÄÖ]/.test(l)) found.push(`${f}:${i + 1}: ${l.trim().slice(0, 160)}`);
       // Singular eller plural utanför t() i ett val: n === 1 ? 'bok' : t('böcker') (ska vara tn() eller t() i båda grenarna)
       for (const m of l.matchAll(/\?\s*'([A-Za-z]+)'\s*:\s*t\(|t\(K\)?\s*:\s*'([A-Za-z]+)'/g)) if (SVW.has((m[1] || m[2]).toLowerCase())) found.push(`${f}:${i + 1}: '${m[1] || m[2]}' utanför t()`);
+      // Ett tal följt av en svensk enhet utanför t()/tn(): "${n} ggr", "${n} album", "${n} pers" (ska vara tn())
+      for (const m of l.matchAll(/\$\{[^{}]*\} (ggr|gånger|gång|pers|personer|st|album|låtar|låt|avsnitt|titlar|böcker)(?![\p{L}\d_-])/gu)) found.push(`${f}:${i + 1}: '${m[0]}' utanför tn()`);
       // Vanliga svenska ord i synlig HTML-text och i attribut som läses upp
       const bits = [...l.matchAll(/(?<![=-])>([^<>`$]*?)(?=<|\$\{|`)/g), ...l.matchAll(/\}([^<>`$"='()]*?)(?=<|\$\{|`)/g), ...l.matchAll(/(?:aria-label|title|placeholder|alt)="([^"$]*)"/g)].map(m => m[1]);
       for (const b of bits) {

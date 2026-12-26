@@ -20,7 +20,7 @@ object FeedbackCore {
         "Lib", "Detail", "VodDetail" -> "film"
         "Play", "Stream" -> "uppspelning"
         "Live", "Recordings", "LivePlay" -> "livetv"
-        "Home", "Search" -> "appen"
+        "Home", "Search", "Photos", "PhotoView" -> "appen"
         else -> null
     }
 

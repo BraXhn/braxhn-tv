@@ -1,5 +1,5 @@
-// Kontraktstester mot apparna: varje /api-anrop som iOS/tvOS- och Android-appen gör körs mot en riktig server
-// med filmer, serier, musik, ljudböcker, poddar och live-TV, och svaret kontrolleras mot test/contracts/apps.json
+// Kontraktstester mot apparna: varje /api-anrop som iOS/tvOS-, Android- och Expo-appen gör körs mot en riktig server
+// med filmer, serier, musik, ljudböcker, poddar, live-TV och foton, och svaret kontrolleras mot test/contracts/apps.json
 // (det apparna faktiskt avkodar). Installerade appar uppdateras inte med servern – ett fält som saknas eller har
 // fel typ gör att appens avkodning misslyckas och vyn blir tom. Kräver ffmpeg. Se test/contracts/README.md.
 import { test, before, after } from 'node:test';
@@ -15,8 +15,9 @@ import { startServer, PW } from './media/server.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const C = JSON.parse(fs.readFileSync(path.join(HERE, 'contracts', 'apps.json'), 'utf8'));
-const APPS = { ios: 'iOS/tvOS-appen', android: 'Android-appen (bil och Google TV)' };
-const UA = { ios: 'BraXhnTV/1.0 CFNetwork Darwin', android: 'BraXhnTV-Android' };
+const APPS = { ios: 'iOS/tvOS-appen', android: 'Android-appen (bil och Google TV)', expo: 'Expo-appen (telefon)' };
+// Expo-appen skickar React Natives egen User-Agent (okhttp på Android, CFNetwork på iPhone)
+const UA = { ios: 'BraXhnTV/1.0 CFNetwork Darwin', android: 'BraXhnTV-Android', expo: 'okhttp/4.12.0' };
 
 // ---------------- validering (inga beroenden) ----------------
 const typeOf = (v) => v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v;
@@ -97,7 +98,7 @@ test('validatorn: fångar de fel som får apparnas avkodning att misslyckas', ()
 test('kontraktet: varje typhänvisning finns och varje post anger sin källa i appen', () => {
   const refs = new Set();
   const walk = (s) => { if (typeof s === 'string') { if (s.startsWith('@')) refs.add(s.slice(1)); } else if (Array.isArray(s)) s.forEach(walk); else if (s && typeof s === 'object') { if (s.media) return; Object.values(s.required || {}).forEach(walk); Object.values(s.optional || {}).forEach(walk); } };
-  for (const [n, d] of Object.entries(C.typer)) { assert.ok(d.källa, `typen ${n} saknar källa`); walk(d); assert.match(n, /\.(ios|android)$/, `typen ${n} ska sluta på .ios eller .android`); }
+  for (const [n, d] of Object.entries(C.typer)) { assert.ok(d.källa, `typen ${n} saknar källa`); walk(d); assert.match(n, /\.(ios|android|expo)$/, `typen ${n} ska sluta på .ios, .android eller .expo`); }
   for (const [k, e] of Object.entries(C.endpoints)) {
     assert.match(k, /^(GET|POST|PUT|DELETE) \/api\//, k);
     for (const app of Object.keys(e)) { assert.ok(APPS[app], `${k}: okänd app ${app}`); assert.ok(e[app].källa, `${k} (${app}) saknar källa`); walk(e[app].svar); }
@@ -155,6 +156,10 @@ before(async () => {
   const bok = dir('Ljudböcker', 'Författaren', 'Boken');
   for (const n of [1, 2]) ff('-f', 'lavfi', '-i', `sine=frequency=${250 * n}:duration=30`, '-metadata', `title=Del ${n}`, '-metadata', 'album=Boken', '-metadata', 'artist=Författaren', path.join(bok, `0${n}.mp3`));
   ff('-f', 'lavfi', '-i', 'color=c=blue:s=300x300', '-frames:v', '1', path.join(bok, 'cover.jpg'));
+  // Fotobibliotek: ett foto direkt i biblioteket och två i mappen Resa (albumet, med omslag)
+  const foto = dir('Foton'), resa = dir('Foton', 'Resa');
+  ff('-f', 'lavfi', '-i', 'testsrc=size=320x240', '-frames:v', '1', path.join(foto, 'hemma.jpg'));
+  for (const n of [1, 2]) ff('-f', 'lavfi', '-i', `color=c=${n === 1 ? 'yellow' : 'purple'}:s=400x300`, '-frames:v', '1', path.join(resa, `bild${n}.jpg`));
   // Poddflöde, IPTV-lista och TV-guide från en lokal server
   ff('-f', 'lavfi', '-i', 'sine=frequency=440:duration=10', path.join(ROOT, 'avsnitt.mp3'));
   ff('-f', 'lavfi', '-i', 'color=c=green:s=200x200', '-frames:v', '1', path.join(ROOT, 'bild.jpg'));
@@ -188,7 +193,7 @@ before(async () => {
   srv = await startServer({ root: ROOT, media: MEDIA, env: { PODCAST_ALLOW_PRIVATE: '1', DVR_DIR: path.join(ROOT, 'dvr'), TMDB_API_KEY: '' } });
   // Administratör (webbkaka, hemnätet) skapar bibliotek, källor och väntar in skanningen
   ok(await srv.req('/api/setup', { method: 'POST', body: { name: 'admin', password: PW } }), 'setup');
-  for (const [name, type, p] of [['Filmer', 'movie', 'Filmer'], ['Serier', 'show', 'Serier'], ['Musik', 'music', 'Musik'], ['Ljudböcker', 'audiobook', 'Ljudböcker']]) {
+  for (const [name, type, p] of [['Filmer', 'movie', 'Filmer'], ['Serier', 'show', 'Serier'], ['Musik', 'music', 'Musik'], ['Ljudböcker', 'audiobook', 'Ljudböcker'], ['Foton', 'photo', 'Foton']]) {
     ok(await srv.req('/api/libraries', { method: 'POST', body: { name, type, path: path.join(MEDIA, p) } }), 'bibliotek ' + name);
   }
   let libs = [];
@@ -200,7 +205,7 @@ before(async () => {
   }
   assert.ok(libs.every(l => l.count > 0), 'skanningen blev inte klar: ' + JSON.stringify(libs));
   const lib = (t) => libs.find(l => l.type === t).id;
-  S.movieLib = lib('movie'); S.showLib = lib('show'); S.musicLib = lib('music'); S.bookLib = lib('audiobook');
+  S.movieLib = lib('movie'); S.showLib = lib('show'); S.musicLib = lib('music'); S.bookLib = lib('audiobook'); S.photoLib = lib('photo');
   const movies = (await srv.req(`/api/libraries/${S.movieLib}/items`)).data.items;
   S.film = movies.find(i => i.title === 'Direkt Film').id; S.remux = movies.find(i => i.title === 'Remux Film').id;
   S.show = (await srv.req(`/api/libraries/${S.showLib}/items`)).data.items[0].id;
@@ -214,6 +219,14 @@ before(async () => {
   const ins = db.prepare('INSERT INTO item_people(item_id,person_id,role,character,ord) VALUES(?,?,?,?,?)');
   for (const id of [S.remux, S.show]) { ins.run(id, 501, 'cast', 'Huvudrollen', 0); ins.run(id, 502, id === S.show ? 'creator' : 'director', null, 0); }
   db.prepare('UPDATE items SET intro_start=1, intro_end=3, recap_start=0, recap_end=1, credits_start=6, rating=7.5 WHERE id IN (?,?)').run(S.ep2, S.remux);
+  // Förhandsbilder vid spolning för den korta filmen (servern gör dem bara för titlar över en minut): ett ark och
+  // beskrivningen där server/trickplay.js lägger dem
+  const fm = db.prepare('SELECT mtime FROM items WHERE id=?').get(S.film).mtime;
+  const tdir = path.join(ROOT, 'config', 'cache', 'trickplay', `${S.film}-${fm}`);
+  fs.mkdirSync(tdir, { recursive: true });
+  ff('-f', 'lavfi', '-i', 'testsrc=size=240x136:rate=1', '-t', '2', '-vf', 'tile=10x10', '-frames:v', '1', path.join(tdir, 'sprite_001.jpg'));
+  fs.writeFileSync(path.join(tdir, 'info.json'), JSON.stringify({ interval: 10, w: 240, h: 136, cols: 10, rows: 10, count: 1, sheets: 1, first: 1 }));
+  db.prepare('UPDATE items SET trickplay=1 WHERE id=?').run(S.film);
   // Startsidans tematiska hyllor (Android läser dem): titlar utan filer i ett eget bibliotek vars mapp saknas (skanningen
   // tar inte bort något då), ett sett frö (Eftersom du såg …), tio komedier (Dagens genre), en premiär i dag för 30 år sedan
   // (Den här dagen) och ett kommande avsnitt av serien (Kommer snart)
@@ -314,6 +327,8 @@ const VARS = { $namn: 'admin', get $nyss() { return Math.floor(Date.now() / 1000
 const sub = (v) => typeof v === 'string' && v.startsWith('$') ? VARS[v] : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
 const playbackQ = (app, i = 0) => new URLSearchParams([C.endpoints['GET /api/items/:id/playback'][app].query].flat()[i]).toString();
 const json = async (app, p) => ok(await call(app, 'GET', p), p);
+/** Ljudformaten appen anger (a=) för musik och ljudböcker – Expo: iPhones (audioCaps i apps/expo/src/api.ts) */
+const CAPS = { ios: 'mp3,aac,flac,alac', expo: 'mp3,aac,flac' };
 /** Ett eget ärende där teamet (API-nyckel med behörigheten support) bett om mer information – id:t */
 async function needInfoTicket(app) {
   const id = ok(await call(app, 'POST', '/api/support', { body: { kind: 'idea', area: 'annat', text: 'Kontrakt: svar på en fråga' } }), 'ärende').id;
@@ -335,7 +350,8 @@ const imageCases = async (app) => {
   const out = [];
   for (const id of [S.film, S.remux, S.show, S.ep1]) {
     const it = await json(app, `/api/items/${id}`);
-    for (const t of ['poster', 'backdrop', 'thumb']) if (it[t]) out.push({ url: `/api/image/${id}/${t}?t=${TOK[app + 'Img']}`, auth: false });
+    // Expo-appen ber om en bredd (imageUrl i api.ts)
+    for (const t of ['poster', 'backdrop', 'thumb']) if (it[t]) out.push({ url: `/api/image/${id}/${t}?${app === 'expo' ? 'w=300&' : ''}t=${TOK[app + 'Img']}`, auth: false });
   }
   return out;
 };
@@ -424,10 +440,11 @@ const CASES = {
   'GET /api/music/playlists': () => [{}],
   'GET /api/music/playlists/:pid': () => [{ p: { pid: S.playlist } }],
   'GET /api/music/tracks/:tid/play': () => [{ p: { tid: S.track } }],
-  'GET /api/music/tracks/:tid/stream': async (app) => app === 'ios'
-    // iOS: strömmen med play-adressen, och nedladdningen (bakgrundssessionen) med adresserna ur albumets /offline
-    ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=mp3,aac,flac,alac', auth: false },
-      ...(await json(app, `/api/music/albums/${S.album}/offline?a=mp3,aac,flac,alac`)).tracks.map(t => ({ url: t.url, auth: false }))]
+  'GET /api/music/tracks/:tid/stream': async (app) => app !== 'android'
+    // iOS och Expo: strömmen med play-adressen, och nedladdningen med adresserna ur albumets /offline (Expo: iPhones
+    // förmågor, audioCaps i api.ts)
+    ? [{ url: (await json(app, `/api/music/tracks/${S.track}/play`)).url + '&a=' + CAPS[app], auth: false },
+      ...(await json(app, `/api/music/albums/${S.album}/offline?a=${CAPS[app]}`)).tracks.map(t => ({ url: t.url, auth: false }))]
     // Android: strömmen med Bearer, och nedladdningen av albumet (DownloadManager) med låtarnas adresser ur /offline
     : [{ p: { tid: S.track } }, ...(await json(app, `/api/music/albums/${S.album}/offline?a=mp3,aac,flac,opus,vorbis`)).tracks.map(t => ({ url: t.url, auth: false }))],
   'POST /api/music/tracks/:tid/played': () => [{ p: { tid: S.track } }],
@@ -446,8 +463,10 @@ const CASES = {
   'POST /api/audiobooks/book/:bid/watched': () => [{ p: { bid: S.book } }],
   'POST /api/audiobooks/book/:bid/continue': () => [{ p: { bid: S.book } }],
   'GET /api/audiobooks/book/:bid/offline': () => [{ p: { bid: S.book } }],
-  'GET /api/audiobooks/files/:fid/stream': async (app) => app === 'ios'
-    ? (await json(app, `/api/audiobooks/book/${S.book}/play?a=mp3,aac,flac,alac`)).files.map(f => ({ url: f.url, auth: false }))
+  'GET /api/audiobooks/files/:fid/stream': async (app) => app !== 'android'
+    ? [...(await json(app, `/api/audiobooks/book/${S.book}/play?a=${CAPS[app]}`)).files.map(f => ({ url: f.url, auth: false })),
+      // Expo: nedladdningen med adresserna ur /offline
+      ...(app === 'expo' ? (await json(app, `/api/audiobooks/book/${S.book}/offline?a=${CAPS[app]}`)).files.map(f => ({ url: f.url, auth: false })) : [])]
     // Android: strömmen med Bearer, och nedladdningen (DownloadManager) med adressen ur /offline
     : [{ p: { fid: S.bookFile } }, ...(await json(app, `/api/audiobooks/book/${S.book}/offline?a=mp3,aac,flac,opus,vorbis`)).files.map(f => ({ url: f.url, auth: false }))],
   'GET /api/audiobooks/cover/:bid': (app) => [{ url: `/api/audiobooks/cover/${S.book}?t=${TOK[app + 'Img']}`, auth: false }],
@@ -456,7 +475,7 @@ const CASES = {
   'GET /api/podcasts/:pid/image': (app) => [{ url: `/api/podcasts/${S.podcast}/image?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/podcasts/episodes/:eid': () => [{ p: { eid: S.episode } }],
   'GET /api/podcasts/episodes/:eid/play': () => [{ p: { eid: S.episode } }],
-  'GET /api/podcasts/episodes/:eid/stream': async (app) => app === 'ios'
+  'GET /api/podcasts/episodes/:eid/stream': async (app) => app !== 'android'
     ? [{ url: (await json(app, `/api/podcasts/episodes/${S.episode}/play`)).url, auth: false }]
     // Android: strömmen med Bearer, och nedladdningen (DownloadManager) med play-adressen
     : [{ p: { eid: S.episode } }, { url: (await json(app, `/api/podcasts/episodes/${S.episode}/play`)).url, auth: false }],
@@ -471,6 +490,14 @@ const CASES = {
   'DELETE /api/dvr/recordings/:rid': (app) => [{ p: { rid: app === 'ios' ? S.rec3 : S.rec2 } }],
   'GET /api/live/guide': () => [{}],
   'POST /api/dvr/program': () => [{}],
+  // Fotobiblioteket (iOS och Android): biblioteken, tidslinjen, varje månad i den, albumen och bilderna i mappen Resa
+  'GET /api/photos/libraries': () => [{}],
+  'GET /api/photos/lib/:lib/timeline': () => [{ p: { lib: S.photoLib } }],
+  'GET /api/photos/lib/:lib/month/:ym': async (app) => [...new Set((await json(app, `/api/photos/lib/${S.photoLib}/timeline`)).days.map(([d]) => d.slice(0, 7)))]
+    .map(ym => ({ p: { lib: S.photoLib, ym } })),
+  'GET /api/photos/lib/:lib/albums': () => [{ p: { lib: S.photoLib } }],
+  'GET /api/photos/:id/img': async (app) => (await json(app, `/api/photos/lib/${S.photoLib}/albums?folder=Resa`)).photos
+    .map(p => ({ url: `/api/photos/${p.id}/img?w=320&t=${TOK[app + 'Img']}`, auth: false })),
   'GET /api/watchlist': () => [{}],
   'POST /api/items/:id/watchlist': () => [{ p: { id: S.remux } }, { p: { id: S.ep1 } }],
   'GET /api/profiles': () => [{}],
@@ -484,6 +511,9 @@ const CASES = {
   // Android: betyg, temamusik, extramaterial, repliksökning och undertextsynk
   'PUT /api/items/:id/rating': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/theme': () => [{ p: { id: S.show } }],
+  // Förhandsbilderna: beskrivningen och arket (med bildtoken i adressen, som apparna hämtar bilder)
+  'GET /api/items/:id/trickplay': () => [{ p: { id: S.film } }],
+  'GET /api/items/:id/trickplay/:n': (app) => [{ url: `/api/items/${S.film}/trickplay/1?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/trailers/:tid/play': async (app) => [{ p: { tid: (await json(app, `/api/items/${S.show}`)).extras[0].id } }],
   'GET /api/trailers/:tid/stream': async (app) => {
     const x = (await json(app, `/api/items/${S.show}`)).extras[0];
@@ -510,6 +540,8 @@ const CASES = {
   'GET /api/support': async (app) => { await needInfoTicket(app); return [{}]; },
   'GET /api/support/count': () => [{}],
   'POST /api/support/:id/reply': async (app) => [{ p: { id: await needInfoTicket(app) } }],
+  // Expo: Ta bort en nedladdning medan servern förbereder filen (stoppar omkodningen; en kvalitet som inget annat använder)
+  'DELETE /api/items/:id/offline': () => [{ p: { id: S.remux } }],
   // Utloggning med en egen inloggning, så att apparnas token gäller för resten av testet
   'POST /api/logout': async (app) => [{ token: ok(await srv.req('/api/login', { method: 'POST', body: { name: 'admin', password: PW, app: true }, auth: false }), 'inloggning').token }]
 };

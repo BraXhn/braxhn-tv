@@ -77,15 +77,23 @@ export async function search(it, langs) {
   return (j.data || []).flatMap(d => (d.attributes?.files || []).slice(0, 1).map(f => ({
     fileId: f.file_id, name: d.attributes.release || f.file_name || '', lang: d.attributes.language,
     downloads: d.attributes.download_count || 0, hi: !!d.attributes.hearing_impaired,
-    hashMatch: !!d.attributes.moviehash_match, fps: d.attributes.fps || null
+    hashMatch: !!d.attributes.moviehash_match, fps: d.attributes.fps || null,
+    // Tillägg för det automatiska valet (autosubs.js): betyg, maskinöversatt och bara tvingade (främmande språk i filmen)
+    rating: +d.attributes.ratings || 0, ai: !!(d.attributes.ai_translated || d.attributes.machine_translated),
+    forced: !!d.attributes.foreign_parts_only
   }))).sort((a, b) => (b.hashMatch - a.hashMatch) || (b.downloads - a.downloads));
 }
 
+// Nedladdningslänken måste vara https – utom mot en låtsad tjänst i testerna (OPENSUBTITLES_API_URL), på samma värd
+function linkOk(l) {
+  if (/^https:\/\//i.test(l)) return true;
+  try { const t = process.env.OPENSUBTITLES_API_URL; return !!t && new URL(l).origin === new URL(t).origin; } catch { return false; }
+}
 export async function download(it, fileId, lang) {
   if (!key()) throw Object.assign(new Error('Ingen OpenSubtitles-nyckel angiven'), { status: 400 });
   const lg = await userToken().catch(e => { throw new Error('Inloggning till OpenSubtitles misslyckades: ' + e.message); });
   const j = await call('/download', { method: 'POST', body: { file_id: +fileId, sub_format: 'srt' }, token: lg?.token, base: lg?.base });
-  if (!j.link || !/^https:\/\//i.test(j.link)) throw new Error(j.message || 'Ingen giltig nedladdningslänk');
+  if (!j.link || !linkOk(j.link)) throw new Error(j.message || 'Ingen giltig nedladdningslänk');
   const r = await fetch(j.link, { signal: AbortSignal.timeout(30000) });
   if (!r.ok) throw new Error('Nedladdningen misslyckades');
   if (+(r.headers.get('content-length') || 0) > 5 << 20) throw new Error('Undertextfilen är för stor');

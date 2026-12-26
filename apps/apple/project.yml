@@ -10,7 +10,9 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.2.0"
+    # Samma version som servern (package.json); byggnumret stiger vid varje uppladdning till App Store Connect.
+    # Släppflödet (.github/workflows/apple-release.yml) skriver över båda: version från package.json, byggnummer från körningen.
+    MARKETING_VERSION: "1.5.9"
     CURRENT_PROJECT_VERSION: "1"
     # Fyll i ditt Team-ID (Xcode → Settings → Accounts) eller välj team i Xcode efter generering
     DEVELOPMENT_TEAM: ""
@@ -35,6 +37,8 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIBackgroundModes: [audio]
         NSLocalNetworkUsageDescription: BraXhn TV ansluter till din mediaserver på hemnätverket.
+        # Bara vanlig https (Apples egen) – ingen egen kryptering, så App Store Connect behöver inga exportpapper
+        ITSAppUsesNonExemptEncryption: false
         # http behövs till servern i hemnätet (IP, tower, nas.local, nas.lan) och till hemadressen (Hemma.swift).
         # Lägg INTE till NSAllowsLocalNetworking här: då struntar iOS/tvOS i NSAllowsArbitraryLoads, och http till
         # t.ex. nas.lan eller en egen domän utan https slutar fungera. Appen provar http bara mot adresser i hemnätet
@@ -59,12 +63,14 @@ targets:
         CFBundleDisplayName: BraXhn TV
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: BraXhn TV ansluter till din mediaserver på hemnätverket.
+        ITSAppUsesNonExemptEncryption: false
         # Samma som iOS ovan (inte NSAllowsLocalNetworking)
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: net.braxhn.tv.appletv
+        # Samma app-id som iPhone/iPad: en app i App Store för alla enheter (Universal Purchase)
+        PRODUCT_BUNDLE_IDENTIFIER: net.braxhn.tv
         TARGETED_DEVICE_FAMILY: "3"
         ASSETCATALOG_COMPILER_APPICON_NAME: "App Icon & Top Shelf Image"
     scheme: {}
@@ -84,6 +90,9 @@ targets:
       - path: Shared/LyricsCore.swift
       - path: Shared/AudioOfflineCore.swift
       - path: Shared/MusicOfflineCore.swift
+      - path: Shared/TrickCore.swift
+      - path: Shared/SsoCore.swift
+      - path: Shared/PhotoCore.swift
       - path: Tests
     settings:
       base:

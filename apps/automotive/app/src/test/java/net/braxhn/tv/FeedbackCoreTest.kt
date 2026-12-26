@@ -25,6 +25,8 @@ class FeedbackCoreTest {
         assertEquals("livetv", FeedbackCore.areaOf("LivePlay"))
         assertEquals("livetv", FeedbackCore.areaOf("Recordings"))
         assertEquals("appen", FeedbackCore.areaOf("Home"))
+        assertEquals("appen", FeedbackCore.areaOf("Photos"))
+        assertEquals("appen", FeedbackCore.areaOf("PhotoView"))
         // Inställningar, profiler och feedbackens egna skärmar ändrar inte förvalet
         for (s in listOf("Settings", "Profiles", "SendFeedback", "Tickets", "")) assertNull(s, FeedbackCore.areaOf(s))
         assertTrue(FeedbackCore.AREAS.containsAll(listOf("Detail", "Play", "Live", "Home").mapNotNull { FeedbackCore.areaOf(it) }))

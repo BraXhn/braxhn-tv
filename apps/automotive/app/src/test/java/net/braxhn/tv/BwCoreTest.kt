@@ -17,11 +17,24 @@ import kotlin.concurrent.thread
 
 class BwCoreTest {
     @Test fun materBaraUtanforHemmet() {
-        assertTrue(BwCore.away(savedIsLocal = false, viaHome = false, here = false))
-        assertTrue("okänt (äldre server, provet inte klart) räknas som utanför", BwCore.away(false, false, null))
-        assertFalse("hemadressen används", BwCore.away(false, true, false))
-        assertFalse("servern ser förfrågan som hemma", BwCore.away(false, false, true))
-        assertFalse("sparad adress i hemnätet", BwCore.away(true, false, null))
+        assertTrue("servern säger utanför", BwCore.away(savedIsLocal = false, viaHome = false, here = false, remote = true))
+        assertFalse("okänt (äldre server, provet inte klart) räknas inte som utanför", BwCore.away(false, false, null, null))
+        assertFalse("okänt även när servern inte ser förfrågan som hemmanätet", BwCore.away(false, false, false, null))
+        assertFalse("hemadressen används", BwCore.away(false, true, false, true))
+        assertFalse("servern ser förfrågan som hemma", BwCore.away(false, false, true, null))
+        assertFalse("servern säger hemma (betrott nät)", BwCore.away(false, false, false, false))
+        assertFalse("sparad adress i hemnätet", BwCore.away(true, false, null, null))
+    }
+
+    @Test fun hemmaUtanforOchOkant() {
+        assertEquals(BwCore.Place.HOME, BwCore.place(savedIsLocal = true, viaHome = false, here = null, remote = true))
+        assertEquals(BwCore.Place.HOME, BwCore.place(false, true, null, null))
+        assertEquals(BwCore.Place.HOME, BwCore.place(false, false, true, true))
+        assertEquals(BwCore.Place.HOME, BwCore.place(false, false, null, false))
+        assertEquals(BwCore.Place.AWAY, BwCore.place(false, false, false, true))
+        assertEquals(BwCore.Place.AWAY, BwCore.place(false, false, null, true))
+        assertEquals(BwCore.Place.UNKNOWN, BwCore.place(false, false, null, null))
+        assertEquals(BwCore.Place.UNKNOWN, BwCore.place(false, false, false, null))
     }
 
     @Test fun taktenRaknasEfterForstaTredjedelen() {

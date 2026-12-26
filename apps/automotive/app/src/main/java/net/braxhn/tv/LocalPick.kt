@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
 // samma IP på ett annat nät kan inte svara rätt, så appen skickar sin inloggning dit först när beviset stämmer.
 
 /** GET /api/local (inloggad, från den sparade adressen) */
-@Serializable data class LocalInfo(val id: String = "", val here: Boolean = false, val addrs: List<String> = emptyList(), val n: String = "", val proof: String = "")
+@Serializable data class LocalInfo(val id: String = "", val here: Boolean = false, val remote: Boolean? = null, val addrs: List<String> = emptyList(), val n: String = "", val proof: String = "")
 /** GET <hemadress>/api/local/ping?n= (utan inloggning, svarar bara på hemnätet) */
 @Serializable data class LocalPing(val id: String = "", val proof: String = "")
 

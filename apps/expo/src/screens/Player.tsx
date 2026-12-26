@@ -14,6 +14,8 @@
 // Positionen går till servern som vanligt när den svarar (skärmtiden räknas och kan säga stopp); utan nät sparas den i
 // telefonen och skickas med "at" senare, och den senaste skärmtidsstatusen avgör om det får spelas (offline.ts).
 // Spolning utanför bufferten i en omkodning startar om strömmen vid målet med korta segment där (seekcore.ts).
+// Förhandsbilder vid spolning (trickcore.ts, som webben): enhetens egna reglage har ingen plats för dem, så bilden för
+// den nya positionen visas en stund efter en spolning och medan strömmen startas om vid målet.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -24,19 +26,20 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C } from '../theme';
-import { absolute, api, currentBw, imageFailed, imagePathUrl, imageToken, playBw, playbackQuery, resumeAt, sxe, warmPlay, type ItemDetail, type MediaItem, type Playback } from '../api';
+import { absolute, api, currentBw, fmtTime, imageFailed, imagePathUrl, imageToken, playBw, playbackQuery, sxe, tokenPathUrl, warmPlay, type ItemDetail, type MediaItem, type Playback } from '../api';
 import { Button } from '../components/ui';
 import { nowPlaying, pause as pauseAudio } from '../music';
 import * as off from '../offline';
-import { cueAt, isWatched, parseVtt, startAt, type Cue, type ScreenStatus } from '../offlinecore';
+import { cueAt, epCode, isWatched, parseVtt, startAt, titleOf as dlTitle, type Cue, type ScreenStatus } from '../offlinecore';
 import { gateLeft, leftView, playerLeft, type Left } from '../screenleft';
 import { decideSeek, fragAt, gopRestart, gopRestartsOn, indexUrl, parseFrags, pidOf, READY_EVERY_MS, readyFrom, readyUrl, restartsOn, runAfterSeek, seekJump, type Frag, type Known, type Sample } from '../seekcore';
 import type { Props } from '../nav';
 import { notePlayback } from '../feedback';
 import { startPlayback } from '../startcore';
-import { nextCard, nextPlan, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
+import { nextCard, nextPlan, nextToPlay, pauseIsActivity, SKIP_DELAY, skipPlan, stillWatchingDue, type SkipKind, type SkipPlan } from '../skipcore';
 import { endAction, SLEEP_MINUTES, SLEEP_OFF, sleepCarry, sleepOn, sleepSet, sleepStopsNext, sleepTick, type SleepState } from '../sleepcore';
 import { t } from '../i18n';
+import { TRICK_SHOW_SECONDS, trickInfo, trickPath, trickShow, trickTile, type TrickInfo } from '../trickcore';
 
 const PROGRESS_EVERY = 10; // sekunder mellan framsteg till servern (som webbspelaren)
 /** Knappen och nedräkningens text per del (som webben) */
@@ -56,6 +59,8 @@ const SELF_SEEK_MS = 3000;
 /** Sovtimerns knapp och markeringar: text på knappen, nedräkningen sista minuten och hur mörk bilden är (0–0,75) */
 type SleepView = { label: number | 'end' | null; cd: number | null; dim: number };
 const SLEEP_IDLE: SleepView = { label: null, cd: null, dim: 0 };
+/** Förhandsbildens bredd på skärmen (arkens bilder är 240 bildpunkter breda) */
+const TRICK_W = 200;
 const titleOf = (it: ItemDetail) => (it.kind === 'episode' ? `${it.showTitle || ''} – ${sxe(it)} ${it.title}` : it.title);
 
 // Omkodad ström: adressen, spellistans segment, segmentet där omkodningen på servern började, om bild har visats,
@@ -115,6 +120,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const [sleepNote, setSleepNote] = useState('');
   const sleepPaused = useRef(false), sleepBase = useRef<number | null>(null);
   const itemRef = useRef(item); itemRef.current = item;
+  // Förhandsbilderna (trickcore.ts): arkens beskrivning och användarens senaste spolning (positionen och när, ms)
+  const [trick, setTrick] = useState<TrickInfo | null>(null);
+  const [jump, setJump] = useState<{ pos: number; at: number } | null>(null);
 
   // Mätningen var 0,25 s (inte 1 s) så att en spolning märks direkt – annars hinner spelaren börja hämta 6 s-segmentet
   const player = useVideoPlayer(null, (p) => { p.timeUpdateEventInterval = 0.25; p.staysActiveInBackground = true; });
@@ -134,7 +142,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   // Titeln (förvalt ljudspår, längd, nästa avsnitt) och sedan hur den ska spelas
   useEffect(() => {
     let live = true;
-    const nextOf = (x: MediaItem) => ({ id: x.id, start: resumeAt(x.position, x.duration), title: `${x.showTitle || ''} · ${sxe(x)}` });
+    const num = (season: number, episode: number) => sxe({ season, episode } as MediaItem);
     (async () => {
       if (local) {
         // Nedladdad: skärmtiden först (servern om den svarar, annars den senaste statusen och tiden räknad här)
@@ -145,14 +153,14 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         if (!g.allowed) { setError(g.message); return; }
         setLeft(gateLeft(g));
         setPb({ mode: 'direct', url: local.uri, duration: e.duration || null });
-        await player.replaceAsync({ uri: local.uri, contentType: 'auto', metadata: { title: e.kind === 'episode' ? `${e.show?.title || ''} – ${e.title}` : e.title } }).catch(() => {});
+        await player.replaceAsync({ uri: local.uri, contentType: 'auto', metadata: { title: e.kind === 'episode' ? `${e.show?.title || ''} – ${dlTitle(e)}` : e.title } }).catch(() => {});
         const loaded: { label: string; cues: Cue[]; forced: boolean }[] = [];
         for (const s of local.subs) { try { loaded.push({ label: s.label, forced: s.forced, cues: parseVtt(await off.readText(s.name)) }); } catch {} }
         if (!live) return;
         setSubs(loaded); setSubIdx(loaded.findIndex((x) => x.forced));
         const nl = off.nextLocalEpisode(e);
         nextLocal.current = !!nl;
-        if (nl) setNext({ id: nl.id, start: startAt(nl), title: `${nl.show?.title || ''} · ${nl.sub.split(' · ').slice(1).join(' · ')}` });
+        if (nl) setNext({ id: nl.id, start: startAt(nl), title: `${nl.show?.title || ''} · ${epCode(nl)}` });
         if (!reachable) return;
         // Servern svarar: titeln (nästa avsnitt) och intro/eftertexter (info=1 räknas inte som en ström)
         try {
@@ -160,11 +168,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
           if (!live) return;
           setItem(it);
           if (info) setPb({ ...info, mode: 'direct', url: local.uri });
-          if (!nl && it.kind === 'episode' && it.show) {
-            const show = await api<ItemDetail>('/api/items/' + it.show, { timeout: 6000 }).catch(() => null);
-            const eps = show?.children || [], i = eps.findIndex((x) => x.id === it.id);
-            if (live && i >= 0 && eps[i + 1]) setNext(nextOf({ ...eps[i + 1], showTitle: it.showTitle }));
-          }
+          // Nästa avsnitt (som inte är nedladdat): nextId i titeln – serien hämtas inte
+          const nx = nl ? null : nextToPlay(it, num);
+          if (nx) setNext(nx);
         } catch {}
         return;
       }
@@ -196,11 +202,9 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         await player.replaceAsync({ uri: absolute(p.url), contentType: p.mode === 'direct' ? 'auto' : 'hls',
           metadata: { title: titleOf(it) } });
         if (!live) return;
-        if (it.kind === 'episode' && it.show) {
-          const show = await api<ItemDetail>('/api/items/' + it.show).catch(() => null);
-          const eps = show?.children || [], i = eps.findIndex((e) => e.id === it.id);
-          if (live && i >= 0 && eps[i + 1]) setNext(nextOf(eps[i + 1]));
-        }
+        // Nästa avsnitt: nextId i titeln (som webben och Android) – hela serien hämtas inte
+        const nx = nextToPlay(it, num);
+        if (nx) setNext(nx);
       } catch (e: any) { if (live) { setError(e?.message || t('Uppspelningen kunde inte startas')); setStartFailed(true); } }
     })();
     return () => { live = false; };
@@ -369,8 +373,22 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const noteSeek = (t: number) => {
     const prev = seen.current, now: Sample = { pos: t, buf: 0, at: Date.now(), playing: player.playing, rate: player.playbackRate };
     seen.current = restarting || player.status !== 'readyToPlay' ? null : now;
-    if (prev && seen.current && seekJump(prev, now) && now.at - selfSeekAt.current > SELF_SEEK_MS) noteActivity();
+    if (prev && seen.current && seekJump(prev, now) && now.at - selfSeekAt.current > SELF_SEEK_MS) { noteActivity(); setJump({ pos: t, at: now.at }); }
   };
+  // Förhandsbilderna: bara när servern har gjort dem för titeln (item.trickplay); fel gör bara att ingen bild visas
+  useEffect(() => {
+    setTrick(null);
+    if (!item?.trickplay) return;
+    let live = true;
+    api<unknown>(`/api/items/${item.id}/trickplay`, { timeout: 6000 }).then((j) => { if (live) setTrick(trickInfo(j)); }).catch(() => {});
+    return () => { live = false; };
+  }, [item?.id, item?.trickplay]);
+  // Bilden efter en spolning försvinner efter en stund
+  useEffect(() => {
+    if (!jump) return;
+    const tm = setTimeout(() => setJump(null), TRICK_SHOW_SECONDS * 1000);
+    return () => clearTimeout(tm);
+  }, [jump]);
   // Den nya strömmen efter en omstart: samma ljud- och undertextspår som förut (om spelaren visar några)
   useEventListener(player, 'sourceLoad', () => {
     const k = keepTracks.current;
@@ -549,6 +567,10 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
   const card = endCard && next ? nextCard(item?.nextEpisode, next.id) : null;
   const cardImg = card?.image ? imagePathUrl(card.image, 320) : '';
   const cardNum = card?.num ? (card.num.special ? `${t('Specialavsnitt')} · ${card.num.episode}` : t('S{s} · A{e}', { s: card.num.season, e: card.num.episode })) : '';
+  // Förhandsbilden: målet medan strömmen startas om, annars en stund efter användarens spolning
+  const trickAt = trick && item ? trickShow({ hold: restarting ? want.current?.t : null, jump }, Date.now()) : null;
+  const tile = trick && trickAt != null ? trickTile(trick, trickAt) : null;
+  const tsc = tile && trick ? TRICK_W / trick.w : 1;
   return (
     <View style={st.root} onTouchStart={noteActivity}>
       <StatusBar hidden />
@@ -609,6 +631,15 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
         </View>
       ) : null}
       {cue && !msg ? <View style={[st.subWrap, { bottom: insets.bottom + 70 }]} pointerEvents="none"><Text style={st.subText}>{cue}</Text></View> : null}
+      {tile && trick && item && trickAt != null && !msg && !endCard ? (
+        <View style={[st.trickWrap, { bottom: insets.bottom + 110 }]} pointerEvents="none">
+          <View style={[st.trick, { width: TRICK_W, height: Math.round(tile.h * tsc) }]}>
+            <Image source={{ uri: tokenPathUrl(trickPath(item.id, tile.sheet)) }} contentFit="fill" cachePolicy="memory-disk" accessibilityIgnoresInvertColors
+              style={{ position: 'absolute', left: -tile.x * tsc, top: -tile.y * tsc, width: trick.cols * trick.w * tsc, height: trick.rows * trick.h * tsc }} />
+          </View>
+          <Text style={st.trickTime}>{fmtTime(trickAt)}</Text>
+        </View>
+      ) : null}
       {plan && !msg && !endCard ? (
         <View style={[st.skip, { bottom: insets.bottom + 90, right: insets.right + 16 }]} pointerEvents="box-none">
           {skipCd ? (
@@ -666,6 +697,9 @@ const st = StyleSheet.create({
   nxText: { flexShrink: 1, gap: 2 },
   nxName: { color: '#fff', fontSize: 15, fontWeight: '600' },
   subWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center' },
+  trickWrap: { position: 'absolute', left: 16, right: 16, alignItems: 'center', gap: 4 },
+  trick: { overflow: 'hidden', borderRadius: 6, backgroundColor: '#000' },
+  trickTime: { color: '#fff', fontSize: 14, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, backgroundColor: 'rgba(0,0,0,.6)', overflow: 'hidden' },
   subText: { color: '#fff', fontSize: 18, lineHeight: 24, textAlign: 'center', backgroundColor: 'rgba(0,0,0,.6)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 4, overflow: 'hidden' },
   cc: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 10, borderRadius: 17, backgroundColor: 'rgba(255,255,255,.15)', maxWidth: 140 },
   ccText: { color: '#fff', fontSize: 13, fontWeight: '600' },

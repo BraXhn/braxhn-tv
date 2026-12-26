@@ -53,6 +53,8 @@ export function statusLabel(k: { status: string; version?: string | null }): [st
 const ROUTES: Record<string, [string, string]> = {
   Library: ['Bibliotek', 'film'], Item: ['Titelsidan', 'film'], Player: ['Spelaren', 'uppspelning'], Album: ['Album', 'musik'], Artist: ['Artist', 'musik'],
   Playlist: ['Spellista', 'musik'], Book: ['Ljudbok', 'ljud'], Podcast: ['Podd', 'ljud'], Downloads: ['Nedladdat', 'appen'],
+  Live: ['Live-TV', 'livetv'], LiveChannel: ['TV-guide', 'livetv'], LivePlayer: ['Live-TV-spelaren', 'livetv'],
+  Photos: ['Foton', 'appen'], PhotoAlbum: ['Foton', 'appen'], PhotoView: ['Foton', 'appen'],
 };
 const TABS: Record<string, [string, string]> = { home: ['Hem', 'appen'], search: ['Sök', 'appen'], music: ['Musik', 'musik'], list: ['Min lista', 'film'] };
 const where = { page: 'Hem', area: 'appen' };

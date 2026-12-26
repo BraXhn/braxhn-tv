@@ -268,7 +268,7 @@ The server only contacts external services for features you use, and only from t
 |---|---|
 | TMDB (`api.themoviedb.org`, `image.tmdb.org`) | Only with a TMDB key: matching, metadata, images, cast, trailers, release dates for the calendar, "where to watch" (JustWatch data via TMDB) |
 | GitHub (`raw.githubusercontent.com`) | Checking for a new version – turn off with `UPDATE_CHECK=0` or under Administration |
-| OpenSubtitles | Only with a key: subtitle search and download |
+| OpenSubtitles | Only with a key: subtitle search and download, and automatic download of missing subtitles (can be turned off) |
 | MusicBrainz, Wikidata, Wikipedia, Wikimedia Commons, LRCLIB, fanart.tv (with a key) | Artist/album information, images and lyrics for music libraries – turn off with `MUSIC_METADATA=0` / `MUSIC_LYRICS_ONLINE=0` or in the web UI |
 | Audible, Audnexus, Google Books, Open Library | Audiobook metadata and chapters – turn off with `BOOK_METADATA=0` |
 | Apple Podcasts search (`itunes.apple.com`) and the podcast feeds you subscribe to | Podcasts |

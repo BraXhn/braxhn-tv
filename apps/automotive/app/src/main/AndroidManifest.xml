@@ -52,6 +52,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- Tillbaka från enkel inloggning i webbläsaren (Sso.kt): bara net.braxhn.tv://sso, engångskoden löses in
+                 med nyckeln som bara appen har, så en annan app som fångar adressen kan inte använda den -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="net.braxhn.tv" android:host="sso" />
+            </intent-filter>
         </activity>
 
         <!-- Musik: visas i bilens mediaspelare och får användas under körning -->

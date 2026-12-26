@@ -113,6 +113,23 @@ export function randomAccess(buffered, fragStart, pos, hole = 0.5) {
   return Math.max(0, (Number(pos) || 0) - fragStart);
 }
 /**
+ * Ska webbspelaren skicka mse=1 (server/opengop.js, stream.js decide)? Det behövs där avkodaren inte kan börja på en
+ * nyckelbild som inte är IDR: Chromes mjukvaruavkodare (FFmpeg) avbryter då. Med mse=1 omkodar servern Fortsätt
+ * titta i sådana filer direkt och skickar gop i svaret (spolning förbereds, video.js guardSeeks).
+ * Inte när Chrome (Chromium, Edge) avkodar H.264 i grafikkortet (Media Capabilities: powerEfficient) – den
+ * avkodaren antas gå vidare (inte provat med riktigt grafikkort), så remux räcker och servern slipper koda om. Undantag, som förut med mse=1:
+ * - andra webbläsare med hls.js (Firefox har en egen avkodare som inte är provad),
+ * - Raspberry Pi-skärmen (piPort, egen avkodare i Chromium),
+ * - svaret har inte kommit än (frågan ställs när modulen laddas),
+ * - remuxen har en gång inte gått att avkoda i den här webbläsaren (hwFailed, video.js remuxFallback) – då gäller
+ *   mjukvarans regler i fortsättningen.
+ * ua = webbläsarens User-Agent, hw = powerEfficient för H.264 1080p (null = okänt).
+ */
+export function needsMse({ ua = '', hw = null, pi = false, hwFailed = false } = {}) {
+  const chromium = /Chrome\/|Chromium\/|Edg\//.test(ua) && !/Firefox\//.test(ua);
+  return !(chromium && hw === true && !pi && !hwFailed);
+}
+/**
  * Spolning i en remux med öppen GOP (pb.gop 'ra' eller 'tc'): vad måste spelaren göra INNAN webbläsaren får spola
  * till t? Spolar Chrome inom bufferten börjar avkodningen om på nyckelbilden före t – och har den nyckelbilden kvar
  * bilderna som hänvisar till GOP:en innan (de tas bara bort i segment som hämtats med ra=) avbryter avkodaren med

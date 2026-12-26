@@ -3,7 +3,8 @@ import Foundation
 // Uppkopplingen utanför hemmet (bw), utan SwiftUI och AVFoundation (bara Foundation – ren logik). Samma regler som
 // webben (sample, lastBandwidth och noteBandwidth i web/js/player/caps.js) och Android-appen:
 // - Utanför hemmet = servern räknar anslutningen som utanför (remote i /api/status, samma som webbens status.remote)
-//   och appen går inte via serverns hemadress (Hemma.swift). Hemma skickas aldrig bw och ingenting mäts.
+//   och appen går inte via serverns hemadress (Hemma.swift). Hemma skickas aldrig bw och ingenting mäts. Innan
+//   servern svarat är läget okänt: då skickas inget bw heller (place, samma regel som Android och Expo).
 // - Mätningen: 4 MB från /api/speedtest, högst 1 s, takten räknas på det som kommer efter första tredjedelen (rate).
 //   Görs i bakgrunden när appen öppnas eller kommer tillbaka, och när nätet byts – aldrig medan starten väntar.
 // - AVPlayer mäter själv under uppspelningen (accessLog().events.last?.observedBitrate): den takten ersätter provet.
@@ -25,8 +26,24 @@ enum BwCore {
     /// uppspelningen förvärmningens bw
     static let warmHold: Double = 20
 
-    /// Ska appen mäta och skicka bw? remote: servern säger utanför hemmet; viaHome: appen går via hemadressen.
-    static func outside(remote: Bool, viaHome: Bool) -> Bool { remote && !viaHome }
+    /// Hemma, utanför eller okänt (place)
+    enum Place { case home, away, unknown }
+
+    /// Hemma eller utanför – samma regel i Android-appen (BwCore.kt place) och Expo-appen (bwcore.ts place), se
+    /// docs/arkitektur.md:
+    /// - hemma: den sparade adressen är en hemadress, hemadressen används (bevisad med provet, Hemma.swift), eller
+    ///   servern säger hemma (here i /api/local, eller remote = false)
+    /// - utanför: servern säger remote = true – då mäts uppkopplingen och bw skickas
+    /// - okänt (/api/status har inte svarat, eller en äldre server): appen gissar inte. Inget bw skickas och inget mäts,
+    ///   så servern väljer själv efter var förfrågan kommer ifrån.
+    static func place(savedIsLocal: Bool = false, viaHome: Bool, here: Bool? = nil, remote: Bool?) -> Place {
+        if savedIsLocal || viaHome || here == true || remote == false { return .home }
+        return remote == true ? .away : .unknown
+    }
+
+    /// Ska appen mäta och skicka bw? Bara när servern säger utanför hemmet (place). remote: remote i /api/status (nil =
+    /// inget svar än); viaHome: appen går via hemadressen.
+    static func outside(remote: Bool?, viaHome: Bool) -> Bool { place(viaHome: viaHome, remote: remote) == .away }
 
     /// Takten (kbit/s) ur provets märken [(sekunder, mottagna byte hittills)], första märket när svaret började komma.
     /// Räknas från första märket där en tredjedel kommit (TCP:s långsamma början och svarstiden hör inte till

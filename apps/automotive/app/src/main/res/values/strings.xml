@@ -51,6 +51,23 @@
     <string name="qc_code_expired">The code has expired.</string>
     <string name="qc_help">Open BraXhn TV on your phone or computer, choose Approve sign-in on a TV in the menu and enter the code:</string>
     <string name="qc_new_code">New code</string>
+    <string name="sso_login_with">Sign in with %1$s</string>
+    <string name="sso_or_password">or with username and password</string>
+    <string name="sso_wait">Sign in in the browser – then you\'ll come back here.</string>
+    <string name="sso_no_browser">The browser couldn\'t be opened – sign in with password or with a code instead.</string>
+    <string name="err_sso_failed">Sign-in failed</string>
+    <string name="sso_err_state">The sign-in expired or was started in another browser – try again.</string>
+    <string name="sso_err_denied">The sign-in was cancelled at the provider.</string>
+    <string name="sso_err_token">The sign-in could not be verified. Check that the clock is right on the server and at the provider, or ask the administrator to look in the security log.</string>
+    <string name="sso_err_provider">The single sign-on provider is not responding right now – try again in a while.</string>
+    <string name="sso_err_groups">Your account is not in any group that may use BraXhn TV.</string>
+    <string name="sso_err_email">Your email address is not allowed on this server.</string>
+    <string name="sso_err_noaccount">There is no account linked to your sign-in – ask the administrator to create one or link your account.</string>
+    <string name="sso_err_linked">The user at the provider is already linked to another account.</string>
+    <string name="sso_err_remote">Your account may only be used on the home network</string>
+    <string name="sso_err_2fa">Two-step verification is required for sign-in away from home. Enable it under My account from the home network.</string>
+    <string name="sso_err_disabled">This sign-in is turned off.</string>
+    <string name="sso_err_blocked">Too many attempts – wait a while and try again</string>
     <string name="device_car">Car</string>
     <string name="sort_title">Title</string>
     <string name="sort_added">Latest</string>
@@ -459,5 +476,26 @@
     <plurals name="feedback_waiting_n">
         <item quantity="one">The team is waiting for your reply in %1$d report</item>
         <item quantity="other">The team is waiting for your reply in %1$d reports</item>
+    </plurals>
+    <!-- Låttexten (Lyrics.kt) -->
+    <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_loading">Fetching lyrics…</string>
+    <string name="lyrics_none">No lyrics</string>
+    <string name="lyrics_instrumental">Instrumental – no lyrics</string>
+    <string name="lyrics_source_lrclib">Lyrics from LRCLIB</string>
+    <string name="lyrics_failed">Couldn\'t fetch the lyrics. Check the connection and try again.</string>
+    <string name="lyrics_nothing_playing">Nothing is playing right now.</string>
+    <string name="lyrics_seek">Skip to here</string>
+    <!-- Fotobiblioteket (Photos.kt) -->
+    <string name="photos_timeline">Timeline</string>
+    <string name="photos_albums">Albums</string>
+    <string name="photos_empty">No photos have been added to the library yet.</string>
+    <string name="photos_albums_empty">Albums are the folders in the photo library – put photos in subfolders and they are shown here.</string>
+    <string name="photos_play_video">Play the video clip</string>
+    <string name="photos_previous">Previous</string>
+    <string name="photos_next">Next</string>
+    <plurals name="photos_n">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
     </plurals>
 </resources>

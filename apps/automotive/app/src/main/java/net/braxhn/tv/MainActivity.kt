@@ -71,6 +71,12 @@ sealed class Screen {
     /** Feedback och felrapporter (Feedback.kt): kind/area = förval, t.ex. från spelaren vid ett fel */
     data class SendFeedback(val kind: String? = null, val area: String? = null) : Screen()
     data object Tickets : Screen()
+    /** Låttexten till låten som spelas (Lyrics.kt) */
+    data object Lyrics : Screen()
+    /** Fotobiblioteket (Photos.kt): folder = en mapp i albumen, null = bibliotekets början med Tidslinje och Album */
+    data class Photos(val lib: PhotoLib, val folder: String? = null) : Screen()
+    /** Fotot i helskärm: fotona i månaden eller mappen och var visningen börjar */
+    data class PhotoView(val photos: List<PhotoItem>, val index: Int) : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -89,6 +95,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Startad från Google TV:s Fortsätt titta: öppna titeln
         if (savedInstanceState == null) DeepLink.from(intent)
+        // Tillbaka från enkel inloggning i webbläsaren (net.braxhn.tv://sso)
+        if (savedInstanceState == null) Sso.from(intent)
         addOnPictureInPictureModeChangedListener { info -> Pip.active.value = info.isInPictureInPictureMode }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Bg, onPrimary = Color.Black)) {
@@ -117,6 +125,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         DeepLink.from(intent)
+        Sso.from(intent)
     }
 
     /** Hemknappen under en video (telefon): fortsätt som bild-i-bild */
@@ -150,6 +159,7 @@ fun AppRoot() {
     }
     if (current is Screen.LivePlay) { LivePlayerScreen(current, onClose = pop, onPlay = push); return }
     if (current is Screen.Stream) { StreamPlayerScreen(current, onClose = pop); return }
+    if (current is Screen.PhotoView) { PhotoViewScreen(current, onClose = pop, push = push); return }
     var hasLive by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { hasLive = runCatching { Api.get<LiveChannels>("/api/live/channels").channels.isNotEmpty() }.getOrDefault(false) }
     Row(Modifier.fillMaxSize()) {
@@ -158,12 +168,17 @@ fun AppRoot() {
             Spacer(Modifier.height(12.dp))
             Icon(Icons.Filled.PlayCircle, null, tint = Accent, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(20.dp))
-            NavigationRailItem(selected = stack.first() == Screen.Home && current !is Screen.Search && current !is Screen.Settings && current !is Screen.SendFeedback && current != Screen.Tickets,
+            NavigationRailItem(selected = stack.first() == Screen.Home && current !is Screen.Search && current !is Screen.Settings && current !is Screen.SendFeedback && current != Screen.Tickets && current != Screen.Lyrics,
                 onClick = { stack.clear(); stack.add(Screen.Home) }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text(tr(R.string.nav_home)) })
             NavigationRailItem(selected = current == Screen.Search, onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Search) },
                 icon = { Icon(Icons.Filled.Search, null) }, label = { Text(tr(R.string.nav_search)) })
             if (hasLive) NavigationRailItem(selected = current == Screen.Live || current == Screen.Recordings, onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Live) },
                 icon = { Icon(Icons.Filled.LiveTv, null) }, label = { Text(tr(R.string.nav_live)) })
+            // Låttext medan en låt spelas i ljudspelaren (och kvar på sidan när låten byts eller tar slut)
+            val nowTrack by MusicService.nowTrack.collectAsState()
+            if (nowTrack != null || current == Screen.Lyrics) NavigationRailItem(selected = current == Screen.Lyrics,
+                onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Lyrics) },
+                icon = { Icon(Icons.Filled.MusicNote, null) }, label = { Text(tr(R.string.lyrics_title)) })
             NavigationRailItem(selected = current == Screen.Settings || current == Screen.Profiles || current is Screen.SendFeedback || current == Screen.Tickets, onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Settings) },
                 icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(tr(R.string.nav_settings)) })
         }
@@ -183,7 +198,9 @@ fun AppRoot() {
                 is Screen.VodDetail -> VodDetailScreen(current.id, push)
                 is Screen.SendFeedback -> FeedbackScreen(current, onTickets = { stack[stack.lastIndex] = Screen.Tickets }, onClose = pop)
                 is Screen.Tickets -> TicketsScreen(onNew = { stack[stack.lastIndex] = Screen.SendFeedback() })
-                is Screen.Play, is Screen.LivePlay, is Screen.Stream -> {}
+                is Screen.Lyrics -> LyricsScreen()
+                is Screen.Photos -> PhotosScreen(current.lib, current.folder, push)
+                is Screen.Play, is Screen.LivePlay, is Screen.Stream, is Screen.PhotoView -> {}
             }
         }
     }
@@ -202,6 +219,34 @@ fun LoginScreen() {
     var busy by remember { mutableStateOf(false) }
     var withCode by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    // Enkel inloggning: knapparna för adressen som skrivits, och om inloggningen i webbläsaren pågår
+    var ssoList by remember { mutableStateOf<List<SsoProvider>>(emptyList()) }
+    var ssoWait by remember { mutableStateOf(Sso.pending != null) }
+    val returned by Sso.returned.collectAsState()
+    LaunchedEffect(server) {
+        ssoList = emptyList()
+        if (server.isBlank()) return@LaunchedEffect
+        delay(600)
+        ssoList = Api.ssoProviders(server)
+    }
+    // Webbläsaren skickade tillbaka: koden löses in med nyckeln (bara för appens egen inloggning, se SsoCore.result)
+    LaunchedEffect(returned) {
+        val link = returned ?: return@LaunchedEffect
+        Sso.returned.value = null
+        val p = Sso.pending ?: return@LaunchedEffect
+        val r = SsoCore.result(link, p.state) ?: return@LaunchedEffect
+        Sso.pending = null
+        when (r) {
+            is SsoResult.Failed -> { ssoWait = false; error = ssoErrorText(SsoCore.errorCode(r.error)) }
+            is SsoResult.Code -> {
+                busy = true; error = null
+                try { Api.ssoRedeem(p.base, r.code, p.secret) }
+                catch (e: Exception) { error = e.message ?: e.toString() }
+                busy = false; ssoWait = false
+            }
+        }
+    }
     if (withCode) { QuickConnectScreen(server, onCancel = { withCode = false }); return }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -210,6 +255,23 @@ fun LoginScreen() {
             Text(tr(R.string.login_server_hint), color = Color.Gray, fontSize = 14.sp)
             OutlinedTextField(server, { server = it }, label = { Text(tr(R.string.login_server)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            // Enkel inloggning (t.ex. Authentik eller Authelia): inloggningen sker i webbläsaren
+            ssoList.forEach { p ->
+                Button(onClick = {
+                    busy = true; error = null
+                    scope.launch {
+                        try {
+                            val b = Api.ssoBegin(server, p.id)
+                            Sso.pending = Sso.Pending(Api.normalize(server), b.state, b.secret)
+                            if (Sso.open(context, b.url)) ssoWait = true
+                            else { Sso.pending = null; error = str(R.string.sso_no_browser) }
+                        } catch (e: Exception) { error = e.message ?: e.toString() }
+                        busy = false
+                    }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(tr(R.string.sso_login_with, p.name), fontSize = 18.sp) }
+            }
+            if (ssoWait) Text(tr(R.string.sso_wait), color = Color.Gray, fontSize = 14.sp)
+            if (ssoList.isNotEmpty()) Text(tr(R.string.sso_or_password), color = Color.Gray, fontSize = 14.sp)
             OutlinedTextField(name, { name = it }, label = { Text(tr(R.string.login_username)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(pass, { pass = it }, label = { Text(tr(R.string.password)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
@@ -235,6 +297,22 @@ fun LoginScreen() {
         }
     }
 }
+
+/** Felkoderna från enkel inloggning (samma texter som webbens inloggningssida) */
+fun ssoErrorText(code: String): String = str(when (code) {
+    "denied" -> R.string.sso_err_denied
+    "token" -> R.string.sso_err_token
+    "provider" -> R.string.sso_err_provider
+    "groups" -> R.string.sso_err_groups
+    "email" -> R.string.sso_err_email
+    "noaccount" -> R.string.sso_err_noaccount
+    "linked" -> R.string.sso_err_linked
+    "remote" -> R.string.sso_err_remote
+    "2fa" -> R.string.sso_err_2fa
+    "disabled" -> R.string.sso_err_disabled
+    "blocked" -> R.string.sso_err_blocked
+    else -> R.string.sso_err_state
+})
 
 // ---------------- kort ----------------
 
@@ -304,6 +382,7 @@ fun HomeScreen(push: (Screen) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var libs by remember { mutableStateOf<List<Library>>(emptyList()) }
+    var photoLibs by remember { mutableStateOf<List<PhotoLib>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     // Menyerna i Fortsätt titta och Fortsätt lyssna: efter ett val (eller Ångra) laddas startsidan om, utan att visa Laddar
@@ -317,6 +396,8 @@ fun HomeScreen(push: (Screen) -> Unit) {
         // Musik och ljudböcker har egna vyer – i rutnätet för film/serier blir de tomma
         try {
             libs = Api.get<List<Library>>("/api/libraries").filter { it.type == "movie" || it.type == "show" }
+            // Fotobiblioteken (Photos.kt): appar ser dem inte i /api/libraries – bara de profilen får se
+            photoLibs = photoLibraries()
             // Ett anrop: grundhyllorna (HomeResponse) och de nyare, valfria hyllorna (HomeExtras) ur samma svar
             val text = Api.requestPublic("/api/home", "GET", emptyMap(), null)
             val h = Api.json.decodeFromString<HomeResponse>(text)
@@ -336,6 +417,11 @@ fun HomeScreen(push: (Screen) -> Unit) {
                     items(libs, key = { it.id }) { l ->
                         FilledTonalButton(onClick = { push(Screen.Lib(l)) }, modifier = Modifier.height(52.dp)) {
                             Icon(if (l.type == "show") Icons.Filled.Tv else Icons.Filled.Movie, null); Spacer(Modifier.width(8.dp)); Text(l.name, fontSize = 17.sp)
+                        }
+                    }
+                    items(photoLibs, key = { "p" + it.id }) { l ->
+                        FilledTonalButton(onClick = { push(Screen.Photos(l)) }, modifier = Modifier.height(52.dp)) {
+                            Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text(l.name, fontSize = 17.sp)
                         }
                     }
                 }

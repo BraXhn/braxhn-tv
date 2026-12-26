@@ -479,6 +479,13 @@ private fun UpcomingShelf(title: String, list: List<UpcomingEp>, push: (Screen) 
 object AudioRemote {
     private var controller: MediaController? = null
 
+    /** Kopplar till ljudspelaren (en gång, sedan samma koppling). Anropas från huvudtråden. */
+    suspend fun connect(ctx: Context): MediaController {
+        val app = ctx.applicationContext
+        return controller?.takeIf { it.isConnected }
+            ?: MediaController.Builder(app, SessionToken(app, ComponentName(app, MusicService::class.java))).buildAsync().await().also { controller = it }
+    }
+
     /** mediaId som i MusicService: "b:<bok>" eller "pe:<avsnitt>". Anropas från huvudtråden. */
     suspend fun play(ctx: Context, mediaId: String) {
         val app = ctx.applicationContext

@@ -11,11 +11,13 @@ import * as homewan from '../homewan.js';
 const NOSTORE = { 'Cache-Control': 'no-store' };
 
 // Inloggade (webb och app): adresserna att prova och ett nytt prov. here = förfrågan kommer redan från hemnätet.
+// remote = servern räknar förfrågan som utanför hemmet när den väljer kvalitet (samma som remote i /api/status): apparna
+// mäter uppkopplingen och skickar bw bara när det är true (docs/arkitektur.md, Hemma eller utanför i apparna).
 route('GET', '/api/local', user, (c) => {
   const { n, proof } = local.challenge();
   // Via den publika adressen: kom ihåg klientens adress för provet – svarar pingen på hemnätet är adressen hemmets
   if (!isLocalReq(c.req)) homewan.notePending(n, clientIp(c.req), parseInt(n));
-  send(c.res, 200, { id: local.serverId(), here: isLocalReq(c.req), addrs: local.addresses(), n, proof, ttl: local.TTL }, NOSTORE);
+  send(c.res, 200, { id: local.serverId(), here: isLocalReq(c.req), remote: !homewan.atHomeForQuality(c.req), addrs: local.addresses(), n, proof, ttl: local.TTL }, NOSTORE);
 });
 
 // Provanropet på hemadressen. Utan inloggning (appen skickar ingen inloggning förrän adressen är bevisad), men svarar

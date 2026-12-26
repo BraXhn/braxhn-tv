@@ -206,32 +206,40 @@ export function status(it, sub) {
 }
 
 /** Starta automatisk synk. getVtt() ger undertexten som WebVTT. Ett sparat resultat för samma fil och ljudspår
- *  används direkt (force = räkna om). */
-export function start(it, sub, { audio = null, force = false, getVtt }) {
+ *  används direkt (force = räkna om). onDone(jobb) anropas när jobbet är klart ({ state: 'done'|'unsure'|'error',
+ *  result, error }) – automatiskt hämtade undertexter (autosubs.js) sparar utfallet med den. */
+export function start(it, sub, { audio = null, force = false, getVtt, onDone = null, keepSpeech = true }) {
   const k = jobKey(it, sub);
   const old = running.get(k);
-  if (old && (old.state === 'queued' || old.state === 'running')) return status(it, sub);
+  if (old && (old.state === 'queued' || old.state === 'running')) {
+    if (onDone) (old.waiters ||= []).push(onDone);
+    return status(it, sub);
+  }
   const r = row(it, sub);
-  const j = { state: 'queued', progress: 0, result: null, error: null, previous: cur(r) };
+  const j = { state: 'queued', progress: 0, result: null, error: null, previous: cur(r), waiters: onDone ? [onDone] : [] };
   running.set(k, j);
   const audioKey = audio == null ? '' : String(audio);
   if (!force && r && r.auto_shift != null && r.auto_mtime === (it.mtime | 0) && r.auto_audio === audioKey) {
     save(it, sub, { offset: r.auto_shift, ratio: r.auto_ratio });
     Object.assign(j, { state: 'done', progress: 1, result: { offset: r.auto_shift, ratio: r.auto_ratio, fps: fpsOf(r.auto_ratio), score: r.auto_score, confident: true, cached: true } });
     expire(k, j);
+    finish(j);
     return status(it, sub);
   }
-  queue = queue.then(() => runJob(k, j, it, sub, audio, getVtt)).catch(() => {});
+  queue = queue.then(() => runJob(k, j, it, sub, audio, getVtt, keepSpeech)).catch(() => {});
   return status(it, sub);
 }
 const fpsOf = (ratio) => { const f = FPS_PAIRS.find(p => Math.abs(p[0] / p[1] - ratio) < 1e-6); return f ? { from: +f[0].toFixed(3), to: +f[1].toFixed(3) } : null; };
+const finish = (j) => { for (const f of j.waiters.splice(0)) try { f(j); } catch (e) { console.warn('[undertext]', e.message); } };
 const expire = (k, j) => setTimeout(() => { if (running.get(k) === j) running.delete(k); }, 15 * 60e3).unref();
 
 const speechDir = () => path.join(CACHE, 'subsync');
-async function speechOf(it, audio, onProgress) {
+// keep = false: tidslinjen sparas inte (skanningens automatiska synkar – annars växer cachen med hela biblioteket)
+async function speechOf(it, audio, onProgress, keep = true) {
   const dir = speechDir(), name = `${it.id}-${it.mtime | 0}-${audio == null ? 'a' : audio}.bin`, file = path.join(dir, name);
   try { return new Uint8Array(await fs.promises.readFile(file)); } catch {}
   const sp = voiced(await decodeEnergy(it.path, { stream: audio, duration: it.duration || 0, onProgress }));
+  if (!keep) return sp;
   try {
     fs.mkdirSync(dir, { recursive: true });
     // Äldre tidslinjer för samma titel (filen har ändrats) tas bort
@@ -241,14 +249,14 @@ async function speechOf(it, audio, onProgress) {
   return sp;
 }
 
-async function runJob(k, j, it, sub, audio, getVtt) {
-  if (running.get(k) !== j) return;
+async function runJob(k, j, it, sub, audio, getVtt, keepSpeech = true) {
+  if (running.get(k) !== j) return finish(j);
   const h = jobs.track('subtitle', `Synkar undertext: ${it.title || ''}`.trim(), { total: 100 });
   j.state = 'running';
   try {
     const cues = parseCues(await getVtt());
     if (cues.length < 5) throw new Error('Undertexten har för få repliker för att kunna synkas');
-    const speech = await speechOf(it, audio, (f) => { j.progress = f * 0.95; h.update(Math.round(f * 95)); });
+    const speech = await speechOf(it, audio, (f) => { j.progress = f * 0.95; h.update(Math.round(f * 95)); }, keepSpeech);
     if (speech.length < 1000) throw new Error('Ljudspåret är för kort för att kunna synkas');
     const t0 = Date.now();
     const res = align(speech, cues);
@@ -265,5 +273,5 @@ async function runJob(k, j, it, sub, audio, getVtt) {
   } catch (e) {
     j.state = 'error'; j.error = e.message || 'Synkningen misslyckades';
     console.warn('[undertext] synk', it.path, j.error);
-  } finally { h.end(); expire(k, j); }
+  } finally { h.end(); expire(k, j); finish(j); }
 }

@@ -92,6 +92,18 @@ och sedan `npx expo install --fix`.
   startar appen om strömmen där du spolade till, så att bilden kommer på ungefär en sekund (se *Spolning* nedan).
 - Musik, ljudböcker och poddar med minispelare, helskärmsspelare, kö som delas med webben och låsskärmens reglage.
 - Nedladdning av filmer, avsnitt, ljudböcker och poddavsnitt som spelas utan nät (se *Nedladdat* nedan).
+- Live-TV (knappen *Live-TV* på startsidan, när profilen har kanaler att se): kanallistan med logotyp, programmet som går
+  nu med hur långt det kommit och nästa program, kanalens TV-guide tolv timmar framåt och telefonens egen spelare för
+  kanalen. Samma API som webben (`/api/live/channels`, `/api/live/guide`, `POST /api/live/:cid/play`). Knappen visas
+  efter `liveTv` i `/api/status`, som räknar med barnprofilens åldersgräns; en äldre server utan fältet: när
+  kanallistan har något. Får profilen inte se live-TV visas serverns förklaring. Reglerna (nu/sedan när listan blivit
+  gammal, framsteg): `src/livecore.ts`, testade i `test/expo-live.test.js`. Inspelningar finns inte här än.
+- Fotobiblioteken (en knapp per bibliotek på startsidan, bara de profilen får se – `/api/photos/libraries`): tidslinjen
+  per månad (fotona hämtas när månaden kommer i bild), albumen (bibliotekets mappar, med omslag och antal) och fotot i
+  helskärm med svep mellan fotona i månaden eller mappen. Ett videoklipp spelas i spelaren. Bilderna hämtas i den
+  storlek som behövs (`?w=`, serverns fasta bredder). Samma regler som iPhone- och Android-appen: `src/photocore.ts`,
+  fallen i `test/fixtures/photos.json`, testade i `test/expo-photos.test.js`. Favoriter, *Den här dagen*, bildspel
+  och information om fotot finns i webben.
 - Feedback och felrapporter (se *Feedback* nedan).
 - Svenska och engelska efter telefonens språk, eller valt under *Konto* (se *Språk* ovan).
 
@@ -158,6 +170,15 @@ hamnar du också här.
   nät) står det, med *Försök igen*. Servern tolkar LRC (tider, `[offset:]`); appen läser svaret och väljer rad i
   `src/lyricscore.ts`, testad i repots `test/expo-lyrics.test.js` mot `test/fixtures/lyrics.json` (samma rad som webben
   i varje fall). Inte provat på en riktig telefon.
+- **Sovtimer** (månen överst i helskärmsspelaren), som webbens ljudspelare: *15/30/45/60 minuter*, *När låten (kapitlet,
+  avsnittet) tar slut* och *Stäng av sovtimern*. Knappen visar minuterna kvar eller *slut*. De sista tio sekunderna tonas
+  ljudet ner, sista minuten står *Sovtimern pausar om … s* under titeln, och sedan pausas spelaren (platsen i boken eller
+  avsnittet sparas). Går telefonen vidare till nästa låt precis innan pausen pausas den ändå; *Nästa* mitt i en låt
+  gör det inte. Reglerna: `audioSleepEnd`/`sleepSwitched` i `src/sleepcore.ts` och `setAudioSleep`/`sleepStep` i
+  `src/music.ts`, testade i repots `test/expo-audio-sleep.test.js`. Inte provat på en riktig telefon (nedtoningen kräver
+  att telefonens spelarlista tar emot volymen).
+- **Favorit** (hjärtat vid låtens namn i helskärmsspelaren): sparas på servern som webbens hjärta och syns i
+  *Favoriter*. Går det inte att spara blir hjärtat som förut och felet står under titeln (`test/expo-music-favorite.test.js`).
 - **Kön delas med webben.** Den sparas på servern för profilen – vid låtbyte, paus, spolning, var 20:e sekund och när
   appen går i bakgrunden. När appen startar visas den pausad där du var, och samma kö syns i webbappen (och tvärtom).
   En kö som bara visas skrivs inte, så den enhet du senast spelade på vinner. Stänger du spelaren med ✕ tas kön bort.
@@ -328,10 +349,10 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
 - Expo Go spelar video med telefonens egen spelare. MKV, DTS och liknande kan den inte spela direkt, så servern
   packar om eller kodar om dem – precis som för webbappen. För att spela allt direkt krävs en egen spelare, och en
   sådan går inte att ladda i Expo Go.
-- Live-TV finns inte i den här appen än. Nedladdning finns (se *Nedladdat*), men utan automatisk synk av följda serier
+- Live-TV finns, men inte inspelningar och IPTV-filmer och serier. Nedladdning finns (se *Nedladdat*), men utan automatisk synk av följda serier
   (`/api/offline/sync`, som Android-appen har) och utan spellistor. Musik, ljudböcker och poddar finns (se ovan), men utan
   helt glapplösa låtbyten och utan jämn ljudnivå (ReplayGain), övertoning,
-  sovtimer, låttexter, bokmärken och redigering av spellistor – det finns i webben.
+  bokmärken och redigering av spellistor – det finns i webben.
 - Undertexter och val av ljudspår sköts av telefonens spelare, för de spår som strömmen innehåller.
 - Mätningen av uppkopplingen utanför hemmet uppdateras inte från segmenten under uppspelningen (expo-video ger ingen
   mätning av takten, som ExoPlayer i Android-appen) och glöms inte när telefonen byter nät, bara efter 10 minuter.
@@ -359,6 +380,10 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   Sovtimern (månen i spelaren): `src/sleepcore.ts` (val, nedtoning, nedräkning och vad som händer i slutet, samma som
   webbens `web/js/player/sleep.js`; testas i repots `test/expo-sleep.test.js`, som jämför med webben).
   Skärmtiden kvar i spelaren: `src/screenleft.ts` (testas i `test/expo-screenleft.test.js`).
+  Förhandsbilder vid spolning: `src/trickcore.ts` (vilken ruta i serverns ark som gäller för en tid, som webben; testas
+  i repots `test/expo-trickplay.test.js` mot `test/fixtures/trickplay.json`). Telefonens egna reglage har ingen plats
+  för bilden, så `Player.tsx` visar den för den nya positionen en stund efter en spolning och medan strömmen startas om
+  vid målet. Bara när titeln har förhandsbilder (`trickplay` i `/api/items/:id`).
 - **Texter:** skriv all text som syns på svenska i `t('…')` från `src/i18n.ts` (variabler `t('Säsong {n}', { n })`,
   plural `tn(n, '1 avsnitt', '{n} avsnitt')`) och lägg den engelska raden i `src/i18n-en.ts`. Finns texten redan i
   webbens `web/i18n/en.js` ska den engelska vara exakt densamma. Text som ska följa språket får inte ligga i en konstant

@@ -9,8 +9,11 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+// configdir.js använder bara Nodes inbyggda moduler (som allt annat här)
+import { configDir } from './configdir.js';
 
-const CONFIG = process.env.CONFIG_DIR || '/config';
+// Som db.js: /config bara för servern själv, aldrig i ett test eller ett skript utan CONFIG_DIR
+const CONFIG = configDir();
 const DBFILE = path.join(CONFIG, 'braxhn-tv.db');
 
 /** Är felet vid start ett miljöfel (då nödläget) – eller ett programfel (då kraschen som förut)? */

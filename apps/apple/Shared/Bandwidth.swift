@@ -14,9 +14,9 @@ enum Bandwidth {
 
     private static var now: Double { Date().timeIntervalSince1970 }
 
-    /// Utanför hemmet: servern säger remote och appen går inte via hemadressen
+    /// Utanför hemmet: servern säger remote och appen går inte via hemadressen (okänt räknas inte som utanför)
     static func outside(_ model: AppModel) -> Bool {
-        BwCore.outside(remote: model.remote, viaHome: model.home.via != nil)
+        BwCore.outside(remote: model.remoteSaid, viaHome: model.home.via != nil)
     }
 
     /// Den färska takten (kbit/s) utanför hemmet, annars nil

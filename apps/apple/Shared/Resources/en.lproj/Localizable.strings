@@ -22,6 +22,21 @@
 "Kod från autentiseringsappen" = "Code from the authenticator app";
 "Logga in" = "Sign in";
 "Logga in med kod" = "Sign in with a code";
+"Logga in med %@" = "Sign in with %@";
+"eller med användarnamn och lösenord" = "or with username and password";
+"Inloggningen misslyckades" = "Sign-in failed";
+"Inloggningen gick ut eller startades i en annan webbläsare – försök igen." = "The sign-in expired or was started in another browser – try again.";
+"Inloggningen avbröts hos leverantören." = "The sign-in was cancelled at the provider.";
+"Inloggningen kunde inte verifieras. Kontrollera att klockan går rätt på servern och hos leverantören, eller be administratören titta i säkerhetsloggen." = "The sign-in could not be verified. Check that the clock is right on the server and at the provider, or ask the administrator to look in the security log.";
+"Leverantören för enkel inloggning svarar inte just nu – försök igen om en stund." = "The single sign-on provider is not responding right now – try again in a while.";
+"Ditt konto är inte med i någon grupp som får använda BraXhn TV." = "Your account is not in any group that may use BraXhn TV.";
+"Din e-postadress är inte tillåten på den här servern." = "Your email address is not allowed on this server.";
+"Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto." = "There is no account linked to your sign-in – ask the administrator to create one or link your account.";
+"Användaren hos leverantören är redan kopplad till ett annat konto." = "The user at the provider is already linked to another account.";
+"Ditt konto får bara användas på hemnätverket" = "Your account may only be used on the home network";
+"Tvåstegsverifiering krävs för inloggning utanför hemmet. Aktivera den under Mitt konto från hemnätet." = "Two-step verification is required for sign-in away from home. Enable it under My account from the home network.";
+"Den här inloggningen är avstängd." = "This sign-in is turned off.";
+"För många försök – vänta en stund och försök igen" = "Too many attempts – wait a while and try again";
 "Öppna BraXhn TV på telefonen eller datorn, välj Godkänn inloggning på TV i menyn och ange koden:" = "Open BraXhn TV on your phone or computer, choose Approve sign-in on a TV in the menu and enter the code:";
 "Ny kod" = "New code";
 "Koden har gått ut." = "The code has expired.";
@@ -378,3 +393,16 @@
 "Ingen låt i %@ gick att ladda ner. Försök igen senare." = "No song in %@ could be downloaded. Try again later.";
 "Ingen kontakt med servern – spelar nästa nedladdade låt." = "No contact with the server – playing the next downloaded song.";
 "Ingen kontakt med servern – bara nedladdade låtar spelas utan nät." = "No contact with the server – only downloaded songs play offline.";
+
+/* Fotobiblioteket (Photos.swift) */
+"Foton" = "Photos";
+"Tidslinje" = "Timeline";
+"Album" = "Albums";
+"Visa" = "Show";
+"Föregående" = "Previous";
+"Nästa" = "Next";
+"Spela videoklippet" = "Play the video clip";
+"1 foto" = "1 photo";
+"%d foton" = "%d photos";
+"Inga foton har lagts in i biblioteket än." = "No photos have been added to the library yet.";
+"Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här." = "Albums are the folders in the photo library – put photos in subfolders and they are shown here.";

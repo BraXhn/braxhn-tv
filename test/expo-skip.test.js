@@ -82,3 +82,21 @@ test('nextCard: delvisa uppgifter, specialavsnitt och bara relativa bildadresser
   assert.equal(c.nextCard({ id: 5, title: 'A', image: 'https://x.example/a.jpg' }, 5).image, null, 'en annan värd används inte');
   assert.equal(c.nextCard({ id: 5, title: 'A', image: '//x.example/a.jpg' }, 5).image, null);
 });
+
+test('nästa avsnitt: nextId i titeln, utan att hämta hela serien (ärende: onödiga anrop)', { skip }, async () => {
+  const num = (s, e) => `S${s} · A${e}`;
+  const ep = { kind: 'episode', showTitle: 'Serien', nextId: 12, nextEpisode: { id: 12, season: 1, episode: 3, title: 'Tre' } };
+  assert.deepEqual(c.nextToPlay(ep, num), { id: 12, start: 0, title: 'Serien · S1 · A3' }, 'från början, som webben och Android');
+  assert.deepEqual(c.nextToPlay({ ...ep, nextEpisode: { id: 99, season: 1, episode: 4 } }, num), { id: 12, start: 0, title: 'Serien' }, 'kortet gäller ett annat avsnitt');
+  assert.deepEqual(c.nextToPlay({ ...ep, nextEpisode: null }, num), { id: 12, start: 0, title: 'Serien' }, 'äldre server utan nextEpisode');
+  assert.deepEqual(c.nextToPlay({ ...ep, nextEpisode: { id: 12, season: 0, episode: 1 } }, num).title, 'Serien · S0 · A1', 'specialavsnitt');
+  assert.equal(c.nextToPlay({ ...ep, nextId: null }, num), null, 'sista avsnittet');
+  assert.equal(c.nextToPlay({ ...ep, nextId: undefined }, num), null, 'äldre server utan nextId');
+  assert.equal(c.nextToPlay({ ...ep, kind: 'movie' }, num), null, 'film');
+  assert.equal(c.nextToPlay(null, num), null);
+  // Spelaren hämtar inte längre serien (/api/items/<show>) för att hitta nästa avsnitt
+  const fs = await import('node:fs');
+  const player = fs.readFileSync(new URL('../apps/expo/src/screens/Player.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(player, /'\/api\/items\/' \+ it\.show/);
+  assert.equal((player.match(/nextToPlay\(it, num\)/g) || []).length, 2, 'nedladdad och strömmad titel');
+});
