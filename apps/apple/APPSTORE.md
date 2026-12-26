@@ -37,13 +37,33 @@ stiger vid varje körning, och laddar upp. Efter en kvart syns bygget under *Tes
 
 - **TestFlight för familjen:** *TestFlight* → *Interna testare* → lägg till upp till 100 personer med Apple-id i ditt
   team, eller *Externa testare* med en offentlig länk (första bygget granskas kort av Apple).
-- **Till App Store:** fliken för iOS (och tvOS) → *+ Version* → välj bygget → fyll i det nedan → *Skicka för
-  granskning*.
+- **Till App Store:** fyll i App Store-sidan med flödet nedan (avsnitt 3), sedan i App Store Connect: fliken för iOS
+  (och tvOS) → välj bygget → fyll i det som flödet inte gör → *Skicka för granskning*. Det sista gör bara du.
 
 Flödet stoppar om raden *Stöd projektet* (`DONATION_LINK`) är påslagen i `project.yml` – donationer är inte tillåtna i
 App Store-appar (regel 3.2.1(vi)).
 
 ## 3. Det som fylls i i App Store Connect
+
+### Fyll i App Store-sidan (flödet)
+
+Texterna, nyckelorden, kategorin och länkarna står i `apps/apple/appstore/metadata.json` (svenska och engelska) och
+fylls i av flödet `.github/workflows/appstore-metadata.yml`. Ändra dem där; texterna nedan ska vara desamma (ett test
+jämför dem).
+
+1. GitHub → *Actions* → **App Store-sidan (texter, nyckelord och kategori)** → *Run workflow* från `main` med
+   *Torrkörning*: **ja**. Läs loggen: den visar vad som skulle ändras och ändrar ingenting.
+2. Ser det rätt ut: kör igen med *Torrkörning*: **nej**.
+
+Flödet skapar versionen (numret från `package.json`) för iPhone/iPad och Apple TV om den saknas, eller byter numret på
+versionen som går att redigera, och fyller i namn, undertitel, integritets-URL, kategori (Underhållning, sekundär Foto
+och video), beskrivning, nyckelord, kampanjtext, support- och marknadsförings-URL och copyright på båda språken. Det
+skickar **aldrig** något till granskning och rör inte pris, tillgänglighet, åldersgräns, appintegritet eller
+granskningsinformationen – de fyller du i själv i App Store Connect. Skärmbilder kan skriptet ladda upp från en mapp
+(`node apps/apple/appstore/metadata.mjs --skarmbilder=<mapp>`, undermappar `<språk>/<enhetstyp>`, t.ex.
+`sv/APP_IPHONE_67`, `sv/APP_IPAD_PRO_3GEN_129`, `sv/APP_APPLE_TV`), men det steget finns inte i flödet än.
+
+### Resten, för hand
 
 | Fält | Vad |
 |---|---|
@@ -80,8 +100,10 @@ App Store-appar (regel 3.2.1(vi)).
 > • At home files play untouched in full quality; away the quality adapts to the network
 > • No ads, no tracking
 
-Nyckelord: `mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,plex,jellyfin,streaming`
-(ta bort andra produkters namn om granskningen invänder – regel 2.3.7).
+Nyckelord (högst 100 tecken, inga andra appars namn – regel 2.3.7):
+
+- svenska: `mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,streaming,undertexter,barnprofil,nas`
+- engelska: `media server,movies,tv shows,music,audiobooks,podcasts,home theater,streaming,self-hosted,lyrics`
 
 ### Information till granskningen (App Review Information → Notes, på engelska)
 
