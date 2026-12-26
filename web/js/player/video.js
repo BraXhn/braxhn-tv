@@ -1,7 +1,7 @@
 // Videospelaren: start, laddning (direkt/HLS), framsteg, nästa avsnitt och stängning
 import { $, $$, api, esc, fmtTime, imgUrl, locale, me, postProgress, status, store, sxe, toast, toastErr, t } from '../core.js';
 import { M, musicSession, videoSession } from '../audio.js';
-import { canAirPlay, capsQuery, lastBandwidth, measureBandwidth, nativeHls, noteBandwidth, saveData } from './caps.js';
+import { canAirPlay, capsQuery, lastBandwidth, measureBandwidth, mseNeeded, nativeHls, noteBandwidth, noteRemuxFailed, saveData } from './caps.js';
 import { watchStall } from './stall.js';
 import { watchNativeSeeks } from './nativeseek.js';
 import { abrClass, cleanRange, hlsConfig, openGopSeek, qualitySteps, randomAccess, randomAccessUrl, readyRange, recoverPlan, seekRestart, segNo, startEstimate, tcRestart } from './hlsconfig.js';
@@ -414,9 +414,10 @@ function playbackBase({ q, version, forceHls, forceTc, h264, cinema, start }, v 
   extra.ffc = '1'; // familjefiltret: spelaren tystar själv (player/familyfilter.js) – direktuppspelningen behålls
   if (canAirPlay()) extra.cast = '1'; // AirPlay-mottagaren hämtar strömmen själv och behöver token i URL:en
   if (nativeHls(v)) extra.nhls = '1'; // Safaris egen HLS-spelare (iPhone) – se servern
-  // hls.js med Media Source: servern omkodar då direkt filer med öppen GOP som avkodaren inte kan börja mitt i
-  // (server/opengop.js) – i stället för remux, fel och omkodning (remuxFallback)
-  else if (window.MediaSource || window.ManagedMediaSource) extra.mse = '1';
+  // hls.js med Media Source och en avkodare som inte kan börja mitt i en öppen GOP (Chromes mjukvaruavkodare):
+  // servern omkodar då direkt filer med öppen GOP (server/opengop.js) – i stället för remux, fel och omkodning
+  // (remuxFallback). Chrome med grafikkortsavkodning skickar det inte och får remux (needsMse i hlsconfig.js).
+  else if ((window.MediaSource || window.ManagedMediaSource) && mseNeeded()) extra.mse = '1';
   // Servern förbereder rätt segment direkt. Safaris egen HLS (iPhone) får startpositionen i spellistan
   // (EXT-X-START), så att den börjar där i stället för att hämta segment 0 först och sedan spola
   if (start > 0) extra.start = String(Math.floor(start));
@@ -693,6 +694,7 @@ function remuxFallback(cur) {
   if (P !== cur || cur.forceTc || cur.pb?.mode !== 'remux') return false;
   cur.forceTc = true;
   noRemux.add(cur.it.id);
+  noteRemuxFailed(); // grafikkortet klarade det inte heller: mse=1 från och med nu
   // Servern provar själv samma ställe och minns filen om felet går att återskapa – då omkodas den direkt även
   // nästa besök och i andra webbläsare (filens id står i strömmens adress: versionen som faktiskt spelades)
   const v = $('#vid', cur.el), file = /\/api\/stream\/(\d+)\//.exec(cur.pb?.url || '')?.[1];

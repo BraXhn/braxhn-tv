@@ -285,3 +285,27 @@ test('städning: stängda, döda och utloggade anslutningar', async () => {
   assert.ok(!(await list(MAMMA)).some(x => x.id === c.id));
   c.close();
 });
+
+test('listan ändras: devices skickas till hushållets andra enheter (ansluter, spelar, pausar, kopplas ner) – inte för positionen', async () => {
+  const phone = await sse(PAPPA, 'Pappas telefon (lista)');
+  const neighbour = await sse(GRANNE, 'Grannens dator');
+  const n = (c) => c.events.filter(e => e.ev === 'devices').length;
+  const tv = await sse(MAMMA, 'TV (lista)');
+  await phone.next('devices');
+  const st = { media: 'video', itemId: KIDS_EP, position: 10, duration: 1300, paused: false, volume: 1, muted: false, audio: '', sub: '', audios: [], subs: [], hasNext: false };
+  await req(MAMMA, '/api/remote/state', { method: 'POST', body: { device: tv.id, state: st } });
+  await phone.next('devices'); // börjar spela
+  const before = n(phone);
+  await req(MAMMA, '/api/remote/state', { method: 'POST', body: { device: tv.id, state: { ...st, position: 40 } } });
+  await wait(100);
+  assert.equal(n(phone), before, 'bara positionen ändrad: ingen händelse');
+  await req(MAMMA, '/api/remote/state', { method: 'POST', body: { device: tv.id, state: { ...st, position: 41, paused: true } } });
+  await phone.next('devices'); // pausad
+  await req(MAMMA, `/api/remote/devices/${tv.id}`, { method: 'PUT', body: { name: 'TV (nytt namn)' } });
+  await phone.next('devices'); // nytt namn
+  tv.close();
+  await phone.next('devices'); // kopplades ner
+  assert.equal(n(neighbour), 0, 'grannen får inget om hushållets enheter');
+  assert.equal(tv.events.filter(e => e.ev === 'devices').length, 0, 'enheten får inget om sig själv');
+  phone.close(); neighbour.close();
+});

@@ -148,3 +148,34 @@ test('en tom meny säger "Letar efter enheter …" en kort stund innan "Inga and
   assert.equal(await asks(), n, 'inga fler frågor till servern när menyn är stängd');
   await A.close();
 });
+
+// Felsvar på anslutningen (t.ex. 502 från en omvänd proxy medan servern startar om): webbläsaren ger då upp, och
+// spelaren ansluter själv igen – förut efter fast 15 s, nu 1 s, 2 s, 4 s … (retryDelay i web/js/player/remote.js).
+// Testet låter anslutningen få 503 i 2 s efter en omstart och mäter hur länge enheten sedan saknas i listan.
+test('efter felsvar på anslutningen syns enheten igen inom några sekunder (backoff i stället för 15 s)', { skip }, async (tc) => {
+  const A = await page();
+  await named(A.p, 'Telefonen');
+  assert.ok(await until(A.p, 'Telefonen') != null);
+  let refused = 0;
+  await A.p.route('**/api/remote/events*', (r) => { refused++; return r.fulfill({ status: 503, contentType: 'text/plain', body: 'servern startar' }); });
+  await srv.stop();
+  srv = await start();
+  // Vänta tills webbläsaren fått sitt första felsvar och sedan 2 s till
+  for (let i = 0; i < 100 && !refused; i++) await sleep(100);
+  assert.ok(refused > 0, 'anslutningen fick felsvaret');
+  await sleep(2000);
+  await A.p.unroute('**/api/remote/events*');
+  const t0 = Date.now();
+  const back = await until(A.p, 'Telefonen', 20000);
+  tc.diagnostic(`felsvar: ${refused} nekade försök på 2 s, enheten tillbaka i listan ${back} ms efter att servern svarar normalt igen`);
+  assert.ok(back != null && back < 6000, `tillbaka inom 6 s (${back} ms)`);
+  // Menyn märker en enhet som ansluter via händelsen devices, inte genom att fråga var 1,5:e sekund
+  await openPicker(A.p);
+  await A.p.waitForSelector('[role=menu] .mi');
+  const asks = () => A.p.evaluate(() => performance.getEntriesByType('resource').filter(e => e.name.includes('/api/remote/devices')).length);
+  const n = await asks(); await sleep(4000);
+  const polls = await asks() - n;
+  tc.diagnostic(`öppen meny med egen anslutning: ${polls} frågor till servern på 4 s (${Date.now() - t0} ms sedan felet)`);
+  assert.ok(polls <= 1, `menyn frågar inte var 1,5:e sekund (${polls} frågor på 4 s)`);
+  await A.close();
+});

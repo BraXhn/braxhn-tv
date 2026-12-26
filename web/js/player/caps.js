@@ -1,7 +1,7 @@
 // Vad klarar den här webbläsaren? Video- och ljudformat som skickas till servern
 // ---------- uppspelning: vad klarar den här webbläsaren? ----------
-import { t } from '../core.js';
-import { rateOf } from './hlsconfig.js';
+import { store, t } from '../core.js';
+import { needsMse, rateOf } from './hlsconfig.js';
 import { piPort } from './nativeplan.js';
 let CAPS = null;
 // AV1 som omkodningsmål bara när webbläsaren avkodar det jämnt (ofta hårdvara) – mäts i bakgrunden när modulen
@@ -11,6 +11,17 @@ try {
   navigator.mediaCapabilities?.decodingInfo({ type: 'media-source', video: { contentType: 'video/mp4; codecs="av01.0.08M.08"', width: 1920, height: 1080, bitrate: 4e6, framerate: 30 } })
     .then(r => { av1Smooth = !!(r.supported && r.smooth); }).catch(() => {});
 } catch {}
+// Avkodar webbläsaren H.264 i grafikkortet? Avgör om spelaren skickar mse=1 (needsMse i hlsconfig.js). Mäts i
+// bakgrunden när modulen laddas; tills svaret kommit skickas mse=1 som förut.
+let h264Hw = null;
+try {
+  navigator.mediaCapabilities?.decodingInfo({ type: 'media-source', video: { contentType: 'video/mp4; codecs="avc1.640028"', width: 1920, height: 1080, bitrate: 8e6, framerate: 24 } })
+    .then(r => { h264Hw = !!(r.supported && r.powerEfficient); }).catch(() => {});
+} catch {}
+/** Behöver servern veta att avkodaren inte kan börja mitt i en öppen GOP (mse=1)? */
+export const mseNeeded = () => needsMse({ ua: navigator.userAgent || '', hw: h264Hw, pi: piPort(), hwFailed: !!store.get('gop.hwFailed', false) });
+/** Remuxen gick inte att avkoda fast mse inte skickades: skicka mse=1 i fortsättningen i den här webbläsaren */
+export function noteRemuxFailed() { if (!mseNeeded()) store.set('gop.hwFailed', true); }
 /**
  * Ska webbläsarens egen HLS-spelare användas? Bara i Safari (och på enheter utan Media Source, som äldre iPhone).
  * Chrome svarar numera också ja på frågan om den kan spela HLS, men dess inbyggda spelare klarar inte våra
