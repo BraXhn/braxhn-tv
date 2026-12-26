@@ -5,6 +5,8 @@ name: Apple-app – skärmbilder till App Store
 # (UI-testerna i apps/apple/UITests) och sparar skärmbilderna för iPhone 6,9", iPad 13" och Apple TV som en zip.
 on:
   workflow_dispatch:
+  push: # TILLFÄLLIGT för provkörning på grenen, tas bort före sammanslagning
+    branches: [team/appstore-skarmbilder-2026-12-26]
 permissions:
   contents: read
 jobs:
