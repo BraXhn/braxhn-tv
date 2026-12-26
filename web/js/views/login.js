@@ -157,6 +157,7 @@ async function linkView(tk) {
       const j = await res.json().catch(() => ({}));
       if (j.need2fa) { $('#codebox').hidden = false; $('#code').focus(); $('#e').textContent = body.code ? t(j.error || '') : ''; return; }
       if (!res.ok) throw new Error(j.error ? t(j.error) : t('Fel {status}', { status: res.status }));
+      if (j.app) return backToApp(j.app);
       await boot();
       toast(body.create ? t('Välkommen! Ditt konto är skapat') : t('Kontot är kopplat'));
       location.hash = me.profiles > 1 ? '#/profiles' : pageAfterLogin();
@@ -194,10 +195,24 @@ async function ssoCodeView(tk) {
       const res = await fetch('/api/sso/mfa/' + tk, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('#code').value.trim() }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error ? t(j.error) : t('Fel {status}', { status: res.status }));
+      if (j.app) return backToApp(j.app);
       await boot();
       location.hash = me.profiles > 1 ? '#/profiles' : pageAfterLogin();
     } catch (e) { $('#e').textContent = e.message; $('#code').select(); }
   };
+}
+
+// ---------- Enkel inloggning i en app: tillbaka till appen ----------
+// Inloggningen startades i appens webbläsarflik (server/routes/sso.js toApp): fliken skickas till appens egen adress med
+// en engångskod som bara appen kan lösa in. Bara appens adresser godtas. Knappen finns om webbläsaren inte byter själv.
+export const appReturnOk = (url) => /^(braxhntv|net\.braxhn\.tv):\/\/sso\?[\w=&%.-]+$/.test(String(url || ''));
+function backToApp(url) {
+  if (!appReturnOk(url)) { $('#e').textContent = t('Länken har gått ut – logga in igen'); return; }
+  main.innerHTML = `<div class="auth"><div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
+    <h1 style="font-size:1.25rem">${t('Klart!')}</h1><p>${t('Gå tillbaka till appen för att fortsätta.')}</p>
+    <a class="btn primary" id="toapp" style="width:100%">${t('Öppna appen')}</a></div>`;
+  $('#toapp').href = url;
+  location.href = url;
 }
 
 // ---------- Inbjudan (#/invite/<token>): mottagaren skapar ett eget konto ----------

@@ -89,6 +89,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Startad från Google TV:s Fortsätt titta: öppna titeln
         if (savedInstanceState == null) DeepLink.from(intent)
+        // Tillbaka från enkel inloggning i webbläsaren (net.braxhn.tv://sso)
+        if (savedInstanceState == null) Sso.from(intent)
         addOnPictureInPictureModeChangedListener { info -> Pip.active.value = info.isInPictureInPictureMode }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Bg, onPrimary = Color.Black)) {
@@ -117,6 +119,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         DeepLink.from(intent)
+        Sso.from(intent)
     }
 
     /** Hemknappen under en video (telefon): fortsätt som bild-i-bild */
@@ -202,6 +205,34 @@ fun LoginScreen() {
     var busy by remember { mutableStateOf(false) }
     var withCode by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    // Enkel inloggning: knapparna för adressen som skrivits, och om inloggningen i webbläsaren pågår
+    var ssoList by remember { mutableStateOf<List<SsoProvider>>(emptyList()) }
+    var ssoWait by remember { mutableStateOf(Sso.pending != null) }
+    val returned by Sso.returned.collectAsState()
+    LaunchedEffect(server) {
+        ssoList = emptyList()
+        if (server.isBlank()) return@LaunchedEffect
+        delay(600)
+        ssoList = Api.ssoProviders(server)
+    }
+    // Webbläsaren skickade tillbaka: koden löses in med nyckeln (bara för appens egen inloggning, se SsoCore.result)
+    LaunchedEffect(returned) {
+        val link = returned ?: return@LaunchedEffect
+        Sso.returned.value = null
+        val p = Sso.pending ?: return@LaunchedEffect
+        val r = SsoCore.result(link, p.state) ?: return@LaunchedEffect
+        Sso.pending = null
+        when (r) {
+            is SsoResult.Failed -> { ssoWait = false; error = ssoErrorText(SsoCore.errorCode(r.error)) }
+            is SsoResult.Code -> {
+                busy = true; error = null
+                try { Api.ssoRedeem(p.base, r.code, p.secret) }
+                catch (e: Exception) { error = e.message ?: e.toString() }
+                busy = false; ssoWait = false
+            }
+        }
+    }
     if (withCode) { QuickConnectScreen(server, onCancel = { withCode = false }); return }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(Modifier.widthIn(max = 520.dp).padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -210,6 +241,23 @@ fun LoginScreen() {
             Text(tr(R.string.login_server_hint), color = Color.Gray, fontSize = 14.sp)
             OutlinedTextField(server, { server = it }, label = { Text(tr(R.string.login_server)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+            // Enkel inloggning (t.ex. Authentik eller Authelia): inloggningen sker i webbläsaren
+            ssoList.forEach { p ->
+                Button(onClick = {
+                    busy = true; error = null
+                    scope.launch {
+                        try {
+                            val b = Api.ssoBegin(server, p.id)
+                            Sso.pending = Sso.Pending(Api.normalize(server), b.state, b.secret)
+                            if (Sso.open(context, b.url)) ssoWait = true
+                            else { Sso.pending = null; error = str(R.string.sso_no_browser) }
+                        } catch (e: Exception) { error = e.message ?: e.toString() }
+                        busy = false
+                    }
+                }, enabled = !busy, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text(tr(R.string.sso_login_with, p.name), fontSize = 18.sp) }
+            }
+            if (ssoWait) Text(tr(R.string.sso_wait), color = Color.Gray, fontSize = 14.sp)
+            if (ssoList.isNotEmpty()) Text(tr(R.string.sso_or_password), color = Color.Gray, fontSize = 14.sp)
             OutlinedTextField(name, { name = it }, label = { Text(tr(R.string.login_username)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             OutlinedTextField(pass, { pass = it }, label = { Text(tr(R.string.password)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                 visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
@@ -235,6 +283,22 @@ fun LoginScreen() {
         }
     }
 }
+
+/** Felkoderna från enkel inloggning (samma texter som webbens inloggningssida) */
+fun ssoErrorText(code: String): String = str(when (code) {
+    "denied" -> R.string.sso_err_denied
+    "token" -> R.string.sso_err_token
+    "provider" -> R.string.sso_err_provider
+    "groups" -> R.string.sso_err_groups
+    "email" -> R.string.sso_err_email
+    "noaccount" -> R.string.sso_err_noaccount
+    "linked" -> R.string.sso_err_linked
+    "remote" -> R.string.sso_err_remote
+    "2fa" -> R.string.sso_err_2fa
+    "disabled" -> R.string.sso_err_disabled
+    "blocked" -> R.string.sso_err_blocked
+    else -> R.string.sso_err_state
+})
 
 // ---------------- kort ----------------
 

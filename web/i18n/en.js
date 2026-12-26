@@ -4961,4 +4961,9 @@ self.BX_I18N = {
   "Boken hittades inte – sök igen": "The book wasn't found – search again",
   "Adressen ska vara t.ex. http://192.168.1.10:8787": "The address should be e.g. http://192.168.1.10:8787",
   "Fanns redan i Readarr – söker": "Was already in Readarr – searching",
+  "Inloggningen gick ut – försök igen": "The sign-in expired – try again",
+  "Appen kan inte logga in med den här inloggningen – uppdatera appen": "The app can't sign in this way – update the app",
+  "Klart!": "Done!",
+  "Gå tillbaka till appen för att fortsätta.": "Go back to the app to continue.",
+  "Öppna appen": "Open the app",
 };

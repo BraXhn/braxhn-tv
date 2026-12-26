@@ -7,6 +7,11 @@
 // (/api/sso/oidc/:id/callback på adressen administratören angett); state är engångs och bundet till kakan – en kod
 // som någon annan fått (inloggnings-CSRF) godtas inte i en annan webbläsare. Resultatet blir en kaka för webben och en
 // omdirigering till #/login/done, #/login/link/<biljett> (bekräfta koppling) eller #/login/sso/<felkod>.
+//
+// Apparna (POST /api/sso/app/begin, start med ?app=…, POST /api/sso/app/redeem): samma flöde i systemets webbläsarflik,
+// men i stället för en kaka går fliken tillbaka till appens egen adress med en engångskod som bara appen som startade
+// inloggningen kan lösa in (server/sso.js appBegin). Bekräftad koppling och kontots tvåstegskod sker på webbsidan i
+// fliken som förut, och sidan skickar sedan fliken tillbaka till appen.
 import crypto from 'node:crypto';
 import { get, run, getSetting } from '../db.js';
 import { send, fail, readJson, clientIp, rateIp, isHttps, isPrivate, cookies, clean, strNum } from '../util.js';
@@ -22,6 +27,8 @@ const redirect = (c, to, headers = {}) => send(c.res, 302, '', { Location: to, .
 const CLEAR = 'bxsso=; Path=/api/sso/; Max-Age=0; HttpOnly; SameSite=Lax';
 const TOO_MANY = 'För många försök – vänta en stund och försök igen';
 const EXPIRED = 'Länken har gått ut – logga in igen';
+const APP_EXPIRED = 'Inloggningen gick ut – försök igen';
+const NOSTORE = { 'Cache-Control': 'no-store' };
 const ticketCookie = (value, req) => sso.ticketCookie(value, isHttps(req));
 
 /**
@@ -52,37 +59,62 @@ function session(c, uid, { remember = true, app = false, via, mfa = false }) {
 // ---------- inloggningssidan ----------
 route('GET', '/api/sso/providers', pub, (c) => {
   const list = sso.providers({ enabled: true });
+  // app = servern kan logga in apparna med leverantören (POST /api/sso/app/begin); äldre servrar saknar fältet
   send(c.res, 200, { providers: list.filter(p => p.kind === 'oidc' && p.redirectBase).map(p => ({ id: p.id, name: p.name, kind: p.kind })),
-    ldap: list.filter(p => p.kind === 'ldap').map(p => p.name), localLogin: sso.localLogin() });
+    ldap: list.filter(p => p.kind === 'ldap').map(p => p.name), localLogin: sso.localLogin(), app: true });
 });
 
-const startRate = new Map(); // ip → antal starter senaste minuten
+const startRate = new Map(); // ip → antal starter senaste minuten (webbens start och apparnas begin)
 setInterval(() => startRate.clear(), 60e3).unref();
+/** Räknar en start från klienten: true = för många den senaste minuten */
+function tooFast(k) {
+  if (!startRate.has(k) && startRate.size >= 10000) startRate.clear();
+  const n = (startRate.get(k) || 0) + 1; startRate.set(k, n);
+  return n > 30;
+}
+const usable = (p) => !!(p && p.kind === 'oidc' && p.enabled && p.redirectBase);
+
+// Appen: { provider, redirect } → adressen att öppna i webbläsarfliken, state att jämföra och secret att lösa in med
+route('POST', '/api/sso/app/begin', pub, async (c) => {
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip) || tooFast(ipKey(ip))) return fail(c.res, 429, TOO_MANY);
+  const b = await readJson(c.req, 4096);
+  const p = sso.provider(parseInt(b.provider) || 0);
+  if (!usable(p)) return fail(c.res, 404, 'Den här inloggningen är avstängd.');
+  const a = sso.appBegin(p.id, String(b.redirect || ''));
+  if (!a) return fail(c.res, 400, 'Appen kan inte logga in med den här inloggningen – uppdatera appen');
+  send(c.res, 200, { url: `${p.redirectBase}/api/sso/oidc/${p.id}/start?${new URLSearchParams({ app: a.handle })}`, state: a.handle, secret: a.secret, ttl: 600 }, NOSTORE);
+});
+
 route('GET', '/api/sso/oidc/:id/start', pub, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req), k = ipKey(ip);
   const p = sso.provider(c.p.id);
-  if (!p || p.kind !== 'oidc' || !p.enabled || !p.redirectBase) return redirect(c, '/#/login/sso/disabled');
+  if (!usable(p)) return redirect(c, '/#/login/sso/disabled');
   const base = new URL(p.redirectBase);
+  const appHandle = c.q.get('app');
   // Webbläsaren ska vara på samma adress som återkomsten, annars skickas inte kakan med tillbaka
-  if (hostOf(c.req).toLowerCase() !== base.host.toLowerCase()) return redirect(c, `${base.origin}/api/sso/oidc/${p.id}/start?${new URLSearchParams({ remember: c.q.get('remember') === '0' ? '0' : '1' })}`);
-  if (!startRate.has(k) && startRate.size >= 10000) startRate.clear();
-  const n = (startRate.get(k) || 0) + 1; startRate.set(k, n);
-  if (n > 30 || ipBlocked(rip)) return redirect(c, '/#/login/sso/blocked');
+  if (hostOf(c.req).toLowerCase() !== base.host.toLowerCase()) return redirect(c, `${base.origin}/api/sso/oidc/${p.id}/start?${new URLSearchParams({ remember: c.q.get('remember') === '0' ? '0' : '1', ...(appHandle ? { app: appHandle } : {}) })}`);
+  if (tooFast(k) || ipBlocked(rip)) return redirect(c, '/#/login/sso/blocked');
   // Koppla till det inloggade kontot (Mitt konto): bara med webbens kaka och på huvudkontot
   const link = c.q.get('link') === '1';
   if (link && (!c.user || c.user.kind !== 'web' || c.user.parent_id)) return redirect(c, '/#/login/sso/state');
+  // Från en app: inloggningen som appen begärt (en gång, samma leverantör); aldrig tillsammans med en koppling
+  const app = appHandle != null ? sso.takeAppStart(appHandle, p.id) : null;
+  if (appHandle != null && (!app || link)) return redirect(c, '/#/login/sso/state');
   let doc;
   try { doc = await oidc.discover(p.issuer); }
   catch (e) { audit('sso_error', { ip, detail: `${p.name}: ${e.message}` }); return redirect(c, '/#/login/sso/provider'); }
   const nonce = oidc.randomToken(), verifier = oidc.randomToken(48), bind = crypto.randomBytes(32).toString('hex');
-  const state = sso.newState({ pid: p.id, nonce, verifier, bind: sso.bindHash(bind), linkUid: link ? c.user.id : null, remember: c.q.get('remember') !== '0' });
+  const state = sso.newState({ pid: p.id, nonce, verifier, bind: sso.bindHash(bind), linkUid: link ? c.user.id : null, remember: c.q.get('remember') !== '0', app });
   redirect(c, oidc.authUrl(doc, { clientId: p.clientId, redirectUri: sso.redirectUri(p), scopes: p.scopes, state, nonce, verifier, prompt: p.prompt || (link ? 'login' : '') }),
     { 'Set-Cookie': `bxsso=${bind}; Path=/api/sso/; HttpOnly; SameSite=Lax; Max-Age=600${isHttps(c.req) ? '; Secure' : ''}` });
 });
 
 route('GET', '/api/sso/oidc/:id/callback', pub, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req);
-  const back = (code) => redirect(c, '/#/login/sso/' + code, { 'Set-Cookie': CLEAR });
+  // Från en app: felet går tillbaka till appen (bara när state hör till den här webbläsaren)
+  let app = null;
+  const back = (code) => redirect(c, app ? sso.appReturn(app, { error: code }) : '/#/login/sso/' + code, { 'Set-Cookie': CLEAR });
   if (ipBlocked(rip)) return back('blocked');
   const st = sso.takeState(c.q.get('state'));
   const bind = cookies(c.req).bxsso;
@@ -90,6 +122,7 @@ route('GET', '/api/sso/oidc/:id/callback', pub, async (c) => {
     audit('login_fail', { ip, detail: 'enkel inloggning: ogiltig eller utgången inloggning (state)' });
     return back('state');
   }
+  app = st.app || null;
   const p = sso.provider(st.pid);
   if (!p?.enabled) return back('disabled');
   const err = c.q.get('error');
@@ -111,7 +144,7 @@ route('GET', '/api/sso/oidc/:id/callback', pub, async (c) => {
   // Koppling från Mitt konto: samma webbläsare måste fortfarande vara inloggad på kontot som startade kopplingen
   if (st.linkUid && c.user?.id !== st.linkUid) return back('state');
   const bc = sso.bindCookie();
-  const r = await sso.resolve(p, id, { hashPw: randomPass, linkUid: st.linkUid, remember: st.remember, bind: bc.bind });
+  const r = await sso.resolve(p, id, { hashPw: randomPass, linkUid: st.linkUid, remember: st.remember, app: app || false, bind: bc.bind });
   if (r.deny) { audit('login_denied', { ip, user: { name: clean(id.username || id.email || id.subject, 64) }, detail: `${p.name}: ${r.deny}` }); return back(r.code); }
   if (r.ticket) { audit('sso_link_pending', { ip, user: { name: r.account }, detail: p.name }); return redirect(c, '/#/login/link/' + r.ticket, { 'Set-Cookie': ticketCookie(bc.value, c.req) }); }
   if (r.linked) { audit('sso_linked', { ip, user: c.user, detail: p.name }); return redirect(c, '/#/account', { 'Set-Cookie': CLEAR }); }
@@ -119,12 +152,35 @@ route('GET', '/api/sso/oidc/:id/callback', pub, async (c) => {
   // Kontot har egen tvåstegsverifiering och leverantören sköter den inte: koden krävs, som vid inloggning med lösenord
   const acc = get('SELECT totp_enabled FROM users WHERE id=?', r.uid);
   if (acc?.totp_enabled && !p.trustMfa) {
-    const mt = sso.mfaTicket({ pid: p.id, uid: r.uid, remember: st.remember, bind: bc.bind });
+    const mt = sso.mfaTicket({ pid: p.id, uid: r.uid, remember: st.remember, bind: bc.bind, app });
     return redirect(c, '/#/login/sso2fa/' + mt, { 'Set-Cookie': ticketCookie(bc.value, c.req) });
   }
+  // Appen: ingen kaka i webbläsarfliken – en engångskod tillbaka till appen. Reglerna för nätet (fjärråtkomst,
+  // tvåstegsverifiering utanför hemmet) prövas när appen löser in koden, mot appens egen förfrågan.
+  if (app) return redirect(c, sso.appReturn(app, { code: sso.appCode(app, { uid: r.uid, pid: p.id, mfa: !!p.trustMfa }) }), { 'Set-Cookie': CLEAR });
   const s = session(c, r.uid, { remember: st.remember, via: p.name, mfa: !!p.trustMfa });
   if (s.deny) return back(s.deny.code);
   redirect(c, '/#/login/done', { 'Set-Cookie': [CLEAR, s.headers['Set-Cookie']] });
+});
+
+/** Klart på webbsidan i appens webbläsarflik: sidan skickar fliken till adressen (engångskoden tillbaka till appen) */
+const toApp = (c, app, v) => send(c.res, 200, { ok: true, app: sso.appReturn(app, { code: sso.appCode(app, v) }) }, { ...NOSTORE, 'Set-Cookie': CLEAR });
+
+// Appen löser in engångskoden med sin nyckel (secret från begin) och får sin token. Koden gäller en gång, i 2 minuter.
+route('POST', '/api/sso/app/redeem', pub, async (c) => {
+  const ip = clientIp(c.req), rip = rateIp(c.req);
+  if (ipBlocked(rip)) return fail(c.res, 429, TOO_MANY);
+  const b = await readJson(c.req, 4096);
+  const v = sso.takeAppCode(b.code, b.secret);
+  const p = v && sso.provider(v.pid);
+  if (!v || !p?.enabled) {
+    if (!v) noteFail(rip);
+    audit('login_fail', { ip, detail: 'enkel inloggning i appen: ogiltig eller utgången kod' });
+    return fail(c.res, 400, APP_EXPIRED);
+  }
+  const s = session(c, v.uid, { app: true, via: p.name, mfa: v.mfa });
+  if (s.deny) return send(c.res, 403, { error: s.deny.msg, code: s.deny.code }, NOSTORE);
+  send(c.res, 200, s.body, NOSTORE);
 });
 
 // ---------- bekräfta koppling till ett befintligt konto ----------
@@ -172,6 +228,7 @@ route('POST', '/api/sso/link/:ticket', pub, async (c) => {
     uid = sso.confirmTicket(t);
     audit('sso_linked', { ip, user: u, detail: p.name });
   }
+  if (r.app && typeof r.app === 'object') return toApp(c, r.app, { uid, pid: p.id, mfa });
   const s = session(c, uid, { remember: r.remember, app: r.app, via: p.name, mfa });
   if (s.deny) return fail(c.res, 403, s.deny.msg);
   send(c.res, 200, s.body, { ...(s.headers || {}), 'Set-Cookie': [CLEAR, ...(s.headers?.['Set-Cookie'] ? [s.headers['Set-Cookie']] : [])] });
@@ -205,6 +262,7 @@ route('POST', '/api/sso/mfa/:ticket', pub, async (c) => {
   }
   if (!sso.ticket(t)) return fail(c.res, 404, EXPIRED); // två samtidiga försök
   sso.dropTicket(t);
+  if (r.app) return toApp(c, r.app, { uid: u.id, pid: p.id, mfa: true });
   const s = session(c, u.id, { remember: r.remember, via: p.name, mfa: true });
   if (s.deny) return fail(c.res, 403, s.deny.msg);
   send(c.res, 200, s.body, { 'Set-Cookie': [CLEAR, s.headers['Set-Cookie']] });

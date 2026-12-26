@@ -5,6 +5,20 @@
 // ingen rad är oanvänd.
 const EN: Record<string, string> = {
   // ---------- samma som webben (web/i18n/en.js) ----------
+  "Inloggningen gick ut eller startades i en annan webbläsare – försök igen.": "The sign-in expired or was started in another browser – try again.",
+  "Inloggningen avbröts hos leverantören.": "The sign-in was cancelled at the provider.",
+  "Inloggningen kunde inte verifieras. Kontrollera att klockan går rätt på servern och hos leverantören, eller be administratören titta i säkerhetsloggen.": "The sign-in could not be verified. Check that the clock is right on the server and at the provider, or ask the administrator to look in the security log.",
+  "Leverantören för enkel inloggning svarar inte just nu – försök igen om en stund.": "The single sign-on provider is not responding right now – try again in a while.",
+  "Ditt konto är inte med i någon grupp som får använda BraXhn TV.": "Your account is not in any group that may use BraXhn TV.",
+  "Din e-postadress är inte tillåten på den här servern.": "Your email address is not allowed on this server.",
+  "Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto.": "There is no account linked to your sign-in – ask the administrator to create one or link your account.",
+  "Användaren hos leverantören är redan kopplad till ett annat konto.": "The user at the provider is already linked to another account.",
+  "Ditt konto får bara användas på hemnätverket": "Your account may only be used on the home network",
+  "Tvåstegsverifiering krävs för inloggning utanför hemmet. Aktivera den under Mitt konto från hemnätet.": "Two-step verification is required for sign-in away from home. Enable it under My account from the home network.",
+  "Den här inloggningen är avstängd.": "This sign-in is turned off.",
+  "För många försök – vänta en stund och försök igen": "Too many attempts – wait a while and try again",
+  "Logga in med {name}": "Sign in with {name}",
+  "eller med användarnamn och lösenord": "or with username and password",
   "Låttext": "Lyrics",
   "Hämtar låttext…": "Fetching lyrics…",
   "1 säsong": "1 season",
@@ -192,6 +206,8 @@ const EN: Record<string, string> = {
   "Översikt": "Overview",
 
   // ---------- bara i appen ----------
+  "Logga in i webbläsaren – sedan kommer du tillbaka hit.": "Sign in in the browser – then you'll come back here.",
+  "Det gick inte att öppna webbläsaren – logga in med namn och lösenord i stället.": "The browser couldn't be opened – sign in with name and password instead.",
   ", {n} på gång": ", {n} in progress",
   "1 album": "1 album",
   "1 avsnitt": "1 episode",

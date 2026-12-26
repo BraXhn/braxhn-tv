@@ -46,6 +46,21 @@ public class AdressTest
         Assert.False(Address.IsLocalPage(null));
     }
 
+    [Theory]
+    // Länk från serverns sida (eller appens sidor) till en annan webbplats: standardwebbläsaren
+    [InlineData(false, true, false, true, false, true)]
+    [InlineData(false, false, true, true, false, true)]
+    // Omdirigering från servern till leverantören vid enkel inloggning: stannar i appen
+    [InlineData(false, true, false, true, true, false)]
+    [InlineData(false, true, false, false, true, false)]
+    // Hos leverantören: inloggningsformuläret och nästa steg stannar i appen, så att den blir inloggad
+    [InlineData(false, false, false, true, false, false)]
+    // Tillbaka till servern, och sidans egna navigeringar utan klick
+    [InlineData(true, false, false, true, false, false)]
+    [InlineData(false, true, false, false, false, false)]
+    public void Enkel_inloggning_stannar_i_appen(bool toServer, bool fromServer, bool fromLocal, bool user, bool redirected, bool outside) =>
+        Assert.Equal(outside, Address.OpensOutside(toServer, fromServer, fromLocal, user, redirected));
+
     [Fact]
     public void Bara_webb_och_epost_oppnas_utanfor_appen()
     {
