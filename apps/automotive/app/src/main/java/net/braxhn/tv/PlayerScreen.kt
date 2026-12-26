@@ -26,6 +26,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.foundation.Image
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import android.graphics.drawable.BitmapDrawable
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.request.SuccessResult
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -62,6 +72,8 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.BandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TimeBar
+import kotlinx.serialization.json.JsonElement
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -144,6 +156,15 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
     val firstFrame = remember { booleanArrayOf(false) }
     val restartGen = remember { intArrayOf(0) }
     var settleJob by remember { mutableStateOf<Job?>(null) }
+    // Förhandsbilder vid spolning (TrickCore): arkens beskrivning, platsen på tidslinjen medan någon spolar (ms),
+    // målet medan strömmen startas om (ms), den senaste spolningen (sekunder och när, uptime i ms) och arken som hämtats
+    // (högst tre i minnet; null = hämtas)
+    var trick by remember(req) { mutableStateOf<TrickCore.Info?>(null) }
+    var scrubMs by remember { mutableStateOf<Long?>(null) }
+    var trickHold by remember { mutableStateOf<Long?>(null) }
+    var trickJump by remember { mutableStateOf<Pair<Double, Long>?>(null) }
+    val trickSheets = remember(req) { mutableStateMapOf<Int, ImageBitmap?>() }
+    val trickOrder = remember(req) { mutableListOf<Int>() }
 
     val player = remember {
         // 60 s tidsgräns (Media.http): en omkodning med grafikkort kan ta ~10 s till första segmentet
@@ -418,6 +439,8 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
                 val sc = f.skip.firstOrNull { x -> t >= x.start && t < x.end - 0.3 }
                 if (sc != null) { seekMain((sc.end * 1000).toLong()); note = context.getString(R.string.player_skipped_scene, sc.label ?: context.getString(R.string.player_marked_scene)) }
             }
+            // Förhandsbilden står kvar medan strömmen startas om vid målet
+            trickHold = pendingSeek[0].takeIf { ms -> ms >= 0 }
             if (++n % 20 == 0 && player.isPlaying) report()
         }
     }
@@ -667,13 +690,69 @@ fun PlayerScreen(req: Screen.Play, onClose: () -> Unit, onPlay: (Screen.Play) ->
     val extraStatus: String? = listOfNotNull(if (audioDesc) tr(R.string.audio_description) else null,
         pb?.filter?.let { f -> tr(if (f.mode == "skip") R.string.player_family_skip else R.string.player_family) }).joinToString(" · ").takeIf { x -> x.isNotEmpty() }
 
+    // Förhandsbilderna: bara när servern har gjort dem för titeln (item.trickplay); fel gör bara att ingen bild visas
+    LaunchedEffect(item?.id, item?.trickplay) {
+        trick = null
+        val id = item?.id ?: return@LaunchedEffect
+        if (item?.trickplay == true) trick = runCatching { TrickCore.parse(Api.get<JsonElement>("/api/items/$id/trickplay")) }.getOrNull()
+    }
+    LaunchedEffect(trickJump) { if (trickJump != null) { delay((TrickCore.SHOW_SECONDS * 1000).toLong()); trickJump = null } }
+    val trickAt: Double? = trick?.let { _ ->
+        TrickCore.show((scrubMs ?: trickHold)?.let { ms -> ms / 1000.0 }, trickJump?.first, trickJump?.second, SystemClock.uptimeMillis())
+    }
+    val trickTile: TrickCore.Tile? = trick?.let { tp -> trickAt?.let { at -> TrickCore.tile(tp, at) } }
+    // Arket med bilden hämtas med appens bildtoken (som andra bilder); ett avbrutet eller misslyckat försök görs om nästa gång
+    val trickTok by Api.imageToken.collectAsState()
+    LaunchedEffect(trickTile?.sheet, trickTok) {
+        val sheet = trickTile?.sheet ?: return@LaunchedEffect
+        val id = item?.id ?: return@LaunchedEffect
+        val tok = trickTok ?: return@LaunchedEffect
+        if (trickSheets.containsKey(sheet)) return@LaunchedEffect
+        trickSheets[sheet] = null
+        var bmp: ImageBitmap? = null
+        try {
+            val r = context.imageLoader.execute(ImageRequest.Builder(context).data(Api.url(TrickCore.path(id, sheet), mapOf("t" to tok)))
+                .size(coil.size.Size.ORIGINAL).allowHardware(false).build())
+            bmp = ((r as? SuccessResult)?.drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+        } finally {
+            if (bmp == null) trickSheets.remove(sheet)
+            else {
+                trickSheets[sheet] = bmp; trickOrder.add(sheet)
+                while (trickOrder.size > 3) trickSheets.remove(trickOrder.removeAt(0))
+            }
+        }
+    }
+
     // Spelaren som PlayerView styr: spolningar går först till onSeek (senaste versionen, med aktuella värden)
     val seekHook = rememberUpdatedState<(Long, Boolean) -> Boolean> { ms, step -> onSeek(ms, step) }
     val viewPlayer = remember(player) { SeekingPlayer(player, seekHook, pendingSeek) }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        AndroidView(factory = { ctx -> PlayerView(ctx).apply { this.player = viewPlayer; setShowSubtitleButton(true); keepScreenOn = true } },
+        AndroidView(factory = { ctx -> PlayerView(ctx).apply {
+                this.player = viewPlayer; setShowSubtitleButton(true); keepScreenOn = true
+                // Tidslinjen (även med fjärrkontrollens pilar): platsen medan någon spolar, för förhandsbilden
+                (findViewById<android.view.View>(androidx.media3.ui.R.id.exo_progress) as? TimeBar)?.addListener(object : TimeBar.OnScrubListener {
+                    override fun onScrubStart(timeBar: TimeBar, position: Long) { scrubMs = position }
+                    override fun onScrubMove(timeBar: TimeBar, position: Long) { scrubMs = position }
+                    override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) {
+                        scrubMs = null
+                        if (!canceled) trickJump = position / 1000.0 to SystemClock.uptimeMillis()
+                    }
+                })
+            } },
             update = { v -> v.useController = !inPip }, modifier = Modifier.fillMaxSize())
+        // Förhandsbilden ovanför tidslinjen medan någon spolar (inte under trailers, inte i bild-i-bild)
+        val tt = trickTile
+        val tbmp = tt?.let { x -> trickSheets[x.sheet] }
+        if (tt != null && tbmp != null && trickAt != null && !inPip && prerollLabel == null && error == null && stopped == null && endCard == null
+            && tt.x + tt.w <= tbmp.width && tt.y + tt.h <= tbmp.height) {
+            Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Image(BitmapPainter(tbmp, IntOffset(tt.x, tt.y), IntSize(tt.w, tt.h)), contentDescription = null, contentScale = ContentScale.FillBounds,
+                    modifier = Modifier.width(220.dp).height((220f * tt.h / tt.w).dp).clip(RoundedCornerShape(6.dp)).background(Color.Black))
+                Text(fmtTime(trickAt), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+            }
+        }
         // Sovtimerns nedtoning: bilden mörknar de sista tio sekunderna (rör inga tryck)
         if (sleepView.dim > 0f) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = sleepView.dim)))
         // Bild-i-bild: bara videon, inga knappar

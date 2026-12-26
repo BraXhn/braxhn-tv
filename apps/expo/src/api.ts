@@ -253,6 +253,10 @@ export function imagePathUrl(path: string, w = 300): string {
   return `${session.server}${path}${path.includes('?') ? '&' : '?'}w=${w}${session.imgToken ? '&t=' + session.imgToken : ''}`;
 }
 export const absolute = (url: string) => (/^https?:/i.test(url) ? url : session.server + url);
+/** En relativ bildadress som ska hämtas som den är (förhandsbildernas ark, trickcore.ts) med appens bildtoken */
+export function tokenPathUrl(path: string): string {
+  return `${session.server}${path}${session.imgToken ? (path.includes('?') ? '&' : '?') + 't=' + session.imgToken : ''}`;
+}
 
 // ---------- typer (det appen använder ur svaren) ----------
 export interface MediaItem {
@@ -263,6 +267,8 @@ export interface MediaItem {
   episodes?: number; watchedEpisodes?: number; seasons?: number; phThumb?: string; showPh?: string; ph?: string;
   /** Speltid i sekunder (filen, annars TMDB) och seriens ungefärliga avsnittslängd – saknas när okänd eller äldre server */
   runtime?: number; episodeRuntime?: number;
+  /** Förhandsbilder vid spolning finns (/api/items/:id/trickplay, trickcore.ts) – saknas hos äldre servrar */
+  trickplay?: boolean;
 }
 export interface ItemDetail extends MediaItem {
   children?: MediaItem[]; next?: (MediaItem & { position?: number }) | null; inWatchlist?: boolean;

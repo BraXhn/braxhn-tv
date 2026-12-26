@@ -134,7 +134,7 @@ test('räkningen börjar om vid tryck, reglage, fjärrkontroll, paus och spolnin
   // Spolning: ett hopp i positionen som inte är appens eget
   assert.match(body(player, 'private func tick('), /noteSeek\(t\)/);
   const seek = body(player, 'fileprivate func noteSeek(');
-  assert.match(seek, /SeekCore\.seekJump\(prev, now\), NextCore\.userAction\(at: now\.at, selfAt: selfAt\) \{ noteActivity\(\) \}/);
+  assert.match(seek, /SeekCore\.seekJump\(prev, now\), NextCore\.userAction\(at: now\.at, selfAt: selfAt\) \{ noteActivity\(\)(; trickJumped\(to: t\))? \}/);
   assert.match(seek, /let ok = playbackBegan && !seekRestarting && !atEnd/);
   // Appens egna spolningar och pauser markeras
   for (const f of ['private func startMain(', 'fileprivate func doSkip(', 'fileprivate func seekRestart(', 'fileprivate func switchStream(', 'fileprivate func stoppedByServer(', 'fileprivate func playedOffline('])

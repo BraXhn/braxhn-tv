@@ -28,6 +28,9 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   samma fråga som uppspelningen) när eftertexterna börjar och under nedräkningen. Reglerna: `Shared/NextCore.swift`.
   Kortet visar också vad som kommer: bild, *S1 · A2* och namnet (`nextEpisode` i `/api/items/:id`, som webben); en
   äldre server eller en nedladdad titel utan nät visar bara rubriken
+- förhandsbilder vid spolning (när servern gjort dem, `trickplay` i `/api/items/:id`): spelarens egen tidslinje har
+  ingen plats för egna bilder, så bilden för den nya positionen visas en stund efter en spolning och medan strömmen
+  startas om vid målet. Arken hämtas med bildtoken. Reglerna: `Shared/TrickCore.swift`, som webben och de andra apparna
 - *Tittar du fortfarande?* efter kontots val (`autoNext.stillWatching` i `/playback`, förval 3, 0 = aldrig; som webben och
   Expo-appen): har nästa avsnitt startat av sig självt så många gånger i rad (nedräkningen i slutet, 0 s eller
   eftertexternas hopp), eller har ingen rört något på `stillWatchingMinutes` minuter (150), visar kortet *Tittar du
@@ -275,7 +278,8 @@ Målet `CoreTests` (macOS, XCTest, utan app och simulator) provar de rena kärno
 (`Shared/RuntimeCore.swift`, `Tests/RuntimeCoreTests.swift`) och nästa avsnitt med *Tittar du fortfarande?*
 (`Shared/NextCore.swift`, `Tests/NextCoreTests.swift`), låttexten (`Shared/LyricsCore.swift`, `Tests/LyricsCoreTests.swift`)
 och nedladdad musik (`Shared/MusicOfflineCore.swift` med böckernas `Shared/AudioOfflineCore.swift`,
-`Tests/MusicOfflineCoreTests.swift`). Workflowet kör det i jobbet *Rena
+`Tests/MusicOfflineCoreTests.swift`) och förhandsbilderna vid spolning (`Shared/TrickCore.swift`, `Tests/TrickCoreTests.swift`,
+som läser `test/fixtures/trickplay.json`). Workflowet kör det i jobbet *Rena
 kärnor*, och lokalt: `xcodegen generate && xcodebuild -project BraXhnTV.xcodeproj -scheme CoreTests -destination
 platform=macOS test`. En ny kärna läggs till under `sources` i målet i `project.yml`.
 

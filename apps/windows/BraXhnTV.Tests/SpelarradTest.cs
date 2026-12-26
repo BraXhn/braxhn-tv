@@ -1,4 +1,6 @@
 using System.Drawing;
+using System.Runtime.CompilerServices;
+using System.Text.Json.Nodes;
 using BraXhnTV;
 using Xunit;
 
@@ -233,5 +235,39 @@ public class SpelarradTest
         Assert.Null(Spelarrad.TrickFrom("""{"interval":0,"w":240,"h":100,"cols":10,"rows":10,"count":42}"""));
         Assert.Null(Spelarrad.TrickFrom("x"));
         Assert.Equal(1, Spelarrad.TrickFrom("""{"interval":10,"w":240,"h":100,"cols":10,"rows":10,"count":4}""")!.First);
+    }
+
+    /// <summary>
+    /// Samma fall som Android, iPhone/Apple TV och Expo-appen (test/fixtures/trickplay.json, räknad med Expo-appens
+    /// trickcore.ts i test/expo-trickplay.test.js), så att förhandsbilderna är desamma i alla appar
+    /// </summary>
+    [Fact]
+    public void Forhandsbilderna_som_i_de_andra_apparna()
+    {
+        var f = TrickFixture();
+        static int I(JsonNode? o, string k) => o![k]!.GetValue<int>();
+        static Spelarrad.Trick Info(JsonNode? o) => new(I(o, "interval"), I(o, "w"), I(o, "h"), I(o, "cols"), I(o, "rows"), I(o, "count"), I(o, "first"));
+        var tiles = f["tile"]!.AsArray();
+        Assert.NotEmpty(tiles);
+        foreach (var c in tiles)
+        {
+            var t = c!["t"] is JsonValue v ? v.GetValue<double>() : double.NaN;
+            Assert.Equal((I(c, "sheet"), I(c, "x"), I(c, "y")), Spelarrad.TrickTile(Info(c["info"]), t));
+        }
+        foreach (var c in f["parse"]!.AsArray())
+        {
+            // Tal över en miljard tar appen inte hand om (servern skickar aldrig sådana): bara de andra fallen
+            var json = c!["json"]?.ToJsonString() ?? "null";
+            if (c["json"] is JsonObject o && o.Any(p => p.Value is JsonValue n && n.TryGetValue<double>(out var d) && Math.Abs(d) >= 1e9)) continue;
+            var got = Spelarrad.TrickFrom(json);
+            if (c["out"] is null) Assert.Null(got); else Assert.Equal(Info(c["out"]), got);
+        }
+    }
+
+    /// <summary>test/fixtures/trickplay.json i repot (tre mappar upp från den här filen)</summary>
+    static JsonObject TrickFixture([CallerFilePath] string here = "")
+    {
+        var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", ".."));
+        return JsonNode.Parse(File.ReadAllText(Path.Combine(root, "test", "fixtures", "trickplay.json")))!.AsObject();
     }
 }
