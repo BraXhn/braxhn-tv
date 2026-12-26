@@ -253,6 +253,11 @@ barnprofiler, aldrig på Apple TV och aldrig som en ruta. Sätt inte flaggan i e
 | Gratis Apple-ID | 0 kr | Appen fungerar i **7 dagar**, sedan installerar du om från Xcode. Max 3 egna appar per enhet. |
 | Apple Developer Program | 99 USD/år | Appen gäller i ett år. Du kan dela den via **TestFlight** med familj och vänner, upp till 100 interna testare. |
 
+**App Store och TestFlight:** se [APPSTORE.md](APPSTORE.md). Workflowet `apple-release.yml` signerar och laddar upp
+appen med en nyckel från App Store Connect. iPhone, iPad och Apple TV har samma app-id (`net.braxhn.tv`), så de blir
+en app i butiken. En Apple TV-app som installerats från Xcode med det gamla app-id:t (`net.braxhn.tv.appletv`) blir
+en ny app – ta bort den gamla.
+
 ## Top Shelf på Apple TV
 
 Top Shelf (raden högst upp när appen är markerad på hemskärmen) visar bara den fasta bilden i

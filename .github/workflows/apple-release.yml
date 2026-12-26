@@ -1,0 +1,119 @@
+name: Apple-app till TestFlight och App Store
+# Signerar iPhone/iPad- och Apple TV-appen och laddar upp dem till App Store Connect (TestFlight). Därifrån skickar
+# ägaren en version till Apples granskning i App Store Connect. Startas bara för hand, och bara från main.
+#
+# Kräver fyra hemligheter i repot (Settings → Secrets and variables → Actions), se apps/apple/APPSTORE.md:
+#   APPLE_TEAM_ID          Team-ID (10 tecken) från developer.apple.com → Membership
+#   APPSTORE_KEY_ID        Nyckelns id från App Store Connect → Användare och åtkomst → Integrationer
+#   APPSTORE_ISSUER_ID     Utfärdar-id från samma sida
+#   APPSTORE_KEY_P8        Innehållet i AuthKey_<id>.p8 (hela filen, med BEGIN/END-raderna)
+on:
+  workflow_dispatch:
+    inputs:
+      plattform:
+        description: 'Vilka appar som laddas upp'
+        type: choice
+        options: [båda, iOS, tvOS]
+        default: båda
+permissions:
+  contents: read
+concurrency:
+  group: apple-release
+  cancel-in-progress: false
+jobs:
+  upload:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scheme: BraXhnTV-iOS
+            dest: generic/platform=iOS
+            namn: iOS
+          - scheme: BraXhnTV-tvOS
+            dest: generic/platform=tvOS
+            namn: tvOS
+    steps:
+      - name: Hoppa över plattformar som inte valts
+        id: val
+        run: |
+          if [ "${{ inputs.plattform }}" = "båda" ] || [ "${{ inputs.plattform }}" = "${{ matrix.namn }}" ]; then echo "kor=1" >> "$GITHUB_OUTPUT"; else echo "kor=0" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.val.outputs.kor == '1'
+      - name: Kontrollera hemligheterna
+        if: steps.val.outputs.kor == '1'
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          saknas=""
+          [ -n "$TEAM" ] || saknas="$saknas APPLE_TEAM_ID"
+          [ -n "$KEY_ID" ] || saknas="$saknas APPSTORE_KEY_ID"
+          [ -n "$ISSUER" ] || saknas="$saknas APPSTORE_ISSUER_ID"
+          [ -n "$P8" ] || saknas="$saknas APPSTORE_KEY_P8"
+          if [ -n "$saknas" ]; then echo "::error::Lägg in hemligheterna i repots inställningar (se apps/apple/APPSTORE.md):$saknas"; exit 1; fi
+      - name: Stöd projektet-raden får inte finnas i App Store-bygget (Apples regel 3.2.1(vi))
+        if: steps.val.outputs.kor == '1'
+        run: |
+          if grep -nE '^[^#]*SWIFT_ACTIVE_COMPILATION_CONDITIONS:.*DONATION_LINK' apps/apple/project.yml; then
+            echo "::error::DONATION_LINK är påslagen i project.yml – ta bort raden innan appen laddas upp"; exit 1
+          fi
+      - run: brew install xcodegen
+        if: steps.val.outputs.kor == '1'
+      - name: Generera Xcode-projekt
+        if: steps.val.outputs.kor == '1'
+        working-directory: apps/apple
+        run: xcodegen generate
+      - name: Signera och ladda upp ${{ matrix.namn }}
+        if: steps.val.outputs.kor == '1'
+        working-directory: apps/apple
+        env:
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          # Version från servern (package.json), byggnummer som stiger vid varje körning
+          VERSION=$(node -p "require('../../package.json').version")
+          BUILD="${{ github.run_number }}.${{ github.run_attempt }}"
+          KEY="$RUNNER_TEMP/AuthKey_$KEY_ID.p8"
+          umask 077
+          printf '%s\n' "$P8" > "$KEY"
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+          echo "Version $VERSION, bygge $BUILD"
+          set +e
+          xcodebuild -project BraXhnTV.xcodeproj -scheme "${{ matrix.scheme }}" -destination "${{ matrix.dest }}" \
+            -configuration Release -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            "${AUTH[@]}" > archive.log 2>&1
+          code=$?
+          tail -30 archive.log
+          grep -E "error:" archive.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
+          [ $code -eq 0 ] || exit $code
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" > export.log 2>&1
+          code=$?
+          tail -30 export.log
+          grep -E "error:" export.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
+          [ $code -eq 0 ] || exit $code
+          echo "### ${{ matrix.namn }}: version $VERSION ($BUILD) uppladdad till App Store Connect" >> "$GITHUB_STEP_SUMMARY"
+          echo "Den syns i TestFlight när Apple behandlat den (oftast inom en kvart)." >> "$GITHUB_STEP_SUMMARY"
+      - name: Ta bort nyckeln
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8 "$RUNNER_TEMP/ExportOptions.plist"
