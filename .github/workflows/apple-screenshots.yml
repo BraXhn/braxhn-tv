@@ -1,0 +1,110 @@
+name: Apple-app – skärmbilder till App Store
+# Bara för hand: GitHub → Actions → "Apple-app – skärmbilder till App Store" → Run workflow (apps/apple/APPSTORE.md, steg 3).
+# Startar två demoservrar (svenska och engelska) med klipp ur Blender Foundations öppna filmer och musik
+# (Creative Commons, scripts/appstore-demo.mjs), loggar in i appen i simulatorn via den vanliga inloggningsskärmen
+# (UI-testerna i apps/apple/UITests) och sparar skärmbilderna för iPhone 6,9", iPad 13" och Apple TV som en zip.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  skarmbilder:
+    runs-on: macos-15
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Mappar
+        run: |
+          { echo "DEMO=$RUNNER_TEMP/demo"; echo "UT=$RUNNER_TEMP/skarmbilder"; echo "DD=$RUNNER_TEMP/dd"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: '22' }
+      - name: Installera xcodegen och ffmpeg
+        run: brew install xcodegen ffmpeg && ffmpeg -hide_banner -version | head -1 && xcodebuild -version
+      - name: Demoservrar med Blenders öppna filmer (svenska 8420, engelska 8421)
+        run: node scripts/appstore-demo.mjs --work "$DEMO"
+      - name: Generera Xcode-projekt
+        working-directory: apps/apple
+        run: xcodegen generate
+      - name: Bygg appen och UI-testerna för simulatorn
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          for s in Skarmbilder-iOS Skarmbilder-tvOS; do
+            case $s in *iOS) dest='generic/platform=iOS Simulator';; *) dest='generic/platform=tvOS Simulator';; esac
+            xcodebuild -project BraXhnTV.xcodeproj -scheme "$s" -destination "$dest" -derivedDataPath "$DD" build-for-testing > "$RUNNER_TEMP/bygg-$s.log" 2>&1 \
+              || { tail -60 "$RUNNER_TEMP/bygg-$s.log"; grep -E "error:" "$RUNNER_TEMP/bygg-$s.log" | sort -u | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+            tail -3 "$RUNNER_TEMP/bygg-$s.log"
+          done
+      - name: Ta skärmbilderna (iPhone 6,9", iPad 13", Apple TV; svenska och engelska)
+        working-directory: apps/apple
+        run: |
+          source "$DEMO/demo.env"
+          # Enhetstypen: första som finns i den här Xcode-versionen
+          typ() { for n in "$@"; do xcrun simctl list devicetypes | grep -F "$n (" | head -1 | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/' | grep . && return 0; done; return 1; }
+          fel=0
+          kor() { # mapp schema enhetstyp...
+            local mapp=$1 schema=$2; shift 2
+            local t; t=$(typ "$@") || { echo "::error::Ingen simulator för $mapp ($*)"; fel=1; return; }
+            local udid; udid=$(xcrun simctl create "Skarmbild-$mapp" "$t")
+            for lang in sv en; do
+              local url=$SV_URL; [ $lang = en ] && url=$EN_URL
+              local dir="$UT/$lang/$mapp"; mkdir -p "$dir"
+              xcrun simctl shutdown "$udid" 2>/dev/null || true
+              xcrun simctl erase "$udid"
+              xcrun simctl boot "$udid"
+              xcrun simctl bootstatus "$udid" -b > /dev/null
+              # Simulatorns språk och region, och en prydlig statusrad (iPhone/iPad)
+              xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array $lang
+              xcrun simctl spawn "$udid" defaults write -g AppleLocale $([ $lang = sv ] && echo sv_SE || echo en_US)
+              [ "$schema" = Skarmbilder-iOS ] && xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
+                --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
+              echo "::group::$mapp ($lang)"
+              TEST_RUNNER_DEMO_URL="$url" TEST_RUNNER_DEMO_USER="$DEMO_USER" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
+              TEST_RUNNER_DEMO_LANG=$lang TEST_RUNNER_SHOT_DIR="$dir" \
+                xcodebuild -project BraXhnTV.xcodeproj -scheme "$schema" -destination "id=$udid" -derivedDataPath "$DD" \
+                -resultBundlePath "$RUNNER_TEMP/resultat/$mapp-$lang.xcresult" test-without-building > "$RUNNER_TEMP/test-$mapp-$lang.log" 2>&1 || fel=1
+              grep -E "Skärmbild:|error:|XCTAssert|failed|passed" "$RUNNER_TEMP/test-$mapp-$lang.log" | grep -v "^$" | head -40
+              echo "::endgroup::"
+              ls -la "$dir"
+            done
+            xcrun simctl shutdown "$udid" 2>/dev/null || true
+            xcrun simctl delete "$udid" || true
+          }
+          kor iphone-6.9 Skarmbilder-iOS "iPhone 16 Pro Max" "iPhone 17 Pro Max" "iPhone 15 Pro Max"
+          kor ipad-13 Skarmbilder-iOS "iPad Pro 13-inch (M4)" "iPad Pro 13-inch (M5)" "iPad Pro (12.9-inch) (6th generation)"
+          kor appletv Skarmbilder-tvOS "Apple TV 4K (3rd generation) (at 1080p)" "Apple TV 4K (3rd generation)" "Apple TV"
+          # Apple TV i App Store: 1920×1080 (simulatorn kan ge 3840×2160)
+          for f in "$UT"/*/appletv/*.png; do [ -f "$f" ] && sips -z 1080 1920 "$f" > /dev/null; done
+          find "$UT" -name '*.png' | sort | while read -r f; do echo "$f $(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixel/{printf "%s ", $2}')"; done
+          [ -n "$(find "$UT" -name '*.png')" ] || { echo "::error::Inga skärmbilder"; exit 1; }
+          exit $fel
+      - name: Erkännande av innehållet
+        if: always()
+        run: |
+          mkdir -p "$UT"
+          cat > "$UT/ERKANNANDE.txt" <<'TXT'
+          Innehållet i skärmbilderna kommer från Blender Foundations öppna filmer och musik (download.blender.org):
+          Big Buck Bunny (2008), Elephants Dream (2006), Sintel (2010), Tears of Steel (2012), Caminandes: Gran Dillama (2013)
+          – (c) Blender Foundation | www.blender.org, Creative Commons Attribution (CC BY).
+          Musik: Elephants Dream – Jan Morgenstern (CC BY); Tears of Steel – (c) Joram Letwory, www.tearsofsteel.org (CC BY-ND 3.0).
+          TXT
+      - name: Stoppa demoservrarna
+        if: always()
+        run: if [ -f "$DEMO/pids" ]; then while read -r p; do kill "$p" 2>/dev/null || true; done < "$DEMO/pids"; fi
+      - name: Spara skärmbilderna
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: appstore-skarmbilder
+          path: ${{ runner.temp }}/skarmbilder
+          retention-days: 30
+      - name: Spara loggar (vid fel)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: skarmbilder-loggar
+          path: |
+            ${{ runner.temp }}/*.log
+            ${{ runner.temp }}/demo/*/server.log
+            ${{ runner.temp }}/resultat
+          retention-days: 7

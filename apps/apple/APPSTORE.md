@@ -53,8 +53,31 @@ App Store-appar (regel 3.2.1(vi)).
 | Åldersgräns | Svara på frågorna. Appen visar det som finns på användarens egen server, så svara ärligt om innehåll som kan förekomma; *Obegränsad webbåtkomst*: nej |
 | Exportregler | Besvaras redan i appen (`ITSAppUsesNonExemptEncryption = false`: bara Apples vanliga https) |
 | Pris | Gratis, alla länder (eller bara Sverige) |
-| Skärmbilder | iPhone 6,9", iPad 13" och Apple TV (1920×1080). Ta dem i simulatorn mot en server med fria filmer, till exempel Blenders öppna filmer |
+| Skärmbilder | iPhone 6,9", iPad 13" och Apple TV (1920×1080). Tas automatiskt, se *Skärmbilder* nedan |
 | Support-URL | <https://github.com/BraXhn/braxhn-tv/issues> |
+
+### Skärmbilder
+
+GitHub → *Actions* → **Apple-app – skärmbilder till App Store** → *Run workflow* (valfri gren). Flödet
+(`.github/workflows/apple-screenshots.yml`, ca 45 minuter) gör allt själv:
+
+1. Startar två demoservrar på Mac-maskinen, en med svenska och en med engelska texter (`scripts/appstore-demo.mjs`).
+   Biblioteket är korta klipp ur **Blender Foundations öppna filmer** – *Big Buck Bunny*, *Elephants Dream*, *Sintel*,
+   *Tears of Steel* och *Caminandes: Gran Dillama* – med titlar och beskrivningar i NFO-filer, affischer och
+   bakgrunder ur filmerna och musiken från *Elephants Dream* och *Tears of Steel*. Allt hämtas från
+   download.blender.org; inga TMDB-anrop och inga nycklar.
+2. Bygger appen för simulatorn och kör UI-testerna (`apps/apple/UITests`, målen `BraXhnTV-iOS-UITests` och
+   `BraXhnTV-tvOS-UITests`). Testet loggar in via appens vanliga inloggningsskärm – appen har inget särskilt läge
+   – och tar bilder av startsidan, en films sida, spelaren, biblioteket och musiken.
+3. Sparar bilderna som artifacten **appstore-skarmbilder** (zip) under körningen: `sv/` och `en/`, med en mapp per
+   enhet – `iphone-6.9` (iPhone 16 Pro Max), `ipad-13` (iPad Pro 13 tum) och `appletv` (1920×1080).
+
+Ladda upp bilderna under respektive språk i App Store Connect (*Svenska* och *English (U.S.)*). Titta igenom dem
+först: de ska bara visa det fria innehållet.
+
+**Erkännande** (finns också i `ERKANNANDE.txt` i zip-filen): filmerna © Blender Foundation | www.blender.org,
+Creative Commons Attribution (CC BY). Musik: *Elephants Dream* – Jan Morgenstern (CC BY); *Tears of Steel* –
+© Joram Letwory, www.tearsofsteel.org (CC BY-ND 3.0). Samma demobibliotek passar demoservern till granskningen nedan.
 
 ### Beskrivning (svenska)
 

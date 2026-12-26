@@ -58,3 +58,18 @@ test('släppflödet: bara för hand från main, låsta actions, nyckeln stannar 
   assert.match(release, /DONATION_LINK/);
   assert.match(release, /<string>app-store-connect<\/string>/);
 });
+
+test('skärmbilderna: bara för hand, låsta actions, inga hemligheter och appen utan bakdörr', () => {
+  const shots = read('.github', 'workflows', 'apple-screenshots.yml');
+  assert.match(shots, /^on:\n  workflow_dispatch:\n(?! )/m);
+  assert.doesNotMatch(shots, /^\s+(push|pull_request|pull_request_target|schedule|workflow_run):/m);
+  assert.match(shots, /permissions:\n  contents: read/);
+  for (const u of shots.matchAll(/uses: (\S+)/g)) assert.match(u[1], /@[0-9a-f]{40}$/, `${u[1]} ska vara låst på commit`);
+  assert.doesNotMatch(shots, /secrets\./);
+  // UI-testmålen finns, med egna scheman, och appen själv läser inga av testets uppgifter (inloggning via skärmen)
+  for (const t of ['BraXhnTV-iOS-UITests', 'BraXhnTV-tvOS-UITests']) assert.match(target(t), /type: bundle\.ui-testing/);
+  assert.match(project, /\nschemes:\n  Skarmbilder-iOS:/);
+  const app = fs.readdirSync(path.join(REPO, 'apps', 'apple', 'Shared')).filter(f => f.endsWith('.swift'))
+    .map(f => read('apps', 'apple', 'Shared', f)).join('\n');
+  assert.doesNotMatch(app, /DEMO_(URL|USER|PASSWORD)|SHOT_DIR|UITest/);
+});
