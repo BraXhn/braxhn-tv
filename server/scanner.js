@@ -10,6 +10,7 @@ import * as localMeta from './localmeta.js';
 import { AGE } from './nfo.js';
 import * as os from './opensubtitles.js';
 import * as backoff from './backoff.js';
+import * as autosubs from './autosubs.js';
 import * as people from './people.js';
 import { extraOf, isLegacy, syncExtras, syncThemes, THEME, pickYoutube } from './trailers.js';
 import { groupVersions, promoteVersions, moveImages, mergeInto, versionKey } from './versions.js';
@@ -1279,19 +1280,19 @@ export async function readChapters(file) {
   } catch { return []; }
 }
 
-// ---------- automatiska undertexter (OpenSubtitles) ----------
-const L3 = { sv: ['swe', 'sv'], en: ['eng', 'en'], no: ['nor', 'nob', 'no', 'nb'], da: ['dan', 'da'], fi: ['fin', 'fi'], de: ['ger', 'deu', 'de'], fr: ['fre', 'fra', 'fr'],
-  es: ['spa', 'es'], it: ['ita', 'it'], nl: ['dut', 'nld', 'nl'], pl: ['pol', 'pl'], pt: ['por', 'pt'], ja: ['jpn', 'ja'], ko: ['kor', 'ko'], zh: ['chi', 'zho', 'zh'], ar: ['ara', 'ar'] };
-export const langMatches = (code, want) => !!code && (L3[want] || [want]).includes(String(code).toLowerCase().split(/[-_]/)[0]);
-export const autoSubs = { downloaded: 0, last: null, error: null };
+// ---------- automatiska undertexter (OpenSubtitles, autosubs.js) ----------
+// Påslaget som standard när en OpenSubtitles-nyckel finns (autosubs.enabled). Exakt filhash-träff först, annars en
+// vanlig träff som synkas mot ljudet i bakgrunden (autosubs.fetchHit → kön i autosubs.js, en synk åt gången).
+export { langMatches } from './autosubs.js';
+export const autoSubs = autosubs.stats;
 async function autoSubtitles(lib, st = status) {
-  if (getSetting('sub_auto', '0') !== '1' || !os.enabled() || !hooks.subtitlesOf) return;
-  const langs = getSetting('sub_auto_langs', getSetting('sub_langs', 'sv,en')).split(',').map(s => s.trim()).filter(Boolean).slice(0, 4);
-  const onlyHash = getSetting('sub_auto_hash', '1') === '1';
+  if (!autosubs.enabled() || !hooks.subtitlesOf) return;
+  const langs = autosubs.scanLangs();
+  const exact = autosubs.exactOnly();
   const maxRun = Math.max(1, +getSetting('sub_auto_max', '10'));
   // Försök igen efter en vecka för titlar där inget hittades
   const todo = all(`SELECT * FROM items WHERE library_id=? AND kind IN('movie','episode') AND path IS NOT NULL AND sub_auto < ? ORDER BY added DESC LIMIT 200`, lib.id, now() - 7 * 86400);
-  if (!todo.length) return;
+  if (!todo.length || !langs.length) return;
   // OpenSubtitles har svarat 429 nyligen: inga anrop förrän pausen är slut (backoff.js loggar när den börjar och slutar)
   if (backoff.waitMs(os.SVC)) return;
   st.phase = 'Hämtar undertexter'; st.done = 0; st.total = todo.length;
@@ -1300,21 +1301,21 @@ async function autoSubtitles(lib, st = status) {
     st.done++;
     if (n >= maxRun) break;
     const have = hooks.subtitlesOf(it).filter(s => !s.forced && !s.bitmap);
-    const missing = langs.filter(l => !have.some(s => langMatches(s.lang, l)));
+    const missing = langs.filter(l => !have.some(s => autosubs.langMatches(s.lang, l)));
     if (missing.length) {
       try {
         const res = await os.search(it, missing);
         backoff.ok(os.SVC, { label: 'OpenSubtitles', tag: 'subs' });
         for (const l of missing) {
-          const best = res.find(r => langMatches(r.lang, l) && (r.hashMatch || !onlyHash) && !r.hi) || res.find(r => langMatches(r.lang, l) && (r.hashMatch || !onlyHash));
-          if (best && n < maxRun) { await os.download(it, best.fileId, l); n++; autoSubs.downloaded++; console.log(`[subs] ${it.title}: ${l}${best.hashMatch ? ' (exakt)' : ''}`); }
+          const best = autosubs.pickBest(res, l, { exact });
+          if (best && n < maxRun) { await autosubs.fetchHit(it, best, l, 'scan'); n++; }
         }
       } catch (e) {
         autoSubs.error = e.message;
         // För många anrop eller dygnskvoten slut (406): pausa tjänsten (exponentiellt, en loggrad) och flytta titeln
         // bakåt i kön till efter pausen – nästa skanning börjar inte med samma titel och samma 429
-        if (e.rateLimited || e.status === 406 || /quota|limit|allowed/i.test(e.message)) {
-          const ms = backoff.limited(os.SVC, { retryAfter: e.retryAfter, label: 'OpenSubtitles', tag: 'subs', why: e.message });
+        if (autosubs.isQuota(e)) {
+          const ms = autosubs.pause(e);
           run('UPDATE items SET sub_auto=? WHERE id=?', now() - 7 * 86400 + Math.ceil(ms / 1000), it.id);
           break;
         }

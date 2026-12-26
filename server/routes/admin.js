@@ -7,6 +7,7 @@ import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE, restoreFa
 import { send, readJson, readJsonLoose, str, strNum, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
 import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
+import * as autosubs from '../autosubs.js';
 import * as st from '../stream.js';
 import * as act from '../activity.js';
 import { reqLang, reasonsIn } from '../i18n.js';
@@ -197,8 +198,9 @@ route('GET', '/api/settings', admin, (c) => {
     hwaccel: st.hwMode, mediaRoot: MEDIA_ROOT, activeTranscodes: st.activeTranscodes().length, version: VERSION,
     osKeySet: !!(getSetting('os_key') || process.env.OPENSUBTITLES_API_KEY), osUser: getSetting('os_user'), osPassSet: !!getSetting('os_pass'),
     subLangs: getSetting('sub_langs', 'sv,en'),
-    subAuto: getSetting('sub_auto', '0') === '1', subAutoLangs: getSetting('sub_auto_langs', getSetting('sub_langs', 'sv,en')), subAutoHash: getSetting('sub_auto_hash', '1') === '1',
-    subAutoMax: +getSetting('sub_auto_max', '10'), subAutoStats: autoSubs,
+    // Automatiska undertexter (autosubs.js): på som standard när nyckeln finns; subAutoCounts = alla hämtade hittills
+    subAuto: getSetting('sub_auto', '1') !== '0', subAutoLangs: getSetting('sub_auto_langs', getSetting('sub_langs', 'sv,en')), subAutoHash: autosubs.exactOnly(),
+    subAutoMax: +getSetting('sub_auto_max', '10'), subAutoStats: autoSubs, subAutoCounts: autosubs.counts(),
     remoteQuality: getSetting('remote_quality', process.env.REMOTE_QUALITY || '1080'), publicUrl: getSetting('public_url', process.env.PUBLIC_URL || ''),
     // Hemma via den publika adressen (server/localaddr.js): egen hemadress och de adresser klienterna provar
     localUrl: getSetting('local_url', process.env.LOCAL_URL || ''), localAddrs: localaddr.addresses(),

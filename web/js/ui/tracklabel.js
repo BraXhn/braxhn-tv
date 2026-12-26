@@ -63,5 +63,8 @@ export function subLabel(s, loc = lang) {
     }
     body = parts.join(' · ');
   }
-  return body + suffix;
+  // Automatiskt hämtad från OpenSubtitles (server/autosubs.js): synkas just nu, eller gick inte att synka säkert
+  const f = s.fetched?.sync;
+  const note = f === 'unsure' || f === 'error' ? ' · ' + t('kanske inte synkad') : f === 'queued' || f === 'running' ? ' · ' + t('synkas …') : '';
+  return body + suffix + note;
 }

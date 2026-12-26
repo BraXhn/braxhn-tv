@@ -331,11 +331,12 @@ views.admin = async (sec) => {
     <div class="row"><div style="flex:1"><label for="osu">${t('Användarnamn (valfritt)')}</label><input id="osu" value="${esc(S.osUser || '')}" autocomplete="off"></div>
     <div style="flex:1"><label for="osp">${t('Lösenord')}</label><input id="osp" type="password" autocomplete="new-password" placeholder="${S.osPassSet ? t('•••••••• (sparat)') : ''}"></div></div>
     <label for="osl">${t('Språk att söka (kommaseparerade, t.ex. sv,en)')}</label><input id="osl" value="${esc(S.subLangs)}">
-    <label class="switch"><input type="checkbox" id="osa" ${S.subAuto ? 'checked' : ''}> ${t('Hämta undertexter automatiskt vid skanning när de saknas')}</label>
+    <label class="switch"><input type="checkbox" id="osa" ${S.subAuto ? 'checked' : ''}> ${t('Hämta och synka saknade undertexter automatiskt')}</label>
+    <p class="muted small" style="margin:4px 0 0">${S.osKeySet ? t('Saknas en undertext på språken nedan hämtas den när biblioteket skannas, och när någon börjar titta och har valt att se undertext. En exakt träff mot filen väljs först, annars den bästa träffen – den synkas då mot ljudet automatiskt.') : t('Lägg in en API-nyckel ovan, så hämtas saknade undertexter automatiskt.')}</p>
     <div class="row"><div style="flex:1"><label for="osal">${t('Språk att hämta automatiskt')}</label><input id="osal" value="${esc(S.subAutoLangs)}"></div>
     <div><label for="osam">${t('Max per skanning')}</label><input id="osam" type="number" min="1" max="100" value="${S.subAutoMax}" style="width:110px"></div></div>
-    <label class="switch"><input type="checkbox" id="osah" ${S.subAutoHash ? 'checked' : ''}> ${t('Bara exakta träffar (filhash) – rekommenderas, annars kan tiderna vara fel')}</label>
-    <p class="muted small" style="margin:4px 0 0">${t('Hämtade hittills: {downloaded}{v}. Gratiskonton får ett begränsat antal nedladdningar per dygn – resten hämtas vid nästa skanning.', { downloaded: S.subAutoStats.downloaded, v: S.subAutoStats.error ? t(' · senaste fel: ') + esc(S.subAutoStats.error) : '' })}</p>
+    <label class="switch"><input type="checkbox" id="osah" ${S.subAutoHash ? 'checked' : ''}> ${t('Bara exakta träffar (filhash) – annars hämtas bästa träffen och synkas mot ljudet')}</label>
+    <p class="muted small" style="margin:4px 0 0" id="osastat">${subAutoText(S)}</p>
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Ljudböcker')}</h3>
     <label class="switch"><input type="checkbox" id="bmeta" ${S.bookMeta ? 'checked' : ''}> ${t('Hämta beskrivning, omslag, serie och kapitel från nätet (Audible, Audnexus, Google Books, Open Library)')}</label>
     <label for="bmreg">${t('Audible-butik (region)')}</label><select id="bmreg">${(S.bookMetaRegions || ['us']).map(r => `<option value="${esc(r)}" ${r === S.bookMetaRegion ? 'selected' : ''}>${esc(r.toUpperCase())}</option>`).join('')}</select>
@@ -527,3 +528,13 @@ views.admin = async (sec) => {
   // (efter att route() skrollat till toppen)
   if (sec && /^[a-z]+$/.test(sec)) later(() => $('#adm-' + sec)?.scrollIntoView(), 50);
 };
+
+/** Automatiska undertexter: hur många som hämtats och synkats (server/autosubs.js counts) */
+function subAutoText(S) {
+  const c = S.subAutoCounts || { total: S.subAutoStats?.downloaded || 0 };
+  const parts = [t('{n} exakta', { n: c.exact || 0 }), t('{n} synkade', { n: c.synced || 0 })];
+  if (c.waiting) parts.push(t('{n} väntar på synk', { n: c.waiting }));
+  if (c.unsure || c.failed) parts.push(t('{n} kanske inte synkade', { n: (c.unsure || 0) + (c.failed || 0) }));
+  return t('Hämtade hittills: {total} ({parts}){v}. Gratiskonton får ett begränsat antal nedladdningar per dygn – resten hämtas senare.',
+    { total: c.total || 0, parts: parts.join(', '), v: S.subAutoStats?.error ? t(' · senaste fel: ') + esc(S.subAutoStats.error) : '' });
+}

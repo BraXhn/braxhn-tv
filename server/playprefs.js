@@ -176,6 +176,27 @@ export function pickSub(subs, audio, prefs, { pgs = false } = {}) {
   return full() || forced(); // always
 }
 
+/**
+ * Språket på en hel undertext som förvalet vill visa men som titeln saknar (null = inget saknas eller inget önskas).
+ * Bara lägena "När ljudet är ett annat språk" (foreign, och då bara när ljudet är på ett annat språk) och "Alltid".
+ * Tvingade undertexter räknas inte (de finns sällan att hämta); en PGS-bildundertext på språket räknas som att den finns.
+ * Servern hämtar då en från OpenSubtitles (autosubs.js request) – första språket i undertextlistan.
+ */
+export function missingSubLang(subs, audio, prefs) {
+  const p = prefs || DEFAULTS;
+  if (p.subMode !== 'always' && p.subMode !== 'foreign') return null;
+  const myLangs = [...new Set([...(p.subLangs || []), ...(p.audioLangs || []).filter(l => l !== ORIG)])];
+  const subLangs = p.subLangs?.length ? p.subLangs : myLangs;
+  if (!subLangs.length) return null;
+  if (p.subMode === 'foreign') {
+    const aLang = langKey(audio?.lang);
+    if (!aLang || myLangs.includes(aLang)) return null;
+  }
+  const have = (subs || []).filter(s => (!s.bitmap || s.pgs) && !s.forced && !s.comment && !COMMENT_SUB.test(s.label || ''));
+  if (subLangs.some(l => have.some(s => langKey(s.lang) === l))) return null;
+  return subLangs[0];
+}
+
 // ---------------- kvalitet ----------------
 const RANK = { orig: 99, '2160': 6, '1080': 5, '720': 4, '480': 3, '360': 2 };
 /** Den lägsta av två kvaliteter ('auto' = ingen egen gräns) */
