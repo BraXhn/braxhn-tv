@@ -1999,6 +1999,22 @@ function rmLater(dir) {
   try { fs.renameSync(dir, gone); } catch { return fs.rm(dir, { recursive: true, force: true }, () => {}); }
   fs.rm(gone, { recursive: true, force: true }, () => {});
 }
+/**
+ * Tar bort mappar som rmLater döpt om (*.gone-*) men inte hunnit radera – vid avstängningen: servern avslutas innan
+ * raderingen i bakgrunden är klar, och mapparna låg annars kvar på disken tills servern startade igen (då töms mappen,
+ * se början av filen). Högst budgetMs; ger antalet som inte hann tas bort.
+ */
+export function removeGone(budgetMs = 1500, dir = TRANSCODE) {
+  const end = Date.now() + budgetMs;
+  let names, left = 0;
+  try { names = fs.readdirSync(dir); } catch { return 0; }
+  for (const f of names) {
+    if (!/\.gone-[0-9a-f]+$/.test(f)) continue;
+    if (Date.now() > end) { left++; continue; }
+    try { fs.rmSync(path.join(dir, f), { recursive: true, force: true, maxRetries: 2 }); } catch { left++; }
+  }
+  return left;
+}
 // Städa: döda inaktiva ffmpeg efter 60 s, radera cache efter 15 min
 setInterval(() => {
   for (const [k, s] of sessions) {
