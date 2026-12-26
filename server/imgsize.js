@@ -42,12 +42,18 @@ function heifGrid(src) {
 }
 const DIR = path.join(CACHE, 'img');
 // Samtidiga skalningar: halva processorn, minst 2 och högst 4 (strömningen får aldrig svältas ut)
-const LIMIT = Math.min(4, Math.max(2, os.cpus().length >> 1)), MAX_WAITING = 300;
+// IMG_MAX_WAITING: kortare kö (tester)
+const LIMIT = Math.min(4, Math.max(2, os.cpus().length >> 1)), MAX_WAITING = Math.max(1, +process.env.IMG_MAX_WAITING || 300);
+// Varianter som inte fick plats i kön (en stor sida med hundratals nya affischer) görs efteråt, en åt gången när kön är
+// tom. Förut glömdes de bort: bara de första 300 blev klara, resten först när någon öppnade sidan igen – och då samma sak.
+const MAX_BACKLOG = 5000;
 // Så länge väntar en förfrågan på en ny variant innan originalet skickas i stället. Första besöket på en sida
 // med många nya affischer ska inte vänta på ffmpeg – varianten blir klar i bakgrunden och används nästa gång.
 const WAIT_MS = 300;
 /** Räknare (för tester och felsökning): antal skalningar som gjorts och som misslyckats */
 export const stats = { resized: 0, failed: 0 };
+/** Antal varianter som väntar på att göras senare (backlog) */
+export const backlogSize = () => backlog.size;
 
 /** ?w= till närmaste fasta bredd uppåt; ogiltigt, saknat eller större än största bredden → null (originalet) */
 export function snapWidth(v, sizes = SIZES) {
@@ -102,8 +108,33 @@ export function dropVariants(src) { fs.rm(path.join(DIR, keyOf(src)), { recursiv
 
 // Högst LIMIT ffmpeg åt gången; samma variant görs bara en gång även om många frågar samtidigt
 let active = 0;
-const waiting = [], inflight = new Map(), failedAt = new Map();
-const release = () => { const next = waiting.shift(); next ? next() : active--; };
+const waiting = [], inflight = new Map(), failedAt = new Map(), backlog = new Map();
+let backlogBusy = false;
+const release = () => {
+  const next = waiting.shift();
+  if (next) return next();
+  active--;
+  queueMicrotask(pumpBacklog);
+};
+/** Startar nästa variant ur backlog när kön är tom och en plats är ledig (högst en åt gången) */
+function pumpBacklog() {
+  while (!backlogBusy && !waiting.length && active < LIMIT && backlog.size) {
+    const [out, j] = backlog.entries().next().value;
+    backlog.delete(out);
+    if (inflight.has(out) || fs.existsSync(out)) continue;
+    try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { continue; }
+    backlogBusy = true;
+    const p = resize(j.src, out, j.w, j.stamp, j.orient, j.heif).finally(() => { inflight.delete(out); backlogBusy = false; pumpBacklog(); });
+    inflight.set(out, p);
+  }
+}
+/** Varianten görs senare (backlog); den äldsta släpps när listan är full */
+function later(out, job) {
+  backlog.delete(out);
+  if (backlog.size >= MAX_BACKLOG) backlog.delete(backlog.keys().next().value);
+  backlog.set(out, job);
+  pumpBacklog();
+}
 function resize(src, out, w, stamp, orient = 0, heif = false) {
   return new Promise((resolve) => {
     const run = async () => {
@@ -170,7 +201,8 @@ export async function sizedFile(src, wq, wait = WAIT_MS, { sizes = SIZES, orient
   if ((failedAt.get(out) || 0) > Date.now() - 3600e3) return late;
   const done = async (p) => { const f = await waitFor(p, src, wait); return f === src ? late : { file: f, temp: false }; };
   if (inflight.has(out)) return done(inflight.get(out));
-  if (waiting.length >= MAX_WAITING) return late;
+  if (waiting.length >= MAX_WAITING) { later(out, { src, w, stamp, orient, heif }); return late; }
+  backlog.delete(out); // efterfrågas igen: görs nu i stället
   try { fs.mkdirSync(path.dirname(out), { recursive: true }); } catch { return late; }
   const p = resize(src, out, w, stamp, orient, heif).finally(() => inflight.delete(out));
   inflight.set(out, p);
