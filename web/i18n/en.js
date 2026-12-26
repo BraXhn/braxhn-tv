@@ -5003,4 +5003,10 @@ self.BX_I18N = {
   "Hittade ingen undertext ({lang})": "No subtitles found ({lang})",
   "kanske inte synkad": "possibly not synced",
   "synkas …": "syncing …",
+  "Om BraXhn TV": "About BraXhn TV",
+  "Version {v}": "Version {v}",
+  "Titlar, beskrivningar, bilder och rollistor kommer från TMDB (The Movie Database).": "Titles, descriptions, images and cast lists come from TMDB (The Movie Database).",
+  "senast {date}: {renewed} förnyade, {purged} rensade": "last on {date}: {renewed} renewed, {purged} cleared",
+  "inget har behövt förnyas än": "nothing has needed renewing yet",
+  "Uppgifter från TMDB förnyas efter ungefär fem månader och rensas efter sex om de inte går att förnya – {what} (totalt {renewed} förnyade, {purged} rensade).": "Data from TMDB is renewed after about five months and cleared after six if it can't be renewed – {what} ({renewed} renewed, {purged} cleared in total).",
 };

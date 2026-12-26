@@ -295,7 +295,13 @@ has the tools:
 
 More in [PRIVACY.md](PRIVACY.md), which is also the privacy policy for the apps.
 
-*This product uses the TMDB API but is not endorsed or certified by TMDB.*
+### TMDB
+
+<a href="https://www.themoviedb.org/"><img src="web/vendor/tmdb.svg" alt="TMDB" height="14"></a>
+
+*This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.*
+
+Titles, descriptions, ratings, images and cast lists for movies and shows come from [TMDB](https://www.themoviedb.org/) (The Movie Database) once you have added a TMDB key. The logo and the sentence above are also shown in the web app (*My account → About BraXhn TV*) and in the iPhone, iPad and Apple TV app (*Settings → About BraXhn TV*). The server keeps nothing from TMDB for longer than six months: the data is renewed automatically after about five months, and whatever can't be renewed (for example because the key was removed) is cleared after six months. Your own data (watched, ratings, lists), NFO files and your own images are left alone. See [docs/funktioner.md](docs/funktioner.md#tmdb-uppgifter-förnyas-och-rensas) (Swedish).
 
 ## Backups
 

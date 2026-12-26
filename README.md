@@ -481,7 +481,13 @@ webbläsare kontaktar alltså aldrig TMDB, och Content-Security-Policy spärrar 
 
 Mer i [PRIVACY.md](PRIVACY.md), som också är integritetspolicyn för apparna.
 
-*Den här produkten använder TMDB:s API men är inte godkänd eller certifierad av TMDB.*
+### TMDB
+
+<a href="https://www.themoviedb.org/"><img src="web/vendor/tmdb.svg" alt="TMDB" height="14"></a>
+
+*This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.*
+
+Titlar, beskrivningar, betyg, bilder och rollistor för filmer och serier kommer från [TMDB](https://www.themoviedb.org/) (The Movie Database) när du har lagt in en TMDB-nyckel. Logotypen och meningen ovan visas också i webben (*Mitt konto → Om BraXhn TV*) och i iPhone-, iPad- och Apple TV-appen (*Inställningar → Om BraXhn TV*). Servern sparar inget från TMDB längre än sex månader: uppgifterna förnyas automatiskt efter ungefär fem månader, och det som inte går att förnya (t.ex. om nyckeln tagits bort) rensas efter sex månader. Dina egna uppgifter (sett, betyg, listor), NFO-filer och egna bilder rörs inte. Se [docs/funktioner.md](docs/funktioner.md#tmdb-uppgifter-förnyas-och-rensas).
 
 ## Säkerhetskopior och återställning
 

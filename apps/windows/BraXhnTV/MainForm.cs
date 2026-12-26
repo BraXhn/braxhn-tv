@@ -530,7 +530,9 @@ sealed partial class MainForm : Form
             Caption = AppInfo.Name,
             Heading = $"{AppInfo.Name} {AppInfo.Version}",
             Text = L.T("Windows-appen för BraXhn TV. Inställningar och inloggningar sparas i ", "The Windows app for BraXhn TV. Settings and sign-ins are stored in ")
-                   + AppSettings.Dir + (web?.CoreWebView2 != null ? "\n\nWebView2 " + web.CoreWebView2.Environment.BrowserVersionString : ""),
+                   + AppSettings.Dir + (web?.CoreWebView2 != null ? "\n\nWebView2 " + web.CoreWebView2.Environment.BrowserVersionString : "")
+                   // TMDB:s villkor: meningen på engelska, oöversatt (logotypen visas i webbens Mitt konto → Om BraXhn TV)
+                   + "\n\nThis application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.",
             Buttons = { check, TaskDialogButton.OK },
             DefaultButton = TaskDialogButton.OK,
         });

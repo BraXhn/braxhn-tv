@@ -66,6 +66,22 @@ function bindA11yPrefs() {
   for (const id of ['#a11ytext', '#a11ymotion', '#a11ycontrast']) $(id).onchange = save;
 }
 
+// Om BraXhn TV: version och erkännandet som TMDB:s villkor kräver (logotypen mindre än vår egen, meningen på engelska oförändrad)
+export const TMDB_NOTICE = 'This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.';
+export function aboutPanel() {
+  return `<div class="panel about" id="about"><h2>${t('Om BraXhn TV')}</h2>
+    <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap">
+      <img src="/brand/logo.svg" alt="BraXhn TV" style="height:40px;width:auto">
+      ${status.version ? `<span class="muted">${t('Version {v}', { v: esc(status.version) })}</span>` : ''}
+    </div>
+    <div class="row" style="align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap">
+      <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><img src="/vendor/tmdb.svg" alt="TMDB" style="height:14px;width:auto;display:block"></a>
+      <span class="small" lang="en">${TMDB_NOTICE}</span>
+    </div>
+    <p class="muted small" style="margin:6px 0 0">${t('Titlar, beskrivningar, bilder och rollistor kommer från TMDB (The Movie Database).')}</p>
+  </div>`;
+}
+
 views.account = async () => {
   const [tfa, sess, pks, TR] = await Promise.all([api('/me/2fa'), api('/me/sessions'), api('/me/passkeys'), api('/me/trakt')]);
   main.innerHTML = `
@@ -149,7 +165,8 @@ views.account = async () => {
     ${sess.map(s => `<tr><td>${esc(device(s.ua))}${s.current ? t(' <span class="ok-badge">Den här</span>') : ''}</td><td class="muted">${esc(s.ip || '–')}</td><td class="muted">${fmtDate(s.last_seen)}</td>
       <td class="r">${s.current ? '' : `<button class="ghost small" data-rev="${s.id}">${t('Logga ut')}</button>`}</td></tr>`).join('')}</table>
     <div class="row" style="margin-top:12px"><button class="ghost" id="revall">${t('Logga ut alla andra enheter')}</button></div>
-  </div>`;
+  </div>
+  ${aboutPanel()}`;
   $('#pw').onsubmit = async (e) => {
     e.preventDefault();
     try { await api('/me/password', { method: 'POST', body: { current: $('#c').value, password: $('#n1').value } }); toast(t('Lösenordet är bytt – andra enheter är utloggade')); route(); }

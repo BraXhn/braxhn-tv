@@ -406,3 +406,7 @@
 "%d foton" = "%d photos";
 "Inga foton har lagts in i biblioteket än." = "No photos have been added to the library yet.";
 "Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här." = "Albums are the folders in the photo library – put photos in subfolders and they are shown here.";
+"Om BraXhn TV" = "About BraXhn TV";
+"Version" = "Version";
+"Fri mediaserver utan prenumeration." = "A free media server without a subscription.";
+"Titlar, beskrivningar, bilder och rollistor kommer från TMDB (The Movie Database)." = "Titles, descriptions, images and cast lists come from TMDB (The Movie Database).";

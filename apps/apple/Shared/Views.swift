@@ -509,7 +509,11 @@ struct SettingsView: View {
                     Text("Allt som laddats ner från den här servern tas bort från enheten. Du kan ladda ner det igen när du loggat in.")
                 }
             }
-            Section { Text("BraXhn TV – fri mediaserver utan prenumeration").font(.footnote).foregroundStyle(.secondary) }
+            Section {
+                NavigationLink(destination: AboutView()) { Label("Om BraXhn TV", systemImage: "info.circle") }
+            } footer: {
+                Text("BraXhn TV – fri mediaserver utan prenumeration")
+            }
             #if DONATION_LINK && os(iOS)
             // Bara i egna byggen (Apples regel 3.2.1(vi) tillåter inte donationer i App Store-appar): flaggan
             // DONATION_LINK sätts inte som standard. Aldrig för barnprofiler, bara en diskret rad – ingen ruta.
@@ -519,6 +523,53 @@ struct SettingsView: View {
             #endif
         }
         .navigationTitle("Inställningar")
+    }
+}
+
+// MARK: - Om BraXhn TV
+
+/// Version och erkännandet som TMDB:s villkor kräver: TMDB:s logotyp (Brand.xcassets, oförändrad, mindre än appens namn)
+/// och meningen på engelska, oöversatt. På tvOS ryms allt utan att rulla och nås via raden i Inställningar.
+struct AboutView: View {
+    static let tmdbNotice = "This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB."
+    private var version: String {
+        let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–"
+        let b = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        return b.map { "\(v) (\($0))" } ?? v
+    }
+    private var logoHeight: CGFloat {
+        #if os(tvOS)
+        return 28
+        #else
+        return 16
+        #endif
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(verbatim: "BraXhn TV").font(.largeTitle.bold())
+                LabeledContent("Version", value: version)
+                Text("Fri mediaserver utan prenumeration.").foregroundStyle(.secondary)
+                Divider()
+                Image("TMDB")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: logoHeight)
+                    .accessibilityLabel(Text(verbatim: "TMDB"))
+                Text(verbatim: AboutView.tmdbNotice)
+                    .font(.footnote)
+                Text("Titlar, beskrivningar, bilder och rollistor kommer från TMDB (The Movie Database).")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            #if os(tvOS)
+            // Fjärrkontrollen behöver något att fokusera för att sidan ska kunna visas och lämnas med Menu-knappen
+            .focusable()
+            #endif
+        }
+        .navigationTitle("Om BraXhn TV")
     }
 }
 
