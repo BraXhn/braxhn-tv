@@ -32,8 +32,10 @@ export async function providersFor(kind, tmdbId, title) {
   let row = get('SELECT * FROM watch_cache WHERE kind=? AND tmdb_id=?', k, tmdbId);
   if (!row || now() - row.fetched > 86400) {
     let data = null;
-    try { data = (await tmdb(`/${k}/${tmdbId}/watch/providers`)).results || {}; } catch (e) { if (row) data = JSON.parse(row.data || '{}'); else throw e; }
-    run('INSERT OR REPLACE INTO watch_cache(kind,tmdb_id,data,fetched) VALUES(?,?,?,?)', k, tmdbId, JSON.stringify(data), now());
+    // Gick det inte att hämta visas de gamla uppgifterna, men tiden står kvar (rensas efter sex månader, tmdbstore.js)
+    let at = now();
+    try { data = (await tmdb(`/${k}/${tmdbId}/watch/providers`)).results || {}; } catch (e) { if (row) { data = JSON.parse(row.data || '{}'); at = row.fetched; } else throw e; }
+    run('INSERT OR REPLACE INTO watch_cache(kind,tmdb_id,data,fetched) VALUES(?,?,?,?)', k, tmdbId, JSON.stringify(data), at);
     row = { data: JSON.stringify(data) };
   }
   const r = (JSON.parse(row.data || '{}'))[region()] || {};

@@ -9,7 +9,7 @@ import * as colors from './imgcolor.js';
 import { tr } from './i18n.js';
 
 // Kolumner som beskriver filmen (inte filen) – flyttas till en ny huvudrad när huvudfilen försvinner
-const META_COLS = 'title, sort_title, year, overview, rating, tmdb_id, meta_done, poster, backdrop, genres, cert, age, collection_id, match_locked, added, credits_done, trailer_yt, tagline, locked, img_locked, logo';
+const META_COLS = 'title, sort_title, year, overview, rating, tmdb_id, meta_done, poster, backdrop, genres, cert, age, collection_id, match_locked, added, credits_done, trailer_yt, tagline, locked, img_locked, logo, tmdb_fetched';
 
 /** Grupperingsnyckel: samma titel och år i samma bibliotek. Filer utan årtal grupperas aldrig (för osäkert). */
 export function versionKey(parsed) {

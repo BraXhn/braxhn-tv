@@ -70,10 +70,10 @@ export async function refreshShow(s) {
       for (const e of eps) up(season, e);
     }
     for (const e of [d.last_episode_to_air, d.next_episode_to_air]) if (e?.season_number > 0 && Number.isInteger(e.episode_number)) up(e.season_number, e);
-    run(`INSERT INTO calendar_shows(show_id,tmdb_id,status,network,next_air,last_air,fetched,error) VALUES(?,?,?,?,?,?,?,NULL)
+    run(`INSERT INTO calendar_shows(show_id,tmdb_id,status,network,next_air,last_air,fetched,error,ok_at) VALUES(?,?,?,?,?,?,?,NULL,?)
       ON CONFLICT(show_id) DO UPDATE SET tmdb_id=excluded.tmdb_id, status=excluded.status, network=excluded.network,
-      next_air=excluded.next_air, last_air=excluded.last_air, fetched=excluded.fetched, error=NULL`,
-      s.id, s.tmdb_id, status, network, day(d.next_episode_to_air?.air_date), day(d.last_episode_to_air?.air_date), now());
+      next_air=excluded.next_air, last_air=excluded.last_air, fetched=excluded.fetched, error=NULL, ok_at=excluded.ok_at`,
+      s.id, s.tmdb_id, status, network, day(d.next_episode_to_air?.air_date), day(d.last_episode_to_air?.air_date), now(), now());
   });
   return { seasons: got.size };
 }

@@ -808,6 +808,9 @@ export function forgetFolder(lib, root, keep = []) {
 // TMDB_API_URL: annan adress till TMDB:s API (t.ex. en låtsasserver i testerna)
 const TMDB_API = (process.env.TMDB_API_URL || 'https://api.themoviedb.org/3').replace(/\/+$/, '');
 // TMDB_IMAGE_URL: annan adress till TMDB:s bilder (tester); bara den här värden används för bilder från TMDB
+// TMDB:s villkor: uppgifter och bilder från TMDB sparas högst sex månader. Efter TMDB_RENEW förnyas de (tmdbstore.js),
+// efter TMDB_PURGE rensas det som inte gått att förnya.
+export const TMDB_RENEW = 150 * 86400, TMDB_PURGE = 182 * 86400;
 export const TMDB_IMG = (process.env.TMDB_IMAGE_URL || 'https://image.tmdb.org/t/p').replace(/\/+$/, '');
 function tmdbKey() { return getSetting('tmdb_key') || process.env.TMDB_API_KEY || ''; }
 export async function tmdb(p, params = {}, attempt = 0) {
@@ -838,7 +841,9 @@ async function image(tmdbPath, size, id, type) {
   try {
     const r = await fetch(`${TMDB_IMG}/${size}${tmdbPath}`, { signal: AbortSignal.timeout(20000) });
     if (!r.ok) return 0;
-    fs.writeFileSync(/^\d+$/.test(String(id)) ? localMeta.imageFile(+id, type) : path.join(IMAGES, `${id}-${type}.jpg`), Buffer.from(await r.arrayBuffer()));
+    const file = /^\d+$/.test(String(id)) ? localMeta.imageFile(+id, type) : path.join(IMAGES, `${id}-${type}.jpg`);
+    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
+    dropVariants(file); // skalade kopior av den förra bilden (TMDB-bilder sparas högst sex månader, tmdbstore.js)
     if (/^\d+$/.test(String(id))) colors.forget(+id, [type]); // samlingar ('c12') har ingen färg
     return 1;
   } catch { return 0; }
@@ -864,13 +869,14 @@ function pickCert(list) {
 }
 async function saveCollection(c) {
   if (!c?.id) return null;
-  const ex = get('SELECT id FROM collections WHERE id=?', c.id);
-  if (!ex) {
+  const ex = get('SELECT id, fetched FROM collections WHERE id=?', c.id);
+  // Ny samling, eller hämtad för länge sedan (TMDB-uppgifter sparas högst sex månader, tmdbstore.js): hämta om
+  if (!ex || !(ex.fetched > now() - TMDB_RENEW)) {
     let overview = null;
     try { overview = (await tmdb(`/collection/${c.id}`)).overview || null; } catch {}
     const poster = await image(c.poster_path, 'w500', 'c' + c.id, 'poster');
     const backdrop = await image(c.backdrop_path, 'w1280', 'c' + c.id, 'backdrop');
-    run('INSERT OR REPLACE INTO collections(id,name,overview,poster,backdrop) VALUES(?,?,?,?,?)', c.id, c.name, overview, poster, backdrop);
+    run('INSERT OR REPLACE INTO collections(id,name,overview,poster,backdrop,fetched) VALUES(?,?,?,?,?,?)', c.id, c.name, overview, poster, backdrop, now());
   }
   return c.id;
 }
@@ -905,6 +911,20 @@ export async function tmdbSearch(kind, query, year) {
   return (s.results || []).slice(0, 12).map(r => ({ id: r.id, title: r.title || r.name, original: r.original_title || r.original_name,
     year: parseInt(r.release_date || r.first_air_date) || null, overview: (r.overview || '').slice(0, 300),
     poster: r.poster_path ? `https://image.tmdb.org/t/p/w154${r.poster_path}` : null }));
+}
+
+/** Titeln som filen eller mappen ger (utan TMDB): film = filnamnet, serie = mappens namn, avsnitt = titeln i filnamnet
+ *  eller "Avsnitt N". null när den inte går att ta fram. Används när TMDB:s uppgifter rensas (tmdbstore.js). */
+export function fileTitleOf(row) {
+  let title = null;
+  if (row.kind === 'show') title = row.src_name ? row.src_name.replace(/\s\((?:19|20)\d\d\)$/, '') : null;
+  else if (row.kind === 'movie') title = row.path ? parseMovie(row.path)?.title || null : null;
+  else if (row.kind === 'episode') {
+    const lib = row.path ? get('SELECT * FROM libraries WHERE id=?', row.library_id) : null;
+    const p = lib ? parseEpisode(relOf(rootsOf(lib), row.path)) : null;
+    title = p?.epTitle || (row.episode != null ? `Avsnitt ${row.episode}` : null);
+  }
+  return title ? { title, sort: sortTitle(title) } : null;
 }
 
 // Originaltiteln sparas bara när den skiljer sig från titeln (sökbar via items.skey2)
@@ -1020,7 +1040,7 @@ async function autoMatch(item, mq) {
  * itemmeta.js) skrivs aldrig över: utlösaren items_locked_upd i db.js lägger tillbaka dem efter varje UPDATE här, och
  * valda/uppladdade bilder (items.img_locked) räknas som lokala (hasLocal) så att image() inte hämtar TMDB:s.
  */
-export async function refreshItem(item, tmdbId = null) {
+export async function refreshItem(item, tmdbId = null, opts = {}) {
   // Låst matchning ("Fel titel?"): alltid den valda titeln, aldrig en ny sökning. Raden läses om: en skanning som pågick
   // när administratören valde titel har en gammal rad utan låset
   if (!tmdbId) {
@@ -1051,6 +1071,7 @@ export async function refreshItem(item, tmdbId = null) {
       JSON.stringify((d.genres || []).map(g => g.name)), cert, age, coll, originalOf(d.original_title, d.title || item.title), dateOf(d.release_date),
       String(d.tagline || '').trim().slice(0, 300) || null, logo, minutesOf(d.runtime), item.id);
     saveExtras(item, d);
+    run('UPDATE items SET tmdb_fetched=? WHERE id=?', now(), item.id);
     localMeta.reapplyNfo(item.id); // NFO:ns fält går före TMDB:s
     return true;
   }
@@ -1072,7 +1093,9 @@ export async function refreshItem(item, tmdbId = null) {
     saveExtras(item, d);
     localMeta.reapplyNfo(item.id);
     remapAbsolute(item, d.seasons || []);
-    await matchEpisodes(item, id, d.seasons || []);
+    await matchEpisodes(item, id, d.seasons || [], opts);
+    // Seriens TMDB-uppgifter är så gamla som den äldsta avsnittsbilden från TMDB (de hämtas inte om vid varje uppdatering)
+    run('UPDATE items SET tmdb_fetched=? WHERE id=?', Math.min(now(), oldestStill(item.id) ?? Infinity), item.id);
     return true;
   }
   return false;
@@ -1125,18 +1148,31 @@ function segmentName(e, name) {
   if (bs >= 0.5) return best;
   return parts['abc'.indexOf(e.segment)] || null;
 }
-async function matchEpisodes(item, id, tmdbSeasons) {
-  const local = all('SELECT id, season, episode, title, thumb, ep_guess, released, segment FROM items WHERE parent_id=?', item.id);
+/** Unix-sekunder för den äldsta avsnittsbilden från TMDB i serien (filens ändringstid), null när det inte finns någon */
+function oldestStill(showId) {
+  let min = null;
+  for (const e of all("SELECT id, local_img, img_locked FROM items WHERE parent_id=? AND thumb=1 AND thumb_tmdb=1", showId)) {
+    if (localMeta.hasLocal(e.id, 'thumb')) continue;
+    try { const t = Math.floor(fs.statSync(localMeta.imageFile(e.id, 'thumb')).mtimeMs / 1000); if (min == null || t < min) min = t; } catch {}
+  }
+  return min;
+}
+/** opts.renew: förnyelsen (tmdbstore.js) – alla avsnittsbilder från TMDB hämtas om, inte bara de som saknas */
+async function matchEpisodes(item, id, tmdbSeasons, { renew = false } = {}) {
+  const local = all('SELECT id, season, episode, title, thumb, thumb_tmdb, ep_guess, released, segment FROM items WHERE parent_id=?', item.id);
   const cache = new Map();
   const season = async (sn) => {
     if (!cache.has(sn)) { let sd = null; try { sd = await tmdb(`/tv/${id}/season/${sn}`); } catch {} cache.set(sn, sd?.episodes || []); }
     return cache.get(sn);
   };
   const apply = async (e, ep) => {
-    const still = e.thumb ? 0 : await image(ep.still_path, 'w300', e.id, 'thumb');
+    // En befintlig miniatyr behålls; vid förnyelsen hämtas TMDB:s bild om (inte en miniatyr ur filen, thumb_tmdb=0)
+    const still = e.thumb && (!renew || e.thumb_tmdb === 0) ? 0 : await image(ep.still_path, 'w300', e.id, 'thumb');
+    const fromTmdb = still && !localMeta.hasLocal(e.id, 'thumb') ? 1 : null;
     const name = placeholder(ep.name) ? null : (e.segment && segmentName(e, ep.name)) || ep.name;
-    run(`UPDATE items SET title=COALESCE(?,title),sort_title=COALESCE(?,sort_title),overview=?,rating=?,thumb=MAX(thumb,?),meta_done=1,tmdb_runtime=? WHERE id=?`,
-      name, name ? sortTitle(name) : null, ep.overview || null, ep.vote_average || null, still, minutesOf(ep.runtime), e.id);
+    run(`UPDATE items SET title=COALESCE(?,title),sort_title=COALESCE(?,sort_title),overview=?,rating=?,thumb=MAX(thumb,?),meta_done=1,tmdb_runtime=?,
+      thumb_tmdb=COALESCE(?,thumb_tmdb) WHERE id=?`,
+      name, name ? sortTitle(name) : null, ep.overview || null, ep.vote_average || null, still, minutesOf(ep.runtime), fromTmdb, e.id);
     localMeta.reapplyNfo(e.id);
   };
   const done = new Set();
@@ -1368,7 +1404,7 @@ export async function extractThumb(it) {
   try {
     await pexec('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file,pipe', '-ss', String(at), '-i', it.path,
       '-frames:v', '1', '-vf', 'scale=640:-2', '-q:v', '4', out], { timeout: 60000 });
-    if (fs.existsSync(out)) { run('UPDATE items SET thumb=1 WHERE id=?', it.id); colors.forget(it.id, ['thumb']); }
+    if (fs.existsSync(out)) { run('UPDATE items SET thumb=1, thumb_tmdb=0 WHERE id=?', it.id); dropVariants(out); colors.forget(it.id, ['thumb']); }
   } catch (e) { console.warn('[thumb]', it.path, e.message); }
 }
 
@@ -1380,7 +1416,7 @@ async function thumbnails(lib, st = status) {
   for (const sh of all(`SELECT id FROM items WHERE library_id=? AND kind='show' AND poster=0 AND thumb=0`, lib.id)) {
     const ep = get(`SELECT id FROM items WHERE parent_id=? AND thumb=1 ORDER BY season, episode LIMIT 1`, sh.id);
     if (!ep) continue;
-    try { fs.copyFileSync(path.join(IMAGES, `${ep.id}-thumb.jpg`), path.join(IMAGES, `${sh.id}-thumb.jpg`)); run('UPDATE items SET thumb=1 WHERE id=?', sh.id); colors.forget(sh.id, ['thumb']); } catch {}
+    try { fs.copyFileSync(path.join(IMAGES, `${ep.id}-thumb.jpg`), path.join(IMAGES, `${sh.id}-thumb.jpg`)); run('UPDATE items SET thumb=1, thumb_tmdb=(SELECT thumb_tmdb FROM items WHERE id=?) WHERE id=?', ep.id, sh.id); colors.forget(sh.id, ['thumb']); } catch {}
   }
 }
 

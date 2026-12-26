@@ -717,6 +717,24 @@ addCol('items', 'tmdb_runtime', 'INTEGER');
 // när administratören väljer det (Hälsokontroll). NULL = filen finns. Delindex: bara de saknade (räkning, rensning).
 addCol('items', 'missing_since', 'INTEGER');
 db.exec('CREATE INDEX IF NOT EXISTS items_missing ON items(library_id, missing_since) WHERE missing_since IS NOT NULL');
+// TMDB:s villkor: uppgifter och bilder från TMDB sparas högst sex månader (server/tmdbstore.js förnyar och rensar).
+//   items.tmdb_fetched        när titelns TMDB-uppgifter hämtades (Unix-sekunder; för en serie den äldsta avsnittsbilden
+//                             från TMDB). NULL = inget från TMDB. Avsnitten följer sin serie.
+//   items.thumb_tmdb          1 = miniatyren är TMDB:s bild, 0 = egen (ur filen), NULL = okänt (äldre rader)
+//   collections.fetched       när samlingen hämtades från TMDB
+//   calendar_shows.ok_at      när sändningsdatumen senast hämtades utan fel (fetched ändras även vid fel)
+// Befintliga rader räknas som hämtade när kolumnen läggs till, så att inget rensas direkt efter uppgraderingen.
+{
+  const t0 = Math.floor(Date.now() / 1000);
+  if (!cols('items').has('tmdb_fetched')) {
+    addCol('items', 'tmdb_fetched', 'INTEGER');
+    db.prepare("UPDATE items SET tmdb_fetched=? WHERE kind IN ('movie','show') AND tmdb_id IS NOT NULL AND meta_done=1").run(t0);
+  }
+  addCol('items', 'thumb_tmdb', 'INTEGER');
+  if (!cols('collections').has('fetched')) { addCol('collections', 'fetched', 'INTEGER'); db.prepare('UPDATE collections SET fetched=?').run(t0); }
+  if (!cols('calendar_shows').has('ok_at')) { addCol('calendar_shows', 'ok_at', 'INTEGER'); db.exec('UPDATE calendar_shows SET ok_at=fetched WHERE error IS NULL AND fetched > 0'); }
+  db.exec("CREATE INDEX IF NOT EXISTS items_tmdb_fetched ON items(tmdb_fetched) WHERE tmdb_fetched IS NOT NULL AND kind IN ('movie','show')");
+}
 /** Villkoret "filen finns" för titeln i (ageFilter i http/context.js lägger till det i alla listfrågor) */
 export const NOT_MISSING = ' AND i.missing_since IS NULL';
 {

@@ -39,6 +39,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { configuredDonateUrl, donateShown } from '../project.js';
 import * as privacy from '../privacy.js';
+import * as tmdbstore from '../tmdbstore.js';
 import * as localaddr from '../localaddr.js';
 import * as homewan from '../homewan.js';
 import { paired as relayPaired } from '../relay.js';
@@ -194,6 +195,8 @@ route('GET', '/api/settings', admin, (c) => {
   const k = getSetting('tmdb_key') || '';
   send(c.res, 200, {
     tmdbKeySet: !!(k || process.env.TMDB_API_KEY), tmdbFromEnv: !k && !!process.env.TMDB_API_KEY,
+    // TMDB-uppgifter förnyas och rensas efter sex månader (tmdbstore.js): senaste omgången och summan hittills
+    tmdbUpkeep: tmdbstore.lastRun(),
     language: getSetting('language', 'sv-SE'), scanInterval: +getSetting('scan_interval', process.env.SCAN_INTERVAL || '60'),
     hwaccel: st.hwMode, mediaRoot: MEDIA_ROOT, activeTranscodes: st.activeTranscodes().length, version: VERSION,
     osKeySet: !!(getSetting('os_key') || process.env.OPENSUBTITLES_API_KEY), osUser: getSetting('os_user'), osPassSet: !!getSetting('os_pass'),

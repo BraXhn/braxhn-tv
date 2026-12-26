@@ -13,6 +13,12 @@ CREATE TABLE IF NOT EXISTS item_people(item_id INTEGER NOT NULL REFERENCES items
   PRIMARY KEY(item_id, role, person_id));
 CREATE INDEX IF NOT EXISTS item_people_person ON item_people(person_id);`);
 searchKeys('people', ['name']);
+// people.fetched: när personen senast kom med i en rollista från TMDB (TMDB-uppgifter sparas högst sex månader,
+// tmdbstore.js rensar de som inte förnyats). Befintliga personer räknas som hämtade när kolumnen läggs till.
+if (!db.prepare('PRAGMA table_info(people)').all().some(c => c.name === 'fetched')) {
+  db.exec('ALTER TABLE people ADD COLUMN fetched INTEGER');
+  db.prepare('UPDATE people SET fetched=?').run(now());
+}
 
 export const MAX_CAST = 20;
 const BIO_TTL = 30 * 86400;
@@ -44,8 +50,8 @@ export function saveCredits(itemId, list) {
   tx(() => {
     run('DELETE FROM item_people WHERE item_id=?', itemId);
     for (const p of list) {
-      run(`INSERT INTO people(id,name,profile_path) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,
-        profile_path=COALESCE(excluded.profile_path, profile_path)`, p.id, p.name, p.profile_path ?? null);
+      run(`INSERT INTO people(id,name,profile_path,fetched) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,
+        profile_path=COALESCE(excluded.profile_path, profile_path), fetched=excluded.fetched`, p.id, p.name, p.profile_path ?? null, now());
       run('INSERT OR IGNORE INTO item_people(item_id,person_id,role,character,ord) VALUES(?,?,?,?,?)', itemId, p.id, p.role, p.character ?? null, p.ord ?? 0);
     }
     run('UPDATE items SET credits_done=1 WHERE id=?', itemId);

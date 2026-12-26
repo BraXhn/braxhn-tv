@@ -23,6 +23,15 @@ import { renderFamilyAdmin } from '../familyprefs.js';
  * Ändra ett bibliotek: namn, mappar (lägg till/ta bort), NFO och hemvideor. En borttagen mapp tar bort titlarna i den ur
  * biblioteket när man sparar (filerna på disken rörs inte); en mapp som bara saknas tillfälligt rör skanningen aldrig.
  */
+// TMDB-uppgifter sparas högst sex månader (server/tmdbstore.js): diskret rad under nyckeln om senaste förnyelsen
+function tmdbUpkeepLine(u) {
+  if (!u?.at) return '';
+  const l = u.last, tot = u.total || {};
+  const what = l ? t('senast {date}: {renewed} förnyade, {purged} rensade', { date: fmtDate(l.at), renewed: l.renewed || 0, purged: l.purged || 0 }) : t('inget har behövt förnyas än');
+  return `<p class="muted small" style="margin:4px 0 0" id="tmdb-upkeep">${t('Uppgifter från TMDB förnyas efter ungefär fem månader och rensas efter sex om de inte går att förnya – {what} (totalt {renewed} förnyade, {purged} rensade).',
+    { what, renewed: tot.renewed || 0, purged: tot.purged || 0 })}</p>`;
+}
+
 function editLibrary(l, mediaRoot) {
   if (!l) return;
   const orig = [...(l.paths || [l.path])];
@@ -322,6 +331,7 @@ views.admin = async (sec) => {
   <div class="panel"><h2>${t('Inställningar')}</h2><form id="settings">
     <label for="tk">${t('TMDB API-nyckel (gratis på themoviedb.org – ger affischer, beskrivningar och betyg)')}</label>
     <input id="tk" type="password" placeholder="${S.tmdbKeySet ? (S.tmdbFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad – lämna tomt för att behålla)')) : t('Ingen nyckel – endast filnamn och miniatyrer används')}">
+    ${tmdbUpkeepLine(S.tmdbUpkeep)}
     <div class="row"><div style="flex:1"><label for="lang">${t('Språk för metadata')}</label><select id="lang">
       ${[['sv-SE', t('Svenska')], ['en-US', t('Engelska')], ['nb-NO', t('Norska')], ['da-DK', t('Danska')], ['fi-FI', t('Finska')], ['de-DE', t('Tyska')]].map(([v, n]) => `<option value="${v}" ${S.language === v ? 'selected' : ''}>${n}</option>`).join('')}
     </select></div><div style="flex:1"><label for="si">${t('Automatisk skanning (minuter, 0 = av)')}</label><input id="si" type="number" min="0" max="10080" value="${S.scanInterval}"></div></div>
