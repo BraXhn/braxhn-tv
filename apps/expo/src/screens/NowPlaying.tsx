@@ -1,13 +1,13 @@
 // Helskärmsspelaren: stort omslag, tidslinje att dra i, reglagen och kön (musik) eller kapitel och hastighet (tal).
 // Musik har också låttexten (LyricsView): synkad text följer låten och markerar raden som sjungs, som webben.
-// Månen överst: sovtimern (music.ts setAudioSleep), som webbens ljudspelare.
+// Månen överst: sovtimern (music.ts setAudioSleep), som webbens ljudspelare. Hjärtat vid låtens namn: favorit.
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import { api, fmtTime } from '../api';
-import { type Track, bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, episodeImageUrl, prev, removeAt, seek, setAudioSleep, setRate, shuffleRest, toggle, toggleRepeat, useAudioSleep, useNowPlaying } from '../music';
+import { type Track, bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, episodeImageUrl, prev, removeAt, seek, setAudioSleep, setFavorite, setRate, shuffleRest, toggle, toggleRepeat, useAudioSleep, useNowPlaying } from '../music';
 import { SLEEP_MINUTES } from '../sleepcore';
 import { albumCover, Cover, Sheet } from '../components/audio';
 import type { Props } from '../nav';
@@ -24,6 +24,7 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
   const [rateMenu, setRateMenu] = useState(false);
   const [sleepMenu, setSleepMenu] = useState(false);
   const sl = useAudioSleep();
+  const [favNote, setFavNote] = useState('');
   if (!np.mode) {
     return (
       <View style={[ns.root, { paddingTop: insets.top + 8 }]}>
@@ -92,8 +93,17 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
       )}
 
       <View style={ns.info}>
-        <Text style={ns.title} numberOfLines={2} testID="np-title">{title}</Text>
+        <View style={ns.titleRow}>
+          <Text style={[ns.title, { flex: 1 }]} numberOfLines={2} testID="np-title">{title}</Text>
+          {music && cur ? (
+            <Pressable onPress={() => { setFavNote(''); setFavorite(cur.id, !cur.favorite).catch((e: any) => setFavNote(e?.message || t('Favoriten gick inte att spara – kontrollera nätet och försök igen.'))); }}
+              style={ns.iconBtn} accessibilityRole="button" accessibilityLabel={t('Favorit: {title}', { title: cur.title })} accessibilityState={{ selected: !!cur.favorite }} testID="np-fav">
+              <Ionicons name={cur.favorite ? 'heart' : 'heart-outline'} size={26} color={cur.favorite ? C.accent : C.dim} />
+            </Pressable>
+          ) : null}
+        </View>
         <Text style={[ns.sub, (np.error || np.stopped) ? { color: C.err } : null]} numberOfLines={2}>{np.stopped || np.error || sub}</Text>
+        {favNote ? <Text style={[ns.sleepLine, { color: C.err }]} numberOfLines={2}>{favNote}</Text> : null}
         {sleepLine ? <Text style={ns.sleepLine} numberOfLines={1} testID="np-sleep-line">{sleepLine}</Text> : null}
       </View>
 
@@ -243,6 +253,7 @@ const ns = StyleSheet.create({
   qS: { color: C.dim, fontSize: 12.5, marginTop: 1 },
   info: { marginTop: 8 },
   title: { color: C.text, fontSize: 21, fontWeight: '800' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sub: { color: C.dim, fontSize: 15, marginTop: 4 },
   scrub: { marginTop: 14 },
   track: { height: 28, justifyContent: 'center' },

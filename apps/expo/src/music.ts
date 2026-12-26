@@ -425,6 +425,17 @@ export function prev() {
   Q.touched = true;
   if (S.pos > 3 || S.idx === 0) seek(0); else loadTrack(S.idx - 1);
 }
+/**
+ * Hjärtat (favorit) för en låt: ändras direkt i kön och sparas på servern (POST /api/music/tracks/:id/favorite), som
+ * webbens hjärta. Går det inte att spara blir det som förut igen och felet kastas.
+ */
+export async function setFavorite(id: number, on: boolean) {
+  const mark = (v: boolean | undefined) => { if (S.queue.some((x) => x.id === id)) set({ queue: S.queue.map((x) => (x.id === id ? { ...x, favorite: v } : x)) }); };
+  const was = S.queue.find((x) => x.id === id)?.favorite;
+  mark(on);
+  try { await api(`/api/music/tracks/${id}/favorite`, { method: 'POST', body: { on } }); }
+  catch (e) { mark(was); throw e; }
+}
 export function toggleRepeat() { if (S.mode === 'music') { set({ repeat: !S.repeat }); Q.touched = true; queueSoon(); fillAhead(); } }
 /** Blanda resten av kön (låten som spelas ligger kvar) */
 export function shuffleRest() {
