@@ -23,7 +23,9 @@ concurrency:
 jobs:
   upload:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-15
+    # Apple kräver byggen med Xcode 27 (iOS/tvOS 27 SDK) från april 2027. GitHub har Xcode 27 på en egen avbild,
+    # xcode-27 (macOS 27); macos-26 har bara Xcode 26.
+    runs-on: xcode-27
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +63,15 @@ jobs:
           if grep -nE '^[^#]*SWIFT_ACTIVE_COMPILATION_CONDITIONS:.*DONATION_LINK' apps/apple/project.yml; then
             echo "::error::DONATION_LINK är påslagen i project.yml – ta bort raden innan appen laddas upp"; exit 1
           fi
+      - name: Välj senaste färdiga Xcode (27 eller senare)
+        if: steps.val.outputs.kor == '1'
+        run: |
+          set -euo pipefail
+          # Bara färdiga versioner: inga beta- eller RC-versioner (Apple tar inte emot byggen från dem)
+          xc=$(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1 || true)
+          [ -n "$xc" ] || { echo "::error::Ingen färdig Xcode 27 eller senare på byggmaskinen – byt runs-on till en nyare avbild"; exit 1; }
+          sudo xcode-select -s "$xc"
+          xcodebuild -version
       - run: brew install xcodegen
         if: steps.val.outputs.kor == '1'
       - name: Generera Xcode-projekt
@@ -98,14 +109,26 @@ jobs:
           EOF
           echo "Version $VERSION, bygge $BUILD"
           set +e
+          # Arkivet byggs osignerat: automatisk signering vid arkivering kräver en utvecklingsprofil, och den kräver
+          # en registrerad enhet. Exporten nedan signerar i stället med Apples molnhanterade distributionscertifikat
+          # och skapar App Store-profilen själv, och den behöver inga enheter.
           xcodebuild -project BraXhnTV.xcodeproj -scheme "${{ matrix.scheme }}" -destination "${{ matrix.dest }}" \
             -configuration Release -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-            "${AUTH[@]}" > archive.log 2>&1
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            > archive.log 2>&1
           code=$?
           tail -30 archive.log
           grep -E "error:" archive.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
           [ $code -eq 0 ] || exit $code
+          # Kontrollera versionen i arkivets Info.plist, så att App Store Connect inte får 1.0 (1) eller en dubblett
+          APP=$(ls -d "$RUNNER_TEMP/app.xcarchive/Products/Applications/"*.app | head -1)
+          V=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          B=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          echo "Arkivet: version $V, bygge $B"
+          if [ "$V" != "$VERSION" ] || [ "$B" != "$BUILD" ]; then
+            echo "::error::Arkivet har version $V ($B), väntat $VERSION ($BUILD) – kontrollera CFBundleShortVersionString/CFBundleVersion i apps/apple/project.yml"
+            exit 1
+          fi
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" > export.log 2>&1
           code=$?

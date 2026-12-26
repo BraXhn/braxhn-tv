@@ -1,0 +1,30 @@
+{
+  "bundleId": "net.braxhn.tv",
+  "platforms": ["IOS", "TV_OS"],
+  "copyright": "2026 BraXhn",
+  "primaryCategory": "ENTERTAINMENT",
+  "secondaryCategory": "PHOTO_AND_VIDEO",
+  "primaryLocale": "sv",
+  "localizations": {
+    "sv": {
+      "name": "BraXhn TV",
+      "subtitle": "Film och musik från din server",
+      "promotionalText": "Din egen streamingtjänst utan prenumeration: filmer, serier, musik, ljudböcker och poddar från servern hemma, på iPhone, iPad och Apple TV.",
+      "description": "BraXhn TV spelar filmer, serier, musik, ljudböcker, poddar och foton från din egen BraXhn TV-server – hemma och på resan. Appen innehåller inget eget innehåll: du ansluter till en server som du eller din familj driver.\n\n• Filmer och serier med undertexter, Fortsätt titta och nästa avsnitt\n• Musik med låttexter, spellistor och nedladdning för bilen och flyget\n• Ljudböcker och poddar som minns var du var\n• Barnprofiler med åldersgräns och skärmtid\n• Hemma spelas filerna orörda i full kvalitet; ute anpassas kvaliteten efter nätet\n• Ingen reklam, ingen spårning",
+      "keywords": "mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,streaming,undertexter,barnprofil,nas",
+      "supportUrl": "https://github.com/BraXhn/braxhn-tv/issues",
+      "marketingUrl": "https://github.com/BraXhn/braxhn-tv",
+      "privacyPolicyUrl": "https://github.com/BraXhn/braxhn-tv/blob/main/docs/integritet-appar.md"
+    },
+    "en-US": {
+      "name": "BraXhn TV",
+      "subtitle": "Media from your own server",
+      "promotionalText": "Your own streaming service without a subscription: movies, shows, music, audiobooks and podcasts from your server at home, on iPhone, iPad and Apple TV.",
+      "description": "BraXhn TV plays movies, shows, music, audiobooks, podcasts and photos from your own BraXhn TV server – at home and on the go. The app contains no content of its own: you connect to a server that you or your family run.\n\n• Movies and shows with subtitles, Continue watching and next episode\n• Music with lyrics, playlists and downloads for the car and the plane\n• Audiobooks and podcasts that remember where you were\n• Child profiles with age limits and screen time\n• At home files play untouched in full quality; away the quality adapts to the network\n• No ads, no tracking",
+      "keywords": "media server,movies,tv shows,music,audiobooks,podcasts,home theater,streaming,self-hosted,lyrics",
+      "supportUrl": "https://github.com/BraXhn/braxhn-tv/issues",
+      "marketingUrl": "https://github.com/BraXhn/braxhn-tv",
+      "privacyPolicyUrl": "https://github.com/BraXhn/braxhn-tv/blob/main/docs/integritet-appar.md"
+    }
+  }
+}

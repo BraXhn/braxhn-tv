@@ -37,18 +37,39 @@ stiger vid varje körning, och laddar upp. Efter en kvart syns bygget under *Tes
 
 - **TestFlight för familjen:** *TestFlight* → *Interna testare* → lägg till upp till 100 personer med Apple-id i ditt
   team, eller *Externa testare* med en offentlig länk (första bygget granskas kort av Apple).
-- **Till App Store:** fliken för iOS (och tvOS) → *+ Version* → välj bygget → fyll i det nedan → *Skicka för
-  granskning*.
+- **Till App Store:** fyll i App Store-sidan med flödet nedan (avsnitt 3), sedan i App Store Connect: fliken för iOS
+  (och tvOS) → välj bygget → fyll i det som flödet inte gör → *Skicka för granskning*. Det sista gör bara du.
 
 Flödet stoppar om raden *Stöd projektet* (`DONATION_LINK`) är påslagen i `project.yml` – donationer är inte tillåtna i
 App Store-appar (regel 3.2.1(vi)).
 
 ## 3. Det som fylls i i App Store Connect
 
+### Fyll i App Store-sidan (flödet)
+
+Texterna, nyckelorden, kategorin och länkarna står i `apps/apple/appstore/metadata.json` (svenska och engelska) och
+fylls i av flödet `.github/workflows/appstore-metadata.yml`. Ändra dem där; texterna nedan ska vara desamma (ett test
+jämför dem).
+
+1. GitHub → *Actions* → **App Store-sidan (texter, nyckelord och kategori)** → *Run workflow* från `main` med
+   *Torrkörning*: **ja**. Läs loggen: den visar vad som skulle ändras och ändrar ingenting.
+2. Ser det rätt ut: kör igen med *Torrkörning*: **nej**.
+
+Flödet skapar versionen (numret från `package.json`) för iPhone/iPad och Apple TV om den saknas, eller byter numret på
+versionen som går att redigera, och fyller i namn, undertitel, integritets-URL, kategori (Underhållning, sekundär Foto
+och video), beskrivning, nyckelord, kampanjtext, support- och marknadsförings-URL och copyright på båda språken. Det
+skickar **aldrig** något till granskning och rör inte pris, tillgänglighet, åldersgräns, appintegritet eller
+granskningsinformationen – de fyller du i själv i App Store Connect. Skärmbilder kan skriptet ladda upp från en mapp
+(`node apps/apple/appstore/metadata.mjs --skarmbilder=<mapp>`, undermappar `<språk>/<enhetstyp>`, t.ex.
+`sv/APP_IPHONE_67`, `sv/APP_IPAD_PRO_3GEN_129`, `sv/APP_APPLE_TV`). I flödet: fyll i *skarmbilder_kor* med id:t för en
+lyckad körning av skärmbildsflödet nedan (siffrorna i körningens adress); tomt rör inte skärmbilderna.
+
+### Resten, för hand
+
 | Fält | Vad |
 |---|---|
 | Integritetspolicy (URL) | <https://github.com/BraXhn/braxhn-tv/blob/main/docs/integritet-appar.md> |
-| Appintegritet | *Data samlas inte in* (appen pratar bara med användarens egen server; inget skickas till oss) |
+| Appintegritet | *Kundsupport*, *Produktinteraktion* och *Annan diagnostikdata*: inte kopplat till identitet, ingen spårning, syfte *Appfunktionalitet* (samma som `PrivacyInfo.xcprivacy`) |
 | Kategori | Underhållning (sekundär: Foto och video) |
 | Åldersgräns | Svara på frågorna. Appen visar det som finns på användarens egen server, så svara ärligt om innehåll som kan förekomma; *Obegränsad webbåtkomst*: nej |
 | Exportregler | Besvaras redan i appen (`ITSAppUsesNonExemptEncryption = false`: bara Apples vanliga https) |
@@ -59,7 +80,8 @@ App Store-appar (regel 3.2.1(vi)).
 ### Skärmbilder
 
 GitHub → *Actions* → **Apple-app – skärmbilder till App Store** → *Run workflow* (valfri gren). Flödet
-(`.github/workflows/apple-screenshots.yml`, ca 45 minuter) gör allt själv:
+(`.github/workflows/apple-screenshots.yml`, ca 45 minuter; välj byggmaskinen *xcode-27* för samma Xcode som
+släppflödet) gör allt själv:
 
 1. Startar två demoservrar på Mac-maskinen, en med svenska och en med engelska texter (`scripts/appstore-demo.mjs`).
    Biblioteket är korta klipp ur **Blender Foundations öppna filmer** – *Big Buck Bunny*, *Elephants Dream*, *Sintel*,
@@ -69,11 +91,12 @@ GitHub → *Actions* → **Apple-app – skärmbilder till App Store** → *Run 
 2. Bygger appen för simulatorn och kör UI-testerna (`apps/apple/UITests`, målen `BraXhnTV-iOS-UITests` och
    `BraXhnTV-tvOS-UITests`). Testet loggar in via appens vanliga inloggningsskärm – appen har inget särskilt läge
    – och tar bilder av startsidan, en films sida, spelaren, biblioteket och musiken.
-3. Sparar bilderna som artifacten **appstore-skarmbilder** (zip) under körningen: `sv/` och `en/`, med en mapp per
-   enhet – `iphone-6.9` (iPhone 16 Pro Max), `ipad-13` (iPad Pro 13 tum) och `appletv` (1920×1080).
+3. Sparar bilderna som artifacten **appstore-skarmbilder** (zip) under körningen: `sv/` och `en-US/`, med en mapp
+   per enhetstyp i App Store Connect – `APP_IPHONE_67` (6,9" iPhone, 1320×2868), `APP_IPAD_PRO_3GEN_129` (13" iPad,
+   liggande 2752×2064) och `APP_APPLE_TV` (1920×1080). Flödet fallerar om en bild har mått som Apple inte godtar.
 
-Ladda upp bilderna under respektive språk i App Store Connect (*Svenska* och *English (U.S.)*). Titta igenom dem
-först: de ska bara visa det fria innehållet.
+Titta igenom bilderna först: de ska bara visa det fria innehållet. Ladda sedan upp dem med flödet *App Store-sidan*
+ovan (*skarmbilder_kor* = skärmbildskörningens id), eller för hand under *Svenska* och *English (U.S.)*.
 
 **Erkännande** (finns också i `ERKANNANDE.txt` i zip-filen): filmerna © Blender Foundation | www.blender.org,
 Creative Commons Attribution (CC BY). Musik: *Elephants Dream* – Jan Morgenstern (CC BY); *Tears of Steel* –
@@ -103,8 +126,10 @@ Creative Commons Attribution (CC BY). Musik: *Elephants Dream* – Jan Morgenste
 > • At home files play untouched in full quality; away the quality adapts to the network
 > • No ads, no tracking
 
-Nyckelord: `mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,plex,jellyfin,streaming`
-(ta bort andra produkters namn om granskningen invänder – regel 2.3.7).
+Nyckelord (högst 100 tecken, inga andra appars namn – regel 2.3.7):
+
+- svenska: `mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,streaming,undertexter,barnprofil,nas`
+- engelska: `media server,movies,tv shows,music,audiobooks,podcasts,home theater,streaming,self-hosted,lyrics`
 
 ### Information till granskningen (App Review Information → Notes, på engelska)
 

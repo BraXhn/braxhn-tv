@@ -5,13 +5,19 @@ name: Apple-app – skärmbilder till App Store
 # (UI-testerna i apps/apple/UITests) och sparar skärmbilderna för iPhone 6,9", iPad 13" och Apple TV som en zip.
 on:
   workflow_dispatch:
+    inputs:
+      avbild:
+        description: 'Byggmaskin: macos-15 (Xcode 16) eller xcode-27 (Xcode 27, samma som apple-release.yml)'
+        type: choice
+        options: [macos-15, xcode-27]
+        default: macos-15
   push: # TILLFÄLLIGT för provkörning på grenen, tas bort före sammanslagning
     branches: [team/appstore-skarmbilder-2026-12-26]
 permissions:
   contents: read
 jobs:
   skarmbilder:
-    runs-on: macos-15
+    runs-on: ${{ inputs.avbild || 'macos-15' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,6 +26,11 @@ jobs:
           { echo "DEMO=$RUNNER_TEMP/demo"; echo "UT=$RUNNER_TEMP/skarmbilder"; echo "DD=$RUNNER_TEMP/dd"; } >> "$GITHUB_ENV"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '22' }
+      - name: Välj Xcode (senaste färdiga 27 eller senare om den finns, annars avbildens)
+        run: |
+          xc=$(ls -d /Applications/Xcode_2[7-9]*.app 2>/dev/null | grep -viE 'beta|release_candidate|_rc' | sort -V | tail -1 || true)
+          if [ -n "$xc" ]; then sudo xcode-select -s "$xc"; fi
+          xcodebuild -version
       - name: Installera xcodegen och ffmpeg
         run: brew install xcodegen ffmpeg && ffmpeg -hide_banner -version | head -1 && xcodebuild -version
       - name: Demoservrar med Blenders öppna filmer (svenska 8420, engelska 8421)
@@ -50,7 +61,8 @@ jobs:
             local udid; udid=$(xcrun simctl create "Skarmbild-$mapp" "$t")
             for lang in sv en; do
               local url=$SV_URL; [ $lang = en ] && url=$EN_URL
-              local dir="$UT/$lang/$mapp"; mkdir -p "$dir"
+              local sprak=sv; [ $lang = en ] && sprak=en-US
+              local dir="$UT/$sprak/$mapp"; mkdir -p "$dir"
               xcrun simctl shutdown "$udid" 2>/dev/null || true
               xcrun simctl erase "$udid"
               xcrun simctl boot "$udid"
@@ -62,7 +74,7 @@ jobs:
                 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
               echo "::group::$mapp ($lang)"
               TEST_RUNNER_DEMO_URL="$url" TEST_RUNNER_DEMO_USER="$DEMO_USER" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
-              TEST_RUNNER_DEMO_LANG=$lang TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$([ $mapp = ipad-13 ] && echo 1 || echo 0) \
+              TEST_RUNNER_DEMO_LANG=$lang TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$([ $mapp = APP_IPAD_PRO_3GEN_129 ] && echo 1 || echo 0) \
                 xcodebuild -project BraXhnTV.xcodeproj -scheme "$schema" -destination "id=$udid" -derivedDataPath "$DD" \
                 -resultBundlePath "$RUNNER_TEMP/resultat/$mapp-$lang.xcresult" test-without-building > "$RUNNER_TEMP/test-$mapp-$lang.log" 2>&1 || fel=1
               grep -E "Skärmbild:|error:|XCTAssert|failed|passed" "$RUNNER_TEMP/test-$mapp-$lang.log" | grep -v "^$" | head -40
@@ -72,12 +84,22 @@ jobs:
             xcrun simctl shutdown "$udid" 2>/dev/null || true
             xcrun simctl delete "$udid" || true
           }
-          kor iphone-6.9 Skarmbilder-iOS "iPhone 16 Pro Max" "iPhone 17 Pro Max" "iPhone 15 Pro Max"
-          kor ipad-13 Skarmbilder-iOS "iPad Pro 13-inch (M4)" "iPad Pro 13-inch (M5)" "iPad Pro (12.9-inch) (6th generation)"
-          kor appletv Skarmbilder-tvOS "Apple TV 4K (3rd generation) (at 1080p)" "Apple TV 4K (3rd generation)" "Apple TV"
+          # Mapparna heter som App Store Connects enhetstyper: 6,9" iPhone, 13" iPad och Apple TV
+          kor APP_IPHONE_67 Skarmbilder-iOS "iPhone 16 Pro Max" "iPhone 17 Pro Max" "iPhone 18 Pro Max" "iPhone 15 Pro Max"
+          kor APP_IPAD_PRO_3GEN_129 Skarmbilder-iOS "iPad Pro 13-inch (M4)" "iPad Pro 13-inch (M5)" "iPad Pro 13-inch (M6)" "iPad Pro (12.9-inch) (6th generation)"
+          kor APP_APPLE_TV Skarmbilder-tvOS "Apple TV 4K (3rd generation) (at 1080p)" "Apple TV 4K (3rd generation)" "Apple TV"
           # Apple TV i App Store: 1920×1080 (simulatorn kan ge 3840×2160)
-          for f in "$UT"/*/appletv/*.png; do [ -f "$f" ] && sips -z 1080 1920 "$f" > /dev/null; done
-          find "$UT" -name '*.png' | sort | while read -r f; do echo "$f $(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixel/{printf "%s ", $2}')"; done
+          for f in "$UT"/*/APP_APPLE_TV/*.png; do [ -f "$f" ] && sips -z 1080 1920 "$f" > /dev/null; done
+          # Måtten som App Store Connect godtar per enhetstyp (stående eller liggande)
+          while read -r f; do
+            m=$(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixelWidth/{w=$2} /pixelHeight/{h=$2} END{print w"x"h}')
+            case "$f" in
+              */APP_IPHONE_67/*) ok='1320x2868 2868x1320 1290x2796 2796x1290';;
+              */APP_IPAD_PRO_3GEN_129/*) ok='2064x2752 2752x2064 2048x2732 2732x2048';;
+              */APP_APPLE_TV/*) ok='1920x1080 3840x2160';;
+            esac
+            if [[ " $ok " == *" $m "* ]]; then echo "$f $m"; else echo "::error::$f är $m – App Store Connect godtar $ok"; fel=1; fi
+          done < <(find "$UT" -name '*.png' | sort)
           [ -n "$(find "$UT" -name '*.png')" ] || { echo "::error::Inga skärmbilder"; exit 1; }
           exit $fel
       - name: Erkännande av innehållet
