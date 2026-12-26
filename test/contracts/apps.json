@@ -163,6 +163,12 @@
     "MLyricLine.ios": { "källa": "apps/apple/Shared/LyricsCore.swift:40 (t i sekunder, null för vanlig text)",
       "required": { "text": "string" },
       "optional": { "t": "number" } },
+    "MLyrics.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LyricsCore.kt:40 (läses som JsonElement: fel form ger ingen text, inget fel)",
+      "required": { "synced": "boolean", "lines": ["@MLyricLine.android"] },
+      "optional": { "instrumental": "boolean", "source": "string" } },
+    "MLyricLine.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LyricsCore.kt:47 (t i sekunder, null för vanlig text)",
+      "required": { "text": "string" },
+      "optional": { "t": "number" } },
     "OfflineStatus.ios": { "källa": "apps/apple/Shared/Offline.swift:6",
       "required": { "status": "string" },
       "optional": { "progress": "integer", "url": "string:path", "size": "integer", "error": "string" } },
@@ -764,7 +770,8 @@
       "expo": { "källa": "apps/expo/src/music.ts:337", "svar": null } },
     "GET /api/music/tracks/:tid/lyrics": {
       "ios": { "källa": "apps/apple/Shared/Music.swift:897 (låttexten från minispelaren)", "svar": "@MLyrics.ios" },
-      "expo": { "källa": "apps/expo/src/screens/NowPlaying.tsx:145", "svar": "@MLyrics.expo" } },
+      "expo": { "källa": "apps/expo/src/screens/NowPlaying.tsx:145", "svar": "@MLyrics.expo" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Lyrics.kt:56 (sidan Låttext, läses med LyricsCore.parse)", "svar": "@MLyrics.android" } },
     "PUT /api/me/queue": {
       "ios": { "källa": "apps/apple/Shared/Music.swift:544 (kroppen: MusicQueueSync.body i MusicQueueCore.swift)", "body": { "uid": "$profil", "ids": ["$låt"], "idx": 0, "pos": 12.5, "repeat": false }, "svar": null },
       "expo": { "källa": "apps/expo/src/music.ts:191 (en bok eller ett avsnitt: spokenQueue, music.ts:517)", "body": { "uid": "$profil", "ids": ["$låt"], "idx": 0, "pos": 12.5, "repeat": false, "radio": null }, "svar": null } },

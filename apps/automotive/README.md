@@ -32,6 +32,7 @@ En Kotlin-app (Jetpack Compose och Media3/ExoPlayer) för bilar med **Android Au
 - **snabb spolning i omkodade filmer**: spolar du utanför det som är laddat startar spelaren om strömmen där du spolade till, med korta stycken där, så att bilden kommer på ungefär en sekund i stället för 3–4 (se nedan)
 - musik, **ljudböcker och poddar i bilens mediaspelare** (får användas under körning)
 - offline-nedladdning av filmer, avsnitt, ljudböcker, poddavsnitt och **musikalbum** (se *Nedladdat och utan nät*)
+- **låttext** till låten som spelas: *Låttext* i sidomenyn medan en låt spelas. Synkad text följer låten (raden markeras 0,2 s före sin tid, rullar du själv följer den inte på 4 s) och ett tryck på en rad spolar dit, som webben och Expo-appen. I bilen bara när bilen står still. Reglerna: `LyricsCore.kt` (JVM-test i `LyricsCoreTest.kt` mot `test/fixtures/lyrics.json`)
 - **byt profil** i hushållet (PIN eller huvudkontots lösenord när servern kräver det)
 - **Min lista** på titelsidan och som hylla på startsidan
 - startsidans hyllor i den ordning du valt i webben (*Anpassa startsidan*), även *Fortsätt lyssna* (spelas i ljudspelaren), *Kommer snart*, *Eftersom du såg …*, egna samlingar m.fl.

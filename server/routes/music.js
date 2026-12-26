@@ -60,6 +60,24 @@ route('GET', '/api/music/albums/:aid/offline', user, (c) => {
       albumGain: t.albumGain, albumPeak: t.albumPeak, gapless: t.gapless,
       url: `/api/music/tracks/${t.id}/stream?a=${caps}&t=${createSession(c.user.id, 'media', { from: c.user, item: -t.id, ip })}` })) });
 });
+// Offline för spellistor (tillägg): som albumet, men i delar. Ljudets medietoken har ett tak per användare (MEDIA_MAX
+// i auth.js) – en lång lista på en gång skulle knuffa ut sina egna första länkar. Svaret har därför högst
+// PLAYLIST_OFFLINE_PAGE låtar från from=, total (alla låtar i listan) och next (from för nästa del, null = sista).
+// Låtarna har albumId, album och cover så att apparna kan spara omslaget för varje låt.
+const PLAYLIST_OFFLINE_PAGE = 100;
+route('GET', '/api/music/playlists/:pid/offline', user, (c) => {
+  if (!canDownload(c.user.id)) return fail(c.res, 403, 'Ditt konto får inte ladda ner');
+  const p = music.playlist(+c.p.pid, c.user.id);
+  if (!p) return fail(c.res, 404, 'Finns inte');
+  const caps = encodeURIComponent(String(c.q.get('a') || 'mp3,aac,flac').replace(/[^a-z0-9,]/g, '').slice(0, 60));
+  const total = p.trackList.length, from = Math.min(Math.max(0, parseInt(c.q.get('from')) || 0), total);
+  const page = p.trackList.slice(from, from + PLAYLIST_OFFLINE_PAGE), ip = clientIp(c.req);
+  send(c.res, 200, { id: p.id, name: p.name, title: p.name, duration: p.trackList.reduce((s, t) => s + (t.duration || 0), 0),
+    total, from, next: from + page.length < total ? from + page.length : null,
+    tracks: page.map(t => ({ id: t.id, title: t.title, track: t.track, disc: t.disc, duration: t.duration, artist: t.artist, artistId: t.artistId,
+      album: t.album, albumId: t.albumId, cover: t.cover, codec: t.codec, gain: t.gain, peak: t.peak, albumGain: t.albumGain, albumPeak: t.albumPeak,
+      gapless: t.gapless, url: `/api/music/tracks/${t.id}/stream?a=${caps}&t=${createSession(c.user.id, 'media', { from: c.user, item: -t.id, ip })}` })) });
+});
 route('GET', '/api/music/artists/:arid', user, (c) => {
   const a = music.artist(+c.p.arid, c.user.id);
   if (!a) return fail(c.res, 404, 'Finns inte');

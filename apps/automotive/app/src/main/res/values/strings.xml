@@ -477,4 +477,13 @@
         <item quantity="one">The team is waiting for your reply in %1$d report</item>
         <item quantity="other">The team is waiting for your reply in %1$d reports</item>
     </plurals>
+    <!-- Låttexten (Lyrics.kt) -->
+    <string name="lyrics_title">Lyrics</string>
+    <string name="lyrics_loading">Fetching lyrics…</string>
+    <string name="lyrics_none">No lyrics</string>
+    <string name="lyrics_instrumental">Instrumental – no lyrics</string>
+    <string name="lyrics_source_lrclib">Lyrics from LRCLIB</string>
+    <string name="lyrics_failed">Couldn\'t fetch the lyrics. Check the connection and try again.</string>
+    <string name="lyrics_nothing_playing">Nothing is playing right now.</string>
+    <string name="lyrics_seek">Skip to here</string>
 </resources>

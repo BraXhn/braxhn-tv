@@ -156,6 +156,9 @@ const EN: Record<string, string> = {
   "{v} min": "{v} min",
   "slut": "end",
   "avsnittet": "the episode",
+  "låten": "the song",
+  "Favorit: {title}": "Favourite: {title}",
+  "kapitlet": "the chapter",
   "filmen": "the movie",
   "Stäng spelaren": "Close the player",
   "Svaret granskas av en administratör innan det skickas vidare.": "The reply is reviewed by an administrator before it is passed on.",
@@ -469,5 +472,7 @@ const EN: Record<string, string> = {
   "Text från LRCLIB": "Lyrics from LRCLIB",
   "Kunde inte hämta låttexten. Kontrollera nätet och försök igen.": "Couldn't fetch the lyrics. Check the connection and try again.",
   "Spola hit": "Skip to here",
+  // Hjärtat i helskärmsspelaren (screens/NowPlaying.tsx)
+  "Favoriten gick inte att spara – kontrollera nätet och försök igen.": "The favourite could not be saved – check the connection and try again.",
 };
 export default EN;

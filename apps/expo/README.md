@@ -158,6 +158,15 @@ hamnar du också här.
   nät) står det, med *Försök igen*. Servern tolkar LRC (tider, `[offset:]`); appen läser svaret och väljer rad i
   `src/lyricscore.ts`, testad i repots `test/expo-lyrics.test.js` mot `test/fixtures/lyrics.json` (samma rad som webben
   i varje fall). Inte provat på en riktig telefon.
+- **Sovtimer** (månen överst i helskärmsspelaren), som webbens ljudspelare: *15/30/45/60 minuter*, *När låten (kapitlet,
+  avsnittet) tar slut* och *Stäng av sovtimern*. Knappen visar minuterna kvar eller *slut*. De sista tio sekunderna tonas
+  ljudet ner, sista minuten står *Sovtimern pausar om … s* under titeln, och sedan pausas spelaren (platsen i boken eller
+  avsnittet sparas). Går telefonen vidare till nästa låt precis innan pausen pausas den ändå; *Nästa* mitt i en låt
+  gör det inte. Reglerna: `audioSleepEnd`/`sleepSwitched` i `src/sleepcore.ts` och `setAudioSleep`/`sleepStep` i
+  `src/music.ts`, testade i repots `test/expo-audio-sleep.test.js`. Inte provat på en riktig telefon (nedtoningen kräver
+  att telefonens spelarlista tar emot volymen).
+- **Favorit** (hjärtat vid låtens namn i helskärmsspelaren): sparas på servern som webbens hjärta och syns i
+  *Favoriter*. Går det inte att spara blir hjärtat som förut och felet står under titeln (`test/expo-music-favorite.test.js`).
 - **Kön delas med webben.** Den sparas på servern för profilen – vid låtbyte, paus, spolning, var 20:e sekund och när
   appen går i bakgrunden. När appen startar visas den pausad där du var, och samma kö syns i webbappen (och tvärtom).
   En kö som bara visas skrivs inte, så den enhet du senast spelade på vinner. Stänger du spelaren med ✕ tas kön bort.
@@ -331,7 +340,7 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
 - Live-TV finns inte i den här appen än. Nedladdning finns (se *Nedladdat*), men utan automatisk synk av följda serier
   (`/api/offline/sync`, som Android-appen har) och utan spellistor. Musik, ljudböcker och poddar finns (se ovan), men utan
   helt glapplösa låtbyten och utan jämn ljudnivå (ReplayGain), övertoning,
-  sovtimer, låttexter, bokmärken och redigering av spellistor – det finns i webben.
+  bokmärken och redigering av spellistor – det finns i webben.
 - Undertexter och val av ljudspår sköts av telefonens spelare, för de spår som strömmen innehåller.
 - Mätningen av uppkopplingen utanför hemmet uppdateras inte från segmenten under uppspelningen (expo-video ger ingen
   mätning av takten, som ExoPlayer i Android-appen) och glöms inte när telefonen byter nät, bara efter 10 minuter.

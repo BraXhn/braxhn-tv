@@ -3,7 +3,7 @@
 // visas en nedräkning, sedan pausas filmen (positionen sparas, Fortsätt titta börjar där). Timern följer med till nästa
 // avsnitt, och "när avsnittet tar slut" stoppar i stället för att nästa avsnitt startar – före "Tittar du
 // fortfarande?", som då inte behöver fråga. Utan importer: testas i repots test/expo-sleep.test.js; spelaren är
-// screens/Player.tsx.
+// screens/Player.tsx. Längst ner: samma timer i ljudspelaren (music.ts, screens/NowPlaying.tsx).
 
 /** Sekunder nedtoning före pausen (som webben) */
 export const SLEEP_FADE = 10;
@@ -88,4 +88,33 @@ export function endAction(s: SleepState | null | undefined, np: { auto: boolean;
   if (np.auto && still) return 'still';
   if (np.auto && np.seconds === 0) return 'next';
   return 'card';
+}
+
+// ---------- ljudspelaren (musik, ljudböcker och poddar i music.ts) ----------
+// Samma timer som i webbens ljudspelare (web/js/audio-extras.js): "när … tar slut" gäller låten, kapitlet i en bok med
+// kapitel, eller avsnittet. Nedtoningen och pausen räknas med sleepTick ovan, med slutet nedan som längd.
+
+/**
+ * Var "när … tar slut" slutar (sekunder från början av låten, boken eller avsnittet): kapitlets slut i en bok med flera
+ * kapitel (eller bokens slut om det kommer först), annars längden. 0 = okänt. Som webbens sleepLeft.
+ */
+export function audioSleepEnd(pos: number, dur: number, chapters?: { start: number; end?: number | null }[] | null): number {
+  let end = dur > 0 ? dur : 0;
+  if (chapters && chapters.length > 1) {
+    const ch = chapters.filter((c) => c.start <= pos).pop();
+    if (ch?.end) end = end ? Math.min(end, ch.end) : ch.end;
+  }
+  return end;
+}
+
+/** Sekunder kvar då ett byte till nästa låt/kapitel räknas som att det förra tog slut av sig självt */
+export const SLEEP_SWITCH = 2;
+
+/**
+ * Timern väntar på slutet och låten (kapitlet) bytte innan pausen hann komma, t.ex. för att telefonen gick vidare till
+ * nästa låt på egen hand: pausa ändå. Ett byte långt före slutet (någon tryckte Nästa) pausar inte – då gäller slutet
+ * av den nya låten. prevLeft = sekunder kvar vid förra steget.
+ */
+export function sleepSwitched(s: SleepState | null | undefined, prevKey: string | null, key: string | null, prevLeft: number): boolean {
+  return !!s?.end && prevKey != null && key !== prevKey && prevLeft <= SLEEP_SWITCH;
 }

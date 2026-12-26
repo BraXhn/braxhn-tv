@@ -71,6 +71,8 @@ sealed class Screen {
     /** Feedback och felrapporter (Feedback.kt): kind/area = förval, t.ex. från spelaren vid ett fel */
     data class SendFeedback(val kind: String? = null, val area: String? = null) : Screen()
     data object Tickets : Screen()
+    /** Låttexten till låten som spelas (Lyrics.kt) */
+    data object Lyrics : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -161,12 +163,17 @@ fun AppRoot() {
             Spacer(Modifier.height(12.dp))
             Icon(Icons.Filled.PlayCircle, null, tint = Accent, modifier = Modifier.size(40.dp))
             Spacer(Modifier.height(20.dp))
-            NavigationRailItem(selected = stack.first() == Screen.Home && current !is Screen.Search && current !is Screen.Settings && current !is Screen.SendFeedback && current != Screen.Tickets,
+            NavigationRailItem(selected = stack.first() == Screen.Home && current !is Screen.Search && current !is Screen.Settings && current !is Screen.SendFeedback && current != Screen.Tickets && current != Screen.Lyrics,
                 onClick = { stack.clear(); stack.add(Screen.Home) }, icon = { Icon(Icons.Filled.Home, null) }, label = { Text(tr(R.string.nav_home)) })
             NavigationRailItem(selected = current == Screen.Search, onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Search) },
                 icon = { Icon(Icons.Filled.Search, null) }, label = { Text(tr(R.string.nav_search)) })
             if (hasLive) NavigationRailItem(selected = current == Screen.Live || current == Screen.Recordings, onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Live) },
                 icon = { Icon(Icons.Filled.LiveTv, null) }, label = { Text(tr(R.string.nav_live)) })
+            // Låttext medan en låt spelas i ljudspelaren (och kvar på sidan när låten byts eller tar slut)
+            val nowTrack by MusicService.nowTrack.collectAsState()
+            if (nowTrack != null || current == Screen.Lyrics) NavigationRailItem(selected = current == Screen.Lyrics,
+                onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Lyrics) },
+                icon = { Icon(Icons.Filled.MusicNote, null) }, label = { Text(tr(R.string.lyrics_title)) })
             NavigationRailItem(selected = current == Screen.Settings || current == Screen.Profiles || current is Screen.SendFeedback || current == Screen.Tickets, onClick = { stack.clear(); stack.add(Screen.Home); stack.add(Screen.Settings) },
                 icon = { Icon(Icons.Filled.Settings, null) }, label = { Text(tr(R.string.nav_settings)) })
         }
@@ -186,6 +193,7 @@ fun AppRoot() {
                 is Screen.VodDetail -> VodDetailScreen(current.id, push)
                 is Screen.SendFeedback -> FeedbackScreen(current, onTickets = { stack[stack.lastIndex] = Screen.Tickets }, onClose = pop)
                 is Screen.Tickets -> TicketsScreen(onNew = { stack[stack.lastIndex] = Screen.SendFeedback() })
+                is Screen.Lyrics -> LyricsScreen()
                 is Screen.Play, is Screen.LivePlay, is Screen.Stream -> {}
             }
         }
