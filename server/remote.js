@@ -4,7 +4,8 @@
 // nedan (bara i minnet, som Titta tillsammans i party.js). Samma anslutning används åt båda hållen:
 //   mottagare  – får `command` (spela, paus, spola, spår, volym, nästa, stopp) och rapporterar sitt läge
 //                med POST /api/remote/state
-//   styrande   – får `status` för de enheter den bevakar (efter ett kommando eller "watch")
+//   styrande   – får `status` för de enheter den bevakar (efter ett kommando eller "watch"), och `devices` när
+//                listan i "Spela på…" ändras (en enhet ansluter, kopplas ner, byter namn eller börjar/slutar spela)
 //
 // Vem får se och styra vilka enheter (canControl):
 //   - samma profil: alltid (t.ex. telefonen och TV:n inloggade som samma person)
@@ -54,7 +55,22 @@ function drop(d, reason) {
   clearInterval(c.hb);
   if (reason) { try { c.res.write(`event: ${reason}\ndata: {}\n\n`); } catch {} }
   try { c.res.end(); } catch {}
-  notify(d);
+  notify(d); listChanged(d);
+}
+/** Det i läget som syns i listan (listFor playing) – ändras det säger listChanged till */
+const playingSig = (s) => s && s.media ? `${s.media}:${s.itemId || s.title || ''}:${s.paused ? 1 : 0}` : '';
+/**
+ * Listan i "Spela på…" har ändrats för enheten d: säg till de andra anslutna enheterna som får se den (canControl).
+ * Händelsen bär inget – en öppen meny frågar servern igen (web/js/player/remote.js), i stället för att fråga hela tiden.
+ */
+function listChanged(d) {
+  const users = new Map();
+  for (const w of devices.values()) {
+    if (!w.conn || w.id === d.id) continue;
+    let ok = users.get(w.userId);
+    if (ok === undefined) { ok = canControl(userRow(w.userId), d); users.set(w.userId, ok); }
+    if (ok) write(w, 'devices', {});
+  }
 }
 
 /** Ansluter en webbklient (SSE). key = slumpad nyckel som webbläsaren sparar, så att enheten behåller id vid omladdning. */
@@ -71,10 +87,13 @@ export function connect(user, { key, name, hidden }, req, res) {
   }
   Object.assign(d, { userName: user.name, name: clean(name, 40) || 'Webbläsare', hidden: !!hidden, tokenHash: user.tokenHash, connected: now(), offline: 0 });
   res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  // Bruten anslutning (servern startar om, nätet byts): webbläsaren ansluter själv igen efter 1 s i stället för 3 s
+  try { res.write('retry: 1000\n\n'); } catch {}
   const conn = d.conn = { res, hb: setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 25000) };
   write(d, 'hello', { id, name: d.name, hidden: d.hidden });
   if (d.watchers.size) write(d, 'watched', { n: d.watchers.size });
-  req.on('close', () => { clearInterval(conn.hb); if (d.conn === conn) { d.conn = null; d.offline = now(); notify(d); } });
+  listChanged(d);
+  req.on('close', () => { clearInterval(conn.hb); if (d.conn === conn) { d.conn = null; d.offline = now(); notify(d); listChanged(d); } });
   return d;
 }
 
@@ -145,7 +164,7 @@ export function update(user, id, { name, hidden }) {
   if (name !== undefined) { const n = clean(name, 40); if (!n) throw err(400, 'Ange ett namn'); d.name = n; }
   if (hidden !== undefined) d.hidden = !!hidden;
   write(d, 'hello', { id: d.id, name: d.name, hidden: d.hidden });
-  notify(d);
+  notify(d); listChanged(d);
   return { id: d.id, name: d.name, hidden: d.hidden };
 }
 
@@ -206,7 +225,7 @@ export function command(user, d, cmd, from) {
   if (!write(d, 'command', { ...cmd, from: { id: f?.id || null, name: f?.name || user.name, user: user.name } })) throw err(409, 'Enheten är inte ansluten');
   if (fresh) write(d, 'watched', { n: d.watchers.size });
   // Stoppad: töm läget direkt (mottagaren bekräftar med sin nästa rapport) – annars syns "Spelar" en stund till
-  if (cmd.cmd === 'stop') { d.state = null; d.stateAt = now(); notify(d); }
+  if (cmd.cmd === 'stop') { const was = playingSig(d.state); d.state = null; d.stateAt = now(); notify(d); if (was) listChanged(d); }
   else if (f) write(f, 'status', view(d, user.id));
   return { ok: true };
 }
@@ -225,9 +244,11 @@ export function report(user, id, s) {
   const d = devices.get(String(id));
   if (!d || d.userId !== user.id) throw err(404, 'Enheten finns inte');
   if (limited('s' + d.id, 8, 2e3)) throw err(429, 'För många rapporter');
+  const was = playingSig(d.state);
   d.state = sanitizeState(s, d.userId);
   d.stateAt = now();
   notify(d);
+  if (playingSig(d.state) !== was) listChanged(d);
   return { watched: d.watchers.size > 0 };
 }
 const list = (a) => Array.isArray(a) ? a.slice(0, 40).map(x => ({ id: trackId(x?.id), label: clean(x?.label, 100) })) : [];
@@ -248,7 +269,7 @@ export function sanitizeState(s, uid) {
 export function sweep() {
   for (const d of [...devices.values()]) {
     const c = d.conn;
-    if (c && (c.res.destroyed || c.res.writableEnded || c.res.writableLength > MAX_BUFFER)) { clearInterval(c.hb); d.conn = null; d.offline = now(); try { c.res.destroy(); } catch {} notify(d); }
+    if (c && (c.res.destroyed || c.res.writableEnded || c.res.writableLength > MAX_BUFFER)) { clearInterval(c.hb); d.conn = null; d.offline = now(); try { c.res.destroy(); } catch {} notify(d); listChanged(d); }
     else if (c && !sessionValid(d)) drop(d, 'closed');
     if (!d.conn && now() - d.offline > GRACE) { devices.delete(d.id); limits.delete('s' + d.id); }
   }
