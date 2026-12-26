@@ -98,10 +98,13 @@ jobs:
           EOF
           echo "Version $VERSION, bygge $BUILD"
           set +e
+          # Arkivet byggs osignerat: automatisk signering vid arkivering kräver en utvecklingsprofil, och den kräver
+          # en registrerad enhet. Exporten nedan signerar i stället med Apples molnhanterade distributionscertifikat
+          # och skapar App Store-profilen själv, och den behöver inga enheter.
           xcodebuild -project BraXhnTV.xcodeproj -scheme "${{ matrix.scheme }}" -destination "${{ matrix.dest }}" \
             -configuration Release -archivePath "$RUNNER_TEMP/app.xcarchive" archive \
-            DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
-            "${AUTH[@]}" > archive.log 2>&1
+            DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" \
+            > archive.log 2>&1
           code=$?
           tail -30 archive.log
           grep -E "error:" archive.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
