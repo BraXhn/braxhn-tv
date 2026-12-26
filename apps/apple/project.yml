@@ -32,6 +32,9 @@ targets:
       path: iOS/Info.plist
       properties:
         CFBundleDisplayName: BraXhn TV
+        # Utan dessa skriver xcodegen 1.0 och 1 i Info.plist, och App Store Connect visar fel version
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -61,6 +64,9 @@ targets:
       path: tvOS/Info.plist
       properties:
         CFBundleDisplayName: BraXhn TV
+        # Utan dessa skriver xcodegen 1.0 och 1 i Info.plist, och App Store Connect visar fel version
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         NSLocalNetworkUsageDescription: BraXhn TV ansluter till din mediaserver på hemnätverket.
         ITSAppUsesNonExemptEncryption: false

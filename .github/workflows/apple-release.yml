@@ -120,6 +120,15 @@ jobs:
           tail -30 archive.log
           grep -E "error:" archive.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
           [ $code -eq 0 ] || exit $code
+          # Kontrollera versionen i arkivets Info.plist, så att App Store Connect inte får 1.0 (1) eller en dubblett
+          APP=$(ls -d "$RUNNER_TEMP/app.xcarchive/Products/Applications/"*.app | head -1)
+          V=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          B=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
+          echo "Arkivet: version $V, bygge $B"
+          if [ "$V" != "$VERSION" ] || [ "$B" != "$BUILD" ]; then
+            echo "::error::Arkivet har version $V ($B), väntat $VERSION ($BUILD) – kontrollera CFBundleShortVersionString/CFBundleVersion i apps/apple/project.yml"
+            exit 1
+          fi
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" > export.log 2>&1
           code=$?

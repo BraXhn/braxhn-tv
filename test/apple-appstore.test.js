@@ -62,3 +62,12 @@ test('släppflödet: bara för hand från main, låsta actions, nyckeln stannar 
   assert.match(release, /DONATION_LINK/);
   assert.match(release, /<string>app-store-connect<\/string>/);
 });
+
+test('versionen i Info.plist kommer från bygginställningarna och kontrolleras före uppladdning', () => {
+  const y = read('apps', 'apple', 'project.yml');
+  assert.equal((y.match(/CFBundleShortVersionString: \$\(MARKETING_VERSION\)/g) || []).length, 2, 'iOS och tvOS');
+  assert.equal((y.match(/CFBundleVersion: \$\(CURRENT_PROJECT_VERSION\)/g) || []).length, 2, 'iOS och tvOS');
+  const w = read('.github', 'workflows', 'apple-release.yml');
+  const kontroll = w.indexOf('Print :CFBundleShortVersionString'), export_ = w.indexOf('-exportArchive');
+  assert.ok(kontroll > 0 && kontroll < export_, 'versionen kontrolleras före exporten');
+});
