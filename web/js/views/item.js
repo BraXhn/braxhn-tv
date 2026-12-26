@@ -330,26 +330,10 @@ export async function editItem(it, tab = 'general') {
   try { return await (await import('./itemedit.js')).openEditor(it, tab); } catch (e) { toastErr(e); }
 }
 
-// ---------- undertexter online ----------
-async function subSearch(it) {
-  let got = false;
-  // Stängs dialogen: ladda bara om sidan om något faktiskt hämtades
-  const h = openDialog({ title: t('Sök undertexter'), body: `<p class="muted" id="ssm" aria-live="polite">${t('Söker på OpenSubtitles…')}</p><div id="ssr" class="scrollbox"></div>`,
-    onClose: (v) => { if (got && v !== 'route' && !curPlayer() && !liveOpen()) route(); } });
-  const d = h.el;
-  try {
-    const r = await api(`/items/${it.id}/subsearch`, { bg: true });
-    if (!d.isConnected) return;
-    $('#ssm', d).textContent = r.length ? t('{rN} träffar – ✓ = exakt matchning mot din fil', { rN: r.length }) : t('Inga träffar.');
-    $('#ssr', d).innerHTML = `<table>${r.slice(0, 40).map((x, i) => `<tr><td>${x.hashMatch ? '✓ ' : ''}<b>${esc(x.lang)}</b></td><td style="word-break:break-all">${esc(x.name)}${x.hi ? ' <span class="muted">(HI)</span>' : ''}</td>
-      <td class="muted">${esc(x.downloads)}</td><td class="r"><button class="primary small" data-i="${i}">${t('Hämta')}</button></td></tr>`).join('')}</table>`;
-    $$('[data-i]', d).forEach(b => b.onclick = async () => {
-      const x = r[+b.dataset.i]; b.disabled = true; b.textContent = '…';
-      try { const res = await api(`/items/${it.id}/subdownload`, { method: 'POST', body: { fileId: x.fileId, lang: x.lang }, bg: true }); b.textContent = t('✓ Hämtad'); got = true; toast(t('Undertext sparad{v}', { v: res.remaining != null ? ` ${t('– {remaining} nedladdningar kvar idag', { remaining: res.remaining })}` : '' })); }
-      catch (e) { b.textContent = t('Fel'); toastErr(e); }
-    });
-  } catch (e) { if ($('#ssm', d)) $('#ssm', d).textContent = e.message; }
-}
+// ---------- undertexter online (subsearch.js, samma sökning som under ⚙ i spelaren) ----------
+// Stängs dialogen: ladda bara om sidan om något faktiskt hämtades
+const subSearch = (it) => need('subsearch.js').then(m => m.subSearch(it.id, {
+  onClose: (got, v) => { if (got && v !== 'route' && !curPlayer() && !liveOpen()) route(); } })).catch(toastErr);
 
 function editMarkers(it) {
   const tm = (x) => x == null ? '' : fmtTime(x);

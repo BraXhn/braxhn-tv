@@ -351,6 +351,21 @@ behöver inte göra något. Svaret cachas upp till 10 min (`Cache-Control: priva
 - `PUT` (`{ offset, ratio? }`) sparar en manuell justering (offset ±600 s, ratio 0,9–1,1, annars 1).
 - Bara undertextfiler kan synkas: inbäddade spår ger **400**. Gäller alla konton som får se titeln.
 
+## Automatiskt hämtade undertexter: `subsFetching`, `fetched`, `/api/items/:id/subfetch`
+
+Med en OpenSubtitles-nyckel hämtar servern saknade undertexter själv (`server/autosubs.js`): vid skanning och när
+profilens undertextval (`subMode` `always`, eller `foreign` med ljud på ett annat språk) vill visa en hel undertext på
+ett språk som titeln saknar. En vanlig träff (inte exakt filhash) synkas mot ljudet av servern. Allt är tillägg:
+
+- `/api/items/:id/playback`: `subsFetching` (bara när något hämtas, t.ex. `["sv"]`) – språken som servern hämtar för
+  titeln just nu. Högst ett försök per titel, språk och dygn; inget alls när administratören stängt av det.
+- Varje post i `subtitles`: `fetched` (bara automatiskt hämtade: `{ exact: bool, sync: null | "queued" | "running" |
+  "done" | "unsure" | "error" }` – `unsure`/`error` = behölls men kanske inte synkad) och `key`
+  (`"<källa>:<filnamn>"` för undertextfiler; `id` som `d0`/`x1` kan flyttas när en fil tillkommer).
+- `GET /api/items/:id/subfetch` (inloggad, samma behörighet som titeln): `{ fetching: ["sv"], subtitles: [...] }` med
+  `subtitles` i samma form som i `/playback` men adresserna utan token (webben skickar kakan). Webbspelaren frågar den
+  tills undertexten finns, och efter *Sök undertext…* i spelaren.
+
 ## Repliksökning: `/api/search/lines`
 
 `GET /api/search/lines?q=<replik>&limit=<1–60, standard 30>` (inloggad, även apptoken) söker i titlarnas

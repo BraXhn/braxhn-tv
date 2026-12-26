@@ -22,6 +22,7 @@ import * as pp from '../playprefs.js';
 import { TRAILER_SCOPE } from '../trailers.js';
 import * as libfilter from '../libfilter.js';
 import * as subsync from '../subsync.js';
+import * as autosubs from '../autosubs.js';
 import * as prestart from '../prestart.js';
 import * as pace from '../pace.js';
 import * as screen from '../screentime.js';
@@ -280,14 +281,13 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // Förvalda spår enligt användarens val (nya fält): ljudet ovan, undertexten bland textundertexterna (subtitles)
   const selAudio = audios.find(a => String(a.index) === String(d.audio)) || prefAudio;
   const defSub = pp.pickSub(allSubs, selAudio, prefs);
-  // source/syncable/sync (tillägg): webbens "Synka automatiskt" – servern lägger själv på sparad synk i url
-  // ff=1: maskerad text (familjefiltret) – en egen adress så att webbläsarens cache inte blandar ihop profilerna
-  const sq = fmode !== 'off' ? (tq ? tq + '&ff=1' : '?ff=1') : tq;
-  const subs = allSubs.filter(s => !s.bitmap).map(s => {
-    const sync = subsync.syncable(s) ? subsync.adjustment(it, s) : null;
-    return { id: s.id, label: s.label, lang: s.lang, forced: s.forced, url: `${base}/subs/${s.id}.vtt${sq}`,
-      source: s.source, syncable: subsync.syncable(s), ...(sync ? { sync } : {}) };
-  });
+  const subs = textSubsOut(it, allSubs, tq, fmode);
+  // Förvalet vill visa en hel undertext som titeln saknar: servern hämtar (och synkar) en från OpenSubtitles i
+  // bakgrunden (autosubs.js – högst en gång per titel, språk och dygn). subsFetching (tillägg) = språken som hämtas;
+  // webbspelaren frågar /api/items/:id/subfetch tills den finns.
+  const miss = info ? null : pp.missingSubLang(allSubs, selAudio, prefs);
+  if (miss) autosubs.request(it, miss);
+  const subsFetching = info ? [] : autosubs.fetching(it.id);
   // Bildundertexter (PGS) som webbspelaren ritar själv – appar använder inbränning via sub=
   const imageSubs = allSubs.filter(s => s.pgs).map(s => ({ id: s.id, label: s.label, lang: s.lang, forced: s.forced, url: `${base}/pgs/${s.id}?v=${it.mtime | 0}${token ? '&t=' + token : ''}` }));
   send(c.res, 200, {
@@ -301,6 +301,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
     // Videons codec i strömmen (tillägg): vid omkodning h264, hevc eller av1 (tc=), annars källans
     vcodec: d.vcodec,
     duration: it.duration, subtitles: subsIn(lang, subs), imageSubs: subsIn(lang, imageSubs), token, remote, quality: d.q,
+    ...(subsFetching.length ? { subsFetching } : {}),
     intro: it.intro_end ? { start: it.intro_start || 0, end: it.intro_end } : null, credits: it.credits_start || null,
     recap: it.recap_end ? { start: it.recap_start || 0, end: it.recap_end } : null,
     chapters: chaptersOf(it), audio: st.streamsOf(it).filter(s => s.type === 'audio').map(a => ({ index: a.index, lang: a.lang, title: a.title, codec: a.codec, channels: a.channels, default: a.default })),
@@ -318,6 +319,28 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
     ...(versions.length > 1 ? { version: it.id, versions: ver.versionList(versions, lang) } : {}),
     mime: d.mode === 'direct' ? (MIME[path.extname(it.path).toLowerCase()] || 'video/mp4') : 'application/vnd.apple.mpegurl'
   });
+});
+// Textundertexterna som /playback skickar dem. source/syncable/sync (tillägg): webbens "Synka automatiskt" – servern
+// lägger själv på sparad synk i url. fetched (tillägg): automatiskt hämtad från OpenSubtitles ({ exact, sync }, sync =
+// 'queued'|'running'|'done'|'unsure'|'error' – unsure/error = kanske inte synkad), key se nedan. ff=1: maskerad text (familjefiltret)
+// – en egen adress så att webbläsarens cache inte blandar ihop profilerna.
+function textSubsOut(it, allSubs, tq, fmode) {
+  const sq = fmode !== 'off' ? (tq ? tq + '&ff=1' : '?ff=1') : tq;
+  return allSubs.filter(s => !s.bitmap).map(s => {
+    const sync = subsync.syncable(s) ? subsync.adjustment(it, s) : null;
+    const fetched = s.source === 'downloaded' ? autosubs.fetchedOf(it.id, s.file) : null;
+    return { id: s.id, label: s.label, lang: s.lang, forced: s.forced, url: `/api/stream/${it.id}/subs/${s.id}.vtt${sq}`,
+      source: s.source, syncable: subsync.syncable(s), ...(sync ? { sync } : {}), ...(fetched ? { fetched } : {}),
+      // key (tillägg): '<källa>:<filnamn>' för undertextfiler – id:t (x0, d1 …) kan flyttas när en fil tillkommer
+      ...(s.file ? { key: `${s.source}:${path.basename(s.file)}` } : {}) };
+  });
+}
+// Webbspelaren medan en undertext hämtas (subsFetching i /playback) och efter "Sök undertext…" i spelaren: språken som
+// hämtas just nu och titelns textundertexter i samma form som i /playback (adresserna utan token – webben har kakan)
+route('GET', '/api/items/:id/subfetch', user, (c) => {
+  const it = mediaItem(c); if (!it) return;
+  c.res.setHeader('Cache-Control', 'no-store');
+  send(c.res, 200, { fetching: autosubs.fetching(it.id), subtitles: subsIn(reqLang(c.req), textSubsOut(it, st.subtitlesOf(it), '', family.modeFor(c.user.id))) });
 });
 // Bio-läge: trailers för osedda filmer inom profilens åldersgräns och (sist) administratörens förfilm.
 // Varje post får en egen adress; token (appar/Chromecast) gäller bara den trailern eller förfilmen.
@@ -543,6 +566,7 @@ route('DELETE', '/api/items/:id/subs/:sid', admin, (c) => {
   if (!s || s.source !== 'downloaded') return fail(c.res, 400, 'Endast nedladdade undertexter kan tas bort');
   os.removeDownloaded(it, s.file);
   subsync.forget(it, s);
+  autosubs.forget(it.id, s.file);
   st.forgetSubtitles(it);
   libfilter.forget(it.id); // undertextspråken i bibliotekets filter
   send(c.res, 200, { ok: true });

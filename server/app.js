@@ -31,6 +31,7 @@ import * as ebooks from './ebooks.js';
 import { metadataOf, itemMeta } from './activity.js';
 import * as libfilter from './libfilter.js';
 import * as sublines from './sublines.js';
+import * as autosubs from './autosubs.js';
 import * as prestart from './prestart.js';
 import * as health from './health.js';
 import * as family from './familyfilter.js';
@@ -99,6 +100,13 @@ hooks.trickplay = (lib, status) => trick.generateLibrary(lib, status);
 // Artistbilder, biografier och albumtyper från nätet hämtas i bakgrunden efter musikskanningen (skanningen väntar inte)
 hooks.music = async (lib, status) => { await music.scanMusic(lib, status); musicmeta.queue(lib.id); };
 hooks.subtitlesOf = (it) => st.subtitlesOf(it);
+// Automatiskt hämtade undertexter (autosubs.js): ny fil → listorna, bibliotekets filter och repliksökningen räknas om
+autosubs.hooks.subtitlesOf = (it) => st.subtitlesOf(it);
+autosubs.hooks.forget = (it) => { st.forgetSubtitles(it); libfilter.forget(it.id); sublines.kick(5000); };
+autosubs.hooks.vtt = (it, sub) => st.subtitleVtt(it, sub, { low: true });
+autosubs.hooks.defAudio = (it) => { const a = st.streamsOf(it).filter(s => s.type === 'audio'); return (a.find(x => x.default) || a[0])?.index ?? null; };
+// Synkar som inte blev klara före en omstart köas igen (efter starten, när ingen tittar)
+setTimeout(() => { try { autosubs.resume(); } catch (e) { console.warn('[subs]', e.message); } }, 60e3).unref();
 // Söknycklar för nya och ändrade titlar räknas fram direkt (annars vid första sökningen)
 hooks.afterScan = () => {
   clearRecommendations(); clearHome(); refreshKeys(null, Infinity);

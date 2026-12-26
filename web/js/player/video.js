@@ -139,6 +139,7 @@ export async function play(id, start = 0, opts = {}) {
       <label>${t('Kvalitet')}<select id="pq"><option value="auto">Auto</option><option value="orig">Original</option>${qualitySteps(it.width, it.height, locale).map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
       ${audios.length > 1 ? `<label>${t('Ljud')}<select id="pa">${audios.map(a => `<option value="${a.index}">${esc(audioLabel(a))}</option>`).join('')}</select></label>` : ''}
       <label>${t('Undertexter')}<select id="ps"><option value="">${t('Inga undertexter')}</option>${it.subtitles.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></label>
+      <button type="button" class="ghost small" id="pssearch" aria-haspopup="dialog">${t('Sök undertext…')}</button>
       ${textSubs.length > 1 ? `<label>${t('Andra undertext')}<select id="ps2"><option value="">${t('Ingen')}</option>${textSubs.map(s => `<option value="${s.id}">${esc(s.label)}</option>`).join('')}</select></label>` : ''}
       ${textSubs.length ? `<label class="chk"><input type="checkbox" id="plearn"> ${t('Språkinlärning')} <span class="muted">${t('klickbara ord, översättning och paus efter repliken')}</span></label>` : ''}
       <span id="poff" class="row" hidden>${t('Undertextens tid')} <button class="ghost small" data-off="-0.5" title="${t('Tidigare')}" aria-label="${t('Undertexten 0,5 s tidigare')}">−</button><button class="ghost small" data-off="-0.1" title="${t('0,1 s tidigare')}" aria-label="${t('Undertexten 0,1 s tidigare')}">−0,1</button><span class="small" id="poffv">0,0 s</span><button class="ghost small" data-off="0.1" title="${t('0,1 s senare')}" aria-label="${t('Undertexten 0,1 s senare')}">+0,1</button><button class="ghost small" data-off="0.5" title="${t('Senare')}" aria-label="${t('Undertexten 0,5 s senare')}">+</button></span>
@@ -217,6 +218,10 @@ export async function play(id, start = 0, opts = {}) {
     // Bildundertexter som inte är PGS bränns in av servern => ny ström. Text och PGS byts direkt.
     if (subBurns(s) || subBurns(prev)) reload(); else setSubs();
   };
+  // Sök undertext på OpenSubtitles utan att lämna uppspelningen (subsearch.js, samma sökning som på titelsidan);
+  // den hämtade slås på direkt (player/subfetch.js) och synkas av servern om profilen valt "Synka automatiskt"
+  q('#pssearch').onclick = () => need('subsearch.js').then(m => m.subSearch(cur.pb?.version ?? it.id, {
+    onGot: (res) => need('player/subfetch.js').then(f => f.gotManual(cur, res)) })).catch(toastErr);
   if (q('#ps2')) q('#ps2').onchange = (e) => { cur.sub2 = e.target.value; store.set('sub2lang', it.subtitles.find(x => x.id === cur.sub2)?.lang || ''); setSubs(); };
   // Språkinlärningen (player/learn.js) laddas först när den slås på; valet gäller även nästa film i webbläsaren
   const learn = (on) => need('player/learn.js').then(m => { if (P !== cur) return; if (on) m.startLearn(cur); else m.stopLearn(cur); }).catch(toastErr);
@@ -538,6 +543,8 @@ async function load(start, { play = true } = {}) {
   }
   cur.pb = pb;
   applyFilter(cur, v, pb);
+  // Servern hämtar en undertext som förvalet vill visa (server/autosubs.js): visas och läggs till när den finns
+  if (pb.subsFetching?.length) need('player/subfetch.js').then(m => { if (P === cur) m.follow(cur, pb.subsFetching); }).catch(() => {});
   const label = { direct: t('Direkt'), remux: 'Remux', transcode: t('Omkodning') }[pb.mode];
   const pm = $('#pmode', el);
   const vcl = pb.mode === 'transcode' && pb.vcodec && pb.vcodec !== 'h264' ? ' · ' + pb.vcodec.toUpperCase() : '';
