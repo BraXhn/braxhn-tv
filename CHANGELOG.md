@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.6.0 – 2026-12-26
 - **Apple-appen förberedd för App Store och TestFlight.** Ett nytt flöde i GitHub signerar och laddar upp
   iPhone/iPad- och Apple TV-appen, med version från servern. iPhone, iPad och Apple TV är nu samma app i butiken.
   Integritetspolicy och text till Apples granskning finns. Det du gör själv står i `apps/apple/APPSTORE.md`.
