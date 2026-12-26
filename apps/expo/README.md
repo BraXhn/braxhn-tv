@@ -359,6 +359,10 @@ Nedladdningen använder `expo-file-system` (`DownloadTask`). Det här står i Ex
   Sovtimern (månen i spelaren): `src/sleepcore.ts` (val, nedtoning, nedräkning och vad som händer i slutet, samma som
   webbens `web/js/player/sleep.js`; testas i repots `test/expo-sleep.test.js`, som jämför med webben).
   Skärmtiden kvar i spelaren: `src/screenleft.ts` (testas i `test/expo-screenleft.test.js`).
+  Förhandsbilder vid spolning: `src/trickcore.ts` (vilken ruta i serverns ark som gäller för en tid, som webben; testas
+  i repots `test/expo-trickplay.test.js` mot `test/fixtures/trickplay.json`). Telefonens egna reglage har ingen plats
+  för bilden, så `Player.tsx` visar den för den nya positionen en stund efter en spolning och medan strömmen startas om
+  vid målet. Bara när titeln har förhandsbilder (`trickplay` i `/api/items/:id`).
 - **Texter:** skriv all text som syns på svenska i `t('…')` från `src/i18n.ts` (variabler `t('Säsong {n}', { n })`,
   plural `tn(n, '1 avsnitt', '{n} avsnitt')`) och lägg den engelska raden i `src/i18n-en.ts`. Finns texten redan i
   webbens `web/i18n/en.js` ska den engelska vara exakt densamma. Text som ska följa språket får inte ligga i en konstant

@@ -86,7 +86,9 @@ fun castLine(cast: List<CastMember>?): String? {
     val cast: List<CastMember>? = null, val inWatchlist: Boolean? = null, val onThisDay: DayNote? = null, val userRating: Double? = null, val extras: List<ExtraFile>? = null, val theme: ThemeInfo? = null,
     /** Speltid före start i hela sekunder (RuntimeCore.kt): runtime på filmer och avsnitt, episodeRuntime (medianen) och
      *  antal säsonger på serier. Saknas när längden är okänd och hos äldre servrar */
-    val runtime: Int? = null, val episodeRuntime: Int? = null, val seasons: Int? = null
+    val runtime: Int? = null, val episodeRuntime: Int? = null, val seasons: Int? = null,
+    /** Förhandsbilder vid spolning finns (/api/items/:id/trickplay, TrickCore.kt; saknas hos äldre servrar) */
+    val trickplay: Boolean? = null
 ) {
     val isShow get() = kind == "show"
     val isEpisode get() = kind == "episode"

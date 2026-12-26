@@ -215,6 +215,14 @@ before(async () => {
   const ins = db.prepare('INSERT INTO item_people(item_id,person_id,role,character,ord) VALUES(?,?,?,?,?)');
   for (const id of [S.remux, S.show]) { ins.run(id, 501, 'cast', 'Huvudrollen', 0); ins.run(id, 502, id === S.show ? 'creator' : 'director', null, 0); }
   db.prepare('UPDATE items SET intro_start=1, intro_end=3, recap_start=0, recap_end=1, credits_start=6, rating=7.5 WHERE id IN (?,?)').run(S.ep2, S.remux);
+  // Förhandsbilder vid spolning för den korta filmen (servern gör dem bara för titlar över en minut): ett ark och
+  // beskrivningen där server/trickplay.js lägger dem
+  const fm = db.prepare('SELECT mtime FROM items WHERE id=?').get(S.film).mtime;
+  const tdir = path.join(ROOT, 'config', 'cache', 'trickplay', `${S.film}-${fm}`);
+  fs.mkdirSync(tdir, { recursive: true });
+  ff('-f', 'lavfi', '-i', 'testsrc=size=240x136:rate=1', '-t', '2', '-vf', 'tile=10x10', '-frames:v', '1', path.join(tdir, 'sprite_001.jpg'));
+  fs.writeFileSync(path.join(tdir, 'info.json'), JSON.stringify({ interval: 10, w: 240, h: 136, cols: 10, rows: 10, count: 1, sheets: 1, first: 1 }));
+  db.prepare('UPDATE items SET trickplay=1 WHERE id=?').run(S.film);
   // Startsidans tematiska hyllor (Android läser dem): titlar utan filer i ett eget bibliotek vars mapp saknas (skanningen
   // tar inte bort något då), ett sett frö (Eftersom du såg …), tio komedier (Dagens genre), en premiär i dag för 30 år sedan
   // (Den här dagen) och ett kommande avsnitt av serien (Kommer snart)
@@ -491,6 +499,9 @@ const CASES = {
   // Android: betyg, temamusik, extramaterial, repliksökning och undertextsynk
   'PUT /api/items/:id/rating': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/theme': () => [{ p: { id: S.show } }],
+  // Förhandsbilderna: beskrivningen och arket (med bildtoken i adressen, som apparna hämtar bilder)
+  'GET /api/items/:id/trickplay': () => [{ p: { id: S.film } }],
+  'GET /api/items/:id/trickplay/:n': (app) => [{ url: `/api/items/${S.film}/trickplay/1?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/trailers/:tid/play': async (app) => [{ p: { tid: (await json(app, `/api/items/${S.show}`)).extras[0].id } }],
   'GET /api/trailers/:tid/stream': async (app) => {
     const x = (await json(app, `/api/items/${S.show}`)).extras[0];

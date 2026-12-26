@@ -97,6 +97,9 @@ final class PlayerController: ObservableObject {
     @Published private(set) var sleepNote: String? {
         didSet { if let n = sleepNote, n != oldValue { UIAccessibility.post(notification: .announcement, argument: n) } }
     }
+    /// Förhandsbilden vid spolning (TrickCore) och tiden den gäller; nil = ingen bild
+    @Published private(set) var trickImage: UIImage?
+    @Published private(set) var trickTime: Double?
 
     private let model: AppModel
     private var item: MediaItem?
@@ -182,6 +185,17 @@ final class PlayerController: ObservableObject {
     private var sleepTask: Task<Void, Never>?
     private var sleepBase: Float?
     private var sleepNoteTask: Task<Void, Never>?
+    /// Förhandsbilderna (TrickCore): arkens beskrivning för titeln som spelas, målet medan strömmen startas om vid en
+    /// spolning, användarens senaste spolning (position och när, ms uptime), arken som hämtats (högst tre i minnet) och
+    /// de som hämtas just nu
+    private var trick: TrickCore.Info?
+    private var trickHold: Double?
+    private var trickJump: (pos: Double, at: Double)?
+    private var trickSheets: [Int: UIImage] = [:]
+    private var trickOrder: [Int] = []
+    private var trickLoading: Set<Int> = []
+    private var trickTask: Task<Void, Never>?
+    private var trickHide: Task<Void, Never>?
 
     init(model: AppModel) {
         self.model = model
@@ -262,6 +276,7 @@ final class PlayerController: ObservableObject {
             // /playback anropas inte – det skulle starta en strömningssession på servern.
             guard let it: MediaItem = try? await model.get("/api/items/\(itemId)"), isLive(gen) else { return }
             item = it
+            loadTrick(it, gen: gen)
             title = it.isEpisode ? "\(it.showTitle ?? "") · \(it.sxe) · \(it.title)" : it.title
             intro = it.intro
             recap = it.recap
@@ -314,6 +329,7 @@ final class PlayerController: ObservableObject {
             resetState()
             beginPreparing(gen: gen)
             item = it
+            loadTrick(it, gen: gen)
             pb = p
             currentId = itemId
             intro = p.intro
@@ -504,6 +520,18 @@ final class PlayerController: ObservableObject {
         stillAsk = false
         atEnd = false
         lastSeen = nil
+        trickTask?.cancel()
+        trickTask = nil
+        trickHide?.cancel()
+        trickHide = nil
+        trick = nil
+        trickHold = nil
+        trickJump = nil
+        trickSheets = [:]
+        trickOrder = []
+        trickLoading = []
+        trickImage = nil
+        trickTime = nil
     }
 
     private func metadata(_ it: MediaItem) -> [AVMetadataItem] {
@@ -728,6 +756,10 @@ final class PlayerController: ObservableObject {
         sleepTask = nil
         sleepNoteTask?.cancel()
         sleepNoteTask = nil
+        trickTask?.cancel()
+        trickTask = nil
+        trickHide?.cancel()
+        trickHide = nil
         onFinished = nil
         stopReporting()
         clearPrerollObservers()
@@ -1031,6 +1063,20 @@ struct PlayerContent: View {
                 }
                 .allowsHitTesting(false)
             }
+            // Förhandsbilden vid spolning (TrickCore): en stund efter en spolning och medan strömmen startas om vid målet
+            if let img = ctrl.trickImage, let at = ctrl.trickTime, ctrl.error == nil, ctrl.stopNotice == nil, ctrl.nextIn == nil {
+                VStack(spacing: 6) {
+                    Spacer()
+                    Image(uiImage: img).resizable().aspectRatio(contentMode: .fit).frame(width: trickWidth)
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                    Text(verbatim: Self.fmt(at)).font(.headline).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(Color.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4))
+                }
+                .padding(.bottom, trickBottom)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
             // Avsnittet är slut: nästa avsnitt om N s, med Spela nu och Avbryt, eller "Tittar du fortfarande?" (NextCore)
             if let n = ctrl.nextIn, ctrl.error == nil, ctrl.stopNotice == nil {
                 NextCard(seconds: n, auto: ctrl.nextAuto, still: ctrl.stillAsk, episode: ctrl.upNext, play: { ctrl.playNext() }, cancel: { ctrl.cancelNext() })
@@ -1073,6 +1119,22 @@ struct PlayerContent: View {
     }
 
     static func fmt(_ s: Double) -> String { formatTime(s) }
+
+    /// Förhandsbildens bredd och avstånd från nederkanten (ovanför spelarens tidslinje)
+    private var trickWidth: CGFloat {
+        #if os(tvOS)
+        return 320
+        #else
+        return 200
+        #endif
+    }
+    private var trickBottom: CGFloat {
+        #if os(tvOS)
+        return 230
+        #else
+        return 120
+        #endif
+    }
 
     /// Sovtimerns rad: nedräkningen sista minuten, annars beskedet (nil = inget)
     private var sleepText: String? {
@@ -1524,8 +1586,68 @@ extension PlayerController {
         let now = SeekCore.Sample(pos: t, buf: 0, at: ProcessInfo.processInfo.systemUptime,
                                   playing: player.timeControlStatus == .playing, rate: Double(player.rate))
         let ok = playbackBegan && !seekRestarting && !atEnd
-        if ok, let prev = lastSeen, SeekCore.seekJump(prev, now), NextCore.userAction(at: now.at, selfAt: selfAt) { noteActivity() }
+        // Förhandsbilden för den nya positionen visas en stund (trickJumped)
+        if ok, let prev = lastSeen, SeekCore.seekJump(prev, now), NextCore.userAction(at: now.at, selfAt: selfAt) { noteActivity(); trickJumped(to: t) }
         lastSeen = ok ? now : nil
+    }
+
+    // MARK: Förhandsbilder vid spolning (TrickCore)
+
+    /// Arkens beskrivning, bara när servern har gjort dem för titeln (item.trickplay); fel gör bara att ingen bild visas
+    private func loadTrick(_ it: MediaItem, gen: Int) {
+        guard it.trickplay == true else { return }
+        trickTask?.cancel()
+        trickTask = Task { [weak self, model] in
+            guard let data = try? await model.data("/api/items/\(it.id)/trickplay") else { return }
+            guard let self, self.isLive(gen), self.item?.id == it.id else { return }
+            self.trick = TrickCore.parse(data)
+        }
+    }
+
+    /// Användaren spolade: bilden för den nya positionen en stund (AVPlayerViewController har ingen egen plats för den)
+    private func trickJumped(to t: Double) {
+        guard trick != nil else { return }
+        trickJump = (t, ProcessInfo.processInfo.systemUptime * 1000)
+        updateTrick()
+        trickHide?.cancel()
+        trickHide = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(TrickCore.showSeconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.updateTrick()
+        }
+    }
+
+    /// Bilden som ska visas nu (TrickCore.show); ett ark som inte är hämtat hämtas med appens bildtoken och visas sedan
+    private func updateTrick() {
+        guard let tp = trick, let id = currentId,
+              let at = TrickCore.show(hold: trickHold, jumpPos: trickJump?.pos, jumpAt: trickJump?.at, now: ProcessInfo.processInfo.systemUptime * 1000) else {
+            if trickImage != nil { trickImage = nil }
+            if trickTime != nil { trickTime = nil }
+            return
+        }
+        let tile = TrickCore.tile(tp, at: at)
+        if let sheet = trickSheets[tile.sheet] {
+            let r = CGRect(x: tile.x, y: tile.y, width: tile.w, height: tile.h)
+            if let cg = sheet.cgImage, r.maxX <= CGFloat(cg.width), r.maxY <= CGFloat(cg.height), let crop = cg.cropping(to: r) {
+                trickImage = UIImage(cgImage: crop)
+                trickTime = at
+            }
+            return
+        }
+        guard !trickLoading.contains(tile.sheet), let tok = model.imageToken,
+              let url = model.url(TrickCore.path(item: id, sheet: tile.sheet), [URLQueryItem(name: "t", value: tok)]) else { return }
+        trickLoading.insert(tile.sheet)
+        let gen = generation
+        Task { [weak self] in
+            let img = (try? await URLSession.shared.data(from: url)).flatMap { UIImage(data: $0.0) }
+            guard let self, self.isLive(gen), self.currentId == id else { return }
+            self.trickLoading.remove(tile.sheet)
+            guard let img = img else { return }
+            self.trickSheets[tile.sheet] = img
+            self.trickOrder.append(tile.sheet)
+            while self.trickOrder.count > 3 { self.trickSheets[self.trickOrder.removeFirst()] = nil }
+            self.updateTrick()
+        }
     }
 
     /// Spelaren pausades. Avgörs en sekund senare, så att spelarens egen paus i slutet (ended) hinner märkas: bara en
@@ -1703,6 +1825,10 @@ extension PlayerController {
         readyTask = nil
         seekRestarting = true
         markSelf()
+        // Förhandsbilden för målet står kvar tills den nya strömmen har startat
+        trickHold = t
+        updateTrick()
+        defer { if seekGen == sg { trickHold = nil; updateTrick() } }
         let play = player.timeControlStatus != .paused
         let rate = player.rate
         // Den gamla strömmen står still: den stoppas ändå på servern (prev), och dess fel visas inte (seekRestarting)

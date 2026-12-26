@@ -44,7 +44,7 @@
       "optional": { "lang": "string", "forced": "boolean", "bitmap": "boolean" } },
     "Marker.ios": { "källa": "apps/apple/Shared/Models.swift:57",
       "required": { "start": "number", "end": "number" } },
-    "MediaItem.ios": { "källa": "apps/apple/Shared/Models.swift:63 (defaultAudio: profilens ljudspår på titelsidan, StartCore.titleAudio; nextEpisode: kortet i slutet, NextCard i Player.swift; runtime, episodeRuntime och seasons: speltid före start på titelsidan, RuntimeCore.swift)",
+    "MediaItem.ios": { "källa": "apps/apple/Shared/Models.swift:63 (defaultAudio: profilens ljudspår på titelsidan, StartCore.titleAudio; nextEpisode: kortet i slutet, NextCard i Player.swift; runtime, episodeRuntime och seasons: speltid före start på titelsidan, RuntimeCore.swift; trickplay: förhandsbilder i spelaren, Player.swift loadTrick)",
       "required": { "id": "integer", "kind": "string", "title": "string", "poster": "boolean", "backdrop": "boolean", "thumb": "boolean" },
       "optional": { "year": "integer", "duration": "number", "rating": "number", "overview": "string", "hdr": "string",
         "season": "integer", "episode": "integer", "show": "integer", "showTitle": "string",
@@ -53,7 +53,9 @@
         "children": ["@MediaItem.ios"], "next": "@MediaItemRef.ios", "audio": ["@AudioStream.ios"], "subtitles": ["@SubtitleTrack.ios"],
         "nextEpisode": "@NextEpisode.ios",
         "nextId": "integer", "prevId": "integer", "height": "integer", "cast": ["@CastMember.ios"], "inWatchlist": "boolean", "defaultAudio": "integer",
-        "runtime": "integer", "episodeRuntime": "integer", "seasons": "integer" } },
+        "runtime": "integer", "episodeRuntime": "integer", "seasons": "integer", "trickplay": "boolean" } },
+    "TrickInfo.ios": { "källa": "apps/apple/Shared/TrickCore.swift:33 (TrickCore.parse: JSONSerialization, ett fält med fel typ ger ingen bild i stället för ett fel; läses i Player.swift:1601)",
+      "optional": { "interval": "integer", "w": "integer", "h": "integer", "cols": "integer", "rows": "integer", "count": "integer", "first": "integer" } },
     "CastMember.ios": { "källa": "apps/apple/Shared/Models.swift:132",
       "required": { "id": "integer", "name": "string" },
       "optional": { "role": "string", "character": "string" } },
@@ -232,7 +234,7 @@
     "ItemRef.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:67",
       "required": { "id": "integer" },
       "optional": { "season": "integer", "episode": "integer", "position": "number" } },
-    "MediaItem.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:72 (runtime, episodeRuntime och seasons: speltid före start, RuntimeCore.kt, visas på titelsidan i MainActivity.kt DetailScreen)",
+    "MediaItem.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:72 (runtime, episodeRuntime och seasons: speltid före start, RuntimeCore.kt, visas på titelsidan i MainActivity.kt DetailScreen; trickplay: förhandsbilder i spelaren, PlayerScreen.kt:694)",
       "required": { "id": "integer", "kind": "string", "title": "string" },
       "optional": { "year": "integer", "poster": "boolean", "backdrop": "boolean", "thumb": "boolean",
         "duration": "number", "rating": "number", "overview": "string", "hdr": "string",
@@ -242,7 +244,9 @@
         "audio": ["@AudioStream.android"], "subtitles": ["@SubtitleTrack.android"], "defaultAudio": "integer", "nextId": "integer", "prevId": "integer",
         "cast": ["@CastMember.android"], "inWatchlist": "boolean", "onThisDay": "@DayNote.android",
         "userRating": "number", "extras": ["@ExtraFile.android"], "theme": "@ThemeInfo.android", "nextEpisode": "@NextEpisode.android",
-        "runtime": "integer", "episodeRuntime": "integer", "seasons": "integer" } },
+        "runtime": "integer", "episodeRuntime": "integer", "seasons": "integer", "trickplay": "boolean" } },
+    "TrickInfo.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/TrickCore.kt:33 (TrickCore.parse ur JsonElement, ett fält med fel typ ger ingen bild i stället för ett fel; läses i PlayerScreen.kt:697)",
+      "optional": { "interval": "integer", "w": "integer", "h": "integer", "cols": "integer", "rows": "integer", "count": "integer", "first": "integer" } },
     "NextEpisode.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/NextCardCore.kt:14 (kortet i slutet: PlayerScreen.kt)",
       "optional": { "id": "integer", "title": "string", "season": "integer", "episode": "integer", "image": "string:path" } },
     "HomeRow.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:92",
@@ -891,6 +895,12 @@
 
     "PUT /api/items/:id/rating": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:104 (stjärnorna: :126-150, titelsidan MainActivity.kt)", "body": { "rating": 4.5 }, "svar": null } },
+    "GET /api/items/:id/trickplay": {
+      "ios": { "källa": "apps/apple/Shared/Player.swift:1601 (bara när titeln har trickplay; förhandsbilden efter en spolning, TrickCore.swift)", "svar": "@TrickInfo.ios" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:697 (bara när titeln har trickplay; förhandsbilden ovanför tidslinjen, TrickCore.kt)", "svar": "@TrickInfo.android" } },
+    "GET /api/items/:id/trickplay/:n": {
+      "ios": { "källa": "apps/apple/Shared/Player.swift:1638 (arket med bildtoken ?t=, utan inloggningen i headern; rutan klipps ut med TrickCore.tile)", "svar": { "media": "^image/jpeg" } },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:714 (Coil med bildtoken ?t=, utan inloggningen i headern; rutan ritas med TrickCore.tile)", "svar": { "media": "^image/jpeg" } } },
     "GET /api/items/:id/theme": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:210 (Bearer i header, låg volym)", "svar": { "media": "^audio/" } } },
     "GET /api/trailers/:tid/play": {
