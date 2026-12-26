@@ -165,8 +165,6 @@ Kortare rader, inte rangordnade. Flytta upp en punkt när den blir aktuell.
   samlingsalbum (musiken) men översätts alltid *Compilations* – hyllan heter fel på engelska i webben och i
   `/api/me/home-layout`. Kräver en egen nyckel för hyllan (`web/js/views/home.js`, `server/homeshelves.js`).
 - Notislarmens språk följer huvudadministratören; en inställning för larmens språk saknas (`server/notify.js` `adminLang`).
-- Öppen GOP: skicka `mse=1` bara när webbläsaren avkodar i mjukvara (`mediaCapabilities.decodingInfo().powerEfficient`
-  i `web/js/player/video.js`), så att Chrome med grafikkortsavkodning slipper omkodningen.
 - Öppen GOP och spolning med Apples spelare: AVPlayer kan hinna landa på nyckelbilden före målet innan appen märker
   hoppet (macOS-jobbet: 20 s → 16,0 s efter 0,2 s med standardtoleransen). Appen startar då om vid 16 s i stället för
   20 s. Inte mätt med reglaget i `AVPlayerViewController` eller Apple TV:s fjärrkontroll (`apps/apple/Shared/Player.swift`
