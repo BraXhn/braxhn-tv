@@ -104,7 +104,8 @@ export async function rememberProfile(name: string) {
 
 // ---------- profiler (som webbens "Vem tittar?") ----------
 export interface Profile { id: number; name: string; owner?: boolean; kid?: boolean; maxAge?: number | null; hasPin?: boolean; color?: string | null }
-export interface UserInfo { id: number; name: string; is_admin?: number; kid?: boolean; profiles?: number; color?: string | null; canDownload?: boolean }
+/** liveTv: profilen har kanaler att se (/api/status räknar med barnprofilens åldersgräns) – saknas från äldre servrar */
+export interface UserInfo { id: number; name: string; is_admin?: number; kid?: boolean; profiles?: number; color?: string | null; canDownload?: boolean; liveTv?: boolean }
 export const listProfiles = () => api<{ current: number; profiles: Profile[] }>('/api/profiles');
 /** Byter profil. Servern tar bort den gamla inloggningen och ger en ny token för profilen, som ersätter den sparade.
  *  Barnprofilens begränsningar sköter servern efter token. Fel PIN ger ApiError med data.needPin (data.needPassword

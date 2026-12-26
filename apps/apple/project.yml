@@ -92,6 +92,7 @@ targets:
       - path: Shared/MusicOfflineCore.swift
       - path: Shared/TrickCore.swift
       - path: Shared/SsoCore.swift
+      - path: Shared/PhotoCore.swift
       - path: Tests
     settings:
       base:

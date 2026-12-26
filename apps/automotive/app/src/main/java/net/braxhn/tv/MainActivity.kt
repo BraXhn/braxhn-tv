@@ -73,6 +73,10 @@ sealed class Screen {
     data object Tickets : Screen()
     /** Låttexten till låten som spelas (Lyrics.kt) */
     data object Lyrics : Screen()
+    /** Fotobiblioteket (Photos.kt): folder = en mapp i albumen, null = bibliotekets början med Tidslinje och Album */
+    data class Photos(val lib: PhotoLib, val folder: String? = null) : Screen()
+    /** Fotot i helskärm: fotona i månaden eller mappen och var visningen börjar */
+    data class PhotoView(val photos: List<PhotoItem>, val index: Int) : Screen()
 }
 
 class MainActivity : ComponentActivity() {
@@ -155,6 +159,7 @@ fun AppRoot() {
     }
     if (current is Screen.LivePlay) { LivePlayerScreen(current, onClose = pop, onPlay = push); return }
     if (current is Screen.Stream) { StreamPlayerScreen(current, onClose = pop); return }
+    if (current is Screen.PhotoView) { PhotoViewScreen(current, onClose = pop, push = push); return }
     var hasLive by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { hasLive = runCatching { Api.get<LiveChannels>("/api/live/channels").channels.isNotEmpty() }.getOrDefault(false) }
     Row(Modifier.fillMaxSize()) {
@@ -194,7 +199,8 @@ fun AppRoot() {
                 is Screen.SendFeedback -> FeedbackScreen(current, onTickets = { stack[stack.lastIndex] = Screen.Tickets }, onClose = pop)
                 is Screen.Tickets -> TicketsScreen(onNew = { stack[stack.lastIndex] = Screen.SendFeedback() })
                 is Screen.Lyrics -> LyricsScreen()
-                is Screen.Play, is Screen.LivePlay, is Screen.Stream -> {}
+                is Screen.Photos -> PhotosScreen(current.lib, current.folder, push)
+                is Screen.Play, is Screen.LivePlay, is Screen.Stream, is Screen.PhotoView -> {}
             }
         }
     }
@@ -376,6 +382,7 @@ fun HomeScreen(push: (Screen) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var libs by remember { mutableStateOf<List<Library>>(emptyList()) }
+    var photoLibs by remember { mutableStateOf<List<PhotoLib>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
     // Menyerna i Fortsätt titta och Fortsätt lyssna: efter ett val (eller Ångra) laddas startsidan om, utan att visa Laddar
@@ -389,6 +396,8 @@ fun HomeScreen(push: (Screen) -> Unit) {
         // Musik och ljudböcker har egna vyer – i rutnätet för film/serier blir de tomma
         try {
             libs = Api.get<List<Library>>("/api/libraries").filter { it.type == "movie" || it.type == "show" }
+            // Fotobiblioteken (Photos.kt): appar ser dem inte i /api/libraries – bara de profilen får se
+            photoLibs = photoLibraries()
             // Ett anrop: grundhyllorna (HomeResponse) och de nyare, valfria hyllorna (HomeExtras) ur samma svar
             val text = Api.requestPublic("/api/home", "GET", emptyMap(), null)
             val h = Api.json.decodeFromString<HomeResponse>(text)
@@ -408,6 +417,11 @@ fun HomeScreen(push: (Screen) -> Unit) {
                     items(libs, key = { it.id }) { l ->
                         FilledTonalButton(onClick = { push(Screen.Lib(l)) }, modifier = Modifier.height(52.dp)) {
                             Icon(if (l.type == "show") Icons.Filled.Tv else Icons.Filled.Movie, null); Spacer(Modifier.width(8.dp)); Text(l.name, fontSize = 17.sp)
+                        }
+                    }
+                    items(photoLibs, key = { "p" + it.id }) { l ->
+                        FilledTonalButton(onClick = { push(Screen.Photos(l)) }, modifier = Modifier.height(52.dp)) {
+                            Icon(Icons.Filled.PhotoLibrary, null); Spacer(Modifier.width(8.dp)); Text(l.name, fontSize = 17.sp)
                         }
                     }
                 }

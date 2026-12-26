@@ -70,6 +70,10 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
 - AirPlay och bild-i-bild (iPhone/iPad)
 - HDR-filer spelas i HDR på enheter som klarar det, annars tonmappar servern
 - live-TV: kanaler med logga och *Nu/Sen*, TV-guide, boka inspelning från ett program, inspelningar (spela, ta bort, avboka)
+- fotobibliotek (knappar på startsidan, bara de profilen får se – `/api/photos/libraries`): tidslinjen per månad,
+  albumen (mapparna) och fotot i helskärm med svep (pilar på iPhone och iPad) mellan fotona; videoklipp spelas i
+  spelaren. Reglerna: `Shared/PhotoCore.swift`, testade i `Tests/PhotoCoreTests.swift` (fallen i
+  `test/fixtures/photos.json`, samma som Expo- och Android-appen) och statiskt i `test/expo-photos.test.js`
 - byt profil (Inställningar → Byt profil) med PIN
 - Min lista: knapp på titelsidan, hylla på startsidan och egen sida
 - startsidans hyllor i din ordning från *Anpassa startsidan* i webben (egna samlingar, Kommer snart, Eftersom du såg …, Topprankat, Dagens genre, Fortsätt lyssna med mera – de hyllor servern har)

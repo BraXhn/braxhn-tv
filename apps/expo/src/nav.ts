@@ -13,6 +13,14 @@ export type Stack = {
   Book: { id: number };
   Podcast: { id: number };
   NowPlaying: undefined;
+  // Live-TV: kanallistan, en kanals TV-guide och spelaren för en kanal
+  Live: undefined;
+  LiveChannel: { id: number; name: string };
+  LivePlayer: { id: number; name: string };
+  // Fotobiblioteket: tidslinjen och albumen, en mapp i albumen och fotot i helskärm (index i månaden eller mappen)
+  Photos: { id: number; name: string };
+  PhotoAlbum: { id: number; name: string; folder: string };
+  PhotoView: { index: number };
   // Nedladdat (fungerar utan nät)
   Downloads: undefined;
   // Feedback och felrapporter (från Konto och från spelaren vid ett fel) och Mina ärenden
