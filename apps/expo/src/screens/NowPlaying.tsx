@@ -1,12 +1,14 @@
 // Helskärmsspelaren: stort omslag, tidslinje att dra i, reglagen och kön (musik) eller kapitel och hastighet (tal).
 // Musik har också låttexten (LyricsView): synkad text följer låten och markerar raden som sjungs, som webben.
+// Månen överst: sovtimern (music.ts setAudioSleep), som webbens ljudspelare.
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, R } from '../theme';
 import { api, fmtTime } from '../api';
-import { type Track, bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, episodeImageUrl, prev, removeAt, seek, setRate, shuffleRest, toggle, toggleRepeat, useNowPlaying } from '../music';
+import { type Track, bookCoverUrl, chapterAt, close, currentTrack, jumpTo, next, episodeImageUrl, prev, removeAt, seek, setAudioSleep, setRate, shuffleRest, toggle, toggleRepeat, useAudioSleep, useNowPlaying } from '../music';
+import { SLEEP_MINUTES } from '../sleepcore';
 import { albumCover, Cover, Sheet } from '../components/audio';
 import type { Props } from '../nav';
 import { t } from '../i18n';
@@ -20,6 +22,8 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
   const np = useNowPlaying();
   const [view, setView] = useState<'cover' | 'list' | 'lyrics'>('cover');
   const [rateMenu, setRateMenu] = useState(false);
+  const [sleepMenu, setSleepMenu] = useState(false);
+  const sl = useAudioSleep();
   if (!np.mode) {
     return (
       <View style={[ns.root, { paddingTop: insets.top + 8 }]}>
@@ -37,12 +41,20 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
   const size = Math.min(width - 56, height * 0.42, 420);
   const label = music ? t('Kö') : t('Kapitel');
   const hasList = music ? np.queue.length > 1 : (np.book?.chapters.length || 0) > 1;
+  const what = music ? t('låten') : np.mode === 'book' ? t('kapitlet') : t('avsnittet'); // som webben
+  const sleepText = sl.label === 'end' ? t('slut') : typeof sl.label === 'number' ? t('{v} min', { v: sl.label }) : '';
+  const sleepA11y = sl.label === 'end' ? t('Sovtimer, pausar vid slutet') : typeof sl.label === 'number' ? t('Sovtimer, {v} minuter kvar', { v: sl.label }) : t('Sovtimer');
+  const sleepLine = sl.countdown != null ? t('Sovtimern pausar om {v} s', { v: sl.countdown }) : !np.playing && sl.note ? sl.note : '';
 
   return (
     <View style={[ns.root, { paddingTop: insets.top + 4, paddingBottom: Math.max(insets.bottom, 12) }]}>
       <View style={ns.top}>
         <Pressable onPress={() => navigation.goBack()} style={ns.iconBtn} accessibilityRole="button" accessibilityLabel={t('Minimera spelaren')}><Ionicons name="chevron-down" size={28} color={C.text} /></Pressable>
         <Text style={ns.topT} numberOfLines={1}>{music ? (np.radio ? (np.radio.name ? t('Låtradio: {v}', { v: np.radio.name }) : t('Låtradio')) : cur?.album || '') : np.mode === 'book' ? t('Ljudbok') : t('Podd')}</Text>
+        <Pressable onPress={() => setSleepMenu(true)} style={[ns.iconBtn, sleepText ? ns.sleepOn : null]} accessibilityRole="button" accessibilityLabel={sleepA11y} accessibilityState={{ selected: sl.on }} testID="np-sleep">
+          <Ionicons name={sl.on ? 'moon' : 'moon-outline'} size={20} color={sl.on ? C.accent : C.dim} />
+          {sleepText ? <Text style={ns.sleepT} numberOfLines={1}>{sleepText}</Text> : null}
+        </Pressable>
         <Pressable onPress={() => { close(); navigation.goBack(); }} style={ns.iconBtn} accessibilityRole="button" accessibilityLabel={t('Stäng spelaren')}><Ionicons name="close" size={24} color={C.dim} /></Pressable>
       </View>
 
@@ -82,6 +94,7 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
       <View style={ns.info}>
         <Text style={ns.title} numberOfLines={2} testID="np-title">{title}</Text>
         <Text style={[ns.sub, (np.error || np.stopped) ? { color: C.err } : null]} numberOfLines={2}>{np.stopped || np.error || sub}</Text>
+        {sleepLine ? <Text style={ns.sleepLine} numberOfLines={1} testID="np-sleep-line">{sleepLine}</Text> : null}
       </View>
 
       <Scrubber pos={np.pos} dur={np.dur} onSeek={seek} />
@@ -121,6 +134,11 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
         ) : null}
       </View>
 
+      <Sheet visible={sleepMenu} onClose={() => setSleepMenu(false)} title={t('Sovtimer')} items={[
+        ...SLEEP_MINUTES.map((m) => ({ icon: 'moon-outline' as const, label: t('{m} minuter', { m }), onPress: () => setAudioSleep(m) })),
+        { icon: 'stop-circle-outline' as const, label: t('När {what} tar slut', { what }), on: sl.end, onPress: () => setAudioSleep('end') },
+        ...(sl.on ? [{ icon: 'close-circle-outline' as const, label: t('Stäng av sovtimern'), onPress: () => setAudioSleep(0) }] : []),
+      ]} />
       <Sheet visible={rateMenu} onClose={() => setRateMenu(false)} title={t('Hastighet')} items={RATES.map((r) => ({ icon: r === np.rate ? 'checkmark' : 'speedometer-outline', label: `${r}×`, on: r === np.rate, onPress: () => setRate(r) }))} />
     </View>
   );
@@ -236,6 +254,9 @@ const ns = StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
   play: { width: 70, height: 70, borderRadius: 35, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' },
   rate: { color: C.text, fontSize: 16, fontWeight: '700' },
+  sleepOn: { width: undefined, minWidth: 48, flexDirection: 'row', gap: 4, paddingHorizontal: 6 },
+  sleepT: { color: C.accent, fontSize: 12.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  sleepLine: { color: C.accent, fontSize: 13, marginTop: 4 },
   bottom: { flexDirection: 'row', justifyContent: 'center', gap: 10, minHeight: 54 },
   listBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 44, marginTop: 10, alignSelf: 'center', paddingHorizontal: 16, borderRadius: R.pill, backgroundColor: C.bg2 },
   listBtnOn: { borderWidth: 1, borderColor: C.accent },

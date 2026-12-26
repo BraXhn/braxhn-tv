@@ -13,6 +13,7 @@ import * as off from './offline';
 import { nextLocalIndex, spokenStartAt, type DlEntry } from './offlinecore';
 import { t } from './i18n';
 import { ahead, listEnded, lockOptions, nextIndex, resolveSlot, stallAction, watchStart, watchStep, windowFor, type ListStatus, type Slot, type Watch } from './lockcore';
+import { audioSleepEnd, SLEEP_OFF, sleepOn, sleepSet, sleepSwitched, sleepTick, type SleepState } from './sleepcore';
 
 // ---------- typer (det appen använder ur serverns svar) ----------
 export interface Track {
@@ -89,6 +90,8 @@ type Sub = { remove(): void };
 /** Det appen använder av en spelare: en AudioPlayer (bok, podd) eller musikens spelarlista (listCtl) */
 interface Ctl {
   readonly isLoaded: boolean;
+  /** Volymen 0–1 (sovtimerns nedtoning) */
+  volume?: number;
   play(): void; pause(): void; seekTo(s: number): Promise<void>; setPlaybackRate(r: number, q?: 'low' | 'medium' | 'high'): void;
   setActiveForLockScreen(on: boolean, meta?: any, options?: any): void; clearLockScreenControls(): void; remove(): void;
   addListener(ev: 'playbackStatusUpdate', fn: (st: AudioStatus) => void): Sub;
@@ -119,6 +122,7 @@ function listCtl(m: MusicList): Ctl {
     get isLoaded() { return l.isLoaded; },
     play: () => l.play(), pause: () => l.pause(), seekTo: (s) => l.seekTo(s),
     setPlaybackRate: (r) => { l.playbackRate = r; },
+    set volume(v: number) { try { (l as any).volume = v; } catch {} },
     setActiveForLockScreen: (on, meta, options) => l.setActiveForLockScreen(on, meta, options),
     clearLockScreenControls: () => l.clearLockScreenControls(),
     remove: () => {
@@ -727,6 +731,7 @@ export async function close(save = true) {
 }
 /** Stoppar och tömmer utan att röra serverns kö (profilbyte, utloggning, 409) */
 function stopAll() {
+  if (sleepOn(SL.s)) setAudioSleep(0);
   if (S.mode === 'music') countLocal(Date.now(), true);
   clearTimeout(Q.timer); clearTimeout(P.timer);
   dropAll(); bookFiles = []; restored = false; localSpoken = null;
@@ -762,3 +767,73 @@ AppState.addEventListener('change', (st) => {
   if (S.mode === 'music') { countLocal(); if (Q.touched) saveQueue(true); }
   else if (S.mode) progress(true);
 });
+
+// ---------- sovtimer ----------
+// Som webbens ljudspelare (web/js/audio-extras.js) och videospelaren (sleepcore.ts): 15–60 minuter eller när låten,
+// kapitlet eller avsnittet tar slut. De sista tio sekunderna tonas ljudet ner, sista minuten syns en nedräkning och
+// sedan pausas spelaren (platsen i boken eller avsnittet sparas av pause()). Läget läses med useAudioSleep().
+export interface AudioSleepView {
+  on: boolean; end: boolean;
+  /** Knappens text: minuter kvar (minst 1), 'end' eller null (av) */
+  label: number | 'end' | null;
+  /** Sekunder kvar sista minuten, annars null */
+  countdown: number | null;
+  /** Kort besked efter pausen */
+  note: string;
+}
+const SL_IDLE: AudioSleepView = { on: false, end: false, label: null, countdown: null, note: '' };
+/** key/left = låten (kapitlet) och sekunder kvar vid förra steget; pos/at = senaste platsen från telefonen och när */
+const SL = { s: { ...SLEEP_OFF } as SleepState, timer: 0 as any, vol: 1, volOn: null as Ctl | null, key: null as string | null, left: Infinity, pos: 0, at: 0, view: SL_IDLE, subs: new Set<() => void>() };
+function slPublish(v: Partial<AudioSleepView>) { SL.view = { ...SL.view, ...v }; SL.subs.forEach((fn) => fn()); }
+export const audioSleep = {
+  get: () => SL.view,
+  subscribe(fn: () => void) { SL.subs.add(fn); return () => { SL.subs.delete(fn); }; },
+};
+export const useAudioSleep = () => useSyncExternalStore(audioSleep.subscribe, audioSleep.get, audioSleep.get);
+/** Spelarens volym (en ny spelare, t.ex. nästa fil i en bok, får värdet igen) */
+function setVolume(v: number) {
+  const p = cur?.player || null;
+  if (SL.vol === v && SL.volOn === p) return;
+  SL.vol = v; SL.volOn = p;
+  try { if (p) p.volume = v; } catch {}
+}
+/** Låten (platsen i kön), kapitlet eller avsnittet som spelas – byts det när slutet är nära har det tagit slut */
+function sleepKey(): string | null {
+  if (S.mode === 'music') return `m${S.idx}:${currentTrack()?.id ?? ''}`;
+  if (S.mode === 'book' && S.book) { const ch = chapterAt(S.pos); return `b${S.book.id}:${ch ? S.book.chapters.indexOf(ch) : -1}`; }
+  if (S.mode === 'podcast' && S.episode) return `p${S.episode.id}`;
+  return null;
+}
+/** v: 0 = av, antal minuter eller 'end' (när låten, kapitlet eller avsnittet tar slut) */
+export function setAudioSleep(v: number | 'end', now = Date.now()) {
+  SL.s = sleepSet(v, now);
+  clearInterval(SL.timer); SL.timer = 0;
+  setVolume(1);
+  SL.key = sleepKey(); SL.left = Infinity; SL.pos = S.pos; SL.at = now;
+  const on = sleepOn(SL.s);
+  if (on) { SL.timer = setInterval(() => sleepStep(), 250); (SL.timer as any)?.unref?.(); } // Node (testerna): håller inte processen vid liv
+  slPublish({ on, end: SL.s.end, label: on ? (SL.s.end ? 'end' : (v as number)) : null, countdown: null, note: '' });
+}
+/** Ett steg (var 0,25 s): nedtoningen, nedräkningen och pausen. now kan anges i testerna. */
+export function sleepStep(now = Date.now()) {
+  if (!sleepOn(SL.s)) return;
+  if (!S.mode) { setAudioSleep(0, now); return; }
+  // Platsen kommer från telefonen två gånger i sekunden: räkna fram från det senaste värdet medan det spelar
+  if (S.pos !== SL.pos) { SL.pos = S.pos; SL.at = now; }
+  const pos = S.playing ? S.pos + Math.min(1, Math.max(0, now - SL.at) / 1000) * (S.rate || 1) : S.pos;
+  const key = sleepKey();
+  const switched = sleepSwitched(SL.s, SL.key, key, SL.left);
+  SL.key = key;
+  const end = SL.s.end ? audioSleepEnd(pos, S.dur, S.mode === 'book' ? S.book?.chapters : null) : 0;
+  const k = sleepTick(SL.s, { now, pos, dur: end, rate: S.rate, paused: !S.playing });
+  SL.left = k.left;
+  if (k.stop || switched) {
+    const was = S.playing;
+    if (was) pause();
+    setAudioSleep(0, now);
+    if (was) slPublish({ note: t('Sovtimern pausade uppspelningen') });
+    return;
+  }
+  setVolume(k.fade);
+  if (k.label !== SL.view.label || k.countdown !== SL.view.countdown) slPublish({ label: k.label, countdown: k.countdown });
+}

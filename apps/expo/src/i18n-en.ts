@@ -142,6 +142,8 @@ const EN: Record<string, string> = {
   "{v} min": "{v} min",
   "slut": "end",
   "avsnittet": "the episode",
+  "låten": "the song",
+  "kapitlet": "the chapter",
   "filmen": "the movie",
   "Stäng spelaren": "Close the player",
   "Svaret granskas av en administratör innan det skickas vidare.": "The reply is reviewed by an administrator before it is passed on.",
