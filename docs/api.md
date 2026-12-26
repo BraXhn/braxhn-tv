@@ -747,9 +747,13 @@ Bara tillägg – apparna påverkas inte.
   (inga bild- eller kommentarsspår) som WebVTT med samma kortlivade token som filen.
 - `GET /api/music/albums/:id/offline?a=<format>`: `{ id, title, artist, year, cover, duration, tracks: [{ id, title, track, disc,
   duration, artist, codec, gain, peak, url }] }` – en mediatoken per spår (scope −spårets id).
+- `GET /api/music/playlists/:id/offline?a=<format>&from=<n>` (tillägg): den egna spellistan på samma sätt, i delar om högst
+  100 låtar från `from` (ljudets medietoken har ett tak per användare): `{ id, name, title, duration, total, from, next,
+  tracks: [{ id, title, track, disc, duration, artist, artistId, album, albumId, cover, codec, gain, peak, url }] }`.
+  `next` = `from` för nästa del (`null` = sista delen). Låtar i bibliotek som användaren inte får se följer inte med.
 - `GET /api/audiobooks/book/:id/offline?a=<format>`: som `/play` (`files[].url` med en token för boken, `chapters`, `position`, `speed`).
   Används också av Expo-appen och Android-appen (`OfflineAudio.kt`); Android laddar ner poddavsnitt med `/api/podcasts/episodes/:eid/play`.
-- Båda kräver rätten att ladda ner (**403** annars) och användarens bibliotek (**404**).
+- Alla tre kräver rätten att ladda ner (**403** annars) och användarens bibliotek eller egen spellista (**404**).
 - `POST /api/music/plays` med `{ plays: [{ id, at }] }` (tillägg): lyssningar på nedladdad musik som spelades utan nät
   (Expo-appen), `at` = när låten startade (Unix-sekunder). Räknas som `/played` (historik, smarta listor, kön till
   ListenBrainz/Last.fm) men med sin egen tid och utan "spelas nu". Samma `id` och `at` igen räknas inte två gånger, ett
