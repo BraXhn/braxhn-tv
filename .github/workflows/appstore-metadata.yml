@@ -1,0 +1,56 @@
+name: App Store-sidan (texter, nyckelord och kategori)
+# Fyller i App Store-sidan för iPhone/iPad och Apple TV från apps/apple/appstore/metadata.json. Kör först torrt (visar
+# vad som skulle ändras), sedan med torr: nej. Skickar aldrig något till Apples granskning och rör inte pris,
+# tillgänglighet eller åldersgräns – det gör ägaren i App Store Connect. Startas bara för hand, och bara från main.
+# Samma hemligheter som apple-release.yml (se apps/apple/APPSTORE.md); APPLE_TEAM_ID behövs inte här.
+on:
+  workflow_dispatch:
+    inputs:
+      torr:
+        description: 'Torrkörning: visa bara vad som skulle ändras'
+        type: choice
+        options: [ja, nej]
+        default: ja
+permissions:
+  contents: read
+concurrency:
+  group: appstore-metadata
+  cancel-in-progress: false
+jobs:
+  fyll-i:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: '22' }
+      - name: Kontrollera hemligheterna
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          saknas=""
+          [ -n "$KEY_ID" ] || saknas="$saknas APPSTORE_KEY_ID"
+          [ -n "$ISSUER" ] || saknas="$saknas APPSTORE_ISSUER_ID"
+          [ -n "$P8" ] || saknas="$saknas APPSTORE_KEY_P8"
+          if [ -n "$saknas" ]; then echo "::error::Lägg in hemligheterna i repots inställningar (se apps/apple/APPSTORE.md):$saknas"; exit 1; fi
+      - name: Fyll i App Store-sidan
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_KEY_P8 }}
+          TORR: ${{ inputs.torr }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export APPSTORE_KEY_PATH="$RUNNER_TEMP/AuthKey_appstore.p8"
+          printf '%s\n' "$P8" > "$APPSTORE_KEY_PATH"
+          unset P8
+          # Allt utom ett uttryckligt "nej" är en torrkörning
+          if [ "$TORR" = "nej" ]; then flagga=(); else flagga=(--torr); fi
+          node apps/apple/appstore/metadata.mjs "${flagga[@]}"
+      - name: Ta bort nyckeln
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
