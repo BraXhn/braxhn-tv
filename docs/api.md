@@ -261,18 +261,31 @@ Nya vägar, alla kräver inloggning. Apparna behöver inte använda dem, efterso
 
 ## Enkel inloggning: `/api/sso/*` och `/api/me/sso`
 
-Bara webben använder dem; apparna loggar in som förut (LDAP-användare med `POST /api/login`, se nedan).
+Webben använder dem, och apparna (iOS, Android och Expo) för "Logga in med …" i systemets webbläsarflik (se
+*Apparna* nedan). LDAP-användare loggar in med `POST /api/login` som förut.
 
-- `GET /api/sso/providers` (utan inloggning): `{ providers: [{ id, name, kind: "oidc" }], ldap: [namn], localLogin: "all" | "admin" }`.
-- `GET /api/sso/oidc/:id/start?remember=0|1[&link=1]` → 302 till leverantören (sätter kakan `bxsso`, Path=/api/sso/). Kommer
-  förfrågan till en annan värd än den vitlistade adressen skickas webbläsaren först dit. `link=1` kopplar det inloggade
-  webbkontot (huvudkontot) i stället för att logga in.
+- `GET /api/sso/providers` (utan inloggning): `{ providers: [{ id, name, kind: "oidc" }], ldap: [namn], localLogin: "all" | "admin", app: true }`.
+  `app` saknas hos servrar som inte kan logga in apparna – då visar apparna inga knappar.
+- `GET /api/sso/oidc/:id/start?remember=0|1[&link=1][&app=<state>]` → 302 till leverantören (sätter kakan `bxsso`,
+  Path=/api/sso/). Kommer förfrågan till en annan värd än den vitlistade adressen skickas webbläsaren först dit. `link=1`
+  kopplar det inloggade webbkontot (huvudkontot) i stället för att logga in. `app` = inloggningen som en app begärt
+  (en gång, samma leverantör, aldrig med `link`).
 - `GET /api/sso/oidc/:id/callback` (leverantören skickar hit) → 302 till `/#/login/done` (kakan för webben satt),
   `/#/login/link/<biljett>` (bekräfta koppling), `/#/account` (kopplat) eller `/#/login/sso/<kod>` med koden `state`,
   `denied`, `token`, `provider`, `groups`, `email`, `noaccount`, `linked`, `remote`, `2fa`, `disabled` eller `blocked`.
-- `GET /api/sso/link/:biljett` → `{ provider, account, canCreate, need2fa, expires }`; `POST` med `{ password, code? }`
-  kopplar och loggar in (kaka, eller `token` om inloggningen kom från en app), `{ create: true }` skapar ett nytt konto
+  Från en app: 302 till appens adress med `?code=<engångskod>&state=<state>` eller `?error=<kod>&state=<state>` i stället
+  för kakan och `/#/login/done|sso/<kod>` (koppling och tvåstegskod går via webbsidan som för webben).- `GET /api/sso/link/:biljett` → `{ provider, account, canCreate, need2fa, expires }`; `POST` med `{ password, code? }`
+  kopplar och loggar in (kaka, `token` om inloggningen kom från en app med `POST /api/login`, eller `{ ok, app: <adress> }`
+  med engångskoden till appen om den startades med `app`), `{ create: true }` skapar ett nytt konto
   med ledigt namn (bara när leverantören får skapa konton). Biljetten gäller 10 minuter, en gång, högst 5 fel lösenord.
+  `POST /api/sso/mfa/:biljett` (kontots tvåstegskod) svarar på samma sätt.
+- **Apparna**: `POST /api/sso/app/begin { provider, redirect }` (utan inloggning) → `{ url, state, secret, ttl }`.
+  `redirect` måste vara en av appernas adresser (`braxhntv://sso` för Expo, `net.braxhn.tv://sso` för iOS och Android),
+  annars 400; avstängd leverantör 404. `url` öppnas i systemets webbläsarflik, `secret` stannar i appen och skickas aldrig
+  via webbläsaren. När fliken når appens adress kontrollerar appen `state` och löser in koden:
+  `POST /api/sso/app/redeem { code, secret }` → `{ ok, token, user }` (apptoken). Koden gäller 2 minuter och en gång (även
+  ett försök med fel nyckel förbrukar den); fel eller utgången kod ger 400. Fjärråtkomst och krav på tvåstegsverifiering
+  utanför hemmet prövas här mot appens förfrågan: `403 { error, code: "remote" | "2fa" }`.
 - `POST /api/login` provar LDAP-leverantörerna när det lokala lösenordet inte stämmer (eller kontot inte finns). Nya svar:
   `409 { needLink: true, ticket, account, provider }` (LDAP-användaren heter som ett lokalt konto som inte är kopplat),
   `403` när lösenordsinloggning bara gäller administratörer eller kontot saknar rätt grupp, `503` när LDAP-servern inte svarar.

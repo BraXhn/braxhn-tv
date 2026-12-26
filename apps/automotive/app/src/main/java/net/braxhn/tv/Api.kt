@@ -455,6 +455,35 @@ object Api {
         })
         return runCatching { json.decodeFromString<WatchReply>(text) }.getOrDefault(WatchReply(ok = true))
     }
+
+    // ---- enkel inloggning (Sso.kt, SsoCore.kt; sist i objektet så att radhänvisningarna i test/contracts/apps.json står kvar) ----
+
+    /** Knapparna "Logga in med …" för adressen som skrivits (utan inloggning). Tom lista vid fel eller äldre server. */
+    suspend fun ssoProviders(serverInput: String): List<SsoProvider> {
+        val base = normalize(serverInput).takeIf { it.isNotEmpty() } ?: return emptyList()
+        return SsoCore.buttons(runCatching { json.decodeFromString<SsoProviders>(request("/api/sso/providers", base = base)) }.getOrNull())
+    }
+
+    /** Startar inloggningen hos leverantören: adressen att öppna i webbläsaren, state och nyckeln (stannar i appen) */
+    suspend fun ssoBegin(serverInput: String, provider: Int): SsoBegin {
+        val base = normalize(serverInput)
+        val b = json.decodeFromString<SsoBegin>(request("/api/sso/app/begin", "POST", base = base, body = buildJsonObject {
+            put("provider", provider); put("redirect", SsoCore.REDIRECT)
+        }))
+        if (!SsoCore.beginOk(b)) throw ApiException(str(R.string.err_sso_failed))
+        return b
+    }
+
+    /** Löser in engångskoden från webbläsaren med nyckeln. Token sparas som vid vanlig inloggning. */
+    suspend fun ssoRedeem(base: String, code: String, secret: String) {
+        Home.reset(); server.value = base
+        val r: LoginResponse = json.decodeFromString(request("/api/sso/app/redeem", "POST", base = base, body = buildJsonObject {
+            put("code", code); put("secret", secret)
+        }))
+        prefs.edit().putString("server", server.value).putString("token", r.token).apply(); saved = server.value
+        token.value = r.token; OfflineSync.rememberUser(r.user.id); Downloads.open()
+        refreshImageToken(); Session.refresh(); Home.check(force = true)
+    }
 }
 
 fun formatTime(s: Double): String {

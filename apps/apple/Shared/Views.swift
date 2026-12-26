@@ -103,6 +103,8 @@ struct LoginView: View {
     @State private var error: String?
     @State private var busy = false
     @State private var showCode = false
+    /// Enkel inloggning (bara iPhone/iPad, Sso.swift): knapparna för adressen som skrivits
+    @State private var ssoList: [SsoProvider] = []
 
     var body: some View {
         VStack(spacing: 18) {
@@ -130,6 +132,18 @@ struct LoginView: View {
             .autocorrectionDisabled()
             .padding(12)
             .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+            #endif
+            #if os(iOS)
+            ForEach(ssoList) { p in
+                Button {
+                    Task { await sso(p) }
+                } label: {
+                    Text(String(format: L("Logga in med %@"), p.name)).frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(busy)
+            }
+            if !ssoList.isEmpty { Text("eller med användarnamn och lösenord").font(.footnote).foregroundStyle(.secondary) }
             #endif
             if let e = error { Text(e).foregroundStyle(.red).font(.footnote) }
             Button {
@@ -162,7 +176,36 @@ struct LoginView: View {
         .sheet(isPresented: $showCode) {
             QuickConnectView(server: server).environmentObject(model)
         }
+        #if os(iOS)
+        .task(id: server) {
+            ssoList = []
+            guard !server.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            if Task.isCancelled { return }
+            let list = await model.ssoProviders(server: server)
+            if !Task.isCancelled { ssoList = list }
+        }
+        #endif
     }
+
+    #if os(iOS)
+    /// Inloggning hos leverantören i systemets inloggningsflik; koden löses in med nyckeln som bara appen har
+    @MainActor private func sso(_ p: SsoProvider) async {
+        busy = true; error = nil
+        defer { busy = false }
+        do {
+            let b = try await model.ssoBegin(server: server, provider: p.id)
+            guard let u = URL(string: b.url), let back = try await SsoBrowser.shared.open(u) else { return } // stängd av användaren
+            switch SsoCore.result(back.absoluteString, state: b.state) {
+            case .code(let c)?: try await model.ssoRedeem(code: c, secret: b.secret)
+            case .failed(let e)?: error = ssoErrorText(SsoCore.errorCode(e))
+            case nil: error = ssoErrorText("state")
+            }
+        } catch {
+            if !isCancellation(error) { self.error = error.localizedDescription }
+        }
+    }
+    #endif
 }
 
 // MARK: - Kort och hyllor

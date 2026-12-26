@@ -4985,4 +4985,9 @@ self.BX_I18N = {
   "Kunde inte skicka: {why}": "Could not send: {why}",
   "Säkerhetskopieringen misslyckades: {why}": "The backup failed: {why}",
   "TMDB svarade med fel {status} – försök igen om en stund": "TMDB responded with error {status} – try again in a while",
+  "Inloggningen gick ut – försök igen": "The sign-in expired – try again",
+  "Appen kan inte logga in med den här inloggningen – uppdatera appen": "The app can't sign in this way – update the app",
+  "Klart!": "Done!",
+  "Gå tillbaka till appen för att fortsätta.": "Go back to the app to continue.",
+  "Öppna appen": "Open the app",
 };

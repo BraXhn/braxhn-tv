@@ -239,7 +239,7 @@ export const mfaTrusted = (uid) => !!get('SELECT 1 FROM sso_links l JOIN sso_pro
 export const managedOnly = (uid) => !!get('SELECT 1 FROM sso_links WHERE user_id=? AND managed=1 LIMIT 1', uid);
 
 // ---------- väntande koppling (biljett) ----------
-const tickets = new Map(); // sha(biljett) → { kind, pid, id, uid, expires, tries, remember, app, bind (sha av kakan bxsso) }
+const tickets = new Map(); // sha(biljett) → { kind, pid, id, uid, expires, tries, remember, app (inloggning i en app, se appBegin), bind (sha av kakan bxsso) }
 const TICKET_TTL = 600;
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const sweep = (m) => { for (const [k, v] of m) if (v.expires <= now()) m.delete(k); };
@@ -273,7 +273,7 @@ export const ticketCookie = (value, https) => `bxsso=${value}; Path=/api/sso/; H
 /** Ny slumpad kaka för biljetten: { value (till Set-Cookie), bind (sparas med biljetten) } */
 export function bindCookie() { const value = crypto.randomBytes(32).toString('hex'); return { value, bind: sha(value) }; }
 /** Biljett för kontots egen tvåstegskod efter inloggning hos en leverantör som inte sköter 2FA (trustMfa av) */
-export const mfaTicket = ({ pid, uid, remember, bind }) => newTicket({ kind: 'mfa', pid, uid, remember, bind });
+export const mfaTicket = ({ pid, uid, remember, bind, app = null }) => newTicket({ kind: 'mfa', pid, uid, remember, bind, app });
 export const dropTicket = (t) => tickets.delete(sha(t));
 /** Fel lösenord på biljetten: efter 5 försök gäller den inte längre */
 export function ticketFail(t) { const r = ticket(t); if (r && ++r.tries >= 5) dropTicket(t); }
@@ -349,7 +349,63 @@ export function takeState(state) {
   states.delete(String(state));
   return r.expires > now() ? r : null;
 }
-setInterval(() => { sweep(states); sweep(tickets); }, 60e3).unref();
+// ---------- OIDC i apparna ----------
+// Apparna öppnar inloggningen i systemets webbläsarflik och får tillbaka en engångskod till sin egen adress
+// (braxhntv://sso i Expo-appen, net.braxhn.tv://sso i iOS- och Android-appen). Koden går genom webbläsaren och kan
+// läsas av en annan app som påstår sig ha samma adress, så den räcker inte ensam:
+//   1. appBegin: appen frågar servern direkt (inte via webbläsaren) och får { handle, secret }. handle står i adressen
+//      till webbläsarfliken; secret stannar i appen och finns bara som sha i servern.
+//   2. Startsidan (takeAppStart) tar handle en gång och lägger det i inloggningens state (bundet till webbläsaren med
+//      kakan bxsso som vanligt).
+//   3. Återkomsten ger en kod (appCode, 2 minuter, en gång) och skickar fliken till appens adress med code och
+//      state = handle, så att appen kan kontrollera att det är dess egen inloggning.
+//   4. appen löser in koden med secret (takeAppCode) och får sin apptoken i svaret – aldrig i en adress.
+// Bara adresserna i APP_REDIRECTS godtas.
+export const APP_REDIRECTS = Object.freeze(['braxhntv://sso', 'net.braxhn.tv://sso']);
+const APP_START_TTL = 600, APP_CODE_TTL = 120;
+const appStarts = new Map(); // handle → { pid, redirect, secret (sha), expires }
+const appCodes = new Map(); // sha(kod) → { uid, pid, mfa, secret (sha), expires }
+/** Ny inloggning från en app: { handle, secret } eller null (okänd adress tillbaka till appen) */
+export function appBegin(pid, redirect) {
+  if (!APP_REDIRECTS.includes(redirect)) return null;
+  sweep(appStarts);
+  if (appStarts.size >= 1000) appStarts.delete(appStarts.keys().next().value);
+  const handle = crypto.randomBytes(24).toString('base64url'), secret = crypto.randomBytes(32).toString('hex');
+  appStarts.set(handle, { pid: +pid, redirect, secret: sha(secret), expires: now() + APP_START_TTL });
+  return { handle, secret };
+}
+/** Startsidan: appens inloggning (en gång) för leverantören, annars null */
+export function takeAppStart(handle, pid) {
+  const h = String(handle || '');
+  if (!/^[\w-]{32}$/.test(h)) return null;
+  const r = appStarts.get(h);
+  if (!r) return null;
+  appStarts.delete(h);
+  return r.expires > now() && r.pid === +pid ? { handle: h, redirect: r.redirect, secret: r.secret } : null;
+}
+/** Adressen tillbaka till appen: { code } eller { error } och appens state */
+export const appReturn = (app, q) => `${app.redirect}?${new URLSearchParams({ ...q, state: app.handle })}`;
+/** Engångskoden som appen löser in (uid, leverantör, om leverantören sköter tvåstegsverifieringen) */
+export function appCode(app, { uid, pid, mfa }) {
+  sweep(appCodes);
+  if (appCodes.size >= 1000) appCodes.delete(appCodes.keys().next().value);
+  const code = crypto.randomBytes(32).toString('hex');
+  appCodes.set(sha(code), { uid, pid, mfa: !!mfa, secret: app.secret, expires: now() + APP_CODE_TTL });
+  return code;
+}
+/** Löser in koden (en gång, även när nyckeln är fel): { uid, pid, mfa } eller null */
+export function takeAppCode(code, secret) {
+  if (!/^[a-f0-9]{64}$/.test(String(code || '')) || !/^[a-f0-9]{64}$/.test(String(secret || ''))) return null;
+  const k = sha(code), r = appCodes.get(k);
+  if (!r) return null;
+  appCodes.delete(k);
+  if (r.expires <= now() || !crypto.timingSafeEqual(Buffer.from(sha(secret)), Buffer.from(r.secret))) return null;
+  return { uid: r.uid, pid: r.pid, mfa: r.mfa };
+}
+/** Bara för testerna */
+export function _resetApp() { appStarts.clear(); appCodes.clear(); }
+
+setInterval(() => { sweep(states); sweep(tickets); sweep(appStarts); sweep(appCodes); }, 60e3).unref();
 export const bindHash = sha;
 
 // ---------- LDAP ----------

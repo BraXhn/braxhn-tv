@@ -278,8 +278,10 @@ sealed partial class MainForm : Form
             return;
         }
         // En länk till en annan webbplats som användaren klickar på öppnas i webbläsaren. Omdirigeringar (till exempel
-        // enkel inloggning hos en annan leverantör) stannar i appen.
-        if (current != null && !IsServerUri(uri) && e.IsUserInitiated && !e.IsRedirected)
+        // enkel inloggning hos en annan leverantör) stannar i appen, och så gör allt man klickar och skickar hos
+        // leverantören (Address.OpensOutside).
+        var source = web?.CoreWebView2?.Source;
+        if (current != null && Address.OpensOutside(IsServerUri(uri), IsServerUri(source), Address.IsLocalPage(source), e.IsUserInitiated, e.IsRedirected))
         {
             e.Cancel = true;
             AppInfo.OpenExternal(uri);
