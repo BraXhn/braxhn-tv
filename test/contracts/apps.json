@@ -161,6 +161,12 @@
     "MLyricLine.ios": { "källa": "apps/apple/Shared/LyricsCore.swift:40 (t i sekunder, null för vanlig text)",
       "required": { "text": "string" },
       "optional": { "t": "number" } },
+    "MLyrics.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LyricsCore.kt:40 (läses som JsonElement: fel form ger ingen text, inget fel)",
+      "required": { "synced": "boolean", "lines": ["@MLyricLine.android"] },
+      "optional": { "instrumental": "boolean", "source": "string" } },
+    "MLyricLine.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/LyricsCore.kt:47 (t i sekunder, null för vanlig text)",
+      "required": { "text": "string" },
+      "optional": { "t": "number" } },
     "OfflineStatus.ios": { "källa": "apps/apple/Shared/Offline.swift:6",
       "required": { "status": "string" },
       "optional": { "progress": "integer", "url": "string:path", "size": "integer", "error": "string" } },
@@ -669,7 +675,8 @@
       "ios": { "källa": "apps/apple/Shared/Music.swift:253 (played, när en låt startar: :243, :400; utan svar sparas lyssningen på en nedladdad låt, PendingListens)", "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:151", "svar": null } },
     "GET /api/music/tracks/:tid/lyrics": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:897 (låttexten från minispelaren)", "svar": "@MLyrics.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:897 (låttexten från minispelaren)", "svar": "@MLyrics.ios" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Lyrics.kt:56 (sidan Låttext, läses med LyricsCore.parse)", "svar": "@MLyrics.android" } },
     "PUT /api/me/queue": {
       "ios": { "källa": "apps/apple/Shared/Music.swift:544 (kroppen: MusicQueueSync.body i MusicQueueCore.swift)", "body": { "uid": "$profil", "ids": ["$låt"], "idx": 0, "pos": 12.5, "repeat": false }, "svar": null } },
     "GET /api/me/queue": {
