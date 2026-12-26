@@ -5,6 +5,13 @@
   iPhone/iPad- och Apple TV-appen, med version från servern. iPhone, iPad och Apple TV är nu samma app i butiken.
   Integritetspolicy och text till Apples granskning finns. Det du gör själv står i `apps/apple/APPSTORE.md`.
 
+### Undertexter
+- Saknade undertexter hämtas automatiskt från OpenSubtitles när en nyckel finns, både vid skanning och när du börjar
+  titta. Undertexter som inte är exakta träffar synkas mot ljudet, och de som inte gick att synka säkert märks
+  "kanske inte synkad". Har du stängt av automatisk hämtning slås den på en gång vid uppdateringen.
+- Nytt "Sök undertext…" under ⚙ i webbspelaren, även när titeln saknar undertexter. Den hämtade slås på direkt.
+- Administration visar hur många undertexter som hämtats och synkats. "Bara exakta träffar" är nu av som standard.
+
 ### Apparna hemma
 - Apparna (Android, Expo, iPhone och Apple TV) avgör nu hemma eller borta på samma sätt. Innan servern har svarat
   gissar appen inte, och då väljer servern själv. Det ger inte längre långsam start eller omkodad film hemma medan
