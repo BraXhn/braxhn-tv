@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -167,6 +168,7 @@ class MusicService : MediaLibraryService() {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 musicPlaying(player)
                 playingKey = spokenOf(mediaItem?.mediaId)?.let { (k, id) -> AudioKey.of(k, id) }
+                nowTrack.value = LyricsCore.trackIdOf(mediaItem?.mediaId)
                 val p = mediaItem?.mediaId?.split(":") ?: return
                 val tid = if (p[0] == "t") p.getOrNull(1)?.toIntOrNull() else null
                 // Jämn ljudnivå för musik (ExoPlayer kan bara dämpa), hoppa över tystnad bara i poddar
@@ -465,6 +467,7 @@ class MusicService : MediaLibraryService() {
 
     override fun onDestroy() {
         playingKey = null
+        nowTrack.value = null
         sleepJob?.cancel()
         session?.let { saveSpoken(it.player) }
         session?.run { player.release(); release() }
@@ -901,6 +904,8 @@ class MusicService : MediaLibraryService() {
         const val CMD_STOP_SPOKEN = "net.braxhn.tv.STOP_SPOKEN"
         /** Boken/avsnittet som ligger i spelaren (AudioKey.of, "b12"/"p7"), null = musik eller inget. Samma process som appen. */
         @Volatile var playingKey: String? = null
+        /** Låten som ligger i spelaren (id), null = bok, podd eller inget. Sidomenyn visar Låttext medan den finns. */
+        val nowTrack = MutableStateFlow<Int?>(null)
         private const val DOWNLOADED = "downloaded"
         private const val CACHE_TTL = 60_000L
         private const val LIBS_TTL = 12 * 60 * 60 * 1000L

@@ -458,4 +458,13 @@
         <item quantity="one">Teamet väntar på ditt svar i %1$d ärende</item>
         <item quantity="other">Teamet väntar på ditt svar i %1$d ärenden</item>
     </plurals>
+    <!-- Låttexten (Lyrics.kt) -->
+    <string name="lyrics_title">Låttext</string>
+    <string name="lyrics_loading">Hämtar låttext…</string>
+    <string name="lyrics_none">Ingen låttext</string>
+    <string name="lyrics_instrumental">Instrumental – ingen text</string>
+    <string name="lyrics_source_lrclib">Text från LRCLIB</string>
+    <string name="lyrics_failed">Kunde inte hämta låttexten. Kontrollera nätet och försök igen.</string>
+    <string name="lyrics_nothing_playing">Inget spelas just nu.</string>
+    <string name="lyrics_seek">Spola hit</string>
 </resources>
