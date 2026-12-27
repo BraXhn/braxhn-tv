@@ -454,10 +454,10 @@ final class ImageStore: @unchecked Sendable {
 
     /// Cachens nyckel: värd, sökväg och frågan utan bildtoken
     static func key(_ url: URL) -> String {
-        var c = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        c?.queryItems = c?.queryItems?.filter { $0.name != "t" }.sorted { $0.name < $1.name }
-        if c?.queryItems?.isEmpty == true { c?.queryItems = nil }
-        let host = c?.host ?? "", port = c?.port ?? 0, path = c?.path ?? "", query = c?.query ?? ""
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url.absoluteString }
+        let items = (c.queryItems ?? []).filter { $0.name != "t" }.sorted { $0.name < $1.name }
+        let query = items.map { "\($0.name)=\($0.value ?? "")" }.joined(separator: "&")
+        let host = c.host ?? "", port = c.port ?? 0, path = c.path
         return "\(host):\(port)\(path)?\(query)"
     }
 
