@@ -1061,6 +1061,13 @@ struct SpokenMiniPlayer: View {
                 Button { sp.skip(Double(ls.skipForward)) } label: { Image(systemName: "goforward.\(ls.skipForward)") }
                 Button { SleepTimer.shared.cycle() } label: { SleepLabel() }
                 Button { sp.stop() } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Stäng spelaren"))
+                #else
+                // Pausad: ett kryss stänger minispelaren (håll inne fungerar också)
+                if !sp.playing {
+                    Button { sp.stop() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 36, height: 44) }
+                        .accessibilityLabel(Text("Stäng spelaren"))
+                        .accessibilityIdentifier("minispelare-tal-stang")
+                }
                 #endif
             }
             .buttonStyle(.plain)

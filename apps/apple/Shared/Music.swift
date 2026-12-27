@@ -1217,7 +1217,7 @@ struct AlbumView: View {
 }
 
 /// Minispelare ovanför flikarna när musik spelas: omslag, låt, Spela/Paus och Nästa, och en tunn linje för hur långt
-/// låten kommit. Tryck (eller dra uppåt): Nu spelas i helskärm. Håll inne: Stäng spelaren.
+/// låten kommit. Tryck (eller dra uppåt): Nu spelas i helskärm. Pausad: kryss som stänger. Håll inne: Stäng spelaren.
 struct MiniPlayer: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var mp = MusicPlayer.shared
@@ -1249,6 +1249,13 @@ struct MiniPlayer: View {
                     .accessibilityLabel(Text("Nästa"))
                 #if os(tvOS)
                 Button { mp.stop() } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Stäng spelaren"))
+                #else
+                // Pausad: ett kryss stänger minispelaren (håll inne fungerar också)
+                if !mp.playing {
+                    Button { mp.stop() } label: { Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 36, height: 44) }
+                        .accessibilityLabel(Text("Stäng spelaren"))
+                        .accessibilityIdentifier("minispelare-stang")
+                }
                 #endif
             }
             .buttonStyle(.plain)

@@ -1,6 +1,7 @@
 # Ändringar
 
 ## Ej utgiven
+- iPhone och iPad: när musiken eller ljudboken är pausad har minispelaren ett kryss som stänger den.
 
 ## 1.7.0 – 2026-12-27
 - **iPhone- och iPad-appen är omgjord.** Nytt utseende med en stor bild överst på startsidan och hyllor som Fortsätt
