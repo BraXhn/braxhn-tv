@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ios-granskning
+  group: ios-granskning-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   granska:
