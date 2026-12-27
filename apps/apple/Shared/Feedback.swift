@@ -399,7 +399,10 @@ extension AppModel {
         let body: [String: Any] = ["kind": kind, "area": area, "text": text, "tech": tech,
                                    "context": tech ? FeedbackTracker.shared.clientContext(kind: kind) : NSNull()]
         let data = try await post("/api/support", body)
-        return try JSONDecoder().decode(SupportSent.self, from: data)
+        let sent = try JSONDecoder().decode(SupportSent.self, from: data)
+        // Nu vet man varför appen vill skicka notiser: när ärendet får svar (Push.swift)
+        PushRegistration.shared.ask(self)
+        return sent
     }
 
     func myTickets() async throws -> [Ticket] {

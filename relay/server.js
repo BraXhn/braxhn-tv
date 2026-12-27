@@ -29,6 +29,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
 import { pipeline, Transform, Duplex } from 'node:stream';
+import { configFromEnv, createApns, payloadOf, tokenTag, TOKEN_RE, MAX_PAYLOAD } from './apns.js';
 
 const env = process.env;
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version; } catch { return '1'; } })();
@@ -46,6 +47,9 @@ const PREFIX = '/_relay/';
 // Flödeskontroll: 64 kB per ström (standard i HTTP/2) räcker bara till ~1 MB/s över 50 ms fördröjning
 const WIN = 4 << 20, CONN_WIN = 32 << 20;
 const HEARTBEAT = +env.RELAY_HEARTBEAT_MS || 15000;
+const PUSH_RATE = +env.RELAY_PUSH_RATE || 120;                     // push-notiser per minut och hemserver
+const PUSH_MAX_TOKENS = 100;                                       // enheter per förfrågan
+const PUSH_SKEW = 300;                                             // sekunder hemserverns klocka får skilja
 
 const log = (...a) => console.log(new Date().toISOString(), '[relä]', ...a);
 const clean = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').slice(0, max);
@@ -294,6 +298,107 @@ function forward(req, res, cl) {
   pipeline(req, cap, up, (e) => { if (e?.tooBig) { if (!res.headersSent) page(req, res, 413, 'Förfrågan är för stor för reläet.'); up.destroy(); } });
 }
 
+// ---------- push-notiser (APNs) ----------
+// Bara reläets operatör har APNs-nyckeln (apns.js). En parad hemserver ber reläet skicka med POST /_relay/push:
+//   rubrikerna X-BraXhn-Server (serverns id), X-BraXhn-Time (unix-sekunder), X-BraXhn-Nonce (32 hex, slumpad) och
+//   X-BraXhn-Sig = HMAC-SHA256(hemligheten, "push1|id|tid|nonce|sha256(kroppen)") – samma hemlighet som tunneln.
+//   Tiden får skilja högst PUSH_SKEW sekunder och varje nonce godtas en gång (uppspelning av en inspelad förfrågan nekas).
+//   Kroppen: { tokens: [{ token, env: 'production'|'sandbox', topic? }], alert: { title, body }, data?, collapseId?, threadId? }
+//   Svaret { sent, failed, invalid: [token …] } bär X-BraXhn-Proof = HMAC(hemligheten, "push2|id|nonce|sha256(svaret)"),
+//   så att hemservern bara glömmer token som reläet verkligen rapporterat som ogiltiga.
+// Loggarna har aldrig token i klartext (tokenTag = de första tecknen av en hash).
+const apnsConf = configFromEnv(env);
+const apns = apnsConf.config ? createApns({ ...apnsConf.config, log }) : null;
+const pushStats = { sent: 0, failed: 0, invalid: 0, lastError: '', lastErrorAt: 0, perServer: new Map() };
+const pushNonces = new Map(); // nonce → giltig till (ms)
+const pushBuckets = new Map(); // server-id → { tokens, t }
+function pushInfo() {
+  return { on: !!apns, reason: apns ? '' : apnsConf.off, topic: apns ? apns.topic : null,
+    sent: pushStats.sent, failed: pushStats.failed, invalid: pushStats.invalid, lastError: pushStats.lastError, lastErrorAt: pushStats.lastErrorAt || null };
+}
+/** n push-notiser för servern inom gränsen (PUSH_RATE per minut, hink som fylls på jämnt)? */
+function pushAllowed(id, n) {
+  const now = Date.now();
+  let b = pushBuckets.get(id);
+  if (!b) { b = { tokens: PUSH_RATE, t: now }; pushBuckets.set(id, b); }
+  b.tokens = Math.min(PUSH_RATE, b.tokens + (now - b.t) * PUSH_RATE / 60000); b.t = now;
+  if (b.tokens < n) return false;
+  b.tokens -= n; return true;
+}
+async function readRaw(req, limit) {
+  let size = 0; const chunks = [];
+  for await (const c of req) { size += c.length; if (size > limit) throw Object.assign(new Error('För stor förfrågan'), { status: 413 }); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+const hex = (b) => crypto.createHash('sha256').update(b).digest('hex');
+/** Kroppen kontrollerad: { list, alert, data, collapseId, threadId } eller kastar 400 med förklaring */
+function pushBody(b) {
+  const bad = (m) => { throw Object.assign(new Error(m), { status: 400 }); };
+  if (!b || typeof b !== 'object' || Array.isArray(b)) bad('Kroppen ska vara ett objekt');
+  if (!Array.isArray(b.tokens) || !b.tokens.length) bad('tokens saknas');
+  if (b.tokens.length > PUSH_MAX_TOKENS) bad(`Högst ${PUSH_MAX_TOKENS} enheter per förfrågan`);
+  const list = b.tokens.map((x) => {
+    const token = String(x?.token || ''), e = x?.env === 'sandbox' ? 'sandbox' : x?.env === 'production' ? 'production' : '';
+    if (!TOKEN_RE.test(token)) bad('Ogiltig token');
+    if (!e) bad("env ska vara 'production' eller 'sandbox'");
+    // Bara reläets egen app: en hemserver kan aldrig skicka till andra appar som nyckeln gäller för
+    if (x.topic != null && x.topic !== apns.topic) bad(`topic ska vara ${apns.topic}`);
+    return { token: token.toLowerCase(), env: e };
+  });
+  const title = b.alert?.title, body = b.alert?.body;
+  if (typeof title !== 'string' || !title.trim() || title.length > 200) bad('alert.title saknas eller är för lång (högst 200 tecken)');
+  if (typeof body !== 'string' || !body.trim() || body.length > 1000) bad('alert.body saknas eller är för lång (högst 1000 tecken)');
+  if (b.data != null && (typeof b.data !== 'object' || Array.isArray(b.data) || JSON.stringify(b.data).length > 2048)) bad('data ska vara ett litet objekt (högst 2 kB)');
+  const collapseId = b.collapseId == null ? '' : String(b.collapseId);
+  if (Buffer.byteLength(collapseId) > 64) bad('collapseId är för lång (högst 64 byte)');
+  const threadId = b.threadId == null ? '' : clean(b.threadId, 64);
+  const payload = payloadOf({ alert: { title: clean(title, 200), body: clean(body, 1000) }, data: b.data, threadId });
+  if (Buffer.byteLength(payload) > MAX_PAYLOAD) bad(`Notisen är för stor (högst ${MAX_PAYLOAD} byte)`);
+  return { list, payload, collapseId };
+}
+async function pushRoute(req, res, cl) {
+  if (!allowAuth(cl.ip) || authFail.blocked(cl.ip)) return json(res, 429, { error: 'För många försök' });
+  const raw = await readRaw(req, 65536);
+  const id = String(req.headers['x-braxhn-server'] || ''), time = String(req.headers['x-braxhn-time'] || ''), nonce = String(req.headers['x-braxhn-nonce'] || '');
+  const s = serverById(id), now = Date.now();
+  if (pushNonces.size > 20000) for (const [k, v] of pushNonces) if (v < now) pushNonces.delete(k);
+  const fresh = /^\d{9,11}$/.test(time) && Math.abs(now / 1000 - +time) <= PUSH_SKEW;
+  if (!s || !fresh || !/^[0-9a-f]{32}$/.test(nonce) || pushNonces.has(nonce)
+    || !same(String(req.headers['x-braxhn-sig'] || ''), hmac(secretOf(s), `push1|${id}|${time}|${nonce}|${hex(raw)}`))) {
+    authFail(cl.ip);
+    log(`Nekad push från ${cl.ip}${s ? ` för ${clean(s.name)}${fresh ? '' : ' (fel tid – går klockan rätt på hemservern?)'}` : ''}`);
+    return json(res, 401, { error: 'Nekad' });
+  }
+  pushNonces.set(nonce, now + 2 * PUSH_SKEW * 1000);
+  const reply = (code, body) => {
+    const b = JSON.stringify(body);
+    res.writeHead(code, { ...SEC, 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(b), 'X-BraXhn-Proof': hmac(secretOf(s), `push2|${id}|${nonce}|${hex(b)}`) });
+    res.end(b);
+  };
+  if (!apns) return reply(503, { error: 'Reläet har ingen push-nyckel (APNs) – push-notiser är avstängda', push: false });
+  let b; try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch { return reply(400, { error: 'Ogiltig JSON' }); }
+  let m; try { m = pushBody(b); } catch (e) { return reply(e.status || 400, { error: e.message }); }
+  if (!pushAllowed(id, m.list.length)) { log(`Push från ${clean(s.name)}: för många (högst ${PUSH_RATE} per minut)`); return reply(429, { error: `För många push-notiser – högst ${PUSH_RATE} per minut` }); }
+  const results = await Promise.all(m.list.map(x => apns.send({ token: x.token, env: x.env, payload: m.payload, collapseId: m.collapseId })));
+  const invalid = [], reasons = new Map();
+  let sent = 0;
+  results.forEach((r, i) => {
+    if (r.ok) { sent++; return; }
+    if (r.invalid) invalid.push(m.list[i].token);
+    const k = `${r.status || 'nät'} ${r.reason || ''}`.trim();
+    (reasons.get(k) || reasons.set(k, []).get(k)).push(tokenTag(m.list[i].token));
+  });
+  const failed = m.list.length - sent;
+  pushStats.sent += sent; pushStats.failed += failed - invalid.length; pushStats.invalid += invalid.length;
+  pushStats.perServer.set(id, (pushStats.perServer.get(id) || 0) + sent);
+  const why = [...reasons].map(([k, tags]) => `${k} (${tags.slice(0, 5).join(', ')}${tags.length > 5 ? ' …' : ''})`).join('; ');
+  if (why) { pushStats.lastError = why.slice(0, 300); pushStats.lastErrorAt = Date.now(); }
+  // Apple nekade nyckeln: operatören måste göra något (fel nyckel, återkallad, fel team-id eller fel app)
+  if (results.some(r => r.status === 403)) log('APNs nekade reläets nyckel – kontrollera APNS_KEY_ID, APNS_TEAM_ID och att nyckeln inte är återkallad');
+  log(`Push från ${clean(s.name)}: ${sent} av ${m.list.length} skickade${invalid.length ? `, ${invalid.length} ogiltiga` : ''}${why ? ` – ${why}` : ''}`);
+  return reply(200, { ok: true, sent, failed, invalid });
+}
+
 // ---------- reläets egna adresser (/_relay/…) ----------
 const ADMIN_HTML = fs.readFileSync(new URL('./admin.html', import.meta.url));
 const ADMIN_JS = fs.readFileSync(new URL('./admin.js', import.meta.url));
@@ -301,10 +406,13 @@ const adminOk = (req) => ADMIN_TOKEN.length >= 16 && crypto.timingSafeEqual(sha(
 function serverInfo(s) {
   const t = tunnels.get(s.id), b = trafficOf(s.id);
   return { id: s.id, name: s.name, hosts: s.hosts || [], created: s.created, lastSeen: t ? Date.now() : s.lastSeen || null,
-    connected: !!t, since: t?.since || null, ip: t?.ip || null, requests: t?.requests || 0, active: t?.active || 0, bytesToHome: b.in, bytesFromHome: b.out };
+    connected: !!t, since: t?.since || null, ip: t?.ip || null, requests: t?.requests || 0, active: t?.active || 0, bytesToHome: b.in, bytesFromHome: b.out,
+    pushes: pushStats.perServer.get(s.id) || 0 };
 }
 async function internal(req, res, cl, p) {
-  if (p === PREFIX + 'health') return json(res, 200, { ok: true, version: VERSION });
+  // push: om reläet kan skicka push-notiser till apparna (hemservern visar det i Administration och faller annars tyst tillbaka)
+  if (p === PREFIX + 'health') return json(res, 200, { ok: true, version: VERSION, push: !!apns });
+  if (p === PREFIX + 'push' && req.method === 'POST') return pushRoute(req, res, cl);
   if (p === PREFIX + 'admin' && req.method === 'GET') {
     res.writeHead(200, { ...SEC, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'", 'X-Frame-Options': 'DENY' });
     return res.end(ADMIN_HTML);
@@ -366,7 +474,7 @@ async function internal(req, res, cl, p) {
     let origin = cl.host; try { if (req.headers.origin) origin = new URL(req.headers.origin).host; } catch { origin = ''; }
     if (['POST', 'PUT', 'DELETE'].includes(req.method) && origin !== cl.host) return json(res, 403, { error: 'Annan webbplats' });
     const sub = p.slice(PREFIX.length + 4);
-    if (sub === 'status' && req.method === 'GET') return json(res, 200, { version: VERSION, uptime: Math.round(process.uptime()), rss: process.memoryUsage().rss, servers: data.servers.map(serverInfo) });
+    if (sub === 'status' && req.method === 'GET') return json(res, 200, { version: VERSION, uptime: Math.round(process.uptime()), rss: process.memoryUsage().rss, servers: data.servers.map(serverInfo), push: pushInfo() });
     if (sub === 'codes' && req.method === 'POST') { const b = await readJson(req); return json(res, 200, newCode({ host: b.host || '' })); }
     const m = /^servers\/([\w-]+)$/.exec(sub);
     if (m && serverById(m[1])) {
@@ -441,6 +549,7 @@ if (env.RELAY_TLS_CERT && env.RELAY_TLS_KEY) {
 
 server.listen(PORT, env.RELAY_BIND || undefined, () => {
   log(`BraXhn Relay ${VERSION} lyssnar på port ${PORT} (${env.RELAY_TLS_CERT ? 'https' : 'http'}), ${data.servers.length} parade servrar`);
+  log(apns ? `Push-notiser till apparna: på (${apns.topic}, nyckel ${apnsConf.config.keyId})` : `Push-notiser till apparna: av – ${apnsConf.off}`);
   if (ADMIN_TOKEN && ADMIN_TOKEN.length < 16) log('RELAY_ADMIN_TOKEN är för kort (minst 16 tecken) – admin är avstängd');
   if (!ADMIN_TOKEN || !data.servers.length) logCode('Start');
 });
@@ -448,5 +557,6 @@ server.listen(PORT, env.RELAY_BIND || undefined, () => {
 process.on('SIGHUP', () => logCode('SIGHUP'));
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => {
   for (const t of tunnels.values()) t.session.destroy();
+  apns?.close();
   server.close(); process.exit(0);
 });

@@ -1,10 +1,10 @@
 # BraXhn Relay – fjärråtkomst till BraXhn TV utan portöppning. Körs på en server som nås från internet (t.ex. en VPS),
 # helst bakom Caddy för HTTPS (se docker-compose.yml och README.md).
-# Bara Node och tre filer: inga npm-beroenden, ingen ffmpeg. Byggs med relay/ som kontext.
+# Bara Node och några filer: inga npm-beroenden, ingen ffmpeg. Byggs med relay/ som kontext.
 FROM node:24-alpine
 
 WORKDIR /app
-COPY package.json server.js admin.html admin.js ./
+COPY package.json server.js apns.js admin.html admin.js ./
 # Datamappen (parade servrar och deras hemligheter) ägs av node – en namngiven volym ärver ägaren
 RUN mkdir -p /data && chown node:node /data && chmod 700 /data
 

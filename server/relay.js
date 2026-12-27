@@ -268,6 +268,7 @@ export async function pair(rawUrl, rawCode, name = os.hostname()) {
   let pubUrl = ''; try { pubUrl = normUrl(r.url); } catch {}
   setSetting(K.url, url); setSetting(K.id, String(r.server)); setSetting(K.secret, secret.toString('base64url'));
   setSetting(K.pub, pubUrl); setSetting(K.name, name);
+  pushProbe = { at: 0, on: null };
   Object.assign(state, { lastError: '', lastErrorAt: 0, reconnects: 0, requests: 0, bytesIn: 0, bytesOut: 0 });
   stopped = false; connect();
   return status();
@@ -289,8 +290,56 @@ export async function unpair() {
   disconnect();
   const forgotten = url && id && secret ? await forget({ url, id, secret }) : false;
   for (const k of Object.values(K)) setSetting(k, '');
+  pushProbe = { at: 0, on: null };
   Object.assign(state, { lastError: '', lastErrorAt: 0, reconnects: 0 });
   return { ...status(), relayForgot: forgotten };
+}
+
+// ---------- push-notiser via reläet (server/push.js) ----------
+// Reläets operatör har APNs-nyckeln; servern ber reläet skicka med en förfrågan som är signerad med parningens
+// hemlighet: HMAC(hemligheten, "push1|id|tid|nonce|sha256(kroppen)"). Tiden och en engångs-nonce skyddar mot
+// uppspelning. Reläet signerar svaret ("push2|id|nonce|sha256(svaret)"), så att servern bara glömmer enheter som
+// reläet verkligen rapporterat som ogiltiga. Hemligheten skickas aldrig.
+const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
+let pushProbe = { at: 0, on: null };
+/** Kan reläet skicka push? true/false, eller null när det inte gått att fråga (inte parad, reläet nås inte) */
+export async function relayPush({ maxAge = 10 * 60e3 } = {}) {
+  if (!paired()) return null;
+  if (pushProbe.on !== null && Date.now() - pushProbe.at < maxAge) return pushProbe.on;
+  try {
+    const r = await call(getSetting(K.url), 'GET', '/_relay/health');
+    pushProbe = { at: Date.now(), on: r.push === true };
+  } catch { pushProbe = { at: Date.now(), on: null }; }
+  return pushProbe.on;
+}
+/** Push genom reläet. body = { tokens, alert, data, collapseId, threadId }. → { sent, failed, invalid } eller kastar (status, push) */
+export function pushViaRelay(body) {
+  if (!paired()) return Promise.reject(Object.assign(ufail(409, 'Servern är inte parad med något relä'), { push: false }));
+  const url = getSetting(K.url), id = getSetting(K.id), secret = Buffer.from(getSetting(K.secret, ''), 'base64url');
+  const b = Buffer.from(JSON.stringify(body));
+  const time = String(Math.floor(Date.now() / 1000)), nonce = crypto.randomBytes(16).toString('hex');
+  return new Promise((ok, no) => {
+    const u = new URL('/_relay/push', url), mod = u.protocol === 'https:' ? https : http;
+    const r = mod.request(u, { method: 'POST', timeout: 20000, headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'Content-Length': b.length,
+      'X-BraXhn-Server': id, 'X-BraXhn-Time': time, 'X-BraXhn-Nonce': nonce, 'X-BraXhn-Sig': hmac(secret, `push1|${id}|${time}|${nonce}|${sha256(b)}`) } }, (res) => {
+      const chunks = []; let n = 0;
+      res.on('data', (c) => { n += c.length; if (n > 262144) r.destroy(new Error('för stort svar')); else chunks.push(c); });
+      res.on('end', () => {
+        const raw = Buffer.concat(chunks);
+        let j = null; try { j = JSON.parse(raw.toString('utf8')); } catch {}
+        const proven = same(String(res.headers['x-braxhn-proof'] || ''), hmac(secret, `push2|${id}|${nonce}|${sha256(raw)}`));
+        if (res.statusCode === 404) { pushProbe = { at: Date.now(), on: false }; return no(Object.assign(ufail(503, 'Reläet kan inte skicka push-notiser (äldre version av reläet)'), { push: false })); }
+        if (res.statusCode === 503 && j?.push === false) { pushProbe = { at: Date.now(), on: false }; return no(Object.assign(ufail(503, j.error), { push: false })); }
+        if (res.statusCode !== 200 || !j) return no(ufail(res.statusCode === 401 ? 502 : res.statusCode, j?.error ? `Reläet: ${j.error}` : `Reläet svarade ${res.statusCode}`));
+        if (!proven) return no(ufail(502, 'Reläets svar kunde inte verifieras – är det det parade reläet?'));
+        pushProbe = { at: Date.now(), on: true };
+        ok({ sent: +j.sent || 0, failed: +j.failed || 0, invalid: Array.isArray(j.invalid) ? j.invalid.map(String) : [] });
+      });
+    });
+    r.on('timeout', () => r.destroy(new Error('Reläet svarade inte i tid')));
+    r.on('error', (e) => no(ufail(502, `Kunde inte nå reläet: ${e.code === 'ENOTFOUND' ? 'adressen finns inte' : e.message}`)));
+    r.end(b);
+  });
 }
 
 /** Status för Administration (hemligheten lämnas aldrig ut) */

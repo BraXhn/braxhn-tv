@@ -1,6 +1,6 @@
 # Integritetspolicy för BraXhn TV-apparna
 
-*Gäller apparna BraXhn TV för iPhone, iPad och Apple TV (och Android). Senast ändrad 2026-12-26.*
+*Gäller apparna BraXhn TV för iPhone, iPad och Apple TV (och Android). Senast ändrad 2026-12-27.*
 *English below.*
 
 ## Kort sagt
@@ -28,6 +28,10 @@ och utvecklarna ser aldrig ditt namn, dina adresser eller din inloggning.
   server hemma (snabbare start och full kvalitet). Svarar du nej används alltid adressen du skrev in.
 - **Feedback och felrapporter** som du själv skickar från appen går till din server. Där granskar din administratör
   dem innan något kan läsas av utvecklarna, och utvecklarna ser aldrig ditt namn, dina adresser eller din inloggning.
+- **Push-notiser (iPhone och iPad):** tillåter du notiser skickar appen enhetens notisadress (en token från Apple) till
+  din server. När något händer, till exempel att ditt ärende fått svar, ber servern BraXhn Relay skicka notisen via
+  Apple. Notisen säger bara vad som hänt, aldrig vad ärendet handlar om. Reläet ser token och notisens korta text men
+  sparar dem inte. Stänger du av notiser eller loggar ut glömmer servern token.
 
 ## Vem är ansvarig för uppgifterna på servern?
 
@@ -47,7 +51,7 @@ Frågor om appen: öppna ett ärende på <https://github.com/BraXhn/braxhn-tv/is
 
 # Privacy policy for the BraXhn TV apps
 
-*Applies to the BraXhn TV apps for iPhone, iPad and Apple TV (and Android). Last changed 2026-12-26.*
+*Applies to the BraXhn TV apps for iPhone, iPad and Apple TV (and Android). Last changed 2026-12-27.*
 
 ## In short
 
@@ -74,6 +78,11 @@ read them, and the developers never see your name, your addresses or your sign-i
   (faster start and full quality). If you say no, the address you entered is always used.
 - **Feedback and bug reports** that you send from the app go to your server. Your administrator reviews them before
   the developers can read anything, and the developers never see your name, addresses or sign-in.
+- **Push notifications (iPhone and iPad):** if you allow notifications, the app sends the device's notification address
+  (a token from Apple) to your server. When something happens, for example your ticket gets a reply, the server asks
+  BraXhn Relay to send the notification through Apple. It only says what happened, never what the ticket is about.
+  The relay sees the token and the short text but does not store them. If you turn notifications off or sign out, the
+  server forgets the token.
 
 ## Who is responsible for the data on the server?
 

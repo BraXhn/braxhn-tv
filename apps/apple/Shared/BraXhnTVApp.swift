@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UserNotifications
+#endif
 
 @main
 struct BraXhnTVApp: App {
@@ -23,10 +26,23 @@ struct BraXhnTVApp: App {
                     Task { await SupportWatch.shared.check(model) }
                     #if os(iOS)
                     Task { await Downloads.shared.autoSync(model: model) }
+                    // Notiser kan ha slagits på (eller av) i Inställningar medan appen var i bakgrunden
+                    PushRegistration.shared.sync(model)
                     #endif
                 }
                 #if os(iOS)
                 .task { await Downloads.shared.autoSync(model: model) }
+                // Push-notiser (Push.swift): enheten registreras vid start, inloggning och profilbyte (ny token)
+                .onReceive(model.$token) { _ in PushRegistration.shared.sync(model) }
+                // Ett tryck på en notis om ett ärende: Mina ärenden (där syns ärendet med svaret)
+                .sheet(item: Binding(get: { model.openSupportTicket.map { SupportTicketLink(id: $0) } },
+                                     set: { model.openSupportTicket = $0?.id })) { _ in
+                    NavigationStack {
+                        TicketsView()
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { model.openSupportTicket = nil } } }
+                    }
+                    .environmentObject(model)
+                }
                 #endif
                 // Egna feedbackärenden: vid start och var 5:e minut, om igen när servern eller profilen byts
                 .task(id: "\(model.isLoggedIn) \(model.server) \(model.user?.id ?? 0)") { await SupportWatch.shared.poll(model) }
@@ -50,7 +66,8 @@ struct BraXhnTVApp: App {
 /// Systemet startar appen i bakgrunden när en nedladdning blivit klar. Återanslut till sessionen så att
 /// filen flyttas på plats direkt (inte först när appen öppnas), och meddela systemet när allt är hanterat.
 final class AppDelegate: NSObject, UIApplicationDelegate {
-    /// Notiser för feedbackärenden och bakgrundskontrollen (SupportWatch.swift) – måste registreras under starten
+    /// Notiser för feedbackärenden, bakgrundskontrollen och tryck på notiser (lokala och push) – SupportWatch.swift.
+    /// Måste registreras under starten
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         SupportWatch.launch()
         return true
@@ -60,6 +77,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      completionHandler: @escaping () -> Void) {
         BackgroundDownloadEvents.shared.set(completionHandler)
         Task { @MainActor in _ = Downloads.shared }
+    }
+
+    // MARK: Push-notiser (Push.swift)
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { @MainActor in PushRegistration.shared.didRegister(deviceToken) }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // Ingen push (t.ex. simulatorn eller ett bygge utan push-rätten): appen fungerar som förut
     }
 }
 #endif

@@ -78,6 +78,26 @@ jobs:
         if: steps.val.outputs.kor == '1'
         working-directory: apps/apple
         run: xcodegen generate
+      # Push-notiserna (Shared/Push.swift) kräver förmågan Push Notifications på app-id:t, annars saknar App Store-profilen
+      # rätten aps-environment. Steget slår på den via App Store Connect API om den saknas och stoppar aldrig uppladdningen
+      # (en varning säger vad ägaren gör för hand om nyckeln inte får ändra app-id:n).
+      - name: Push Notifications på app-id:t
+        id: push
+        if: steps.val.outputs.kor == '1' && matrix.namn == 'iOS'
+        env:
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          P8: ${{ secrets.APPSTORE_KEY_P8 }}
+        run: |
+          umask 077
+          export APPSTORE_KEY_PATH="$RUNNER_TEMP/AuthKey_push.p8"
+          printf '%s\n' "$P8" > "$APPSTORE_KEY_PATH"
+          out=$(node apps/apple/appstore/push-capability.mjs 2>&1); echo "$out"
+          rm -f "$APPSTORE_KEY_PATH"
+          # Bara när förmågan säkert finns får arkivet rätten aps-environment – annars byggs appen utan push som förut,
+          # i stället för att exporten stoppar på en profil utan push
+          if printf '%s' "$out" | grep -q 'Push Notifications är \(redan\|nu\) påslaget'; then echo "pa=1" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Appen byggs utan push-notiser den här gången (Push Notifications är inte påslaget på app-id:t)."; fi
       - name: Signera och ladda upp ${{ matrix.namn }}
         if: steps.val.outputs.kor == '1'
         working-directory: apps/apple
@@ -128,6 +148,13 @@ jobs:
           if [ "$V" != "$VERSION" ] || [ "$B" != "$BUILD" ]; then
             echo "::error::Arkivet har version $V ($B), väntat $VERSION ($BUILD) – kontrollera CFBundleShortVersionString/CFBundleVersion i apps/apple/project.yml"
             exit 1
+          fi
+          # Det osignerade arkivet saknar rättigheterna (entitlements), och exporten tar dem från arkivets signatur. iPhone/iPad-
+          # appen signeras därför lokalt (ad hoc, "-") med iOS/BraXhnTV.entitlements, så att aps-environment (push) följer
+          # med; exporten signerar om med distributionscertifikatet och sätter production efter App Store-profilen.
+          if [ "${{ matrix.namn }}" = "iOS" ] && [ "${{ steps.push.outputs.pa }}" = "1" ]; then
+            codesign --force --sign - --timestamp=none --entitlements iOS/BraXhnTV.entitlements "$APP"
+            codesign -d --entitlements - "$APP" 2>/dev/null | grep -q aps-environment || { echo "::error::aps-environment saknas i arkivet (iOS/BraXhnTV.entitlements)"; exit 1; }
           fi
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" > export.log 2>&1

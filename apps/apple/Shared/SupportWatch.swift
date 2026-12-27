@@ -102,12 +102,14 @@ final class SupportWatch: ObservableObject {
     // MARK: Notiserna (iPhone och iPad)
 
     /// Frågar om lov att visa notiser – bara om inget val gjorts än (efter ett skickat ärende och i Mina ärenden)
-    func askPermission() {
+    /// then: true när användaren just sa ja (Push.swift registrerar då enheten för push från reläet)
+    func askPermission(then: (@MainActor (Bool) -> Void)? = nil) {
         #if os(iOS)
-        Task {
+        Task { @MainActor in
             let center = UNUserNotificationCenter.current()
             guard await center.notificationSettings().authorizationStatus == .notDetermined else { return }
-            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+            then?(granted)
         }
         #endif
     }
@@ -189,7 +191,7 @@ final class SupportWatch: ObservableObject {
 }
 
 #if os(iOS)
-/// Notisernas mottagare (delegate är svag – den här håller den kvar)
+/// Notisernas mottagare, den enda i appen: lokala notiser och push (delegate är svag – den här håller den kvar)
 private let supportReceiver = SupportNotificationReceiver()
 
 /// Tar emot notiserna: visas som banner även när appen är öppen, och ett tryck öppnar ärendet
@@ -202,9 +204,10 @@ final class SupportNotificationReceiver: NSObject, UNUserNotificationCenterDeleg
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        if let id = info["supportTicket"] as? Int {
-            Task { @MainActor in SupportWatch.shared.show(ticket: id) }
-        }
+        // Lokal notis (supportTicket) eller push från reläet (kind: support, id – PushCore.target)
+        var id = info["supportTicket"] as? Int
+        if id == nil, case .supportTicket(let p) = PushCore.target(info) { id = p }
+        if let id { Task { @MainActor in SupportWatch.shared.show(ticket: id) } }
         completionHandler()
     }
 }

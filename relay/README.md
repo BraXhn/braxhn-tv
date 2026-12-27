@@ -67,6 +67,45 @@ All video går **två gånger** genom reläservern (in från hemmet, ut till tit
 
 Hela tunneln är en enda anslutning, så allt som hemservern skickat ligger i samma kö. I versionen efter 1.4.0 håller hemservern själv den kön kort (ungefär 0,2 s, `server/tunnelq.js`): sidor, omslag och knappar går före en film eller ljudbok som spelas, och hastighetsprovet fyller inte tunneln. Det är en ändring i BraXhn TV, inte i reläet – **reläet behöver inte byggas om**, och ett äldre relä fungerar med en ny server och tvärtom (kön använder bara vanliga HTTP/2-PING).
 
+### Push-notiser till iPhone- och iPad-appen (APNs)
+
+Reläet kan skicka riktiga push-notiser till BraXhn TV-appen på iPhone och iPad, till exempel när någons supportärende
+får svar. Apple tar bara emot push från den som har **appens APNs-nyckel**, och den hör till utvecklarkontot som äger
+appen `net.braxhn.tv` i App Store. Det är bara det relä som drivs av appens ägare som kan ha nyckeln – på ett eget relä
+utan nyckel är push av, och allt annat fungerar som vanligt (hemservern märker det själv och skickar ingenting).
+Hemservrarna ser aldrig nyckeln: de ber reläet skicka med en förfrågan som är signerad med parningens hemlighet
+(`POST /_relay/push`, HMAC över tid, engångs-nonce och kroppen, så att en inspelad förfrågan inte kan spelas upp igen),
+och reläet skickar bara till sin egen app.
+
+Så slår operatören på push:
+
+1. **Nyckeln:** developer.apple.com → *Certificates, Identifiers & Profiles* → *Keys* → `+` → ge den ett namn, bocka i
+   **Apple Push Notifications service (APNs)** (miljö *Sandbox & Production*) → *Continue* → *Register* → **Download**
+   `AuthKey_<KEY ID>.p8` (går bara en gång). Notera *Key ID* (10 tecken) och ditt *Team ID* (*Membership details*).
+2. **Lägg filen på reläservern** bredvid `docker-compose.yml`, som `apns/AuthKey.p8`, läsbar för användaren i containern:
+   ```
+   mkdir -p apns && cp AuthKey_ABC123DEFG.p8 apns/AuthKey.p8
+   sudo chown 1000:1000 apns/AuthKey.p8 && chmod 400 apns/AuthKey.p8
+   ```
+3. **I `.env`:**
+   ```
+   APNS_KEY_ID=ABC123DEFG
+   APNS_TEAM_ID=XYZ987TEAM
+   ```
+4. **Bygg om och starta:** `docker compose build && docker compose up -d`. I `docker compose logs relay` står
+   `Push-notiser till apparna: på (net.braxhn.tv, nyckel ABC123DEFG)`, och reläets adminsida har raden *Push-notiser till
+   apparna*. I BraXhn TV visar *Administration → Fjärråtkomst via relä* att push är på, med knappen *Skicka testnotis
+   till mig*.
+
+Utan Docker Compose: sätt `APNS_KEY_FILE` (sökväg i containern) eller `APNS_KEY` (hela PEM-texten; radbrytningar får
+skrivas `\n`), `APNS_KEY_ID` och `APNS_TEAM_ID`. Samma nyckel fungerar för både TestFlight/App Store (production) och
+appar byggda från Xcode (sandbox); appen talar om vilken miljö dess token hör till.
+
+Gränser och loggar: högst `RELAY_PUSH_RATE` notiser per minut och hemserver (standard 120) och 100 enheter per förfrågan.
+Loggen visar hur många som skickades och varför något misslyckades, men aldrig enheternas token (bara de första tecknen
+av en hash). Token som Apple svarar 410 eller `BadDeviceToken` på skickas tillbaka till hemservern, som glömmer dem.
+Svarar Apple 403 står *APNs nekade reläets nyckel* i loggen: kontrollera nyckelns id, team-id och att den inte är återkallad.
+
 ### Reläets miljövariabler
 
 | Variabel | Standard | Beskrivning |
@@ -82,8 +121,12 @@ Hela tunneln är en enda anslutning, så allt som hemservern skickat ligger i sa
 | `RELAY_RESPONSE_TIMEOUT` | 120 | Sekunder hemservern har på sig att börja svara |
 | `RELAY_CODE_TTL_MIN` | 15 | Minuter en parningskod gäller |
 | `RELAY_DEBUG` | – | 1 = logga fel mot hemservern per förfrågan (felsökning; adresser utan token) |
+| `APNS_KEY_FILE` / `APNS_KEY` | – | APNs-nyckeln (.p8) som fil eller text. Utan nyckel är push av |
+| `APNS_KEY_ID` / `APNS_TEAM_ID` | – | Nyckelns id och utvecklarkontots team-id (10 tecken var) |
+| `APNS_TOPIC` | net.braxhn.tv | Appens bundle-id: reläet skickar bara till den |
+| `RELAY_PUSH_RATE` | 120 | Push-notiser per minut och hemserver |
 
 
 ## Testerna
 
-Testerna ligger i `test/relay.test.js` och körs med resten av sviten (`npm test`).
+Testerna ligger i `test/relay.test.js` och `test/relay-push.test.js` (push mot en låtsad APNs) och körs med resten av sviten (`npm test`).
