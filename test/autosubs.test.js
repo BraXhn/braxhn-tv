@@ -290,7 +290,9 @@ test('webbspelaren: undertexten som hämtas läggs till och slås på, "Sök und
     await page.click('#cset');
     await page.click('#pssearch');
     await page.waitForSelector('dialog[open] [data-i]', { timeout: 20000 });
-    const row = page.locator('dialog[open] tr', { hasText: 'en' }).locator('[data-i]');
+    // Raden med engelska (källans namn står i en egen kolumn: OpenSubtitles.com)
+    const row = page.locator('dialog[open] tr').filter({ has: page.locator('td:first-child b', { hasText: /^en$/ }) }).locator('[data-i]');
+    assert.match(await page.textContent('dialog[open] #ssr'), /OpenSubtitles\.com/, 'träffarna är märkta med källan');
     await row.click();
     await page.waitForFunction(() => /Engelska/.test(document.querySelector('#ps')?.selectedOptions[0]?.textContent || ''), null, { timeout: 20000 });
     await page.keyboard.press('Escape');
@@ -301,7 +303,22 @@ test('webbspelaren: undertexten som hämtas läggs till och slås på, "Sök und
     await page.goto(B + '/#/admin');
     await page.waitForSelector('#osastat', { timeout: 30000 });
     assert.equal(await page.isChecked('#osa'), true);
-    assert.match(await page.textContent('#osastat'), /Hämtade hittills: 1 \(0 exakta, \d synkade/);
+    assert.match(await page.textContent('#osastat'), /Hämtade hittills: 1 \(0 exakta, \d synkade.*1 från OpenSubtitles, 0 från Subdl, 0 från Podnapisi/);
+    // Reservkällorna: Podnapisi på som standard, Subdl på men utan nyckel; nyckeln sparas och visas aldrig i klartext
+    assert.equal(await page.isChecked('#pnon'), true);
+    assert.equal(await page.isChecked('#sdlon'), true);
+    assert.equal(await page.getAttribute('#sdlk', 'type'), 'password');
+    assert.equal(await page.getAttribute('#sdlk', 'placeholder'), 'Ingen nyckel');
+    await page.fill('#sdlk', 'hemlig-subdl-nyckel');
+    await page.uncheck('#pnon');
+    await page.click('#settings button.primary');
+    await page.waitForFunction(() => document.querySelector('#sdlk')?.placeholder === '•••••••• (sparad)', null, { timeout: 20000 });
+    assert.equal(await page.inputValue('#sdlk'), '', 'nyckeln visas inte efter sparandet');
+    assert.equal(await page.isChecked('#pnon'), false);
+    const S = (await req('/api/settings')).data;
+    assert.equal(S.subdlKeySet, true); assert.equal(S.podnapisiOn, false);
+    assert.ok(!JSON.stringify(S).includes('hemlig-subdl-nyckel'), 'nyckeln skickas aldrig tillbaka');
+    assert.deepEqual(S.subAutoCounts.bySource, { opensubtitles: 1, subdl: 0, podnapisi: 0 });
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

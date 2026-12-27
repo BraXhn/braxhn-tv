@@ -8,7 +8,7 @@ import { deletionBlocked, lowPriority, fsReason, underFailed } from './util.js';
 import { rootsOf, listRoots, removable, relOf, listWarnings } from './libpaths.js';
 import * as localMeta from './localmeta.js';
 import { AGE } from './nfo.js';
-import * as os from './opensubtitles.js';
+import * as subsources from './subsources.js';
 import * as backoff from './backoff.js';
 import * as autosubs from './autosubs.js';
 import * as people from './people.js';
@@ -1280,9 +1280,10 @@ export async function readChapters(file) {
   } catch { return []; }
 }
 
-// ---------- automatiska undertexter (OpenSubtitles, autosubs.js) ----------
-// Påslaget som standard när en OpenSubtitles-nyckel finns (autosubs.enabled). Exakt filhash-träff först, annars en
-// vanlig träff som synkas mot ljudet i bakgrunden (autosubs.fetchHit → kön i autosubs.js, en synk åt gången).
+// ---------- automatiska undertexter (källkedjan i subsources.js, autosubs.js) ----------
+// Påslaget som standard när en nyckel till OpenSubtitles eller Subdl finns (autosubs.enabled). Exakt filhash-träff
+// först, annars en vanlig träff – från OpenSubtitles eller en reserv (Subdl, Podnapisi) – som synkas mot ljudet i
+// bakgrunden (autosubs.fetchHit → kön i autosubs.js, en synk åt gången).
 export { langMatches } from './autosubs.js';
 export const autoSubs = autosubs.stats;
 async function autoSubtitles(lib, st = status) {
@@ -1293,8 +1294,8 @@ async function autoSubtitles(lib, st = status) {
   // Försök igen efter en vecka för titlar där inget hittades
   const todo = all(`SELECT * FROM items WHERE library_id=? AND kind IN('movie','episode') AND path IS NOT NULL AND sub_auto < ? ORDER BY added DESC LIMIT 200`, lib.id, now() - 7 * 86400);
   if (!todo.length || !langs.length) return;
-  // OpenSubtitles har svarat 429 nyligen: inga anrop förrän pausen är slut (backoff.js loggar när den börjar och slutar)
-  if (backoff.waitMs(os.SVC)) return;
+  // Alla källor har svarat 429/kvot nyligen: inga anrop förrän en paus är slut (backoff.js loggar när den börjar och slutar)
+  if (!subsources.anyAvailable()) return;
   st.phase = 'Hämtar undertexter'; st.done = 0; st.total = todo.length;
   let n = 0;
   for (const it of todo) {
@@ -1303,23 +1304,19 @@ async function autoSubtitles(lib, st = status) {
     const have = hooks.subtitlesOf(it).filter(s => !s.forced && !s.bitmap);
     const missing = langs.filter(l => !have.some(s => autosubs.langMatches(s.lang, l)));
     if (missing.length) {
-      try {
-        const res = await os.search(it, missing);
-        backoff.ok(os.SVC, { label: 'OpenSubtitles', tag: 'subs' });
-        for (const l of missing) {
-          const best = autosubs.pickBest(res, l, { exact });
-          if (best && n < maxRun) { await autosubs.fetchHit(it, best, l, 'scan'); n++; }
-        }
-      } catch (e) {
-        autoSubs.error = e.message;
-        // För många anrop eller dygnskvoten slut (406): pausa tjänsten (exponentiellt, en loggrad) och flytta titeln
-        // bakåt i kön till efter pausen – nästa skanning börjar inte med samma titel och samma 429
-        if (autosubs.isQuota(e)) {
-          const ms = autosubs.pause(e);
-          run('UPDATE items SET sub_auto=? WHERE id=?', now() - 7 * 86400 + Math.ceil(ms / 1000), it.id);
-          break;
-        }
-        console.warn('[subs]', it.title, '–', e.message);
+      const r = await subsources.find(it, missing, { exact });
+      if (r.errors.length) autoSubs.error = r.errors[r.errors.length - 1].error;
+      for (const l of missing) {
+        const f = r.found.get(l);
+        if (!f || n >= maxRun) continue;
+        try { await autosubs.fetchHit(it, f.hit, l, 'scan', f.source); n++; }
+        catch (e) { autoSubs.error = e.message; console.warn('[subs]', it.title, '–', e.message); }
+      }
+      // En källa som behövdes var pausad (för många anrop, dygnskvoten slut): flytta titeln bakåt i kön till efter
+      // pausen, så att den frågas igen då – och sluta om ingen källa alls gick att fråga (nästa titel får samma svar)
+      if (r.skipped && missing.some(l => !r.found.has(l))) {
+        run('UPDATE items SET sub_auto=? WHERE id=?', now() - 7 * 86400 + Math.ceil(r.skipped / 1000), it.id);
+        if (!r.asked || !subsources.anyAvailable()) break;
         continue;
       }
     }
