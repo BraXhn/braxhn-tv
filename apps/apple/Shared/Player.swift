@@ -1046,14 +1046,24 @@ enum PlayerOrientation {
         guard UIDevice.current.userInterfaceIdiom == .phone, let s = scene else { return }
         before = s.interfaceOrientation
         guard !s.interfaceOrientation.isLandscape else { return }
-        s.requestGeometryUpdate(.iOS(interfaceOrientations: .landscape)) { _ in }
+        rotate(s, to: .landscape)
+        // Under helskärmsövergången kan systemet strunta i önskan: försök igen när spelaren visas
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard before != nil, let s = scene, !s.interfaceOrientation.isLandscape else { return }
+            rotate(s, to: .landscape)
+        }
+    }
+
+    private static func rotate(_ s: UIWindowScene, to o: UIInterfaceOrientationMask) {
+        for w in s.windows { w.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
+        s.requestGeometryUpdate(.iOS(interfaceOrientations: o)) { _ in }
     }
 
     static func leave() {
         guard UIDevice.current.userInterfaceIdiom == .phone, let s = scene, let b = before else { return }
         before = nil
         if b.isPortrait, s.interfaceOrientation.isLandscape {
-            s.requestGeometryUpdate(.iOS(interfaceOrientations: .portrait)) { _ in }
+            rotate(s, to: .portrait)
         }
     }
 }

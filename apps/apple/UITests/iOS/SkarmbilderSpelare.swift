@@ -23,7 +23,8 @@ final class SkarmbilderSpelare: XCTestCase {
         let fortsatt = app.buttons.starting(["Elephants Dream"])
         guard fortsatt.wait(60) else { XCTFail("Fortsätt titta syns inte"); return }
         tryck(fortsatt)
-        let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from"), demo.t("Spela", "Play")])
+        // Bara Fortsätt från: minispelarens knapp heter också Spela (musiken från skärmbildstestet ligger kvar)
+        let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from")])
         guard knapp.wait() else { XCTFail("Ingen Fortsätt-knapp"); return }
         tryck(knapp)
         // iPhone vrids till liggande av appen; iPad vrids här
