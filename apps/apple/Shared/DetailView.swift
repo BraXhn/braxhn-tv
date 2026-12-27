@@ -373,7 +373,7 @@ struct ItemDetailView: View {
                     Button {
                         play = PlayRequest(itemId: e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0, audio: nil, subtitle: nil)
                     } label: {
-                        EpisodeRow(episode: e, compact: compact)
+                        EpisodeListRow(episode: e, compact: compact)
                     }
                     .cardButton()
                     .warmOnFocus(e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0)
@@ -509,7 +509,7 @@ private struct DetailScrollKey: PreferenceKey {
 }
 
 /// Ett avsnitt i listan: stillbild med förlopp, nummer och namn, längd och beskrivning
-struct EpisodeRow: View {
+struct EpisodeListRow: View {
     @EnvironmentObject var model: AppModel
     let episode: MediaItem
     var compact = true
