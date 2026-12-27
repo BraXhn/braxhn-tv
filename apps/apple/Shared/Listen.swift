@@ -968,7 +968,7 @@ struct BookView: View {
                         .padding(.horizontal, MusicMetrics.pad)
                         .contentShape(Rectangle())
                     }
-                    .rowButton()
+                    .listRowButton()
                     if i < list.count - 1 { Divider().padding(.leading, MusicMetrics.pad + 42) }
                 }
             }

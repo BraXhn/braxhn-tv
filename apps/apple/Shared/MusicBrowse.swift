@@ -79,7 +79,7 @@ extension View {
     }
 
     /// Knapp för en rad (låt, avsnitt): hela raden är tryckbar; på Apple TV syns raden med fokus
-    @ViewBuilder func rowButton() -> some View {
+    @ViewBuilder func listRowButton() -> some View {
         #if os(tvOS)
         buttonStyle(.card)
         #else
@@ -274,7 +274,7 @@ struct TrackRow: View {
             .padding(.horizontal, MusicMetrics.pad)
             .contentShape(Rectangle())
         }
-        .rowButton()
+        .listRowButton()
         .contextMenu { TrackMenu(track: track, goTo: goTo) }
         .accessibilityAddTraits(on ? .isSelected : [])
     }
