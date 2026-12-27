@@ -52,17 +52,24 @@ struct FeedbackContextRows: View {
 
 // MARK: - Inställningar
 
-/// Avsnittet under Inställningar: Skicka feedback och Mina ärenden, och hur många ärenden teamet väntar på svar i
+/// Avsnittet under Inställningar: Skicka feedback och Mina ärenden, hur många ärenden teamet väntar på svar i och hur
+/// många som har en ny uppdatering (SupportWatch.swift)
 struct FeedbackSection: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var watch = SupportWatch.shared
     @State private var waiting = 0
     var body: some View {
         Section {
             NavigationLink(destination: FeedbackFormView()) { Text("Skicka feedback") }
             NavigationLink(destination: TicketsView()) {
-                Text(waiting > 0 ? String(format: L("Mina ärenden (%d)"), waiting) : L("Mina ärenden"))
+                HStack {
+                    Text(waiting > 0 ? String(format: L("Mina ärenden (%d)"), waiting) : L("Mina ärenden"))
+                    Spacer()
+                    if watch.updates > 0 { SupportCountBadge(count: watch.updates) }
+                }
             }
             if waiting > 0 { Text(FeedbackCore.waitingText(waiting)).foregroundStyle(toneColor(.warn)) }
+            if watch.updates > 0 { Text(FeedbackCore.updatesText(watch.updates)).foregroundStyle(toneColor(.info)) }
         } header: {
             Text("Feedback")
         } footer: {
@@ -203,8 +210,11 @@ struct FeedbackFormView: View {
         guard !t.isEmpty else { failure = L("Skriv ett meddelande."); return }
         busy = true
         failure = nil
-        do { sent = try await model.sendSupport(kind: kind, area: area, text: t, tech: tech) }
-        catch { if !isCancellation(error) { failure = FeedbackCore.errorText(error) } }
+        do {
+            sent = try await model.sendSupport(kind: kind, area: area, text: t, tech: tech)
+            // Notis när teamet svarar: frågar om lov nu, när det finns något att få notiser om
+            SupportWatch.shared.askPermission()
+        } catch { if !isCancellation(error) { failure = FeedbackCore.errorText(error) } }
         busy = false
     }
 }
@@ -226,12 +236,28 @@ struct FeedbackSheet: View {
 
 struct TicketsView: View {
     @EnvironmentObject var model: AppModel
+    /// Ärendet att visa först (från notisen), 0 = inget
+    var focus: Int = 0
     @State private var tickets: [Ticket]?
     @State private var failure: String?
     @State private var note: String?
     @State private var reload = 0
 
     var body: some View {
+        ScrollViewReader { proxy in
+            list
+                .onChange(of: tickets?.count ?? -1) { _ in
+                    guard focus > 0, tickets?.contains(where: { $0.id == focus }) == true else { return }
+                    DispatchQueue.main.async { proxy.scrollTo(TicketSection.anchor(focus), anchor: .top) }
+                }
+        }
+        .navigationTitle("Mina ärenden")
+        .task(id: reload) { await load() }
+        // Notis när teamet svarar (iPhone och iPad): frågar om lov första gången Mina ärenden öppnas
+        .onAppear { SupportWatch.shared.askPermission() }
+    }
+
+    private var list: some View {
         List {
             Section {
                 Text("Här ser du det du har skickat in, vad som händer med det och teamets svar. Bara du ser dina ärenden.")
@@ -258,13 +284,16 @@ struct TicketsView: View {
                 Section { ProgressView() }
             }
         }
-        .navigationTitle("Mina ärenden")
-        .task(id: reload) { await load() }
     }
 
     private func load() async {
-        do { tickets = try await model.myTickets(); failure = nil }
-        catch { if !isCancellation(error) { failure = FeedbackCore.errorText(error) } }
+        do {
+            let list = try await model.myTickets()
+            tickets = list
+            failure = nil
+            // Ärendena syns nu: prickarna står kvar tills listan hämtas igen, servern får veta att de är lästa
+            await SupportWatch.shared.seen(list, model: model)
+        } catch { if !isCancellation(error) { failure = FeedbackCore.errorText(error) } }
     }
 }
 
@@ -279,6 +308,8 @@ struct TicketSection: View {
     @State private var showContext = false
 
     private func date(_ s: Int) -> String { FeedbackCore.date(s, locale: appLocale, timeZone: .current) }
+    /// Platsen i listan som notisen rullar till
+    static func anchor(_ id: Int) -> String { "ticket-\(id)" }
 
     var body: some View {
         let k = ticket
@@ -289,6 +320,7 @@ struct TicketSection: View {
                 if let t = k.title, !t.isEmpty { Text(t).font(.headline) }
                 Text(k.text)
             }
+            .id(Self.anchor(k.id))
             .tvFocusable()
             if k.sentText != nil || k.sentTitle != nil {
                 VStack(alignment: .leading, spacing: 4) {
@@ -317,8 +349,12 @@ struct TicketSection: View {
             if showContext { FeedbackContextRows(context: k.context) }
         } header: {
             HStack(spacing: 10) {
+                if k.unread {
+                    Circle().fill(accent).frame(width: 8, height: 8).accessibilityHidden(true)
+                }
                 Text(verbatim: "#\(k.id)")
                 Text(FeedbackCore.statusText(k.status, version: k.version)).foregroundStyle(toneColor(FeedbackCore.statusTone(k.status)))
+                if k.unread { Text("Ny uppdatering").foregroundStyle(accent) }
             }
         }
     }

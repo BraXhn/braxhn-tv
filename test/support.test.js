@@ -419,3 +419,98 @@ test('apparna (Expo, Android): appens namn, version och plattform följer med �
   assert.deepEqual((await req('/api/support/' + id, { headers: H.eva })).data.context.app, ctx.client);
   D.run('DELETE FROM support_tickets WHERE id=?', id);
 });
+
+test('oläst uppdatering: teamets status och svar, administratörens svar och återöppning – inte egna ändringar – rensas när ärendet öppnas', async () => {
+  hourPassed();
+  const count = async (h) => (await req('/api/support/count', { headers: h })).data;
+  const listed = async (h, id) => (await req('/api/support', { headers: h })).data.tickets.find(k => k.id === id);
+  // Rensa det tidigare tester lämnat efter sig
+  for (const h of [H.bo, H.eva, H.admin]) for (const k of (await req('/api/support', { headers: h })).data.tickets) if (k.unread) await post(`/api/support/${k.id}/seen`, h);
+  for (const h of [H.bo, H.eva, H.admin]) assert.equal((await count(h)).updates, 0);
+
+  const id = (await post('/api/support', H.bo, { text: 'Menyn hoppar i Musik.', area: 'musik' })).data.id;
+  let k = await listed(H.bo, id);
+  assert.equal(k.unread, false, 'ett nytt ärende är inte oläst'); assert.equal(k.lastUpdate, null);
+  // Administratören godkänner: en uppdatering för den som rapporterade
+  await post(`/api/admin/support/${id}/approve`, H.admin);
+  k = await listed(H.bo, id);
+  assert.equal(k.unread, true); assert.equal(k.lastUpdate.status, 'approved'); assert.equal(k.lastUpdate.text, '');
+  assert.equal((await count(H.bo)).updates, 1);
+  assert.equal((await count(H.eva)).updates, 0, 'andra användare ser ingenting');
+  assert.equal((await count(H.admin)).updates, 0, 'administratören får ingen uppdatering för någon annans ärende');
+  // Öppna ärendet (GET /api/support/:id) rensar
+  const opened = (await req('/api/support/' + id, { headers: H.bo })).data;
+  assert.equal(opened.unread, false); assert.equal((await count(H.bo)).updates, 0);
+  assert.equal((await listed(H.bo, id)).lastUpdate.status, 'approved', 'senaste uppdateringen står kvar efter att den lästs');
+  // Någon annan kan varken läsa eller markera ärendet – det finns inte för dem
+  assert.equal((await req('/api/support/' + id, { headers: H.eva })).status, 404);
+  assert.equal((await post(`/api/support/${id}/seen`, H.eva)).status, 404);
+  assert.equal((await post('/api/support/999999/seen', H.bo)).status, 404);
+  assert.equal((await post(`/api/support/${id}/seen`, {})).status, 401);
+
+  // Teamet ändrar status: oläst, med statusen
+  await post('/api/v1/support/' + id, KEY, { status: 'working' });
+  k = await listed(H.bo, id);
+  assert.equal(k.unread, true); assert.deepEqual([k.lastUpdate.status, k.lastUpdate.text], ['working', '']);
+  assert.ok(Number.isInteger(k.lastUpdate.ts) && k.lastUpdate.ts > 0);
+  // Samma status utan svar ändrar ingenting
+  assert.equal((await post(`/api/support/${id}/seen`, H.bo)).status, 200);
+  await post('/api/v1/support/' + id, KEY, { status: 'working' });
+  assert.equal((await listed(H.bo, id)).unread, false, 'ingen ändring – ingen uppdatering');
+  // Teamet svarar utan att byta status: oläst, med svaret (kapat till NEWS_TEXT tecken)
+  await post('/api/v1/support/' + id, KEY, { status: 'working', reply: 'Vi har hittat felet. ' + 'x'.repeat(400) });
+  k = await listed(H.bo, id);
+  assert.equal(k.unread, true); assert.equal(k.lastUpdate.status, 'working');
+  assert.ok(k.lastUpdate.text.startsWith('Vi har hittat felet.')); assert.equal(k.lastUpdate.text.length, S.NEWS_TEXT);
+  assert.equal((await count(H.bo)).updates, 1, 'en oläst per ärende, hur många ändringar det än blivit');
+  // needinfo: oläst och needinfo; ett eget svar rensar
+  await post('/api/v1/support/' + id, KEY, { status: 'needinfo', reply: 'Vilken vy gäller det?' });
+  assert.deepEqual([(await count(H.bo)).updates, (await count(H.bo)).needinfo], [1, 1]);
+  await post(`/api/support/${id}/reply`, H.bo, { text: 'Albumvyn.' });
+  assert.equal((await count(H.bo)).updates, 0, 'den egna ändringen räknas inte, och svaret betyder att ärendet är läst');
+  // Administratören godkänner svaret: användarens egen text, ingen uppdatering
+  await post(`/api/admin/support/${id}/reply/approve`, H.admin);
+  assert.equal((await count(H.bo)).updates, 0);
+  // Åtgärdat med version
+  await post('/api/v1/support/' + id, KEY, { status: 'fixed', reply: 'Rättat.', version: '1.7.1' });
+  k = await listed(H.bo, id);
+  assert.equal(k.unread, true); assert.deepEqual(k.lastUpdate, { status: 'fixed', text: 'Rättat.', ts: k.lastUpdate.ts, version: '1.7.1' });
+  // Teamets 404-regler är oförändrade: ett avslutat ärende kan inte ändras och ger ingen ny uppdatering
+  await post(`/api/support/${id}/seen`, H.bo);
+  assert.equal((await post('/api/v1/support/' + id, KEY, { status: 'working', reply: 'Igen' })).status, 404);
+  assert.equal((await listed(H.bo, id)).unread, false);
+  // Administratören öppnar igen: oläst med reopened och förklaringen
+  await post(`/api/admin/support/${id}/reopen`, H.admin, { to: 'approved', note: 'Felet kom tillbaka.' });
+  k = await listed(H.bo, id);
+  assert.equal(k.unread, true); assert.deepEqual([k.lastUpdate.status, k.lastUpdate.text], ['reopened', 'Felet kom tillbaka.']);
+  await post(`/api/support/${id}/seen`, H.bo);
+  // Administratören svarar på någon annans ärende: oläst för den som rapporterade
+  await post('/api/v1/support/' + id, KEY, { status: 'needinfo', reply: 'Händer det fortfarande?' });
+  await post(`/api/support/${id}/seen`, H.bo);
+  await post(`/api/admin/support/${id}/reply`, H.admin, { text: 'Ja, varje dag.' });
+  k = await listed(H.bo, id);
+  assert.equal(k.unread, true); assert.deepEqual([k.lastUpdate.status, k.lastUpdate.text], ['approved', 'Ja, varje dag.']);
+  assert.equal((await count(H.admin)).updates, 0);
+  assert.equal((await count(H.eva)).updates, 0);
+
+  // Administratörens eget ärende: teamet ger en uppdatering, administratörens egna ändringar gör det inte
+  const a = (await post('/api/support', H.admin, { text: 'Adminens eget ärende.' })).data.id;
+  assert.equal((await listed(H.admin, a)).unread, false);
+  await post('/api/v1/support/' + a, KEY, { status: 'needinfo', reply: 'Vilken webbläsare?' });
+  assert.equal((await count(H.admin)).updates, 1);
+  await post(`/api/admin/support/${a}/reply`, H.admin, { text: 'Firefox.' });
+  assert.equal((await count(H.admin)).updates, 0, 'administratörens svar på sitt eget ärende är läst');
+  await post('/api/v1/support/' + a, KEY, { status: 'fixed' });
+  await post(`/api/support/${a}/seen`, H.admin);
+  await post(`/api/admin/support/${a}/reopen`, H.admin, { to: 'approved' });
+  assert.equal((await count(H.admin)).updates, 0, 'att öppna sitt eget ärende igen räknas inte');
+  // Avslaget med förklaring: en uppdatering
+  const e = (await post('/api/support', H.eva, { text: 'Evas idé.' })).data.id;
+  await post(`/api/admin/support/${e}/reject`, H.admin, { note: 'Finns redan.' });
+  k = await listed(H.eva, e);
+  assert.equal(k.unread, true); assert.deepEqual([k.lastUpdate.status, k.lastUpdate.text], ['rejected', 'Finns redan.']);
+  assert.equal((await count(H.bo)).updates, 1, 'Bo ser bara sitt eget');
+  // Teamet ser aldrig fälten
+  assert.ok(!/unread|lastUpdate|news/.test(JSON.stringify(await req('/api/v1/support', { headers: KEY }))));
+  for (const x of [id, a, e]) D.run('DELETE FROM support_tickets WHERE id=?', x);
+});

@@ -508,6 +508,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS support_tickets(id INTEGER PRIMARY KEY, user
   created INTEGER NOT NULL, updated INTEGER NOT NULL, reviewed INTEGER);
 CREATE INDEX IF NOT EXISTS support_user ON support_tickets(user_id, created);
 CREATE INDEX IF NOT EXISTS support_status ON support_tickets(status, updated);`);
+// Senaste uppdateringen från teamet eller en administratör för den som rapporterade (JSON { status, text, ts, version? })
+// och om den är oläst (1 tills den som rapporterade öppnat ärendet). Äldre databaser får kolumnerna här.
+addCol('support_tickets', 'news', 'TEXT');
+addCol('support_tickets', 'unread', 'INTEGER NOT NULL DEFAULT 0');
 
 // Musikkön per användare/profil (server/musicqueue.js): låtarnas id i köns ordning (JSON), platsen, positionen,
 // upprepning och låtradions start (JSON). En rad per användare; följer kontot (export och radering, privacy.js).

@@ -60,6 +60,14 @@ struct TicketMsg: Decodable {
     let pending: Bool?
 }
 
+/// Senaste uppdateringen från teamet eller en administratör (lastUpdate; status kan också vara reopened)
+struct TicketUpdate: Decodable {
+    let status: String
+    let text: String?
+    let ts: Int
+    let version: String?
+}
+
 struct Ticket: Decodable {
     let id: Int
     let kind: String
@@ -75,9 +83,12 @@ struct Ticket: Decodable {
     let updated: Int?
     let thread: [TicketMsg]
     let canReply: Bool
+    /// Teamet eller en administratör har ändrat ärendet sedan man såg det (äldre servrar: alltid false)
+    let unread: Bool
+    let lastUpdate: TicketUpdate?
 
     private enum CodingKeys: String, CodingKey {
-        case id, kind, area, title, text, sentTitle, sentText, context, status, version, created, updated, thread, canReply
+        case id, kind, area, title, text, sentTitle, sentText, context, status, version, created, updated, thread, canReply, unread, lastUpdate
     }
 
     init(from decoder: Decoder) throws {
@@ -98,6 +109,8 @@ struct Ticket: Decodable {
         updated = try c.decodeIfPresent(Int.self, forKey: .updated)
         thread = try c.decodeIfPresent([TicketMsg].self, forKey: .thread) ?? []
         canReply = try c.decodeIfPresent(Bool.self, forKey: .canReply) ?? false
+        unread = (try? c.decodeIfPresent(Bool.self, forKey: .unread)) ?? false
+        lastUpdate = try? c.decodeIfPresent(TicketUpdate.self, forKey: .lastUpdate)
     }
 
     /// Nyckeln i listan: ändras när ärendet ändras, så att svarsrutan börjar om efter ett svar
@@ -120,6 +133,8 @@ struct SupportSent: Decodable {
 
 struct SupportCount: Decodable {
     let needinfo: Int?
+    /// Egna ärenden med en oläst uppdatering (saknas hos äldre servrar)
+    let updates: Int?
 }
 
 /// En rad i den tekniska informationen: rubrik och värde
@@ -285,6 +300,11 @@ enum FeedbackCore {
         }
         let m = e.localizedDescription
         return m.isEmpty ? L("Ärendet kunde inte skickas – försök igen.") : m
+    }
+
+    /// Raden om ärenden med en ny uppdatering
+    static func updatesText(_ n: Int) -> String {
+        String(format: n == 1 ? L("%d ärende har uppdaterats") : L("%d ärenden har uppdaterats"), n)
     }
 
     /// Raden om ärenden som väntar på svar

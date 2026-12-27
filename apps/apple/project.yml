@@ -41,7 +41,9 @@ targets:
         UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
-        UIBackgroundModes: [audio]
+        # fetch: bakgrundskontrollen av egna feedbackärenden (BGAppRefreshTask, SupportWatch.swift) – id:t nedan
+        UIBackgroundModes: [audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [net.braxhn.tv.support]
         NSLocalNetworkUsageDescription: BraXhn TV ansluter till din mediaserver på hemnätverket.
         # Bara vanlig https (Apples egen) – ingen egen kryptering, så App Store Connect behöver inga exportpapper
         ITSAppUsesNonExemptEncryption: false
@@ -107,6 +109,7 @@ targets:
       - path: Shared/BrowseCore.swift
       - path: Shared/PlayerCore.swift
       - path: Shared/HomeLayoutCore.swift
+      - path: Shared/SupportNotifyCore.swift
       - path: Tests
     settings:
       base:

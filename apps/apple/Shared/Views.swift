@@ -109,7 +109,7 @@ struct MainTabs: View {
             NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
                 .tabItem { Label("Lyssna", systemImage: "headphones") }
             NavigationStack { MoreView() }.miniPlayerInset()
-                .tabItem { Label("Mer", systemImage: "ellipsis") }
+                .tabItem { Label("Mer", systemImage: "ellipsis") }.supportBadge() // olästa feedbackärenden (SupportWatch.swift)
             #else
             NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
                 .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }

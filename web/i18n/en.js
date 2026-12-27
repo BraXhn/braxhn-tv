@@ -4491,6 +4491,8 @@ self.BX_I18N = {
   "Visa vad som skickas med": "Show what is included",
   "Svaret syns under <a href=\"#/support\">Mina ärenden</a>.": "The reply appears under <a href=\"#/support\">My reports</a>.",
   "{n} väntar på din granskning under Administration → Support": "{n} awaiting your review under Administration → Support",
+  "{n} av dina ärenden har uppdaterats – se Mina ärenden": "{n} of your reports have been updated – see My reports",
+  "Ny uppdatering": "New update",
   "Tack – ärendet är skickat": "Thanks – the report has been sent",
   "Tack – ärendet är mottaget": "Thanks – the report has been received",
   "Ärendet är skickat till teamet.": "The report has been sent to the team.",

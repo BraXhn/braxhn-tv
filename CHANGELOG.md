@@ -2,6 +2,12 @@
 
 ## Ej utgiven
 - iPhone och iPad: när musiken eller ljudboken är pausad har minispelaren ett kryss som stänger den.
+- **Notis när ditt feedbackärende uppdateras.** När teamet svarar eller ändrar status, eller en administratör svarar
+  eller öppnar ärendet igen, visar iPhone- och iPad-appen en notis, till exempel "Ditt ärende har fått svar" eller
+  "Ditt ärende är åtgärdat i 1.7.1". Appen kontrollerar när den öppnas, var femte minut och i bakgrunden, och frågar
+  om lov först när du skickat ett ärende eller öppnar Mina ärenden. Ett tryck öppnar ärendet. Mina ärenden visar en
+  prick vid det som är nytt, fliken Mer en siffra, och webbens Feedback-knapp räknar med uppdateringarna. Apple TV visar
+  siffran under Inställningar → Feedback.
 
 ## 1.7.0 – 2026-12-27
 - **iPhone- och iPad-appen är omgjord.** Nytt utseende med en stor bild överst på startsidan och hyllor som Fortsätt

@@ -3,6 +3,9 @@ import SwiftUI
 @main
 struct BraXhnTVApp: App {
     @StateObject private var model = AppModel()
+    /// Notiser och siffran för egna feedbackärenden (SupportWatch.swift)
+    @StateObject private var supportWatch = SupportWatch.shared
+    @Environment(\.scenePhase) private var phase
     #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     #endif
@@ -17,6 +20,7 @@ struct BraXhnTVApp: App {
                 // Köade positioner skickas och den automatiska offline-synken körs när appen kommer till förgrunden
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
                     PendingPositions.shared.flush()
+                    Task { await SupportWatch.shared.check(model) }
                     #if os(iOS)
                     Task { await Downloads.shared.autoSync(model: model) }
                     #endif
@@ -24,6 +28,20 @@ struct BraXhnTVApp: App {
                 #if os(iOS)
                 .task { await Downloads.shared.autoSync(model: model) }
                 #endif
+                // Egna feedbackärenden: vid start och var 5:e minut, om igen när servern eller profilen byts
+                .task(id: "\(model.isLoggedIn) \(model.server) \(model.user?.id ?? 0)") { await SupportWatch.shared.poll(model) }
+                #if os(iOS)
+                // Bakgrundskontrollen när appen läggs undan (systemet väljer när den körs)
+                .onChange(of: phase) { p in if p == .background && model.isLoggedIn { SupportWatch.scheduleBackground() } }
+                #endif
+                // Ett tryck på notisen: Mina ärenden vid ärendet
+                .sheet(item: Binding(get: { model.isLoggedIn ? supportWatch.opening : nil }, set: { supportWatch.opening = $0 })) { o in
+                    NavigationStack {
+                        TicketsView(focus: o.id)
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { supportWatch.opening = nil } } }
+                    }
+                    .environmentObject(model)
+                }
         }
     }
 }
@@ -32,6 +50,12 @@ struct BraXhnTVApp: App {
 /// Systemet startar appen i bakgrunden när en nedladdning blivit klar. Återanslut till sessionen så att
 /// filen flyttas på plats direkt (inte först när appen öppnas), och meddela systemet när allt är hanterat.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// Notiser för feedbackärenden och bakgrundskontrollen (SupportWatch.swift) – måste registreras under starten
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        SupportWatch.launch()
+        return true
+    }
+
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
                      completionHandler: @escaping () -> Void) {
         BackgroundDownloadEvents.shared.set(completionHandler)

@@ -74,7 +74,7 @@ Varje typ och endpoint har `källa` med fil och rad i appen. Översikt:
 | Live-TV, guide och inspelningar | `Live.swift:8-56, 85, 149, 171, 276, 290, 298, 325, 385, 391, 419-420` | `Live.kt:57-65, 85, 103, 129, 136, 237-252`, `Guide.kt:49-67, 100, 149, 216-222, 244, 298-383`, `MainActivity.kt:138` |
 | Fotobibliotek (bibliotek, tidslinje, månad, album, bild med `?t=`) | `Photos.swift:11-62, 130, 180, 216, 260, 334` (regler: `PhotoCore.swift`) | `Photos.kt:56-64, 75, 78, 121, 138, 167` (regler: `PhotoCore.kt`) |
 | Profiler, Min lista, bio-läge, nattläge, startsidans nya hyllor | `Home.swift:82-98, 329, 398`, `AppModel.swift:322-366` | `Api.kt:331-354`, `Extras.kt:58-90, 246-254`, `PlayerScreen.kt:178-180`, `MainActivity.kt:286-288, 471` |
-| Feedback och Mina ärenden | `Feedback.swift:17-126, 372-399` (vyer: `FeedbackViews.swift`) | `Feedback.kt:43-57, 96-106` |
+| Feedback och Mina ärenden | `Feedback.swift:17-139, 392-419` (vyer: `FeedbackViews.swift`; notiserna: `SupportWatch.swift`) | `Feedback.kt:43-57, 96-106` |
 
 Expo-appen (`apps/expo/src/`): anropen och typerna står i `api.ts` (inloggning, profiler, bildtoken, titlar,
 `/playback`, uppkopplingen och hemadressen), `screens/` (startsida, bibliotek, sök, titelsida, spelaren, musik,

@@ -10,6 +10,11 @@
 // Det som väntar på granskning ger administratören en notis (händelsen support i notify.js) – utan text och namn.
 // Avslutade ärenden gallras efter supportDays() i privacy.js.
 //
+// Oläst uppdatering (kolumnerna news och unread): när teamet ändrar status eller svarar, och när en administratör
+// godkänner, avslår, svarar på eller öppnar någon annans ärende igen, får den som rapporterade en oläst uppdatering
+// (news = { status, text, ts, version? }). Den som rapporterade ändrar aldrig sin egen. Den rensas när hen öppnar
+// ärendet (GET /api/support/:id), markerar det som sett eller svarar. Apparna visar en notis när antalet ökar.
+//
 // Tabellen support_tickets skapas i db.js. Rutterna: server/routes/support.js. Webben: web/js/feedback.js (knappen),
 // web/js/views/support.js (dialogen och Mina ärenden) och web/js/views/admin-support.js (granskningen).
 import { all, get, run, now, getSetting } from './db.js';
@@ -38,6 +43,7 @@ export const MAX_THREAD = 40;      // inlägg per ärende
 export const MAX_PER_HOUR = 5;     // nya ärenden per användare och timme (administratörer: ingen gräns)
 export const MAX_REPLIES_HOUR = 10;
 export const MAX_ERRORS = 5;
+export const NEWS_TEXT = 200;      // tecken av svaret i lastUpdate (utdraget i appens notis)
 
 const err = (status, message) => Object.assign(new Error(message), { status });
 /** Fri text: radbrytningar behålls, övriga kontrolltecken tas bort */
@@ -135,6 +141,20 @@ const save = (r, thread, extra = {}) => {
   return row(r.id);
 };
 const hasPendingReply = (r) => threadOf(r).some(m => m.pending);
+/**
+ * En uppdatering som den som rapporterade inte har sett: fälten att spara (save). by = vem som gjorde ändringen
+ * (användar-id, null = teamet). Den som rapporterade får aldrig en oläst uppdatering av sina egna ändringar.
+ */
+function news(r, by, status, text = '', version = null) {
+  if (by != null && by === r.user_id) return {};
+  const t = body(text).slice(0, NEWS_TEXT);
+  return { news: JSON.stringify({ status, text: t, ts: now(), ...(version ? { version } : {}) }), unread: 1 };
+}
+const lastUpdate = (r) => {
+  const n = json(r.news, null);
+  if (!n || typeof n !== 'object' || typeof n.status !== 'string') return null;
+  return { status: n.status, text: typeof n.text === 'string' ? n.text : '', ts: Number(n.ts) || 0, ...(n.version ? { version: String(n.version) } : {}) };
+};
 
 /** Ärendet som den som rapporterade ser det */
 export function forOwner(r) {
@@ -145,7 +165,9 @@ export function forOwner(r) {
     sentText: r.out_text != null && r.out_text !== r.text ? r.out_text : null,
     context: json(r.context, null), status: r.status, version: r.version || null, created: r.created, updated: r.updated,
     thread: threadOf(r).map(m => ({ from: m.from, text: m.text, created: m.ts, status: m.status || null, version: m.version || null, pending: !!m.pending })),
-    canReply: r.status === 'needinfo' && !hasPendingReply(r)
+    canReply: r.status === 'needinfo' && !hasPendingReply(r),
+    // Teamet eller en administratör har ändrat ärendet sedan den som rapporterade såg det senast
+    unread: !!r.unread, lastUpdate: lastUpdate(r)
   };
 }
 /** Ärendet som administratören ser det: även vem som skickade och exakt det som lämnar servern (outgoing) */
@@ -192,9 +214,21 @@ export const mine = (uid) => all('SELECT * FROM support_tickets WHERE user_id=? 
 export const ownTicket = (uid, id) => { const r = row(id); return r && r.user_id === uid ? r : null; };
 export const ticket = row;
 
-/** Siffran vid knappen: egna ärenden där teamet väntar på svar och (administratörer) det som väntar på granskning */
+/** Den som rapporterade har sett ärendet: den olästa uppdateringen rensas. Ger ärendet som det är nu. */
+export function markSeen(r) {
+  if (!r.unread) return r;
+  run('UPDATE support_tickets SET unread=0 WHERE id=?', r.id);
+  return row(r.id);
+}
+/** Antalet egna ärenden med en oläst uppdatering */
+export const unreadCount = (uid) => get('SELECT COUNT(*) AS n FROM support_tickets WHERE user_id=? AND unread=1', uid).n;
+
+/**
+ * Siffran vid knappen: egna ärenden där teamet väntar på svar (needinfo), egna ärenden med en oläst uppdatering
+ * (updates) och (administratörer) det som väntar på granskning
+ */
 export function counts(user) {
-  const o = { needinfo: mine(user.id).filter(r => r.status === 'needinfo' && !hasPendingReply(r)).length };
+  const o = { needinfo: mine(user.id).filter(r => r.status === 'needinfo' && !hasPendingReply(r)).length, updates: unreadCount(user.id) };
   if (user.is_admin) o.review = reviewCount();
   return o;
 }
@@ -258,22 +292,22 @@ export function edit(id, b) {
   if (r.status !== 'pending') throw err(409, 'Ärendet är redan granskat – texten kan inte ändras');
   return save(r, threadOf(r), applyEdit(r, b));
 }
-/** Godkänn: ärendet syns för teamet. b kan ha de sista ändringarna (samma som edit) */
-export function approve(id, b = {}) {
+/** Godkänn: ärendet syns för teamet. b kan ha de sista ändringarna (samma som edit). by = administratörens id */
+export function approve(id, b = {}, by = null) {
   const r = row(id);
   if (!r) return null;
   if (r.status !== 'pending') throw err(409, 'Ärendet är redan granskat');
-  return save(r, threadOf(r), { ...applyEdit(r, b), status: 'approved', reviewed: now() });
+  return save(r, threadOf(r), { ...applyEdit(r, b), status: 'approved', reviewed: now(), ...news(r, by, 'approved') });
 }
 /** Avslå: ärendet lämnar aldrig servern. note = valfri förklaring till användaren (stannar på servern) */
-export function reject(id, b = {}) {
+export function reject(id, b = {}, by = null) {
   const r = row(id);
   if (!r) return null;
   if (r.status !== 'pending') throw err(409, 'Ärendet är redan granskat');
   const note = limited(b.note, MAX_REPLY, LONG.note);
   const th = threadOf(r);
   if (note) th.push({ from: 'admin', text: note, ts: now(), local: 1 });
-  return save(r, th, { status: 'rejected', reviewed: now() });
+  return save(r, th, { status: 'rejected', reviewed: now(), ...news(r, by, 'rejected', note) });
 }
 /**
  * Öppna ett avslutat (åtgärdat eller avslaget) ärende igen, t.ex. när felet kom tillbaka eller avslaget var fel.
@@ -281,7 +315,7 @@ export function reject(id, b = {}) {
  * teamet, och note stannar på servern som anteckningen vid avslag). Användaren ser den nya statusen i Mina ärenden.
  */
 export const REOPEN_TO = ['approved', 'pending'];
-export function reopen(id, b = {}) {
+export function reopen(id, b = {}, by = null) {
   const r = row(id);
   if (!r) return null;
   if (!['fixed', 'rejected'].includes(r.status)) throw err(409, 'Bara åtgärdade och avslagna ärenden kan öppnas igen');
@@ -291,7 +325,7 @@ export function reopen(id, b = {}) {
   const th = threadOf(r);
   if (th.length >= MAX_THREAD) throw err(400, 'Ärendet har för många inlägg – skicka ett nytt ärende');
   th.push({ from: 'admin', text: note, ts: now(), status: 'reopened', ...(to === 'pending' ? { local: 1 } : {}) });
-  return save(r, th, { status: to, version: null, reviewed: to === 'approved' ? now() : null });
+  return save(r, th, { status: to, version: null, reviewed: to === 'approved' ? now() : null, ...news(r, by, 'reopened', note) });
 }
 /** Gallring (privacy.js): åtgärdade och avslagna ärenden som inte ändrats på days dagar. Öppna ärenden rörs aldrig. */
 export const pruneClosed = (days, at = now()) =>
@@ -315,12 +349,13 @@ export function reply(r, user, b) {
     const n = mine(user.id).reduce((s, x) => s + threadOf(x).filter(m => m.from === 'user' && m.ts > since).length, 0);
     if (n >= MAX_REPLIES_HOUR) throw err(429, 'Du har skickat många svar den senaste timmen – vänta en stund');
     th.push({ from: 'user', text, ts: now(), pending: 1 });
-    const saved = save(r, th);
+    const saved = save(r, th, r.user_id === user.id ? { unread: 0 } : {});
     noticeReview();
     return saved;
   }
   th.push({ from: 'admin', text, ts: now() });
-  return save(r, th, { status: 'approved' });
+  // Administratören svarar på sitt eget ärende (sett) eller på någon annans (oläst uppdatering för den som rapporterade)
+  return save(r, th, { status: 'approved', ...(r.user_id === user.id ? { unread: 0 } : news(r, user.id, 'approved', text)) });
 }
 /** Administratören granskar ett väntande svar: godkänn (ev. med ändrad text) eller avslå (svaret tas bort) */
 export function reviewReply(id, ok, b = {}) {
@@ -354,6 +389,9 @@ export function teamUpdate(id, b) {
   const th = threadOf(r);
   if (th.length >= MAX_THREAD) th.splice(0, th.length - MAX_THREAD + 1);
   // Ett svar som väntar på granskning hör till en tidigare fråga – det ligger kvar tills administratören granskat det
-  if (text || b.status !== r.status) th.push({ from: 'team', text, ts: now(), status: b.status, ...(b.status === 'fixed' && version ? { version } : {}) });
-  return save(r, th, { status: b.status, ...(b.status === 'fixed' ? { version: version || null } : {}) });
+  const changed = !!text || b.status !== r.status;
+  if (changed) th.push({ from: 'team', text, ts: now(), status: b.status, ...(b.status === 'fixed' && version ? { version } : {}) });
+  return save(r, th, { status: b.status, ...(b.status === 'fixed' ? { version: version || null } : {}),
+    // Den som rapporterade får en oläst uppdatering – bara när något faktiskt ändrades
+    ...(changed ? news(r, null, b.status, text, b.status === 'fixed' ? version : null) : {}) });
 }
