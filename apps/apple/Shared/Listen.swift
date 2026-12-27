@@ -1243,7 +1243,7 @@ struct SpokenNowPlayingView: View {
             speedControl
             Spacer()
             #if os(iOS)
-            AirPlayButton().frame(width: 44, height: 44).accessibilityLabel(Text("AirPlay"))
+            MusicAirPlayButton().frame(width: 44, height: 44).accessibilityLabel(Text("AirPlay"))
             Spacer()
             SleepMenu(endText: t.kind == .book && sp.parts.count > 1 ? L("När kapitlet tar slut") : L("När avsnittet tar slut"))
                 .font(.title3).frame(minWidth: 44, minHeight: 44)

@@ -1305,7 +1305,7 @@ extension View {
 
 #if os(iOS)
 /// AirPlay: systemets knapp för att välja högtalare och Apple TV
-struct AirPlayButton: UIViewRepresentable {
+struct MusicAirPlayButton: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let v = AVRoutePickerView()
         v.tintColor = .white
@@ -1533,7 +1533,7 @@ struct NowPlayingView: View {
                 .accessibilityLabel(Text("Låttext"))
             Spacer()
             #if os(iOS)
-            AirPlayButton().frame(width: 44, height: 44).accessibilityLabel(Text("AirPlay"))
+            MusicAirPlayButton().frame(width: 44, height: 44).accessibilityLabel(Text("AirPlay"))
             Spacer()
             SleepMenu(endText: L("När låten tar slut")).font(.title3).frame(minWidth: 44, minHeight: 44)
             #else
