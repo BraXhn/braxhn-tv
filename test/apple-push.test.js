@@ -120,6 +120,8 @@ test('förmågan: slås på när den saknas, rörs inte när den finns, bara de 
   const logs = [];
   assert.deepEqual(await run({ env: ENV, log: (l) => logs.push(l) }), { changed: true });
   assert.deepEqual(state.calls.map(c => `${c.method} ${c.url.split('?')[0]}`), ['GET /v1/bundleIds', 'GET /v1/bundleIds/B1/bundleIdCapabilities', 'POST /v1/bundleIdCapabilities']);
+  // Förmågorna läses utan frågedel – Apple svarar 400 på limit där (släppet av 1.7.1)
+  assert.ok(!state.calls[1].url.includes('?'), state.calls[1].url);
   assert.ok(state.calls.every(c => c.jwtOk), 'rätt signerad token');
   assert.deepEqual(state.calls[2].body, { data: { type: 'bundleIdCapabilities', attributes: { capabilityType: CAPABILITY, settings: [] }, relationships: { bundleId: { data: { type: 'bundleIds', id: 'B1' } } } } });
   assert.match(logs.join('\n'), /nu påslaget/);

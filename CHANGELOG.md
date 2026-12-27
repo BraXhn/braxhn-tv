@@ -1,6 +1,7 @@
 # Ändringar
 
 ## Ej utgiven
+- TestFlight-bygget slår nu på push-notiser för appen av sig självt (i 1.7.1 stoppades det av ett fel i anropet till Apple).
 
 ## 1.7.1 – 2026-12-27
 - **Filmer i 4K HDR startar i iPhone- och iPad-appen** (ärende #6). Om telefonen inte vill spela HDR just då, kom

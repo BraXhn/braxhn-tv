@@ -55,7 +55,7 @@ export async function run({ argv = process.argv.slice(2), env = process.env, log
   // filter[identifier] matchar även längre id (net.braxhn.tv.coretests): bara exakt samma
   const bundle = ids?.data?.find(b => b.attributes?.identifier === BUNDLE_ID && b.attributes?.platform !== 'MAC_OS') || ids?.data?.find(b => b.attributes?.identifier === BUNDLE_ID);
   if (!bundle) throw new Fel(`App-id:t ${BUNDLE_ID} finns inte under Identifiers. Skapa det (se apps/apple/APPSTORE.md, steg 2).`);
-  const caps = await request('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities?limit=200`);
+  const caps = await request('GET', `/v1/bundleIds/${bundle.id}/bundleIdCapabilities`);
   if (caps?.data?.some(c => c.attributes?.capabilityType === CAPABILITY)) { log(`Push Notifications är redan påslaget för ${BUNDLE_ID}.`); return { changed: false }; }
   await request('POST', '/v1/bundleIdCapabilities', { data: { type: 'bundleIdCapabilities', attributes: { capabilityType: CAPABILITY, settings: [] },
     relationships: { bundleId: { data: { type: 'bundleIds', id: bundle.id } } } } });
