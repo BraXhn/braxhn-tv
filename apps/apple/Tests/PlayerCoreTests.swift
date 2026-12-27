@@ -93,6 +93,17 @@ final class PlayerCoreTests: XCTestCase {
         XCTAssertFalse(PlayerCore.retrySame(mode: "transcode", problem: .notFound))
     }
 
+    /// Ärende #6: HEVC HDR-remux gav "URL som inte stöds" (NSURLErrorDomain -1002) – spelaren byter till omkodning
+    func testUrlSomInteStodsGerOmkodning() {
+        XCTAssertEqual(PlayerCore.problem(domain: "NSURLErrorDomain", code: -1002), .unsupported)
+        let inne = NSError(domain: "NSURLErrorDomain", code: -1002)
+        let p = PlayerCore.problem(NSError(domain: "AVFoundationErrorDomain", code: -11800, userInfo: [NSUnderlyingErrorKey: inne]))
+        XCTAssertEqual(p, .unsupported, "AVFoundations okända fel med -1002 under")
+        XCTAssertTrue(PlayerCore.transcodeHelps(p))
+        XCTAssertEqual(PlayerCore.fallback(mode: "remux"), "transcode")
+        XCTAssertFalse(PlayerCore.retrySame(mode: "remux", problem: p), "samma adress blir inte spelbar av att vänta")
+    }
+
     func testFelenPaSvenska() {
         XCTAssertEqual(PlayerCore.problem(domain: "NSURLErrorDomain", code: -1009), .offline)
         XCTAssertEqual(PlayerCore.problem(domain: "NSURLErrorDomain", code: -1001), .timeout)
