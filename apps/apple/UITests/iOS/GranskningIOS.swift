@@ -200,7 +200,9 @@ final class GranskningIOS: XCTestCase {
         guard album.wait(30) else { return XCTFail("Musiken visade inga album") }
         bilderKlara()
         demo.shot("g18-musik", in: self)
-        tryck(album)
+        // Albumkortet som syns (artisten och låtar kan också heta Elephants Dream)
+        let alla = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Elephants Dream")).allElementsBoundByIndex
+        tryck(alla.first(where: { $0.isHittable }) ?? album)
         XCTAssertTrue(app.buttons.starting([demo.t("Spela", "Play")]).wait(), "Albumet öppnades inte")
         bilderKlara()
         demo.shot("g19-album", in: self)
@@ -217,7 +219,7 @@ final class GranskningIOS: XCTestCase {
         let mal = rad.exists ? rad : cell
         guard synlig(mal) else { return XCTFail("Raden Om BraXhn TV syns inte") }
         tryck(mal)
-        XCTAssertTrue(app.staticTexts["Version"].wait(10), "Om BraXhn TV öppnades inte")
+        XCTAssertTrue(app.navigationBars[demo.t("Om BraXhn TV", "About BraXhn TV")].wait(10) || app.staticTexts[demo.t("Fri mediaserver utan prenumeration.", "A free media server without a subscription.")].wait(3), "Om BraXhn TV öppnades inte")
         bilderKlara(0.5)
         demo.shot("g21-om", in: self)
     }
@@ -323,20 +325,18 @@ final class GranskningIOS: XCTestCase {
         guard adress.wait(30) else { return }
         if app.tabBars.firstMatch.exists { return }
         XCTAssertFalse(demo.user.isEmpty, "Inget demokonto (TEST_RUNNER_DEMO_USER)")
-        skriv(adress, demo.url)
-        skriv(app.textFields.element(boundBy: 1), demo.user)
-        let losen = app.secureTextFields.firstMatch
-        skriv(losen, demo.password)
-        // Lösenordet kom inte fram (liggande iPhone): försök en gång till
-        if ((losen.value as? String) ?? "").isEmpty || (losen.value as? String) == losen.placeholderValue {
-            skriv(losen, demo.password)
-        }
+        // Som en användare med tangentbordet: Nästa flyttar till nästa fält och Gå loggar in (fälten kan ligga under
+        // tangentbordet på liten skärm och med stor text, så de trycks inte på)
+        skriv(adress, demo.url + "\n")
+        app.typeText(demo.user + "\n")
+        app.typeText(demo.password)
         demo.shot("g00-inloggning", in: self)
-        // Liten skärm och stor text: knappen kan ligga under tangentbordet
-        let knapp = app.buttons[demo.t("Logga in", "Sign in")]
-        for _ in 0..<3 where !knapp.isHittable { app.swipeUp(); vila(0.5) }
-        XCTAssertTrue(knapp.isEnabled, "Knappen Logga in är avstängd (tomt fält?)")
-        tryck(knapp)
+        app.typeText("\n")
+        if !app.tabBars.firstMatch.wait(20) {
+            // Reserv: knappen Logga in
+            let knapp = app.buttons[demo.t("Logga in", "Sign in")]
+            if knapp.exists { tryck(knapp) }
+        }
         XCTAssertTrue(app.tabBars.firstMatch.wait(30) || app.buttons.starting([demo.t("Mer info", "More info")]).wait(10), "Inloggningen gick inte igenom")
         stangFragor(sekunder: 4)
     }

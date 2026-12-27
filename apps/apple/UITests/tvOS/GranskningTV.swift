@@ -61,7 +61,8 @@ final class GranskningTV: XCTestCase {
     /// Serien: biblioteket Serier via startsidans flikar, seriens sida och säsong 2
     private func serien() {
         let flikar = [demo.t("Filmer", "Movies"), demo.t("Serier", "TV Shows"), demo.t("Min lista", "My List")]
-        guard fokusera({ fokus(flikar) }, med: .up, max: 8) else { return XCTFail("Startsidans flikar fick inte fokus") }
+        // Flikarna ligger under hjälten (tillbakaTillStart lämnar fokus på hjältens Spela)
+        guard fokusera({ fokus(flikar) }, med: .down, max: 3) else { return XCTFail("Startsidans flikar fick inte fokus") }
         guard fokusera({ fokus([demo.t("Serier", "TV Shows")]) }, med: .right, max: 3) else {
             return XCTFail("Fliken Serier fick inte fokus (demoservern utan --serier?)")
         }
@@ -116,7 +117,7 @@ final class GranskningTV: XCTestCase {
         demo.shot("t10-installningar", in: self)
         if fokusera({ fokus([demo.t("Om BraXhn TV", "About BraXhn TV")]) }, med: .down, max: 40) {
             remote.press(.select)
-            XCTAssertTrue(app.staticTexts["Version"].wait(10), "Om BraXhn TV öppnades inte")
+            XCTAssertTrue(app.staticTexts[demo.t("Fri mediaserver utan prenumeration.", "A free media server without a subscription.")].wait(10), "Om BraXhn TV öppnades inte")
             vila(1)
             demo.shot("t11-om", in: self)
         } else {

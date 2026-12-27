@@ -101,27 +101,15 @@ struct MainTabs: View {
             NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }.miniPlayerInset()
                 .tabItem { Label("Sök", systemImage: "magnifyingglass") }
             #if os(iOS)
-            if UIDevice.current.userInterfaceIdiom == .phone {
-                // iPhone: fem flikar. Systemets Mer-lista (fler än fem flikar) lade sin navigeringsrad ovanpå flikens
-                // egen, med två tillbakaknappar; appens egen Mer har en enda
-                NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
-                    .tabItem { Label("Musik", systemImage: "music.note") }
-                NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
-                    .tabItem { Label("Lyssna", systemImage: "headphones") }
-                NavigationStack { MoreView() }.miniPlayerInset()
-                    .tabItem { Label("Mer", systemImage: "ellipsis") }
-            } else {
-                NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
-                    .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
-                NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
-                    .tabItem { Label("Musik", systemImage: "music.note") }
-                NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
-                    .tabItem { Label("Lyssna", systemImage: "headphones") }
-                NavigationStack { DownloadsView().feedbackPage("Nedladdat") }.miniPlayerInset()
-                    .tabItem { Label("Nedladdat", systemImage: "arrow.down.circle") }
-                NavigationStack { SettingsView() }.miniPlayerInset()
-                    .tabItem { Label("Inställningar", systemImage: "gearshape") }
-            }
+            // iPhone och iPad: fem flikar. Systemets Mer-lista (fler än fem flikar på iPhone) lade sin navigeringsrad
+            // ovanpå flikens egen, med två tillbakaknappar, och iPadens flikrad överst rymde inte Inställningar;
+            // appens egen Mer har Live-TV, Nedladdat och Inställningar
+            NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
+                .tabItem { Label("Musik", systemImage: "music.note") }
+            NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
+                .tabItem { Label("Lyssna", systemImage: "headphones") }
+            NavigationStack { MoreView() }.miniPlayerInset()
+                .tabItem { Label("Mer", systemImage: "ellipsis") }
             #else
             NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
                 .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
@@ -137,7 +125,7 @@ struct MainTabs: View {
 }
 
 #if os(iOS)
-/// iPhone: fliken Mer med Live-TV, Nedladdat och Inställningar (sidorna öppnas i flikens egen navigering)
+/// iPhone och iPad: fliken Mer med Live-TV, Nedladdat och Inställningar (sidorna öppnas i flikens egen navigering)
 struct MoreView: View {
     var body: some View {
         List {
@@ -170,6 +158,9 @@ struct LoginView: View {
     @State private var showCode = false
     /// Enkel inloggning (bara iPhone/iPad, Sso.swift): knapparna för adressen som skrivits
     @State private var ssoList: [SsoProvider] = []
+    /// Nästa-knappen på tangentbordet flyttar till nästa fält, Gå på lösenordet loggar in
+    private enum Field { case server, name, password }
+    @FocusState private var field: Field?
 
     var body: some View {
         #if os(iOS)
@@ -195,10 +186,17 @@ struct LoginView: View {
             Group {
                 TextField("Serveradress", text: $server)
                     .textContentType(.URL)
+                    .focused($field, equals: .server)
+                    .submitLabel(.next)
+                    .onSubmit { field = .name }
                 TextField("Användarnamn", text: $name)
                     .textContentType(.username)
+                    .focused($field, equals: .name)
+                    .submitLabel(.next)
+                    .onSubmit { field = .password }
                 SecureField("Lösenord", text: $password)
                     .textContentType(.password)
+                    .focused($field, equals: .password)
                     .submitLabel(.go)
                     .onSubmit { if !busy && !server.isEmpty && !name.isEmpty { signIn() } }
                 if needCode {
@@ -365,11 +363,14 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
             #if os(iOS)
             .overlay(alignment: .top) {
-                // Nästan heltäckande: .bar är genomskinlig på nyare iOS, och klockan hamnade ovanpå texten
-                Rectangle().fill(DS.background.opacity(0.94))
-                    .frame(height: geo.safeAreaInsets.top)
+                // Alltid en mörk toning bakom statusraden (som Netflix och Plex): klockan hamnade annars ovanpå
+                // hyllornas rubriker. Över hjälten syns den som bildens egen toning; när sidan rullats blir den tät
+                LinearGradient(stops: [.init(color: DS.background.opacity(scrolled ? 0.96 : 0.8), location: 0),
+                                       .init(color: DS.background.opacity(scrolled ? 0.92 : 0.6), location: 0.7),
+                                       .init(color: DS.background.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.safeAreaInsets.top + 18)
                     .ignoresSafeArea(edges: .top)
-                    .opacity(scrolled ? 1 : 0)
                     .allowsHitTesting(false)
             }
             #endif
@@ -636,17 +637,17 @@ struct SettingsView: View {
             }
             Section("Kvalitet") {
                 ForEach(qualities, id: \.key) { o in
-                    Button { model.quality = o.key } label: { HStack { Text(L(o.name)); Spacer(); if model.quality == o.key { Image(systemName: "checkmark") } } }
+                    Button { model.quality = o.key } label: { HStack { Text(L(o.name)).settingsRowText(); Spacer(); if model.quality == o.key { Image(systemName: "checkmark").settingsRowText(accent: true) } } }
                 }
             }
             Section("Undertexter som standard") {
                 ForEach(langs, id: \.key) { o in
-                    Button { model.subtitleLang = o.key } label: { HStack { Text(L(o.name)); Spacer(); if model.subtitleLang == o.key { Image(systemName: "checkmark") } } }
+                    Button { model.subtitleLang = o.key } label: { HStack { Text(L(o.name)).settingsRowText(); Spacer(); if model.subtitleLang == o.key { Image(systemName: "checkmark").settingsRowText(accent: true) } } }
                 }
             }
             Section {
-                Button { nightMode.toggle() } label: { HStack { Text("Nattläge"); Spacer(); Text(nightMode ? "På" : "Av").foregroundStyle(.secondary) } }
-                Button { clearDialog.toggle() } label: { HStack { Text("Tydligare dialog"); Spacer(); Text(clearDialog ? "På" : "Av").foregroundStyle(.secondary) } }
+                Button { nightMode.toggle() } label: { HStack { Text("Nattläge").settingsRowText(); Spacer(); Text(nightMode ? "På" : "Av").foregroundStyle(.secondary) } }
+                Button { clearDialog.toggle() } label: { HStack { Text("Tydligare dialog").settingsRowText(); Spacer(); Text(clearDialog ? "På" : "Av").foregroundStyle(.secondary) } }
             } header: {
                 Text("Ljud i filmer och serier")
             } footer: {
@@ -680,6 +681,18 @@ struct SettingsView: View {
             #endif
         }
         .navigationTitle("Inställningar")
+    }
+}
+
+extension View {
+    /// Inställningarnas rader på iPhone/iPad: vit text och bock i accentfärgen (inte hela raden i accentfärgen, som
+    /// knappar i en lista annars får). Apple TV: knappens egen färg, så att raden med fokus går att läsa.
+    @ViewBuilder func settingsRowText(accent on: Bool = false) -> some View {
+        #if os(iOS)
+        foregroundStyle(on ? AnyShapeStyle(accent) : AnyShapeStyle(HierarchicalShapeStyle.primary))
+        #else
+        self
+        #endif
     }
 }
 
