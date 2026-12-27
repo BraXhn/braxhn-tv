@@ -462,12 +462,9 @@ private struct HeroPage: View {
         ZStack(alignment: .bottom) {
             RemoteImage(url: model.backdropURL(item) ?? model.imageURL(item, landscape: true),
                         placeholder: placeholderColor(item.phBackdrop, title: item.title))
+                .dsBackdropFade(from: 0.38, mid: 0.72, midOpacity: 0.75)
             // Statusraden syns på ljusa bilder, och bilden tonar ut i sidans bakgrund
             LinearGradient(colors: [Color.black.opacity(0.45), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.22))
-            LinearGradient(stops: [.init(color: DS.background.opacity(0), location: 0.38),
-                                   .init(color: DS.background.opacity(0.75), location: 0.72),
-                                   .init(color: DS.background, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
             VStack(spacing: DS.Space.m) {
                 titleView
                 Text(meta).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)

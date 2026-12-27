@@ -339,6 +339,22 @@ struct ShimmerModifier: ViewModifier {
 }
 
 extension View {
+    /// Bakgrundsbilden tonar ut nedåt i sidans bakgrund. iPhone/iPad: en toning till bakgrundsfärgen. Apple TV har en
+    /// systembakgrund som inte är en enda färg, så där tonas själva bilden ut (mask) och sidan syns igenom
+    @ViewBuilder func dsBackdropFade(from start: CGFloat, mid: CGFloat, midOpacity: Double) -> some View {
+        #if os(tvOS)
+        self.mask(LinearGradient(stops: [.init(color: .white, location: start),
+                                         .init(color: .white.opacity(1 - midOpacity), location: mid),
+                                         .init(color: .clear, location: 1)],
+                                 startPoint: .top, endPoint: .bottom))
+        #else
+        self.overlay(LinearGradient(stops: [.init(color: DS.background.opacity(0), location: start),
+                                            .init(color: DS.background.opacity(midOpacity), location: mid),
+                                            .init(color: DS.background, location: 1)],
+                                    startPoint: .top, endPoint: .bottom))
+        #endif
+    }
+
     func shimmering() -> some View { modifier(ShimmerModifier()) }
 }
 

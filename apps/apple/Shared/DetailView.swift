@@ -142,11 +142,8 @@ struct ItemDetailView: View {
         let bg = model.backdropURL(it) ?? model.imageURL(it, landscape: true)
         ZStack(alignment: .bottom) {
             RemoteImage(url: bg, placeholder: placeholderColor(it.backdrop ? it.phBackdrop : it.phThumb ?? it.ph, title: it.title))
+                .dsBackdropFade(from: 0.35, mid: 0.75, midOpacity: 0.8)
             LinearGradient(colors: [Color.black.opacity(0.5), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25))
-            LinearGradient(stops: [.init(color: DS.background.opacity(0), location: 0.35),
-                                   .init(color: DS.background.opacity(0.8), location: 0.75),
-                                   .init(color: DS.background, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
             VStack(alignment: compact ? .center : .leading, spacing: DS.Space.s) {
                 if it.isEpisode, let show = it.show {
                     NavigationLink(value: Route.item(show)) {
