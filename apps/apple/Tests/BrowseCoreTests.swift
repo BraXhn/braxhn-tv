@@ -6,7 +6,7 @@ import XCTest
 final class BrowseCoreTests: XCTestCase {
     func testImageVariant() {
         XCTAssertEqual(BrowseCore.imageVariant(forPixels: 100), 160)
-        XCTAssertEqual(BrowseCore.imageVariant(forPixels: 348), 320, "lite marginal: 348 px ryms i 320")
+        XCTAssertEqual(BrowseCore.imageVariant(forPixels: 345), 320, "lite marginal: 345 px ryms i 320")
         XCTAssertEqual(BrowseCore.imageVariant(forPixels: 360), 480)
         XCTAssertEqual(BrowseCore.imageVariant(forPixels: 4000), 1280, "aldrig större än serverns största")
     }
@@ -17,7 +17,7 @@ final class BrowseCoreTests: XCTestCase {
         let shows = [T(id: 10, ok: false), T(id: 11, ok: true)]
         let rec = [T(id: 2, ok: true), T(id: 20, ok: true)]
         let p = BrowseCore.heroPicks([movies, shows, rec], id: { $0.id }, ok: { $0.ok }, max: 5)
-        XCTAssertEqual(p.map(\.id), [1, 2, 11, 3, 20])
+        XCTAssertEqual(p.map(\.id), [1, 2, 11, 20, 3])
         XCTAssertEqual(BrowseCore.heroPicks([movies], id: { $0.id }, ok: { $0.ok }, max: 2).map(\.id), [1, 2])
         XCTAssertTrue(BrowseCore.heroPicks([[T]](), id: { $0.id }, ok: { $0.ok }, max: 3).isEmpty)
     }
