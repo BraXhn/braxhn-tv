@@ -86,6 +86,7 @@ export function openFeedback() {
       <label class="switch fbtech"><input type="checkbox" id="fbtech" checked> <span>${t('Skicka med teknisk information (sida, webbläsare, skärmstorlek och fel som uppstått på sidan)')}</span></label>
       <details id="fbdet"><summary>${t('Visa vad som skickas med')}</summary><div id="fbctx" aria-live="polite"></div></details>
       <p class="muted small fbnote">${esc(review)} ${t('Svaret syns under <a href="#/support">Mina ärenden</a>.')}</p>
+      ${feedbackCounts().updates ? `<p class="small fbnote"><a href="#/support">${t('{n} av dina ärenden har uppdaterats – se Mina ärenden', { n: feedbackCounts().updates })}</a></p>` : ''}
       ${me.adminHere && feedbackCounts().review ? `<p class="small fbnote"><a href="#/admin?support">${t('{n} väntar på din granskning under Administration → Support', { n: feedbackCounts().review })}</a></p>` : ''}`,
     actions: [{ label: t('Stäng'), kind: 'ghost', value: null }, { label: t('Skicka'), kind: 'primary', submit: true, onClick: send }],
     onClose: () => { open = false; }
@@ -134,7 +135,7 @@ export function threadHtml(k, who = FROM()) {
 }
 function ticketHtml(k) {
   const K = KIND(), A = AREA();
-  return `<div class="panel fbticket" id="fbt${k.id}"><div class="row fbhead"><b>#${k.id}</b> ${statusBadge(k)}<span class="muted small">${esc(K[k.kind] || '')} · ${esc(A[k.area] || '')} · ${fmtDate(k.created)}</span></div>
+  return `<div class="panel fbticket${k.unread ? ' fbunread' : ''}" id="fbt${k.id}"><div class="row fbhead">${k.unread ? `<span class="fbdot" aria-hidden="true"></span>` : ''}<b>#${k.id}</b> ${statusBadge(k)}${k.unread ? `<span class="ok-badge hb-info">${t('Ny uppdatering')}</span>` : ''}<span class="muted small">${esc(K[k.kind] || '')} · ${esc(A[k.area] || '')} · ${fmtDate(k.created)}</span></div>
     ${k.title ? `<h2>${esc(k.title)}</h2>` : ''}<p class="fbtxt">${esc(k.text)}</p>
     ${k.sentText || k.sentTitle ? `<details class="muted small"><summary>${t('Administratören ändrade texten innan den skickades')}</summary>${k.sentTitle ? `<p><b>${esc(k.sentTitle)}</b></p>` : ''}<p class="fbtxt">${esc(k.sentText || k.text)}</p></details>` : ''}
     ${threadHtml(k)}
@@ -153,6 +154,10 @@ views.support = async (focusId) => {
     <p class="muted">${t('Här ser du det du har skickat in, vad som händer med det och teamets svar. Bara du ser dina ärenden.')}</p>
     ${R.tickets.length ? R.tickets.map(ticketHtml).join('') : emptyState({ icon: '💬', title: t('Inga ärenden än'), text: t('Har du en idé eller är det något som inte fungerar? Tryck på Feedback.') })}</section>`;
   $('#fbnew').onclick = openFeedback;
+  // Ärendena syns nu: de olästa markeras som sedda (prickarna står kvar tills sidan ritas igen) och siffran räknas om
+  const unread = R.tickets.filter(k => k.unread);
+  if (unread.length) Promise.all(unread.map(k => api(`/support/${k.id}/seen`, { method: 'POST', bg: true }).catch(() => {}))).then(refresh);
+  if (focusId) $('#fbt' + focusId)?.scrollIntoView({ block: 'start' });
   $$('[data-reply]', main).forEach(f => f.onsubmit = act(async (e) => {
     e.preventDefault();
     const b = $('button', f); b.disabled = true;

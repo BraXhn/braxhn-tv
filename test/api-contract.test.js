@@ -544,6 +544,8 @@ const CASES = {
   'GET /api/support': async (app) => { await needInfoTicket(app); return [{}]; },
   'GET /api/support/count': () => [{}],
   'POST /api/support/:id/reply': async (app) => [{ p: { id: await needInfoTicket(app) } }],
+  // Teamets fråga gav ärendet en oläst uppdatering, som Mina ärenden markerar som sedd
+  'POST /api/support/:id/seen': async (app) => [{ p: { id: await needInfoTicket(app) } }],
   // Expo: Ta bort en nedladdning medan servern förbereder filen (stoppar omkodningen; en kvalitet som inget annat använder)
   'DELETE /api/items/:id/offline': () => [{ p: { id: S.remux } }],
   // Utloggning med en egen inloggning, så att apparnas token gäller för resten av testet

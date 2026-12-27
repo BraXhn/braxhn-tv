@@ -1,20 +1,21 @@
 // Knappen Feedback nere till höger på sidorna: öppnar dialogen "Feedback och felrapporter" (views/support.js).
 // Knappen syns inte på inloggningssidan, i spelaren, i läsaren eller i bildvisningen (reglerna står i style.css, #fbbox)
-// och läggs ovanför fälten längst ner efter deras uppmätta höjd (stackBars i ui/bars.js). Siffran visar egna ärenden där teamet väntar på svar och, för
+// och läggs ovanför fälten längst ner efter deras uppmätta höjd (stackBars i ui/bars.js). Siffran visar egna ärenden där teamet väntar på svar, egna
+// ärenden med en oläst uppdatering (teamet eller en administratör har svarat eller ändrat status) och, för
 // administratörer, ärenden som väntar på granskning. Servern: server/support.js.
 // @lazy – laddas när startsidan är ritad (app.js), aldrig vid start
 import { $, api, me, t } from './core.js';
 import { need } from './lazy.js';
 import { stackBars } from './ui/bars.js';
 
-let counts = { needinfo: 0, review: 0 }, loaded = 0, who = null;
+let counts = { needinfo: 0, updates: 0, review: 0 }, loaded = 0, who = null;
 
-/** Det som väntar: { needinfo, review } (review bara för administratörer) */
+/** Det som väntar: { needinfo, updates, review } (review bara för administratörer, updates saknas hos äldre servrar) */
 export const feedbackCounts = () => counts;
 
 function paint() {
   const b = $('#fbfab'); if (!b) return;
-  const n = (counts.needinfo || 0) + (counts.review || 0);
+  const n = (counts.needinfo || 0) + (counts.updates || 0) + (counts.review || 0);
   const dot = $('.fbn', b);
   dot.hidden = !n; dot.textContent = n > 99 ? '99+' : String(n);
   b.setAttribute('aria-label', n ? t('Feedback – {n} väntar', { n }) : 'Feedback');
@@ -54,7 +55,7 @@ export function initFeedback() {
   // Efter inloggning eller profilbyte, och högst var femte minut när man bläddrar
   addEventListener('hashchange', () => {
     if (!me) return;
-    if (me.id !== who) { counts = { needinfo: 0, review: 0 }; paint(); refreshFeedback(); } // en annan profil: aldrig den förras siffror
+    if (me.id !== who) { counts = { needinfo: 0, updates: 0, review: 0 }; paint(); refreshFeedback(); } // en annan profil: aldrig den förras siffror
     else if (Date.now() - loaded > 5 * 60e3) refreshFeedback();
   });
 }

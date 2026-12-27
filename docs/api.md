@@ -218,11 +218,24 @@ Finns teamet utanför hemmet måste nyckeln skapas utan *Bara från hemnätet*.
 
 **Webbens egna vägar** (vanlig inloggning, inte API-nyckel; Expo-, Android- och iOS/tvOS-appen använder samma): `POST /api/support` (nytt ärende: `{ kind, area, text,
 tech, context }`, högst 5 per timme för andra än administratörer), `POST /api/support/context` (förhandsvisning av
-det som bifogas), `GET /api/support` (mina ärenden), `GET /api/support/count`, `GET /api/support/:id` och
-`POST /api/support/:id/reply`. Man når bara sina egna ärenden; någon annans ger 404. Administratören (hemnätet):
+det som bifogas), `GET /api/support` (mina ärenden), `GET /api/support/count`, `GET /api/support/:id`,
+`POST /api/support/:id/reply` och `POST /api/support/:id/seen`. Man når bara sina egna ärenden; någon annans ger 404. Administratören (hemnätet):
 `GET /api/admin/support`, `PUT /api/admin/support/:id`, `POST …/approve`, `…/reject`, `…/reply`,
 `…/reply/approve`, `…/reply/reject`, `…/reopen` (`{ to: "approved" | "pending", note? }`, bara åtgärdade och
 avslagna ärenden – annars 409; standard `pending`, där `note` stannar på servern) och `DELETE /api/admin/support/:id`.
+
+**Olästa uppdateringar för den som rapporterade.** När teamet ändrar status eller svarar (`POST /api/v1/support/:id`),
+och när en administratör godkänner, avslår, svarar på eller öppnar någon annans ärende igen, får ärendet en oläst
+uppdatering för den som rapporterade. Det den som rapporterade själv gör räknas aldrig (inte heller en administratörs
+ändringar i sitt eget ärende), och samma status utan svar från teamet ändrar ingenting.
+- `GET /api/support/count` → `{ needinfo, updates, review? }`: `updates` är antalet egna ärenden med en oläst uppdatering.
+- `GET /api/support` → varje ärende har `unread` (`true`/`false`) och `lastUpdate`: `null` eller
+  `{ status, text, ts, version? }`, den senaste uppdateringen (finns kvar efter att den lästs). `status` är `approved`,
+  `rejected`, `working`, `needinfo`, `fixed` eller `reopened`; `text` är svaret eller förklaringen, högst 200 tecken
+  (tom om bara statusen ändrades); `ts` i unix-sekunder; `version` med `fixed` om teamet angav en.
+- Uppdateringen blir läst när den som rapporterade öppnar ärendet (`GET /api/support/:id`), svarar i det, eller med
+  `POST /api/support/:id/seen` (svarar `{ ok: true }`; någon annans ärende ger 404). Apparna visar en notis på
+  enheten när `updates` ökar eller ett ärende får `unread`; ingenting skickas ut från servern.
 
 Administratören får en notis (händelsen `support` under *Notiser*, på från början) när ett ärende eller ett svar
 väntar på granskning: högst en per timme, och det som kommer under tiden samlas i nästa. Notisen säger bara hur

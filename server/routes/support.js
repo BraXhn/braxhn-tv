@@ -2,8 +2,10 @@
 //   POST /api/support/context          – förhandsvisning: den tekniska information som skulle bifogas ({ kind, context })
 //   POST /api/support                  – nytt ärende ({ kind, area, text, title?, tech, context }) – alla inloggade
 //   GET  /api/support                  – mina ärenden (bara egna, även för barnprofiler och administratörer)
-//   GET  /api/support/count            – siffran vid knappen (egna ärenden som väntar på svar; admin: väntar på granskning)
-//   GET  /api/support/:id              – ett eget ärende (någon annans: 404)
+//   GET  /api/support/count            – siffran vid knappen (egna ärenden som väntar på svar, olästa uppdateringar;
+//                                        admin: väntar på granskning)
+//   GET  /api/support/:id              – ett eget ärende (någon annans: 404); den olästa uppdateringen rensas
+//   POST /api/support/:id/seen         – den olästa uppdateringen rensas (Mina ärenden har visat ärendet)
 //   POST /api/support/:id/reply        – svar när teamet bett om mer information ({ text })
 //   GET  /api/admin/support            – alla ärenden, det som väntar på granskning först (administratör, hemnätet)
 //   PUT  /api/admin/support/:id        – ändra det som ska skickas ({ title?, text?, withContext? }) före godkännandet
@@ -43,7 +45,13 @@ route('GET', '/api/support/count', user, (c) => send(c.res, 200, S.counts(c.user
 route('GET', '/api/support/:id', user, (c) => {
   const r = S.ownTicket(c.user.id, c.p.id);
   if (!r) return fail(c.res, 404, 'Finns inte');
-  send(c.res, 200, S.forOwner(r));
+  send(c.res, 200, S.forOwner(S.markSeen(r)));
+});
+route('POST', '/api/support/:id/seen', user, (c) => {
+  const r = S.ownTicket(c.user.id, c.p.id);
+  if (!r) return fail(c.res, 404, 'Finns inte');
+  S.markSeen(r);
+  send(c.res, 200, { ok: true });
 });
 route('POST', '/api/support/:id/reply', user, async (c) => {
   const r = S.ownTicket(c.user.id, c.p.id);
@@ -60,12 +68,12 @@ const adminAct = (event, fn) => async (c) => {
   send(c.res, 200, r === true ? { ok: true } : S.forAdmin(r));
 };
 route('PUT', '/api/admin/support/:id', admin, adminAct(null, (id, b) => S.edit(id, b)));
-route('POST', '/api/admin/support/:id/approve', admin, adminAct('support_approved', (id, b) => S.approve(id, b)));
-route('POST', '/api/admin/support/:id/reject', admin, adminAct('support_rejected', (id, b) => S.reject(id, b)));
+route('POST', '/api/admin/support/:id/approve', admin, adminAct('support_approved', (id, b, c) => S.approve(id, b, c.user.id)));
+route('POST', '/api/admin/support/:id/reject', admin, adminAct('support_rejected', (id, b, c) => S.reject(id, b, c.user.id)));
 route('POST', '/api/admin/support/:id/reply', admin, adminAct('support_reply', (id, b, c) => { const r = S.ticket(id); return r && S.reply(r, c.user, b); }));
 route('POST', '/api/admin/support/:id/reply/approve', admin, adminAct('support_reply_approved', (id, b) => S.reviewReply(id, true, b)));
 route('POST', '/api/admin/support/:id/reply/reject', admin, adminAct('support_reply_rejected', (id) => S.reviewReply(id, false)));
-route('POST', '/api/admin/support/:id/reopen', admin, adminAct('support_reopened', (id, b) => S.reopen(id, b)));
+route('POST', '/api/admin/support/:id/reopen', admin, adminAct('support_reopened', (id, b, c) => S.reopen(id, b, c.user.id)));
 route('DELETE', '/api/admin/support/:id', admin, (c) => {
   if (!S.remove(c.p.id)) return fail(c.res, 404, 'Finns inte');
   audit('support_removed', { ...ctx(c), detail: `#${+c.p.id}` });

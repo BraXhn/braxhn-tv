@@ -281,6 +281,7 @@ body:has(#top[hidden]) #fbbox,body:has(#player:not([hidden]):not(.mini)) #fbbox,
 .fbmsg.team{border-left-color:var(--accent)}
 .fbmsg p{margin:var(--sp-1) 0 0}
 .fbticket h2{margin:10px 0 0}
+.fbdot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);margin-right:6px;vertical-align:middle}
 .fbreply{margin:var(--sp-3) 0}
 .fbnote a,.fbmine .state a{color:var(--accent);text-decoration:underline}
 

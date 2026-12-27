@@ -348,6 +348,19 @@
 "Svaret är mottaget och väntar på granskning." = "The reply has been received and is awaiting review.";
 "Teknisk information som bifogades" = "Technical information that was attached";
 "Rapportera felet" = "Report the problem";
+"%d ärende har uppdaterats" = "%d report has been updated";
+"%d ärenden har uppdaterats" = "%d reports have been updated";
+"Ny uppdatering" = "New update";
+"%d uppdaterade ärenden" = "%d updated reports";
+"Ditt ärende har fått svar" = "Your report has a reply";
+"Teamet behöver mer information om ditt ärende" = "The team needs more information about your report";
+"Ditt ärende är åtgärdat i %@" = "Your report is fixed in %@";
+"Ditt ärende är åtgärdat" = "Your report is fixed";
+"Ditt ärende åtgärdas" = "Your report is being worked on";
+"Ditt ärende är skickat till teamet" = "Your report has been sent to the team";
+"Ditt ärende har avslagits" = "Your report was declined";
+"Ditt ärende har öppnats igen" = "Your report has been reopened";
+"Ditt ärende har uppdaterats" = "Your report has been updated";
 
 /* Skärmtiden utan nät (OfflineScreen i Offline.swift): samma besked som servern ger */
 "Tiden är slut för idag – du har tittat %d av %d minuter. Fråga en vuxen om du behöver mer tid." = "Time is up for today – you have watched %d of %d minutes. Ask a grown-up if you need more time.";
