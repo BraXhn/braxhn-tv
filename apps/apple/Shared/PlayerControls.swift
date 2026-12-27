@@ -546,7 +546,7 @@ struct PlayerIconButton: View {
                 .font(.system(size: plain ? 19 : 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 44, height: 44)
-                .background(plain ? AnyShapeStyle(Color.clear) : AnyShapeStyle(.ultraThinMaterial), in: Circle())
+                .background(plain ? AnyShapeStyle(Color.clear) : AnyShapeStyle(Material.ultraThinMaterial), in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(PlayerPressStyle())
