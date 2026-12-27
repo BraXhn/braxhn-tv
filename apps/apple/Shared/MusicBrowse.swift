@@ -68,14 +68,7 @@ enum MusicRoute: Hashable {
 extension View {
     /// Albumsidan, artistsidan, spellistor och smarta listor i en NavigationStack
     func musicRoutes() -> some View {
-        navigationDestination(for: MusicRoute.self) { r in
-            switch r {
-            case .album(let a): AlbumView(album: a)
-            case .artist(let id, let name): ArtistView(artistId: id, name: name)
-            case .playlist(let p): TrackListView(source: .playlist(p))
-            case .smart(let s, let lib): TrackListView(source: .smart(s, lib: lib))
-            }
-        }
+        navigationDestination(for: MusicRoute.self) { MusicRouteView(route: $0) }
     }
 
     /// Knapp för en rad (låt, avsnitt): hela raden är tryckbar; på Apple TV syns raden med fokus
@@ -504,12 +497,16 @@ struct TrackListView: View {
 struct MusicRouteView: View {
     let route: MusicRoute
     var body: some View {
-        switch route {
-        case .album(let a): AlbumView(album: a)
-        case .artist(let id, let name): ArtistView(artistId: id, name: name)
-        case .playlist(let p): TrackListView(source: .playlist(p))
-        case .smart(let s, let lib): TrackListView(source: .smart(s, lib: lib))
+        // Pushade sidor får plats ovanför minispelarna (miniPlayerInset på fliken når inte dit)
+        Group {
+            switch route {
+            case .album(let a): AlbumView(album: a)
+            case .artist(let id, let name): ArtistView(artistId: id, name: name)
+            case .playlist(let p): TrackListView(source: .playlist(p))
+            case .smart(let s, let lib): TrackListView(source: .smart(s, lib: lib))
+            }
         }
+        .miniPlayerInset()
     }
 }
 

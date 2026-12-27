@@ -72,7 +72,7 @@ final class VisaMusikIOS: XCTestCase {
             vila(2)
             bild("m7-lyssna")
             bok.tap()
-            let lyssna = app.buttons.starting([demo.t("Lyssna", "Listen"), demo.t("Fortsätt", "Resume")])
+            let lyssna = app.buttons["bok-lyssna"]
             if lyssna.wait() {
                 vila(3)
                 bild("m8-ljudbok")
@@ -146,7 +146,9 @@ final class VisaMusikIOS: XCTestCase {
         repeat {
             for i in 0..<q.count {
                 let e = q.element(boundBy: i)
-                if e.exists && e.isHittable { return e }
+                // Mitten av knappen på skärmen (isHittable kan kasta för element utanför skärmen)
+                let f = e.frame, skarm = app.frame
+                if e.exists, !f.isEmpty, skarm.contains(CGPoint(x: f.midX, y: f.midY)) { return e }
             }
             vila(1)
         } while Date() < slut

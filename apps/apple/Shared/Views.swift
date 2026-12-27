@@ -13,7 +13,9 @@ enum Route: Hashable {
 
 extension View {
     func withRoutes() -> some View {
+        // Sidor som öppnas i en flik får också plats ovanför minispelarna (miniPlayerInset på fliken når inte dit)
         navigationDestination(for: Route.self) { r in
+            Group {
             switch r {
             case .item(let id): ItemDetailView(id: id).feedbackPage("Titelsidan")
             case .library(let l): LibraryView(library: l).listPageBar().feedbackPage("Bibliotek")
@@ -22,6 +24,8 @@ extension View {
             case .items(let t, let list): ItemListView(title: t, items: list).listPageBar().feedbackPage("Bibliotek")
             case .person(let id, let name): PersonView(id: id, name: name).feedbackPage("Titelsidan")
             }
+            }
+            .miniPlayerInset()
         }
     }
 

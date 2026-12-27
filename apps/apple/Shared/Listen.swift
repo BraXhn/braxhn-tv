@@ -584,8 +584,8 @@ struct ListenView: View {
             .padding(.vertical, 12)
         }
         .navigationTitle("Lyssna")
-        .navigationDestination(for: Book.self) { BookView(bookId: $0.id) }
-        .navigationDestination(for: Podcast.self) { PodcastView(podcastId: $0.id) }
+        .navigationDestination(for: Book.self) { BookView(bookId: $0.id).miniPlayerInset() }
+        .navigationDestination(for: Podcast.self) { PodcastView(podcastId: $0.id).miniPlayerInset() }
         .task { await load() }
         .refreshable { await load() }
         .onChange(of: listenGen.generation) { _ in Task { await load() } }
@@ -904,6 +904,7 @@ struct BookView: View {
                 .frame(maxWidth: .infinity, minHeight: 30)
             }
             .dsPrimaryButton()
+            .accessibilityIdentifier("bok-lyssna")
             #if os(iOS)
             // Konton utan rätt att ladda ner får 403 – visa inte knappen alls (som filmerna)
             if model.user?.canDownload != false { AudioDownloadButton(kind: ProgressQueue.book, id: b.id, episode: nil) }
