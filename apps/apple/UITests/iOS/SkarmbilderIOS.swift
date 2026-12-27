@@ -22,7 +22,8 @@ final class SkarmbilderIOS: XCTestCase {
         stangFragor(app)
         demo.shot("01-start", in: self)
 
-        // 2. Filmens sida
+        // 2. Filmens sida (korten ligger under startsidans hjälte: rulla fram dem)
+        _ = synlig(app, film)
         tryck(film)
         let spela = app.buttons.starting([demo.t("Spela", "Play")])
         XCTAssertTrue(spela.wait(), "Filmens sida visade ingen Spela-knapp")
@@ -33,7 +34,7 @@ final class SkarmbilderIOS: XCTestCase {
         // 3. Spelaren: Fortsätt titta (Elephants Dream mitt i filmen); kontrollerna visas med ett tryck på bilden
         app.navigationBars.buttons.firstMatch.tap()
         let fortsatt = app.buttons.starting(["Elephants Dream"])
-        if fortsatt.wait() {
+        if fortsatt.wait() && synlig(app, fortsatt) {
             tryck(fortsatt)
             let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from"), demo.t("Spela", "Play")])
             if knapp.wait() { tryck(knapp) } else { XCTFail("Ingen Fortsätt-knapp") }
@@ -74,6 +75,14 @@ final class SkarmbilderIOS: XCTestCase {
         if spelaAlbum.wait() { tryck(spelaAlbum) }
         vila(5)
         demo.shot("06-album", in: self)
+    }
+
+    /// Rullar tills elementet syns (först nedåt, sedan uppåt)
+    private func synlig(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
+        if e.isHittable { return true }
+        for _ in 0..<4 { app.swipeUp(); vila(0.8); if e.exists && e.isHittable { return true } }
+        for _ in 0..<8 { app.swipeDown(); vila(0.8); if e.exists && e.isHittable { return true } }
+        return e.exists
     }
 
     /// Tryck på elementet; ligger det delvis utanför skärmen trycks mitten av det som syns
