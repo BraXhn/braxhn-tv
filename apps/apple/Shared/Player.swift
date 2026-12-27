@@ -934,7 +934,7 @@ struct PlayerContent: View {
                     if let l = ctrl.screenLeft, ctrl.stopNotice == nil {
                         leftPill(ScreenLeftCore.texts(l, compact: sizeClass == .compact, tr: L).pill, low: l.warn)
                     }
-                    Text(ctrl.status).font(.caption2).foregroundStyle(.secondary)
+                    // Uppspelningssättet (Direkt/Remux/Omkodning) visas inte här: tekniska ord hör inte hemma på skärmen
                     // Sovtimern (månen): 15–60 minuter, när avsnittet/filmen tar slut, eller av (SleepCore)
                     Menu { SleepChoices(ctrl: ctrl) } label: {
                         HStack(spacing: 4) {
