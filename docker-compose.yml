@@ -15,6 +15,7 @@ services:
       - HWACCEL=none          # none | vaapi (Intel/AMD) | qsv (Intel) | nvenc (NVIDIA)
       # - TMDB_API_KEY=din_nyckel          # valfritt, kan även sättas i webbgränssnittet
       # - OPENSUBTITLES_API_KEY=din_nyckel  # valfritt
+      # - SUBDL_API_KEY=din_nyckel          # valfritt, reservkälla för undertexter
       # - PUBLIC_URL=https://tv.dindomän.se
       - REMOTE_QUALITY=1080
     volumes:

@@ -618,6 +618,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS sub_sync(item_id INTEGER NOT NULL REFERENCES
 db.exec(`CREATE TABLE IF NOT EXISTS sub_fetched(item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, file TEXT NOT NULL,
   lang TEXT, exact INTEGER NOT NULL DEFAULT 0, via TEXT NOT NULL DEFAULT 'scan', sync TEXT, note TEXT, at INTEGER NOT NULL,
   PRIMARY KEY(item_id, file));`);
+// source = källan i källkedjan (server/subsources.js): 'opensubtitles', 'subdl' eller 'podnapisi' (NULL = före kedjan, OpenSubtitles)
+addCol('sub_fetched', 'source', 'TEXT');
 // Repliksökning (server/sublines.js): en rad per indexerad undertext (sub = 'e<strömindex>' för inbäddade spår, annars
 // '<källa>:<filnamn>' som i sub_sync), sig = filens version (ändras den indexeras undertexten om), fmtime = filens mtime
 // för att känna igen en giltig rad i sub_sync, state 1 = klar, 2 = misslyckad. sub_lines = replikerna (oförskjutna tider,

@@ -366,9 +366,9 @@ behöver inte göra något. Svaret cachas upp till 10 min (`Cache-Control: priva
 
 ## Automatiskt hämtade undertexter: `subsFetching`, `fetched`, `/api/items/:id/subfetch`
 
-Med en OpenSubtitles-nyckel hämtar servern saknade undertexter själv (`server/autosubs.js`): vid skanning och när
+Med en nyckel till OpenSubtitles eller Subdl hämtar servern saknade undertexter själv (`server/autosubs.js`, källkedjan i `server/subsources.js`: OpenSubtitles, sedan Subdl och Podnapisi som reserv): vid skanning och när
 profilens undertextval (`subMode` `always`, eller `foreign` med ljud på ett annat språk) vill visa en hel undertext på
-ett språk som titeln saknar. En vanlig träff (inte exakt filhash) synkas mot ljudet av servern. Allt är tillägg:
+ett språk som titeln saknar. En vanlig träff (inte exakt filhash, och alltid för reserverna) synkas mot ljudet av servern. Allt är tillägg:
 
 - `/api/items/:id/playback`: `subsFetching` (bara när något hämtas, t.ex. `["sv"]`) – språken som servern hämtar för
   titeln just nu. Högst ett försök per titel, språk och dygn; inget alls när administratören stängt av det.
@@ -378,6 +378,19 @@ ett språk som titeln saknar. En vanlig träff (inte exakt filhash) synkas mot l
 - `GET /api/items/:id/subfetch` (inloggad, samma behörighet som titeln): `{ fetching: ["sv"], subtitles: [...] }` med
   `subtitles` i samma form som i `/playback` men adresserna utan token (webben skickar kakan). Webbspelaren frågar den
   tills undertexten finns, och efter *Sök undertext…* i spelaren.
+
+## Sök undertexter på nätet: `/api/items/:id/subsearch`, `/api/items/:id/subdownload`
+
+`GET /api/items/:id/subsearch?lang=sv,en` (inloggad, samma behörighet som titeln) söker i alla påslagna källor
+(`server/subsources.js`): OpenSubtitles.com, Subdl och Podnapisi. Svaret är som förut en lista med `{ fileId, name,
+lang, downloads, hi, hashMatch, fps, rating, ai, forced }`; tillägg: `source` (`"opensubtitles"`, `"subdl"` eller
+`"podnapisi"`) och `sourceName` (namnet att visa). OpenSubtitles kommer först; `hashMatch` (exakt filhash) kan bara vara
+sant för OpenSubtitles. En källa som är pausad eller svarar fel hoppas över; **400** om ingen källa är påslagen, **502**
+om alla som frågades misslyckades.
+
+`POST /api/items/:id/subdownload` med `{ fileId, lang, source? }` laddar ner träffen till servern (`source` saknas =
+`opensubtitles`, som förut). Svar `{ file, remaining, syncing? }` (`remaining` = nedladdningar kvar idag, bara
+OpenSubtitles). Webbläsaren kontaktar aldrig källorna, och ingen nyckel finns i `fileId`.
 
 ## Repliksökning: `/api/search/lines`
 
