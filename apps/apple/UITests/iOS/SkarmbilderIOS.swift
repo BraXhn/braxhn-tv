@@ -72,9 +72,14 @@ final class SkarmbilderIOS: XCTestCase {
         // 6. Ett album som spelas (minispelaren syns nederst)
         tryck(album)
         let spelaAlbum = app.buttons.starting([demo.t("Spela", "Play")])
-        if spelaAlbum.wait() { tryck(spelaAlbum) }
-        vila(5)
-        bild(app, "06-album")
+        // Öppnades inte albumet blir det ingen bild (annars samma bild som musiken två gånger)
+        if spelaAlbum.wait() {
+            tryck(spelaAlbum)
+            vila(5)
+            bild(app, "06-album")
+        } else {
+            XCTFail("Albumet öppnades inte")
+        }
     }
 
     /// Skärmbilden, efter att systemets frågor stängts (frågan om lösenordet kan komma långt efter inloggningen)

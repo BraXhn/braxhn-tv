@@ -10,14 +10,12 @@ on:
         description: 'Byggmaskin: macos-15 (Xcode 16) eller xcode-27 (Xcode 27, samma som apple-release.yml)'
         type: choice
         options: [macos-15, xcode-27]
-        default: macos-15
-  push: # TILLFÄLLIGT för provkörning på grenen, tas bort före sammanslagning
-    branches: [team/appstore-skarmbilder-2026-12-26]
+        default: xcode-27
 permissions:
   contents: read
 jobs:
   skarmbilder:
-    runs-on: ${{ inputs.avbild || 'macos-15' }}
+    runs-on: ${{ inputs.avbild || 'xcode-27' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
