@@ -385,6 +385,9 @@ const CASES = {
   'GET /api/libraries': () => [{}],
   'GET /api/libraries/:id/items': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
   'GET /api/search': () => [{}],
+  'GET /api/libraries/:id/facets': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
+  'GET /api/search/people': () => [{}],
+  'GET /api/people/:pid': () => [{ p: { pid: 501 } }],
   'GET /api/items/:id': () => [S.film, S.remux, S.show, S.ep1, S.ep2].map(id => ({ p: { id } })),
   'GET /api/items/:id/playback': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),
   // Förvärmningen (warm=1): samma titlar; servern svarar { warm, mode } och räknar inget som uppspelning

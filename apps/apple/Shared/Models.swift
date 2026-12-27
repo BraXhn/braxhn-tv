@@ -232,6 +232,8 @@ struct HomeResponse: Decodable {
 struct LibraryItems: Decodable {
     let library: Library
     let items: [MediaItem]
+    /// Antalet titlar med filtret (när limit/offset eller filter används; Browse.swift LibraryView hämtar sidor)
+    let total: Int?
 }
 
 struct PlaybackSubtitle: Decodable, Hashable {

@@ -402,7 +402,7 @@ struct LibraryView: View {
         let gen = generation
         loading = true
         do {
-            let r: PagedLibraryItems = try await model.get("/api/libraries/\(library.id)/items", BrowseCore.libraryQuery(filter, limit: page, offset: 0))
+            let r: LibraryItems = try await model.get("/api/libraries/\(library.id)/items", BrowseCore.libraryQuery(filter, limit: page, offset: 0))
             guard gen == generation else { return }
             withAnimation(.easeOut(duration: 0.2)) { items = r.items }
             total = r.total
@@ -418,7 +418,7 @@ struct LibraryView: View {
         loadingMore = true
         defer { loadingMore = false }
         let gen = generation
-        guard let r: PagedLibraryItems = try? await model.get("/api/libraries/\(library.id)/items", BrowseCore.libraryQuery(filter, limit: page, offset: items.count)),
+        guard let r: LibraryItems = try? await model.get("/api/libraries/\(library.id)/items", BrowseCore.libraryQuery(filter, limit: page, offset: items.count)),
               gen == generation else { return }
         let have = Set(items.map(\.id))
         items += r.items.filter { !have.contains($0.id) }
@@ -439,12 +439,6 @@ struct LibraryView: View {
             proxy.scrollTo(items[i].id, anchor: .top)
         }
     }
-}
-
-/// /api/libraries/:id/items med sidindelning: total finns när limit/offset eller filter används
-struct PagedLibraryItems: Decodable {
-    let items: [MediaItem]
-    let total: Int?
 }
 
 #if os(iOS)
