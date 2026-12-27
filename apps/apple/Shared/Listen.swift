@@ -1158,7 +1158,7 @@ struct SpokenNowPlayingView: View {
     }
 
     private func art(_ t: SpokenPlayer.Track) -> some View {
-        artSquare(model, path: t.artPath, file: t.artFile, symbol: t.kind == .book ? "book" : "mic", w: 900, corner: 14)
+        artSquare(model, path: t.artPath, file: t.artFile, symbol: t.kind == .book ? "book" : "mic", w: 1200, corner: 14)
             .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
             .scaleEffect(sp.playing ? 1 : 0.88)
             .animation(.spring(response: 0.45, dampingFraction: 0.75), value: sp.playing)

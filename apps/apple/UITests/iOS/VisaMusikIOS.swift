@@ -24,13 +24,12 @@ final class VisaMusikIOS: XCTestCase {
 
         // Musikens start
         flik(app, demo.t("Musik", "Music"))
-        let album = app.buttons.starting(["Elephants Dream"])
-        XCTAssertTrue(album.wait(30), "Musiken visade inga album")
+        guard let album = synlig(app, ["Elephants Dream"]) else { XCTFail("Musiken visade inga album"); return }
         vila(3)
         bild("m1-musik")
 
         // Albumsidan före uppspelningen
-        tryck(album)
+        album.tap()
         let spela = app.buttons.starting([demo.t("Spela", "Play")])
         XCTAssertTrue(spela.wait(), "Albumsidan visade ingen Spela-knapp")
         vila(3)
@@ -68,11 +67,11 @@ final class VisaMusikIOS: XCTestCase {
 
         // Ljudboken: Lyssna, bokens sida och bokens spelare
         flik(app, demo.t("Lyssna", "Listen"))
-        let bok = app.buttons.starting([demo.t("Elefanternas dröm", "Dream of the Elephants")])
-        if bok.wait(30) {
+        // Bokens titel kommer från filernas album-tagg (Elephants Dream), annars mappens namn
+        if let bok = synlig(app, ["Elephants Dream", demo.t("Elefanternas dröm", "Dream of the Elephants")]) {
             vila(2)
             bild("m7-lyssna")
-            tryck(bok)
+            bok.tap()
             let lyssna = app.buttons.starting([demo.t("Lyssna", "Listen"), demo.t("Fortsätt", "Resume")])
             if lyssna.wait() {
                 vila(3)
@@ -99,9 +98,8 @@ final class VisaMusikIOS: XCTestCase {
         stor.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"]
         stor.launch()
         flik(stor, demo.t("Musik", "Music"))
-        let album2 = stor.buttons.starting(["Elephants Dream"])
-        if album2.wait(30) {
-            tryck(album2)
+        if let album2 = synlig(stor, ["Elephants Dream"]) {
+            album2.tap()
             vila(4)
             bild("m10-album-stor-text")
         }
@@ -139,6 +137,20 @@ final class VisaMusikIOS: XCTestCase {
         }
         let ner = app.buttons["nu-spelas-stang"]
         if ner.exists { ner.tap() }
+    }
+
+    /// Första knappen som börjar med texten och syns på skärmen (samma album kan finnas längre ner, utanför skärmen)
+    private func synlig(_ app: XCUIApplication, _ texts: [String], sekunder: TimeInterval = 30) -> XCUIElement? {
+        let q = app.buttons.matching(Demo.borjar(texts))
+        let slut = Date().addingTimeInterval(sekunder)
+        repeat {
+            for i in 0..<q.count {
+                let e = q.element(boundBy: i)
+                if e.exists && e.isHittable { return e }
+            }
+            vila(1)
+        } while Date() < slut
+        return nil
     }
 
     private func tryck(_ e: XCUIElement) {

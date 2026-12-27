@@ -775,7 +775,7 @@ final class ArtCache: @unchecked Sendable {
     func cached(_ url: URL?) -> UIImage? { url.flatMap { cache.object(forKey: $0 as NSURL) } }
 
     /// Bilden (nil = finns inte eller gick inte att hämta)
-    func image(_ url: URL, maxSide: CGFloat = 900) async -> UIImage? {
+    func image(_ url: URL, maxSide: CGFloat = 1400) async -> UIImage? {
         if let i = cached(url) { return i }
         let task: Task<UIImage?, Never> = lock.withLock {
             if let t = running[url] { return t }
@@ -1445,7 +1445,7 @@ struct NowPlayingView: View {
     }
 
     private func cover(_ t: MTrack) -> some View {
-        coverArt(model, albumId: t.albumId, has: t.cover, w: 900, corner: 14)
+        coverArt(model, albumId: t.albumId, has: t.cover, w: 1200, corner: 14)
             .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
             .scaleEffect(mp.playing ? 1 : 0.86)
             .animation(.spring(response: 0.45, dampingFraction: 0.75), value: mp.playing)
