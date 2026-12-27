@@ -21,7 +21,13 @@ enum DS {
     /// Appens accentfärg (samma som webben)
     static let accent = Color(red: 1.0, green: 0.42, blue: 0.29)
     /// Sidans bakgrund (svart i mörkt läge, vit i ljust)
-    static var background: Color { Color(uiColor: .systemBackground) }
+    static var background: Color {
+        #if os(tvOS)
+        return Color.black
+        #else
+        return Color(uiColor: .systemBackground)
+        #endif
+    }
     /// Ytor och linjer som fungerar i både mörkt och ljust läge
     static let surface = Color.primary.opacity(0.07)
     static let surfaceStrong = Color.primary.opacity(0.14)
@@ -419,7 +425,7 @@ final class ImageStore: @unchecked Sendable {
     private let memory = NSCache<NSString, UIImage>()
     private let dir: URL
     private let lock = NSLock()
-    private var inflight: [String: Task<UIImage?, Never>] = [:]
+    private var inflight: [String: Task<(UIImage?, Int), Never>] = [:]
     private let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
@@ -451,7 +457,8 @@ final class ImageStore: @unchecked Sendable {
         var c = URLComponents(url: url, resolvingAgainstBaseURL: false)
         c?.queryItems = c?.queryItems?.filter { $0.name != "t" }.sorted { $0.name < $1.name }
         if c?.queryItems?.isEmpty == true { c?.queryItems = nil }
-        return (c?.host ?? "") + ":" + String(c?.port ?? 0) + (c?.path ?? "") + "?" + (c?.query ?? "")
+        let host = c?.host ?? "", port = c?.port ?? 0, path = c?.path ?? "", query = c?.query ?? ""
+        return "\(host):\(port)\(path)?\(query)"
     }
 
     func cached(_ url: URL) -> UIImage? { memory.object(forKey: Self.key(url) as NSString) }

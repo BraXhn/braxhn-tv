@@ -455,16 +455,27 @@ struct ItemDetailView: View {
         }
     }
 
+    private func infoRows(_ it: MediaItem) -> [(String, String)] {
+        var rows: [(String, String)] = []
+        if let o = it.originalTitle, !o.isEmpty, o != it.title { rows.append((L("Originaltitel"), o)) }
+        let genres = (it.genres ?? []).joined(separator: ", ")
+        if !genres.isEmpty { rows.append((L("Genrer"), genres)) }
+        if let s = it.studio, !s.isEmpty { rows.append((L("Studio"), s)) }
+        let audio = (it.audio ?? []).map(trackName).joined(separator: ", ")
+        if !audio.isEmpty { rows.append((L("Ljud"), audio)) }
+        let subs = (it.subtitles ?? []).map { $0.label }.joined(separator: ", ")
+        if !subs.isEmpty { rows.append((L("Undertexter"), subs)) }
+        var video: [String] = []
+        if let r = BrowseCore.resolution(width: it.width, height: it.height) { video.append(r) }
+        if let v = it.vcodec { video.append(v.uppercased()) }
+        if let h = BrowseCore.hdrLabel(it.hdr) { video.append(h) }
+        if !video.isEmpty { rows.append((L("Bild"), video.joined(separator: " · "))) }
+        return rows
+    }
+
     /// Uppgifter längst ned: originaltitel, studio, genrer, ljud, undertexter och filen
     @ViewBuilder private func infoSection(_ it: MediaItem) -> some View {
-        let rows: [(String, String)] = [
-            (L("Originaltitel"), it.originalTitle ?? ""),
-            (L("Genrer"), (it.genres ?? []).joined(separator: ", ")),
-            (L("Studio"), it.studio ?? ""),
-            (L("Ljud"), (it.audio ?? []).map(trackName).joined(separator: ", ")),
-            (L("Undertexter"), (it.subtitles ?? []).map(\.label).joined(separator: ", ")),
-            (L("Bild"), [BrowseCore.resolution(width: it.width, height: it.height), it.vcodec?.uppercased(), BrowseCore.hdrLabel(it.hdr)].compactMap { $0 }.joined(separator: " · ")),
-        ].filter { !$0.1.isEmpty && !($0.0 == L("Originaltitel") && $0.1 == it.title) }
+        let rows = infoRows(it)
         if !rows.isEmpty {
             VStack(alignment: .leading, spacing: DS.Space.m) {
                 Text("Information").font(DS.Font.section)
