@@ -166,6 +166,9 @@ enum PlayerCore {
             case -1003, -1004, -1006, -1011, -1200, -1201, -1202, -1203, -1204, -1205, -1206: return .server
             case -1100: return .notFound
             case -1012, -1013, -1102: return .denied
+            // "URL som inte stöds": AVPlayer har valt bort alla varianter i HLS-mastern (t.ex. HDR som enheten inte vill
+            // spela just då) eller kan inte öppna adressen – filen går inte att spela så, omkodning hjälper (ärende #6)
+            case -1002: return .unsupported
             default: return .other
             }
         case "AVFoundationErrorDomain":

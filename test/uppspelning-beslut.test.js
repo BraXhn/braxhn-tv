@@ -114,3 +114,94 @@ test('Range: ogiltig ignoreras (null), början efter slutet ger 416 (bad)', () =
   assert.equal(parseRange('bytes=-0', 10), 'bad');
   assert.equal(parseRange('bytes=0-', 0), null, 'tom fil: hela (tomma) filen');
 });
+
+// Supportärende #6: The Dark Knight (Matroska, HEVC Main 10 HDR10 i 2160p, DTS 5.1) gick inte att starta i iOS-appen
+// 1.6.0: "URL som inte stöds" (NSURLErrorDomain -1002). Servern gav en HEVC-remux i fMP4 med VIDEO-RANGE=PQ som enda
+// variant; AVPlayer väljer bort HDR-varianter som enheten inte vill spela och har då inget kvar (-1002, se
+// docs/testsamling.md). Nu listar mastern också en omkodad SDR-variant, och DTS följer aldrig med orört.
+const IOS_APP = { c: 'mp4', v: 'h264,hevc', a: 'aac,ac3,eac3,mp3,flac,alac', hdr: '1', dv: '0', avp: '1', nhls: '1' };
+const masterOf = (it, hp) => {
+  let body = '', head = null;
+  const res = { headersSent: false, req: { headers: {} }, setHeader() {}, writeHead(_s, h) { head = h; return res; }, end(b) { body = String(b ?? ''); } };
+  st.serveMaster(res, it, hp);
+  return { body, head, variants: [...body.matchAll(/#EXT-X-STREAM-INF:([^\n]*)\n(\S+)/g)].map(m => ({ attrs: m[1], q: new URLSearchParams(m[2].split('?')[1]) })) };
+};
+const darkKnight = (extra = {}) => film('The Dark Knight (2008).mkv', { codec: 'hevc', width: 3840, height: 2160, pix: 'yuv420p10le', profile: 'Main 10' },
+  { codec: 'dts', channels: 6 }, { hdr: 'hdr10', size: 6.5e10, duration: 9132, ...extra });
+
+test('Ärende #6: HEVC HDR10 2160p med DTS i MKV till iOS-appen – remux med E-AC-3 och en SDR-variant i mastern', () => {
+  const it = darkKnight();
+  const o = caps({ ...IOS_APP, start: '1586' });
+  const d = st.decide(it, o);
+  assert.equal(d.mode, 'remux');
+  assert.equal(d.fmt, 'fmp4');
+  assert.equal(d.audioMode, 'eac3', 'DTS kodas om till Dolby Digital Plus 5.1 – iOS spelar inte DTS');
+  assert.equal(d.sdrAlt, true);
+  const hp = st.hlsParams(d, o, 'a'.repeat(64));
+  assert.equal(hp.get('sdr'), '1');
+  hp.set('hs', '1586'); hp.set('xs', '1586');
+  const m = masterOf(it, hp);
+  assert.equal(m.head['Content-Type'], 'application/vnd.apple.mpegurl');
+  assert.match(m.body, /#EXT-X-START:TIME-OFFSET=1586,PRECISE=YES/);
+  assert.equal(m.variants.length, 2, 'HDR-remuxen och SDR-varianten');
+  // HDR först: en enhet som spelar HDR börjar på remuxen (startsOnFirstEligibleVariant)
+  assert.match(m.variants[0].attrs, /RESOLUTION=3840x2160,VIDEO-RANGE=PQ/);
+  assert.equal(m.variants[0].q.get('mode'), 'remux');
+  const alt = m.variants[1];
+  assert.match(alt.attrs, /RESOLUTION=1920x1080,VIDEO-RANGE=SDR/);
+  assert.equal(alt.q.get('mode'), 'transcode');
+  assert.equal(alt.q.get('tm'), '1', 'tonmappad till SDR');
+  assert.equal(alt.q.get('q'), '1080');
+  assert.equal(alt.q.get('fmt'), 'ts');
+  assert.equal(alt.q.get('am'), 'aac', 'AVPlayer på iPhone spelar inte Dolby i TS');
+  for (const k of ['vr', 'tag', 'sdr']) assert.equal(alt.q.get(k), null, k);
+  // Samma uppspelning: pid, token, ljudspår och startposition
+  for (const k of ['pid', 't', 'audio', 'hs', 'xs']) assert.equal(alt.q.get(k), hp.get(k), k);
+  assert.ok(+/BANDWIDTH=(\d+)/.exec(alt.attrs)[1] < +/BANDWIDTH=(\d+)/.exec(m.variants[0].attrs)[1]);
+  // Varianten är en giltig omkodning (samma parametrar som strömmarna läser)
+  assert.equal(st.exceedsQuality(it, alt.q, '1080'), false);
+});
+
+test('Ärende #6: SDR-varianten bara för HDR-remux till Apples spelare', () => {
+  const sdr = darkKnight({ hdr: null });
+  for (const o of [caps(IOS_APP), caps({ ...IOS_APP, nhls: '0' })]) {
+    const d = st.decide(sdr, o);
+    assert.equal(d.mode, 'remux');
+    assert.equal(d.sdrAlt, false, 'SDR-källa: ingen extra variant (AVPlayer kunde annars växla till omkodningen)');
+    assert.equal(masterOf(sdr, st.hlsParams(d, o, null)).variants.length, 1);
+  }
+  // Apple TV-appen (avp=1 utan nhls) och Safari (nhls=1) får den också
+  assert.equal(st.decide(darkKnight(), caps({ ...IOS_APP, nhls: '0' })).sdrAlt, true, 'Apple TV');
+  assert.equal(st.decide(darkKnight(), caps({ c: 'mp4', v: 'h264,hevc', a: 'aac,mp3,ac3,eac3', nhls: '1', hdr: '1' })).sdrAlt, true, 'Safari');
+  // Expo på Android (exo=1, ExoPlayer) och klienter som inte är AVPlayer: som förut
+  assert.equal(st.decide(darkKnight(), caps({ ...IOS_APP, avp: '0', exo: '1' })).sdrAlt, false, 'Expo');
+  assert.equal(st.decide(darkKnight(), native()).sdrAlt, false, 'mpv');
+  // Utan HDR-skärm (hdr=0) tonmappas filmen redan – omkodning, ingen remux
+  const d0 = st.decide(darkKnight(), caps({ ...IOS_APP, hdr: '0' }));
+  assert.equal(d0.mode, 'transcode');
+  assert.equal(d0.tonemap, true);
+  assert.equal(d0.sdrAlt, false);
+  // HDR-källa i 1080p: SDR-varianten behåller upplösningen
+  const hd = film('Hdr (2020).mkv', { codec: 'hevc', width: 1920, height: 1080, pix: 'yuv420p10le' }, { codec: 'eac3', channels: 6 }, { hdr: 'hdr10' });
+  const o = caps(IOS_APP), d = st.decide(hd, o);
+  const alt = st.sdrAltVariant(hd, st.hlsParams(d, o, null));
+  assert.equal(alt.params.get('q'), 'orig');
+  assert.equal(`${alt.w}x${alt.h}`, '1920x1080');
+  // En adress utan sdr=1 (äldre master, eller en adress som klienten byggt själv): ingen extra variant
+  const hp = st.hlsParams(d, o, null); hp.delete('sdr');
+  assert.equal(st.sdrAltVariant(hd, hp), null);
+});
+
+test('DTS följer aldrig med orört till Apples spelare (remux i TS och fMP4, med och utan E-AC-3)', () => {
+  const h264 = film('Dts (2010).mkv', { codec: 'h264', width: 1920, height: 1080 }, { codec: 'dts', channels: 6 });
+  const hevc = film('Dts Hevc (2010).mkv', { codec: 'hevc', width: 1920, height: 1080 }, { codec: 'dts', channels: 8 });
+  for (const q of [IOS_APP, { ...IOS_APP, nhls: '0' }, { ...IOS_APP, a: 'aac,mp3' }]) {
+    for (const it of [h264, hevc]) {
+      const d = st.decide(it, caps(q));
+      assert.notEqual(d.mode, 'direct');
+      assert.notEqual(d.audioMode, 'copy', `${it.path} ${q.a}`);
+      // E-AC-3 i TS spelar inte AVPlayer på iPhone: där blir det AAC
+      if (d.fmt === 'ts' && q.nhls === '1') assert.equal(d.audioMode, 'aac');
+    }
+  }
+});

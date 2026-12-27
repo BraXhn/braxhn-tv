@@ -923,10 +923,17 @@ export function decide(it, o) {
   // som behövs bättre till bilden på en mobil uppkoppling)
   let ab = null;
   if (o.remote && mode === 'transcode') { if (am !== 'aac') reasons.push(reason('remote')); am = 'aac'; ab = 128; }
+  // HDR-remux till Apples spelare (AVPlayer: iPhone, iPad, Apple TV, Safari): mastern listar också en omkodad SDR-variant
+  // (sdrAltVariant). AVPlayer väljer bort HDR-varianter (VIDEO-RANGE) som enheten inte vill spela just då, och utan någon
+  // variant kvar blev felet NSURLErrorDomain -1002 "URL som inte stöds" (supportärende #6: HEVC HDR i 2160p från MKV).
+  // Med SDR-varianten spelar även appar som inte själva byter till omkodning (iOS 1.6.0).
+  const sdrAlt = mode === 'remux' && fmt === 'fmp4' && !!it.hdr && avPlayerLike(o);
   return { mode, reasons, audio: aSel ? String(aSel.index) : '', audioMode: am, ab, burn, tonemap, q: o.q, fmt, tag, hdr: mode === 'remux' ? it.hdr : null,
     night: comfort && !!o.night, dialog: comfort && !!o.dialog, vc, vcodec: mode === 'transcode' ? vc : v?.codec || null, ff: fam,
-    gop: mode === 'remux' && fmt === 'ts' ? (gopKind === 'tc' || gopKind === 'ra' ? gopKind : avTc ? 'tc' : null) : null, gopIdr: kf2 };
+    gop: mode === 'remux' && fmt === 'ts' ? (gopKind === 'tc' || gopKind === 'ra' ? gopKind : avTc ? 'tc' : null) : null, gopIdr: kf2, sdrAlt };
 }
+/** Apples AVPlayer: avp=1 (apparna), nhls=1 (iPhone-appen, Safari) – men inte Expo på Android (exo=1, ExoPlayer) */
+const avPlayerLike = (o) => !!(o.avPlayer || (o.nativeHls && !o.exo));
 function copyAudio(a, o) { return ['aac', 'mp3', 'ac3', 'eac3'].includes(a.codec) && o.acodecs.has(a.codec) && (a.codec !== 'aac' || (a.channels || 2) <= 6); }
 // Ljud: skicka orört om enheten klarar det; annars surround → Dolby Digital Plus 5.1 (om enheten klarar E-AC-3), annars AAC stereo
 function audioPlan(a, o) {
@@ -955,6 +962,7 @@ export function hlsParams(d, o, token) {
   if (d.ff) p.set('ff', '1');
   // Uppmätt bandbredd (kbit/s): mastern listar steget som passar först (Apple-enheter börjar på första varianten)
   if (d.startBw) p.set('sbw', String(d.startBw));
+  if (d.sdrAlt) p.set('sdr', '1');
   if (o.hlsSubs) p.set('hlssubs', '1');
   if (token) p.set('t', token);
   return p;
@@ -978,7 +986,9 @@ function readParams(q) {
     // samma gränser även om något ändras under uppspelningen
     h1: q.get('h1') === '1',
     // Startposition i spellistan (EXT-X-START) för spelare som annars börjar på segment 0 (Safaris egen HLS)
-    xs: Math.max(0, Math.min(1e6, Math.floor(+q.get('xs') || 0)))
+    xs: Math.max(0, Math.min(1e6, Math.floor(+q.get('xs') || 0))),
+    // HDR-remux: mastern listar också en omkodad SDR-variant (sdrAltVariant)
+    sdr: q.get('sdr') === '1'
   };
 }
 /**
@@ -1049,7 +1059,32 @@ export function serveMaster(res, it, query) {
   // VIDEO-RANGE talar om för Apple-enheter att strömmen är HDR (krävs för att HDR-läget ska slås på)
   const vr = d.mode === 'remux' && d.vr ? `,VIDEO-RANGE=${d.vr}` : '';
   m += `#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${w}x${h}${vr}${subs.attr}\nindex.m3u8?${params}\n`;
+  const alt = vr ? sdrAltVariant(it, query) : null;
+  if (alt) m += `#EXT-X-STREAM-INF:BANDWIDTH=${alt.bw},RESOLUTION=${alt.w}x${alt.h},VIDEO-RANGE=SDR${subs.attr}\nindex.m3u8?${alt.params}\n`;
   send(res, 200, m, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+}
+/**
+ * SDR-varianten bredvid en HDR-remux (sdr=1 i adressen, satt av decide för Apples spelare): samma uppspelning (pid,
+ * token, ljudspår, startposition) men omkodad till H.264 i MPEG-TS, tonmappad till SDR, högst 1080p och med AAC-ljud
+ * (AVPlayer på iPhone spelar inte Dolby i TS). Den listas efter HDR-varianten: en enhet som spelar HDR börjar på
+ * remuxen, och AVPlayer byter inte mellan HDR och SDR under uppspelningen. Väljer AVPlayer bort HDR-varianten (fel
+ * -1002 när den var ensam) spelas den här, och omkodningen startar först när spelaren hämtar dess första segment.
+ * → { params, bw, w, h } eller null (inte en HDR-remux med sdr=1).
+ */
+export function sdrAltVariant(it, query) {
+  const d = normParams(readParams(query));
+  if (d.mode !== 'remux' || !d.sdr || !d.vr) return null;
+  const v = videoOf(it);
+  const q = v?.height && v.height > 1080 ? '1080' : 'orig';
+  const h = q === '1080' ? 1080 : v?.height || 720;
+  const w = v?.width && v?.height ? Math.round(v.width * h / v.height / 2) * 2 : Math.round(h * 16 / 9 / 2) * 2;
+  const p = new URLSearchParams(query);
+  for (const k of ['hlssubs', 'sdr', 'vr', 'tag', 'abr', 'sbw', 'vc']) p.delete(k);
+  p.set('mode', 'transcode'); p.set('q', q); p.set('tm', '1'); p.set('fmt', 'ts'); p.set('am', 'aac'); p.delete('ab');
+  // Processorn: 1 s första segment, som hlsParams sätter för omkodning
+  if (HW === 'none') p.set('h1', '1'); else p.delete('h1');
+  const vk = videoKbps(q, 'h264') || (h >= 1000 ? 12000 : 6000);
+  return { params: p, bw: Math.round((vk * 1.1 + 192) * 1000), w, h };
 }
 
 function subsMedia(it, query, d) {
@@ -1621,7 +1656,8 @@ function ensureCapacity(s, userId) {
   // ABR: spelaren har bytt kvalitetssteg i samma uppspelning (samma pid) – det gamla steget behövs inte längre.
   // Steg som någon fortfarande väntar på lämnas kvar (annars kan två steg turas om att stoppa varandra).
   for (const x of sessions.values()) {
-    if (x !== s && x.proc && x.d.mode === 'transcode' && s.d.pid && x.d.pid === s.d.pid && x.user === s.user && x.item === s.item && !x.waiting) stopProc(x);
+    // Även en remux med samma pid: AVPlayer valde SDR-varianten bredvid en HDR-remux (sdrAltVariant)
+    if (x !== s && x.proc && (x.d.mode === 'transcode' || x.d.mode === 'remux') && s.d.pid && x.d.pid === s.d.pid && x.user === s.user && x.item === s.item && !x.waiting) stopProc(x);
   }
   const active = [...sessions.values()].filter(x => x !== s && x.proc && x.d.mode === 'transcode');
   // Användarens äldsta omkodningar stoppas först (t.ex. vid byte av kvalitet eller enhet)
