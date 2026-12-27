@@ -502,6 +502,9 @@ const CASES = {
   'GET /api/photos/:id/img': async (app) => (await json(app, `/api/photos/lib/${S.photoLib}/albums?folder=Resa`)).photos
     .map(p => ({ url: `/api/photos/${p.id}/img?w=320&t=${TOK[app + 'Img']}`, auth: false })),
   'GET /api/watchlist': () => [{}],
+  // Anpassa startsidan (iOS/tvOS): inställningen och en ny ordning (servern kompletterar med resten av hyllorna)
+  'GET /api/me/home-layout': () => [{}],
+  'PUT /api/me/home-layout': () => [{}],
   'POST /api/items/:id/watchlist': () => [{ p: { id: S.remux } }, { p: { id: S.ep1 } }],
   'GET /api/profiles': () => [{}],
   // Profilbyte stänger inloggningen det görs med – en egen inloggning, som vid utloggning

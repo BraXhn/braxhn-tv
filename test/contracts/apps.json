@@ -79,7 +79,10 @@
         "genreOfDay": { "required": { "genre": "string", "items": ["@MediaItem.ios"] } },
         "listening": [{ "required": { "type": "string", "id": "integer" },
           "optional": { "title": "string", "author": "string", "cover": "boolean", "podcast": "integer", "podcastTitle": "string", "image": "boolean", "duration": "number", "position": "number" } }],
-        "homeLayout": { "optional": { "order": ["string"], "hidden": ["string"] } } } },
+        "homeLayout": { "optional": { "order": ["string"], "hidden": ["string"], "hero": "string" } } } },
+    "HomeLayoutReply.ios": { "källa": "apps/apple/Shared/HomeLayoutCore.swift:23 (HomeLayoutReply; Anpassa startsidan: HomeCustomize.swift, ordningen och Utvalt: HomeLayoutCore)",
+      "optional": { "order": ["string"], "hidden": ["string"], "hero": "string", "custom": "boolean",
+        "shelves": [{ "required": { "id": "string", "name": "string" } }] } },
     "LibraryFacets.ios": { "källa": "apps/apple/Shared/Browse.swift (LibraryFacets: genrer och år i bibliotekets meny Sortera och filtrera)",
       "optional": { "genres": [{ "required": { "name": "string" }, "optional": { "count": "integer" } }],
         "years": { "optional": { "min": "integer", "max": "integer" } } } },
@@ -765,6 +768,11 @@
     "GET /api/me/listening": {
       "ios": { "källa": "apps/apple/Shared/Listening.swift:48", "svar": "@ListenPrefs.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:150", "svar": "@ListenPrefs.android" } },
+    "GET /api/me/home-layout": {
+      "ios": { "källa": "apps/apple/Shared/HomeCustomize.swift HomeCustomizeSheet.load (Anpassa startsidan)", "svar": "@HomeLayoutReply.ios" } },
+    "PUT /api/me/home-layout": {
+      "ios": { "källa": "apps/apple/Shared/HomeCustomize.swift HomeCustomizeSheet.save/reset (kropparna: HomeLayoutCore.orderBody, hiddenBody, heroBody och resetBody – en del i taget)",
+        "body": { "order": ["gems", "foryou", "continue"] }, "svar": "@HomeLayoutReply.ios" } },
     "PUT /api/me/listening": {
       "ios": { "källa": "apps/apple/Shared/Listening.swift:52-53", "body": { "skipBack": 15 }, "svar": "@ListenPrefs.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:155", "body": { "skipForward": 30, "skipSilence": false }, "svar": "@ListenPrefs.android" } },

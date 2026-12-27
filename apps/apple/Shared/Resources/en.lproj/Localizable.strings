@@ -587,3 +587,21 @@
 /* Ljudspårens namn med vanliga ord */
 "Kommentar" = "Commentary";
 "Syntolkning" = "Audio description";
+
+/* Anpassa startsidan (HomeCustomize.swift) */
+"Anpassa startsidan" = "Customize home";
+"Anpassa" = "Customize";
+"Utvalt överst" = "Featured at the top";
+"Den stora bilden med tips överst på startsidan." = "The large picture with suggestions at the top of the home page.";
+"Hyllor" = "Shelves";
+"Återställ standard" = "Restore defaults";
+"Återställa startsidan?" = "Reset the home page?";
+"Alla hyllor visas igen i standardordningen, på alla dina enheter." = "All shelves are shown again in the default order, on all your devices.";
+"Gäller ditt konto på alla enheter. Välj en hylla för att visa eller dölja den, och flytta den med pilarna. Hyllor som bara finns i webben ändras där." = "Applies to your account on all devices. Select a shelf to show or hide it, and move it with the arrows. Shelves that only exist on the web are changed there.";
+"Gäller ditt konto på alla enheter. Slå av hyllor du inte vill se och dra i raderna för att ändra ordningen. Hyllor som bara finns i webben ändras där." = "Applies to your account on all devices. Turn off shelves you don't want to see and drag the rows to change the order. Shelves that only exist on the web are changed there.";
+"Visas" = "Shown";
+"Dold" = "Hidden";
+"Flytta upp %@" = "Move %@ up";
+"Flytta ned %@" = "Move %@ down";
+"Servern kan inte spara hur startsidan ser ut. Uppdatera BraXhn TV på servern och försök igen." = "The server can't save how the home page looks. Update BraXhn TV on the server and try again.";
+"Ändringen kunde inte sparas. Kontrollera anslutningen och försök igen." = "The change could not be saved. Check the connection and try again.";
