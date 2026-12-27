@@ -1481,9 +1481,9 @@ struct NowPlayingView: View {
             let pos = scrub ?? mp.position
             VStack(spacing: 4) {
                 #if os(iOS)
-                Slider(value: Binding(get: { min(pos, max(d, 1)) }, set: { scrub = $0 }), in: 0...max(d, 1)) { editing in
+                Slider(value: Binding(get: { min(pos, max(d, 1)) }, set: { scrub = $0 }), in: 0...max(d, 1), onEditingChanged: { editing in
                     if !editing, let s = scrub { mp.seek(to: NowPlayingCore.seekTarget(s, duration: d)); scrub = nil }
-                }
+                })
                 .tint(.white)
                 .accessibilityLabel(Text("Spola"))
                 #else

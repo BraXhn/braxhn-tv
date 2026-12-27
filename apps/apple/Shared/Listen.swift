@@ -1192,9 +1192,9 @@ struct SpokenNowPlayingView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 #if os(iOS)
-                Slider(value: Binding(get: { min(max(0, local), len) }, set: { scrub = $0 }), in: 0...len) { editing in
+                Slider(value: Binding(get: { min(max(0, local), len) }, set: { scrub = $0 }), in: 0...len, onEditingChanged: { editing in
                     if !editing, let s = scrub { sp.seek(NowPlayingCore.seekTarget(sec.start + s, duration: t.duration)); scrub = nil }
-                }
+                })
                 .tint(.white)
                 .accessibilityLabel(Text("Spola"))
                 #else

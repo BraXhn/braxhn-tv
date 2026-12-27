@@ -197,7 +197,7 @@ final class AudioInterruptions {
         let nc = NotificationCenter.default
         _ = nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
             let info = n.userInfo ?? [:]
-            let type = (info[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap(AVAudioSession.InterruptionType.init)
+            let type = (info[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
             let resume = ((info[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0) & AVAudioSession.InterruptionOptions.shouldResume.rawValue != 0
             // Avbrottet gällde en app som var i bakgrunden (systemet säger till sent): inget att pausa
             #if os(iOS)
@@ -211,7 +211,7 @@ final class AudioInterruptions {
             }
         }
         _ = nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { n in
-            let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap(AVAudioSession.RouteChangeReason.init)
+            let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
             guard reason == .oldDeviceUnavailable else { return }
             Task { @MainActor in AudioInterruptions.shared.unplugged() }
         }

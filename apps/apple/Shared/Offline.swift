@@ -1049,9 +1049,10 @@ struct DownloadsView: View {
                         }
                     }
                     #if os(iOS)
-                    ForEach(audio.activeSpoken, id: \.record.key) { a in
-                        progressRow(title: a.record.title, detail: String(format: L("Laddar ner… %d %%"), Int(a.progress * 100)), progress: a.progress) {
-                            Button { audio.cancel(a.record.key) } label: { Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary) }
+                    ForEach(audio.activeSpoken, id: \.key) { r in
+                        let p = audio.active[r.key] ?? 0
+                        progressRow(title: r.title, detail: String(format: L("Laddar ner… %d %%"), Int(p * 100)), progress: p) {
+                            Button { audio.cancel(r.key) } label: { Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary) }
                                 .accessibilityLabel(Text("Avbryt"))
                         }
                     }
