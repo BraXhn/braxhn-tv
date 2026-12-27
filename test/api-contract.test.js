@@ -512,6 +512,7 @@ const CASES = {
   'PUT /api/items/:id/rating': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/theme': () => [{ p: { id: S.show } }],
   // Förhandsbilderna: beskrivningen och arket (med bildtoken i adressen, som apparna hämtar bilder)
+  'GET /api/items/:id/subfetch': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/trickplay': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/trickplay/:n': (app) => [{ url: `/api/items/${S.film}/trickplay/1?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/trailers/:tid/play': async (app) => [{ p: { tid: (await json(app, `/api/items/${S.show}`)).extras[0].id } }],

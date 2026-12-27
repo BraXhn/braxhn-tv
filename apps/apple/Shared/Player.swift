@@ -300,6 +300,8 @@ final class PlayerController: ObservableObject {
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        // Skärmdubblering till en Apple TV: filmen skickas med AirPlay (full kvalitet) i stället för att speglas
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
         #endif
         // Appen läggs undan: positionen sparas direkt (systemet kan avsluta appen när som helst efter det), och på
         // iPhone/iPad fortsätter ljudet i bakgrunden
@@ -2290,7 +2292,7 @@ extension PlayerController {
     /// Undertexten tidigare eller senare (±0,5 s per tryck)
     func nudgeSubtitles(_ d: Double) {
         noteActivity()
-        subtitleOffset = (subtitleOffset + d).clamped(-30, 30)
+        subtitleOffset = min(30, max(-30, subtitleOffset + d))
     }
 
     /// Positionen till servern nu (paus, appen läggs undan), inte först vid nästa tiosekundersrapport
@@ -2538,10 +2540,6 @@ extension PlayerController {
     }
 }
 
-extension Double {
-    func clamped(_ lo: Double, _ hi: Double) -> Double { Swift.min(hi, Swift.max(lo, self)) }
-}
-
 #if os(iOS)
 // MARK: - Bild-i-bild och Nu spelas (iPhone/iPad)
 
@@ -2643,7 +2641,9 @@ extension PlayerController {
         pipHelper = nil
         if let s = nowPlaying {
             let cc = s.remoteCommandCenter
-            for c in [cc.playCommand, cc.pauseCommand, cc.togglePlayPauseCommand, cc.skipForwardCommand, cc.skipBackwardCommand, cc.changePlaybackPositionCommand] {
+            let cmds: [MPRemoteCommand] = [cc.playCommand, cc.pauseCommand, cc.togglePlayPauseCommand, cc.skipForwardCommand,
+                                            cc.skipBackwardCommand, cc.changePlaybackPositionCommand]
+            for c in cmds {
                 c.removeTarget(nil)
             }
             s.removePlayer(player)

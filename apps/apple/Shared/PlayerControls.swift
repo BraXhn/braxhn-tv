@@ -56,7 +56,7 @@ final class SystemVolume {
     static let shared = SystemVolume()
     weak var slider: UISlider?
     var value: Double { Double(AVAudioSession.sharedInstance().outputVolume) }
-    func set(_ v: Double) { slider?.value = Float(v.clamped(0, 1)) }
+    func set(_ v: Double) { slider?.value = Float(min(1, max(0, v))) }
 }
 
 struct VolumeHost: UIViewRepresentable {
@@ -257,7 +257,7 @@ struct PlayerControls: View {
 
     private var topBar: some View {
         HStack(alignment: .center, spacing: 12) {
-            IconButton(system: "xmark", label: L("Stäng")) { close() }
+            PlayerIconButton(system: "xmark", label: L("Stäng")) { close() }
             VStack(alignment: .leading, spacing: 2) {
                 Text(ctrl.headline)
                     .font(.headline).foregroundStyle(.white).lineLimit(1)
@@ -276,7 +276,7 @@ struct PlayerControls: View {
                 .frame(width: 44, height: 44)
                 .accessibilityLabel(L("AirPlay"))
             if ctrl.pipPossible || ctrl.pipActive {
-                IconButton(system: ctrl.pipActive ? "pip.exit" : "pip.enter", label: L("Bild-i-bild")) { act { ctrl.togglePiP() } }
+                PlayerIconButton(system: ctrl.pipActive ? "pip.exit" : "pip.enter", label: L("Bild-i-bild")) { act { ctrl.togglePiP() } }
             }
         }
     }
@@ -322,7 +322,7 @@ struct PlayerControls: View {
         }
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.4), radius: 6)
-        .buttonStyle(PressScale())
+        .buttonStyle(PlayerPressStyle())
     }
 
     // MARK: Nederst: tidslinjen, tiderna och knapparna
@@ -368,18 +368,18 @@ struct PlayerControls: View {
                     .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel(ctrl.sleepTitle)
-                IconButton(system: "captions.bubble", label: L("Ljud och undertexter"), plain: true) { act { panel = .tracks } }
+                PlayerIconButton(system: "captions.bubble", label: L("Ljud och undertexter"), plain: true) { act { panel = .tracks } }
                 if !ctrl.chapters.isEmpty {
-                    IconButton(system: "list.bullet", label: L("Kapitel"), plain: true) { act { panel = .chapters } }
+                    PlayerIconButton(system: "list.bullet", label: L("Kapitel"), plain: true) { act { panel = .chapters } }
                 }
                 if ctrl.hasNext {
-                    IconButton(system: "forward.end.fill", label: L("Nästa avsnitt"), plain: true) { ctrl.playNext() }
+                    PlayerIconButton(system: "forward.end.fill", label: L("Nästa avsnitt"), plain: true) { ctrl.playNext() }
                 }
-                IconButton(system: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
+                PlayerIconButton(system: fill ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",
                            label: fill ? L("Visa hela bilden") : L("Fyll skärmen"), plain: true) {
                     act { withAnimation(.easeInOut(duration: 0.25)) { fill.toggle() } }
                 }
-                IconButton(system: "info.circle", label: L("Information"), plain: true) { act { panel = .info } }
+                PlayerIconButton(system: "info.circle", label: L("Information"), plain: true) { act { panel = .info } }
             }
             .foregroundStyle(.white)
         }
@@ -419,7 +419,7 @@ struct PlayerControls: View {
                             .background(Color.white, in: RoundedRectangle(cornerRadius: 10))
                             .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
                     }
-                    .buttonStyle(PressScale())
+                    .buttonStyle(PlayerPressStyle())
                 }
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
@@ -534,7 +534,7 @@ struct PlayerControls: View {
 }
 
 /// Knappen i reglagen: en ikon i en rund, halvgenomskinlig platta (plain = bara ikonen, i knappraden nederst)
-struct IconButton: View {
+struct PlayerIconButton: View {
     let system: String
     let label: String
     var plain = false
@@ -549,13 +549,13 @@ struct IconButton: View {
                 .background(plain ? AnyShapeStyle(Color.clear) : AnyShapeStyle(.ultraThinMaterial), in: Circle())
                 .contentShape(Circle())
         }
-        .buttonStyle(PressScale())
+        .buttonStyle(PlayerPressStyle())
         .accessibilityLabel(label)
     }
 }
 
 /// Knappen krymper lite när man trycker
-struct PressScale: ButtonStyle {
+struct PlayerPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.9 : 1)
@@ -670,7 +670,7 @@ struct ScrubBar: View {
 // MARK: - Panelerna
 
 /// En rad med bock i panelerna
-private struct ChoiceRow: View {
+private struct PlayerChoiceRow: View {
     let title: String
     var note: String? = nil
     var warn = false
@@ -696,7 +696,7 @@ private struct ChoiceRow: View {
     }
 }
 
-private struct PanelHeader: View {
+private struct PlayerPanelHeader: View {
     let text: String
     var body: some View {
         Text(verbatim: text).font(.footnote.weight(.semibold)).textCase(.uppercase).foregroundStyle(.white.opacity(0.55))
@@ -724,30 +724,30 @@ struct TracksPanel: View {
 
     private var audio: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PanelHeader(text: L("Ljud"))
+            PlayerPanelHeader(text: L("Ljud"))
             if ctrl.audioTracks.isEmpty {
-                ChoiceRow(title: L("Filmens ljud"), on: true) {}
+                PlayerChoiceRow(title: L("Filmens ljud"), on: true) {}
             }
             ForEach(ctrl.audioTracks) { a in
-                ChoiceRow(title: a.label, on: a.index == ctrl.selectedAudio) { ctrl.selectAudio(a.index) }
+                PlayerChoiceRow(title: a.label, on: a.index == ctrl.selectedAudio) { ctrl.selectAudio(a.index) }
             }
             if ctrl.canComfort {
-                PanelHeader(text: L("Ljudläge")).padding(.top, 16)
-                ChoiceRow(title: L("Nattläge"), note: L("Jämnare ljudnivå"), on: ctrl.night) { ctrl.toggleNight() }
-                ChoiceRow(title: L("Tydligare dialog"), on: ctrl.dialog) { ctrl.toggleDialog() }
+                PlayerPanelHeader(text: L("Ljudläge")).padding(.top, 16)
+                PlayerChoiceRow(title: L("Nattläge"), note: L("Jämnare ljudnivå"), on: ctrl.night) { ctrl.toggleNight() }
+                PlayerChoiceRow(title: L("Tydligare dialog"), on: ctrl.dialog) { ctrl.toggleDialog() }
             }
         }
     }
 
     private var subs: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PanelHeader(text: L("Undertexter"))
-            ChoiceRow(title: L("Inga"), on: ctrl.selectedSubtitle == "none") { ctrl.selectSubtitle("none") }
+            PlayerPanelHeader(text: L("Undertexter"))
+            PlayerChoiceRow(title: L("Inga"), on: ctrl.selectedSubtitle == "none") { ctrl.selectSubtitle("none") }
             ForEach(ctrl.subtitleTracks) { s in
                 let f = ctrl.subFetched(s.id)
                 let unsure = PlayerCore.maybeUnsynced(exact: f?.exact, sync: f?.sync)
                 let syncing = PlayerCore.syncing(exact: f?.exact, sync: f?.sync)
-                ChoiceRow(title: s.label,
+                PlayerChoiceRow(title: s.label,
                           note: unsure ? L("Kanske inte synkad") : syncing ? L("Synkas mot ljudet …") : (s.forced == true ? L("Tvingad") : nil),
                           warn: unsure,
                           on: s.id == ctrl.selectedSubtitle) { ctrl.selectSubtitle(s.id) }
@@ -761,7 +761,7 @@ struct TracksPanel: View {
                 .buttonStyle(.plain)
             }
             if ctrl.selectedSubtitle != "none" {
-                PanelHeader(text: L("Undertextens tid")).padding(.top, 16)
+                PlayerPanelHeader(text: L("Undertextens tid")).padding(.top, 16)
                 HStack(spacing: 12) {
                     Button { ctrl.nudgeSubtitles(-0.5) } label: { Image(systemName: "minus").frame(width: 44, height: 36) }
                         .accessibilityLabel(L("Tidigare"))
@@ -833,9 +833,9 @@ struct InfoPanel: View {
             }
             if ctrl.subSearchId != nil {
                 VStack(alignment: .leading, spacing: 0) {
-                    PanelHeader(text: L("Kvalitet"))
+                    PlayerPanelHeader(text: L("Kvalitet"))
                     ForEach(PlayerCore.qualities, id: \.self) { q in
-                        ChoiceRow(title: qualityName(q), on: ctrl.qualityNow == q) { ctrl.setQuality(q) }
+                        PlayerChoiceRow(title: qualityName(q), on: ctrl.qualityNow == q) { ctrl.setQuality(q) }
                     }
                     Text("Gäller bara den här uppspelningen. Lägre kvalitet hackar mindre på en långsam uppkoppling.")
                         .font(.caption).foregroundStyle(.white.opacity(0.6)).padding(.top, 6)
