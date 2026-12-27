@@ -99,6 +99,7 @@ targets:
       - path: Shared/TrickCore.swift
       - path: Shared/SsoCore.swift
       - path: Shared/PhotoCore.swift
+      - path: Shared/NowPlayingCore.swift
       - path: Tests
     settings:
       base:

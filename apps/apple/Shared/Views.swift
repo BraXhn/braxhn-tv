@@ -73,21 +73,21 @@ struct MainTabs: View {
     }
     private var tabs: some View {
         TabView {
-            NavigationStack { HomeView().withRoutes().feedbackPage("Hem") }
+            NavigationStack { HomeView().withRoutes().feedbackPage("Hem") }.miniPlayerInset()
                 .tabItem { Label("Hem", systemImage: "house") }
-            NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }
+            NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }.miniPlayerInset()
                 .tabItem { Label("Sök", systemImage: "magnifyingglass") }
-            NavigationStack { LiveView().feedbackPage("Live-TV") }
+            NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
                 .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
-            NavigationStack { MusicView().feedbackPage("Musik") }
+            NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
                 .tabItem { Label("Musik", systemImage: "music.note") }
-            NavigationStack { ListenView().feedbackPage("Lyssna") }
+            NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
                 .tabItem { Label("Lyssna", systemImage: "headphones") }
             #if os(iOS)
-            NavigationStack { DownloadsView().feedbackPage("Nedladdat") }
+            NavigationStack { DownloadsView().feedbackPage("Nedladdat") }.miniPlayerInset()
                 .tabItem { Label("Nedladdat", systemImage: "arrow.down.circle") }
             #endif
-            NavigationStack { SettingsView() }
+            NavigationStack { SettingsView() }.miniPlayerInset()
                 .tabItem { Label("Inställningar", systemImage: "gearshape") }
         }
     }
