@@ -50,6 +50,9 @@ jobs:
             local t; t=$(typ "$@") || { echo "::warning::Ingen simulator för $mapp"; return; }
             local udid; udid=$(xcrun simctl create "G-$mapp" "$t")
             local dir="$UT/$mapp"; mkdir -p "$dir"
+            # Eget demokonto per enhet (scripts/appstore-demo.mjs skriver DEMO_USER_IPHONE/IPAD/TV, inte DEMO_USER)
+            local konto=$DEMO_USER_IPHONE; case $mapp in ipad*) konto=$DEMO_USER_IPAD;; appletv*) konto=$DEMO_USER_TV;; esac
+            [ -n "$konto" ] || { echo "::error::Inget demokonto för $mapp i demo.env"; return 1; }
             xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null
             xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array sv
             xcrun simctl spawn "$udid" defaults write -g AppleLocale sv_SE
@@ -57,7 +60,7 @@ jobs:
             [ "$text" != "-" ] && { xcrun simctl ui "$udid" content_size "$text" || true; }
             [ "$schema" = Skarmbilder-iOS ] && xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
             echo "::group::$mapp"
-            TEST_RUNNER_DEMO_URL="$SV_URL" TEST_RUNNER_DEMO_USER="$DEMO_USER" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
+            TEST_RUNNER_DEMO_URL="$SV_URL" TEST_RUNNER_DEMO_USER="$konto" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
             TEST_RUNNER_DEMO_LANG=sv TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$ligg \
               xcodebuild -project BraXhnTV.xcodeproj -scheme "$schema" -destination "id=$udid" -derivedDataPath "$DD" \
               -only-testing:"$only" -resultBundlePath "$RUNNER_TEMP/resultat/$mapp.xcresult" test-without-building > "$RUNNER_TEMP/test-$mapp.log" 2>&1 || true
