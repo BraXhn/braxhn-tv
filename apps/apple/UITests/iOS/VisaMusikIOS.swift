@@ -1,8 +1,8 @@
 import XCTest
 
 /// Granskningsbilder av musiken och ljudböckerna (inte App Store): musikens start, albumsidan, Nu spelas (stående och
-/// liggande), kön, albumsidan med stor text, ljudbokens sida och bokens spelare. Sparas i <SHOT_DIR>/../../granskning/
-/// <språk>/<enhetstyp>/ (samma mått som App Store-bilderna, men utanför mapparna som laddas upp). Klassen heter så att
+/// liggande), kön, albumsidan med stor text, ljudbokens sida och bokens spelare. Sparas i <SHOT_DIR>/../../../granskning/
+/// <språk>/<enhetstyp>/ (utanför App Store-bilderna; artefakten granskning-musik). Klassen heter så att
 /// den körs efter App Store-bilderna (SkarmbilderIOS), och spelaren stängs efteråt så att ingen kö ligger kvar.
 final class VisaMusikIOS: XCTestCase {
     private let demo = Demo()
@@ -119,7 +119,8 @@ final class VisaMusikIOS: XCTestCase {
         add(a)
         if let dir = demo.env["SHOT_DIR"], !dir.isEmpty {
             let shots = URL(fileURLWithPath: dir)
-            let out = shots.deletingLastPathComponent().deletingLastPathComponent()
+            // <SHOT_DIR> = <temp>/skarmbilder/<språk>/<enhetstyp> → <temp>/granskning/<språk>/<enhetstyp>
+            let out = shots.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .appendingPathComponent("granskning").appendingPathComponent(shots.deletingLastPathComponent().lastPathComponent)
                 .appendingPathComponent(shots.lastPathComponent)
             try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)

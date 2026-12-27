@@ -122,6 +122,14 @@ jobs:
           name: appstore-skarmbilder
           path: ${{ runner.temp }}/skarmbilder
           retention-days: 30
+      - name: Spara granskningsbilderna (musiken och ljudboken, inte App Store)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: granskning-musik
+          path: ${{ runner.temp }}/granskning
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Spara loggar (vid fel)
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
