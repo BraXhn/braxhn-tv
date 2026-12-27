@@ -1055,6 +1055,7 @@ struct SpokenMiniPlayer: View {
                     .contentShape(Rectangle())
                 }
                 .accessibilityHint(Text("Öppnar Nu spelas"))
+                .accessibilityIdentifier("minispelare-tal")
                 Button { sp.skip(-Double(ls.skipBack)) } label: { Image(systemName: "gobackward.\(ls.skipBack)").font(.title3).frame(width: 40, height: 44) }
                     .accessibilityLabel(Text(String(format: L("Bakåt %d sekunder"), ls.skipBack)))
                 Button { sp.toggle() } label: { Image(systemName: sp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44) }
@@ -1136,6 +1137,7 @@ struct SpokenNowPlayingView: View {
         HStack {
             Button { dismiss() } label: { Image(systemName: "chevron.down").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
                 .accessibilityLabel(Text("Stäng"))
+                .accessibilityIdentifier("nu-spelas-stang")
             Spacer()
             Text(t.kind == .book ? L("Ljudbok") : L("Podd")).font(.footnote.weight(.semibold)).opacity(0.8)
             Spacer()
@@ -1147,6 +1149,7 @@ struct SpokenNowPlayingView: View {
                 Image(systemName: "ellipsis").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
             }
             .accessibilityLabel(Text("Fler val"))
+            .accessibilityIdentifier("nu-spelas-meny")
             #else
             Button { markDone(t) } label: { Image(systemName: "checkmark.circle") }.accessibilityLabel(Text("Markera som lyssnad"))
             #endif

@@ -1240,6 +1240,7 @@ struct MiniPlayer: View {
                 }
                 .accessibilityLabel(Text(t.title))
                 .accessibilityHint(Text("Öppnar Nu spelas"))
+                .accessibilityIdentifier("minispelare")
                 Button { mp.toggle() } label: {
                     Image(systemName: mp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44)
                 }
@@ -1404,6 +1405,7 @@ struct NowPlayingView: View {
                 Image(systemName: "chevron.down").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
             }
             .accessibilityLabel(Text("Stäng"))
+            .accessibilityIdentifier("nu-spelas-stang")
             Spacer()
             if let a = mp.current?.album, !a.isEmpty {
                 Text(a).font(.footnote.weight(.semibold)).lineLimit(1).opacity(0.8)
@@ -1435,6 +1437,7 @@ struct NowPlayingView: View {
             Image(systemName: "ellipsis").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
         }
         .accessibilityLabel(Text("Fler val"))
+        .accessibilityIdentifier("nu-spelas-meny")
         #else
         Button(role: .destructive) { mp.stop(); dismiss() } label: { Image(systemName: "xmark") }
             .accessibilityLabel(Text("Stäng spelaren"))
@@ -1539,6 +1542,7 @@ struct NowPlayingView: View {
             Spacer()
             Button { queueOpen = true } label: { Image(systemName: "list.bullet").font(.title3).frame(width: 44, height: 44) }
                 .accessibilityLabel(Text("Kö"))
+                .accessibilityIdentifier("nu-spelas-ko")
         }
         .buttonStyle(.plain)
         .opacity(0.9)

@@ -651,6 +651,52 @@ final class Downloads: ObservableObject {
         task.resume()
     }
 
+    /// Nedladdningar som pausas just nu (felet från den avbrutna uppgiften visas inte)
+    private var pausing: Set<String> = []
+
+    private func activeTag(_ id: Int) -> String? { progressByTag.keys.first { visible($0) && DownloadTag.parse($0)?.id == id } }
+
+    /// Går nedladdningen att pausa? (Bara medan filen hämtas – inte medan servern förbereder den)
+    func canPause(_ id: Int) -> Bool { (active[id] ?? 0) >= 0.5 }
+
+    /// Pausar en nedladdning som pågår: den hamnar under Pausade och fortsätter där den var med Fortsätt
+    func pause(_ id: Int) {
+        guard let tag = activeTag(id) else { return }
+        pausing.insert(tag)
+        session.getAllTasks { all in
+            guard let task = all.first(where: { $0.taskDescription == tag }) as? URLSessionDownloadTask else {
+                Task { @MainActor in self.pausing.remove(tag) }
+                return
+            }
+            task.cancel(byProducingResumeData: { data in
+                Task { @MainActor in
+                    self.pausing.remove(tag)
+                    self.setProgress(tag, nil)
+                    if let data { self.resumeData[tag] = data } else {
+                        self.lastError = L("Nedladdningen gick inte att pausa. Ladda ner igen för att börja om.")
+                        self.pending[tag] = nil
+                        self.savePending()
+                    }
+                    self.publish()
+                }
+            })
+        }
+    }
+
+    /// Avbryter en nedladdning som pågår (inget sparas)
+    func cancelActive(_ id: Int) {
+        guard let tag = activeTag(id) else { return }
+        cancel([tag])
+        setProgress(tag, nil)
+        publish()
+    }
+
+    /// Titeln på en nedladdning som pågår
+    func title(_ id: Int) -> String {
+        guard let tag = activeTag(id) else { return "" }
+        return pending[tag]?.title ?? ""
+    }
+
     func discardResumable(_ id: Int) {
         guard let tag = visibleTag(id, in: resumeData.keys) else { return }
         resumeData[tag] = nil
@@ -692,6 +738,8 @@ final class Downloads: ObservableObject {
     }
 
     fileprivate func failed(_ tag: String, message: String?, resumeData data: Data?) {
+        // Pausad (pause): resten sköts där, med datan för att fortsätta
+        if pausing.contains(tag) { return }
         setProgress(tag, nil)
         if let m = message, visible(tag) { lastError = m }
         if let d = data {
@@ -959,8 +1007,13 @@ struct DownloadsView: View {
     @ObservedObject private var dl = Downloads.shared
     @ObservedObject private var audio = AudioDownloads.shared
     @State private var play: PlayRequest?
+    @State private var free: Int64?
     var body: some View {
         List {
+            // Utrymmet: det appen laddat ner och det som är ledigt på enheten
+            Section {
+                storage
+            }
             #if os(iOS)
             if let e = audio.lastError {
                 Section {
@@ -971,6 +1024,89 @@ struct DownloadsView: View {
                     }
                 }
             }
+            #endif
+            if let e = dl.lastError {
+                Section {
+                    HStack {
+                        Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        Spacer()
+                        Button { dl.lastError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
+                    }
+                }
+            }
+            // Det som laddas ner nu: filmer och avsnitt kan pausas, böcker och poddavsnitt avbrytas
+            if !dl.active.isEmpty || !audio.activeSpoken.isEmpty {
+                Section("Pågår") {
+                    ForEach(dl.active.keys.sorted(), id: \.self) { id in
+                        let p = dl.active[id] ?? 0
+                        progressRow(title: dl.title(id), detail: p < 0.5 ? L("Förbereder…") : String(format: L("Laddar ner… %d %%"), Int(p * 100)), progress: p) {
+                            if dl.canPause(id) {
+                                Button { dl.pause(id) } label: { Image(systemName: "pause.circle.fill").font(.title2) }
+                                    .accessibilityLabel(Text("Pausa"))
+                            }
+                            Button { dl.cancelActive(id) } label: { Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary) }
+                                .accessibilityLabel(Text("Avbryt"))
+                        }
+                    }
+                    #if os(iOS)
+                    ForEach(audio.activeSpoken, id: \.record.key) { a in
+                        progressRow(title: a.record.title, detail: String(format: L("Laddar ner… %d %%"), Int(a.progress * 100)), progress: a.progress) {
+                            Button { audio.cancel(a.record.key) } label: { Image(systemName: "xmark.circle.fill").font(.title2).foregroundStyle(.secondary) }
+                                .accessibilityLabel(Text("Avbryt"))
+                        }
+                    }
+                    #endif
+                }
+            }
+            if !dl.resumable.isEmpty {
+                Section("Pausade") {
+                    ForEach(dl.resumable.keys.sorted(), id: \.self) { id in
+                        HStack(spacing: 12) {
+                            Image(systemName: "pause.circle").font(.title2).foregroundStyle(.secondary)
+                            Text(dl.resumable[id] ?? "").lineLimit(2)
+                            Spacer(minLength: 8)
+                            Button { dl.retry(id) } label: { Image(systemName: "arrow.clockwise.circle.fill").font(.title2).foregroundStyle(accent) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text("Fortsätt"))
+                            Button(role: .destructive) { dl.discardResumable(id) } label: { Image(systemName: "trash").foregroundStyle(.red) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text("Ta bort"))
+                        }
+                    }
+                }
+            }
+            if dl.records.isEmpty && dl.active.isEmpty && audio.records.isEmpty && audio.active.isEmpty && dl.resumable.isEmpty {
+                Section {
+                    VStack(spacing: 10) {
+                        Image(systemName: "arrow.down.circle").font(.system(size: 44)).foregroundStyle(.secondary)
+                        Text("Inget nedladdat. Öppna en film, ett avsnitt, en ljudbok eller ett album och välj Ladda ner.")
+                            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 24)
+                }
+            }
+            if !dl.records.isEmpty {
+                Section("Filmer och serier") {
+                    ForEach(dl.records) { r in
+                        Button { play = PlayRequest(itemId: r.id, start: 0, audio: nil, subtitle: nil) } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "play.rectangle.fill").font(.title2).foregroundStyle(accent).frame(width: 32)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(r.title).font(.headline).lineLimit(2)
+                                    Text([r.subtitle, ByteCountFormatter.string(fromByteCount: r.size, countStyle: .file)].filter { !$0.isEmpty }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                    .onDelete { idx in
+                        // Översätt index till id:n först – listan ändras när vi tar bort
+                        let ids = idx.compactMap { dl.records.indices.contains($0) ? dl.records[$0].id : nil }
+                        for id in ids { dl.remove(id) }
+                    }
+                }
+            }
+            #if os(iOS)
             // Ljudböcker och poddavsnitt (OfflineAudio.swift): spelas från enheten, även utan nät
             if !audio.spoken.isEmpty {
                 Section("Ljudböcker och poddar") {
@@ -998,53 +1134,55 @@ struct DownloadsView: View {
                 }
             }
             #endif
-            if let e = dl.lastError {
-                Section {
-                    HStack {
-                        Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        Spacer()
-                        Button { dl.lastError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain)
-                    }
-                }
-            }
-            if !dl.resumable.isEmpty {
-                Section("Avbrutna") {
-                    ForEach(dl.resumable.keys.sorted(), id: \.self) { id in
-                        HStack {
-                            Text(dl.resumable[id] ?? "").lineLimit(1)
-                            Spacer()
-                            Button("Fortsätt") { dl.retry(id) }.buttonStyle(.bordered)
-                            Button(role: .destructive) { dl.discardResumable(id) } label: { Image(systemName: "trash") }.buttonStyle(.plain)
-                        }
-                    }
-                }
-            }
-            if !dl.active.isEmpty {
-                Section("Pågår") {
-                    ForEach(dl.active.keys.sorted(), id: \.self) { id in
-                        let p = dl.active[id] ?? 0
-                        HStack { Text(p < 0.5 ? "Förbereder…" : "Laddar ner…").font(.caption); ProgressView(value: p) }
-                    }
-                }
-            }
-            if dl.records.isEmpty && dl.active.isEmpty && audio.records.isEmpty && audio.active.isEmpty {
-                Text("Inget nedladdat. Öppna en film, ett avsnitt, en ljudbok eller ett album och välj Ladda ner.").foregroundStyle(.secondary)
-            }
-            ForEach(dl.records) { r in
-                Button { play = PlayRequest(itemId: r.id, start: 0, audio: nil, subtitle: nil) } label: {
-                    VStack(alignment: .leading) {
-                        Text(r.title).font(.headline)
-                        Text("\(r.subtitle) · \(ByteCountFormatter.string(fromByteCount: r.size, countStyle: .file))").font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .onDelete { idx in
-                // Översätt index till id:n först – listan ändras när vi tar bort
-                let ids = idx.compactMap { dl.records.indices.contains($0) ? dl.records[$0].id : nil }
-                for id in ids { dl.remove(id) }
-            }
         }
         .navigationTitle("Nedladdat")
+        .task(id: used) { free = Self.freeSpace() }
         .fullScreenCover(item: $play) { PlayerScreen(request: $0).environmentObject(model) }
+    }
+
+    /// Bytes som appen laddat ner (filmer, böcker, poddar och musik)
+    private var used: Int64 { dl.records.reduce(0) { $0 + $1.size } + audio.records.reduce(0) { $0 + $1.size } }
+
+    private var storage: some View {
+        let u = used
+        let total = u + (free ?? 0)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Utrymme", systemImage: "internaldrive").font(.headline)
+                Spacer()
+                Text(String(format: L("%@ nedladdat"), ByteCountFormatter.string(fromByteCount: u, countStyle: .file)))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            if let f = free, total > 0 {
+                ProgressView(value: Double(u), total: Double(total)).tint(accent)
+                Text(String(format: L("%@ ledigt på enheten"), ByteCountFormatter.string(fromByteCount: f, countStyle: .file)))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+
+    /// En rad med titel, förlopp och knappar (pausa, avbryt)
+    private func progressRow<B: View>(title: String, detail: String, progress: Double, @ViewBuilder buttons: () -> B) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title.isEmpty ? L("Nedladdning") : title).lineLimit(2)
+                ProgressView(value: progress).tint(accent)
+                Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+            }
+            buttons()
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 4)
+    }
+
+    /// Ledigt utrymme på enheten (det systemet kan frigöra räknas med)
+    static func freeSpace() -> Int64? {
+        #if os(iOS)
+        let v = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return v?.volumeAvailableCapacityForImportantUsage
+        #else
+        return nil
+        #endif
     }
 }

@@ -603,3 +603,13 @@ struct AudioDownloadRow: View {
     }
 }
 #endif
+
+extension AudioDownloads {
+    /// Böcker och avsnitt som laddas ner nu, med förloppet (Pågår i Nedladdat; albumen visas under Musik)
+    var activeSpoken: [(record: AudioRecord, progress: Double)] {
+        guard let sc = scope else { return [] }
+        return pending.values.filter { $0.scope == sc && !$0.record.isAlbum }
+            .map { (record: $0.record, progress: active[$0.record.key] ?? 0) }
+            .sorted { $0.record.title < $1.record.title }
+    }
+}

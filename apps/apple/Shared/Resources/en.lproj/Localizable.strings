@@ -86,7 +86,6 @@
 "År" = "Year";
 "Inga träffar" = "No matches";
 "Avsnitt" = "Episodes";
-"Filmer och serier" = "Movies and shows";
 "Fortsätt från %@" = "Resume from %@";
 "Börja om" = "Start over";
 "Spela" = "Play";
@@ -466,3 +465,11 @@
 "Spela härnäst" = "Play next";
 "Lägg sist i kön" = "Add to end of queue";
 "Listan är tom." = "The list is empty.";
+"Pausade" = "Paused";
+"Filmer och serier" = "Movies and shows";
+"Utrymme" = "Storage";
+"%@ nedladdat" = "%@ downloaded";
+"%@ ledigt på enheten" = "%@ free on this device";
+"Nedladdning" = "Download";
+"Laddar ner… %d %%" = "Downloading… %d %%";
+"Nedladdningen gick inte att pausa. Ladda ner igen för att börja om." = "The download couldn't be paused. Download again to start over.";
