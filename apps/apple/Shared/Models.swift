@@ -107,6 +107,26 @@ struct MediaItem: Decodable, Identifiable, Hashable {
     let inWatchlist: Bool?
     /// Förhandsbilder vid spolning finns (/api/items/:id/trickplay, TrickCore.swift; saknas hos äldre servrar)
     let trickplay: Bool?
+    // Titelsidan och korten (Design.swift, DetailView.swift). Alla valfria: äldre servrar saknar dem.
+    /// Genrer och åldersgräns (cert = landets märkning, t.ex. "15"; age = åldern som tal)
+    let genres: [String]?
+    let cert: String?
+    let age: Int?
+    /// Platshållarfärg ("#rrggbb") medan affischen, bakgrunden eller stillbilden laddas
+    let ph: String?
+    let phBackdrop: String?
+    let phThumb: String?
+    /// Bara i /api/items/:id: tagline, logotyp (/api/image/:id/logo) och originaltitel
+    let tagline: String?
+    let logo: Bool?
+    let originalTitle: String?
+    let studio: String?
+    /// Liknande titlar (film och serie, bara i /api/items/:id)
+    let similar: [MediaItem]?
+    /// Filens bild och ljud (film och avsnitt, bara i /api/items/:id)
+    let width: Int?
+    let vcodec: String?
+    let acodec: String?
 
     static func == (a: MediaItem, b: MediaItem) -> Bool { a.id == b.id && a.position == b.position && a.watched == b.watched }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -136,6 +156,8 @@ struct CastMember: Decodable, Hashable {
     let name: String
     let role: String?
     let character: String?
+    /// Personen har en bild (/api/people/:pid/image; saknas hos äldre servrar)
+    let image: Bool?
 }
 
 /// Rollistan som en textrad, t.ex. "Regi: X · Medverkande: A, B, C" (nil om den saknas)

@@ -8,33 +8,13 @@ struct PlayRequest: Identifiable {
     let subtitle: SubtitleTrack?
 }
 
-/// Enkel väljare som fungerar på både iOS och tvOS (lista i ett ark).
-struct OptionButton<T: Hashable>: View {
-    let title: String
-    let options: [(T, String)]
-    @Binding var selection: T
-    @State private var open = false
-    private var currentLabel: String { options.first(where: { $0.0 == selection })?.1 ?? "–" }
-    var body: some View {
-        Button { open = true } label: {
-            Label("\(title): \(currentLabel)", systemImage: "chevron.up.chevron.down")
-        }
-        .buttonStyle(.bordered)
-        .sheet(isPresented: $open) {
-            NavigationStack {
-                List(options.indices, id: \.self) { i in
-                    Button { selection = options[i].0; open = false } label: {
-                        HStack { Text(options[i].1); Spacer(); if options[i].0 == selection { Image(systemName: "checkmark") } }
-                    }
-                }
-                .navigationTitle(title)
-            }
-        }
-    }
-}
-
+/// Titelsidan (film, serie och avsnitt): bakgrundsbild med mjuk toning, logotyp eller titel, metadata, en stor
+/// Spela/Fortsätt-knapp, diskreta ikonknappar, beskrivning, säsonger och avsnitt, skådespelare, liknande titlar och
+/// uppgifter om filen. Utseendet kommer från designsystemet (Design.swift).
 struct ItemDetailView: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.colorScheme) private var scheme
     let id: Int
     @State private var item: MediaItem?
     @State private var error: String?
@@ -48,27 +28,51 @@ struct ItemDetailView: View {
     @State private var subtitle: String = ""
     /// Min lista efter att användaren tryckt (nil = som servern sa i item.inWatchlist)
     @State private var inList: Bool?
+    @State private var showTracks = false
+    /// Sidan har rullats förbi bilden: navigationsraden får bakgrund och titel
+    @State private var scrolled = false
     /// Efter Markera som sedd/osedd/ej påbörjad eller Ångra laddas titeln om (ListenMenu.swift)
     @ObservedObject private var listenGen = ListenActions.shared
 
     var body: some View {
-        Group {
-            if let it = item {
-                ScrollView { content(it).padding(.bottom, 40) }
-            } else if let e = error {
-                Text(e).foregroundStyle(.secondary)
-            } else {
-                ProgressView()
+        GeometryReader { geo in
+            let h = headerHeight(geo.size)
+            Group {
+                if let it = item {
+                    ScrollView {
+                        content(it, headerH: h, top: geo.safeAreaInsets.top)
+                            .padding(.bottom, 90)
+                            .background(GeometryReader { g in
+                                Color.clear.preference(key: DetailScrollKey.self, value: g.frame(in: .named("detail")).minY)
+                            })
+                    }
+                    .coordinateSpace(name: "detail")
+                    .onPreferenceChange(DetailScrollKey.self) { y in
+                        let s = y < -(h - geo.safeAreaInsets.top - 80)
+                        if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
+                    }
+                    .ignoresSafeArea(edges: .top)
+                } else if let e = error {
+                    ErrorState(message: e) { Task { await load() } }.frame(maxHeight: .infinity)
+                } else {
+                    skeleton(h).ignoresSafeArea(edges: .top)
+                }
             }
         }
-        .navigationTitle(item?.title ?? "")
+        .navigationTitle(scrolled ? (item?.title ?? "") : "")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(scrolled ? .visible : .hidden, for: .navigationBar)
         #endif
         .task { await load() }
         .onChange(of: listenGen.generation) { _ in Task { await load() } }
         .fullScreenCover(item: $play, onDismiss: { Task { await load() } }) { req in
             PlayerScreen(request: req).environmentObject(model)
+        }
+        .sheet(isPresented: $showTracks) {
+            if let it = item {
+                TrackSheet(audioTracks: it.audio ?? [], subtitles: it.subtitles ?? [], audio: $audio, subtitle: $subtitle)
+            }
         }
     }
 
@@ -91,7 +95,7 @@ struct ItemDetailView: View {
             // (en gång: load körs igen när spelaren stängs, då behövs ingen ström)
             if !warmed { warmed = true; warmPrimary(it) }
             #endif
-        } catch { if !isCancellation(error) { self.error = error.localizedDescription } }
+        } catch { if !isCancellation(error) && item == nil { self.error = error.localizedDescription } }
     }
 
     /// Ljudspåret i frågan till /playback: inget när det är förvalet (servern väljer profilens språk)
@@ -113,43 +117,125 @@ struct ItemDetailView: View {
         Start.warm(model, id: p.id, start: p.start, audio: p.own ? playAudio : nil, subtitle: p.own ? selectedSubtitle(it) : nil)
     }
 
-    @MainActor @ViewBuilder func header(_ it: MediaItem) -> some View {
-        ZStack(alignment: .bottomLeading) {
-            let bg = model.backdropURL(it) ?? model.imageURL(it, landscape: true)
-            AsyncImage(url: bg) { ph in
-                if let img = ph.image { img.resizable().scaledToFill() }
-                // Bilden gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
-                else if ph.error != nil { Color.secondary.opacity(0.15).onAppear { model.imageFailed(bg) } }
-                else { Color.secondary.opacity(0.15) }
-            }
-            // minWidth 0: en bred bakgrund (scaledToFill) får inte göra sidan bredare än skärmen (på iPhone hamnade
-            // knapparna och texten då delvis utanför till vänster)
-            .frame(height: headerHeight).frame(minWidth: 0, maxWidth: .infinity).clipped()
-            .overlay(LinearGradient(colors: [.clear, Color.black.opacity(0.85)], startPoint: .center, endPoint: .bottom))
-            VStack(alignment: .leading, spacing: 6) {
-                if it.isEpisode { Text("\(it.showTitle ?? "") · \(it.sxe)").font(.subheadline).foregroundStyle(.secondary) }
-                Text(it.title).font(.largeTitle.bold()).lineLimit(2)
-                HStack(spacing: 12) {
-                    if let y = it.year { Text(String(y)) }
-                    // Speltid före start (RuntimeCore): filmens eller avsnittets längd
-                    if !it.isShow, let l = RuntimeCore.amount(it.length, tr: L) { Text(l) }
-                    if let r = it.rating { Label(String(format: "%.1f", r), systemImage: "star.fill") }
-                    if let h = it.hdr { Text(h.uppercased()).font(.caption.bold()).padding(.horizontal, 6).padding(.vertical, 2).overlay(RoundedRectangle(cornerRadius: 4).stroke()) }
-                }
-                .font(.subheadline).foregroundStyle(.secondary)
-                if it.isShow {
-                    // "3 säsonger · 24 avsnitt · ca 45 min per avsnitt"
-                    if let line = showLine(it) { Text(line).font(.subheadline).foregroundStyle(.secondary) }
-                } else {
-                    // "38 min kvar · slutar 21:47" när titeln är påbörjad; sluttiden följer klockan medan sidan är öppen
-                    TimelineView(.everyMinute) { ctx in
-                        if let line = RuntimeCore.progressLine(RuntimeCore.movie(runtime: it.length, position: it.position, watched: it.watched, now: ctx.date, tr: L)) {
-                            Text(line).font(.subheadline).foregroundStyle(.secondary)
+    // MARK: Mått
+
+    private var compact: Bool {
+        #if os(tvOS)
+        return false
+        #else
+        return sizeClass != .regular
+        #endif
+    }
+
+    private func headerHeight(_ s: CGSize) -> CGFloat {
+        #if os(tvOS)
+        return 620
+        #else
+        if s.width < s.height { return min(max(s.width * 1.0, 340), 560) }
+        return max(min(s.height * 0.72, s.width * 0.45), 280)
+        #endif
+    }
+
+    // MARK: Bilden överst
+
+    @MainActor @ViewBuilder func header(_ it: MediaItem, height: CGFloat) -> some View {
+        let bg = model.backdropURL(it) ?? model.imageURL(it, landscape: true)
+        ZStack(alignment: .bottom) {
+            RemoteImage(url: bg, placeholder: placeholderColor(it.backdrop ? it.phBackdrop : it.phThumb ?? it.ph, title: it.title))
+            LinearGradient(colors: [Color.black.opacity(0.5), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25))
+            LinearGradient(stops: [.init(color: DS.background.opacity(0), location: 0.35),
+                                   .init(color: DS.background.opacity(0.8), location: 0.75),
+                                   .init(color: DS.background, location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+            VStack(alignment: compact ? .center : .leading, spacing: DS.Space.s) {
+                if it.isEpisode, let show = it.show {
+                    NavigationLink(value: Route.item(show)) {
+                        HStack(spacing: 4) {
+                            Text(it.showTitle ?? "")
+                            Image(systemName: "chevron.right").font(.caption.weight(.bold))
                         }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     }
+                    #if os(iOS)
+                    .buttonStyle(.plain)
+                    #endif
+                }
+                titleView(it)
+                if let t = it.tagline, !t.isEmpty, !it.isEpisode {
+                    Text(t).font(.subheadline).italic().foregroundStyle(.secondary).lineLimit(2)
+                        .multilineTextAlignment(compact ? .center : .leading)
+                }
+                metaLine(it)
+                techBadges(it)
+            }
+            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+            .dsPageMargin()
+            .padding(.bottom, DS.Space.s)
+        }
+        // minWidth 0: en bred bakgrund (scaledToFill) får inte göra sidan bredare än skärmen
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .frame(height: height)
+        .clipped()
+    }
+
+    /// Logotypen (genomskinlig PNG) i mörkt läge när den finns, annars titeln
+    @MainActor @ViewBuilder private func titleView(_ it: MediaItem) -> some View {
+        let name = it.isEpisode ? "\(it.episode.map { "\($0). " } ?? "")\(it.title)" : it.title
+        if it.logo == true, scheme == .dark, !it.isEpisode, let tok = model.imageToken,
+           let u = model.url("/api/image/\(it.id)/logo", [URLQueryItem(name: "t", value: tok)]) {
+            RemoteImage(url: u, placeholder: .clear, contentMode: .fit)
+                .frame(maxWidth: 380)
+                .frame(height: compact ? 90 : 120)
+                .accessibilityLabel(Text(it.title))
+                .accessibilityAddTraits(.isHeader)
+        } else {
+            Text(name)
+                .font(compact ? .system(.title, design: .default).weight(.heavy) : DS.Font.hero)
+                .multilineTextAlignment(compact ? .center : .leading)
+                .lineLimit(3)
+                .minimumScaleFactor(0.7)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// "2012 · 1 h 52 min · [15] · ★ 7.4 · Action, Drama" (serier: säsonger och avsnitt i stället för längden)
+    @MainActor @ViewBuilder private func metaLine(_ it: MediaItem) -> some View {
+        VStack(alignment: compact ? .center : .leading, spacing: 4) {
+            HStack(spacing: DS.Space.s) {
+                if let y = it.year { Text(String(y)) }
+                // Speltid före start (RuntimeCore): filmens eller avsnittets längd
+                if !it.isShow, let l = RuntimeCore.amount(it.length, tr: L) { Text(l) }
+                if let c = it.cert ?? it.age.map(String.init), !c.isEmpty { MetaBadge(text: c) }
+                if let r = it.rating, r > 0 {
+                    HStack(spacing: 2) { Image(systemName: "star.fill").font(.caption).foregroundStyle(.yellow); Text(String(format: "%.1f", r)) }
                 }
             }
-            .padding()
+            .font(DS.Font.meta)
+            .foregroundStyle(.secondary)
+            if it.isShow {
+                // "3 säsonger · 24 avsnitt · ca 45 min per avsnitt"
+                if let line = showLine(it) { Text(line).font(DS.Font.meta).foregroundStyle(.secondary) }
+            }
+            if let g = it.genres, !g.isEmpty {
+                Text(g.prefix(3).joined(separator: " · ")).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
+    /// Bild och ljud: 4K, HDR10, 5.1, CC
+    @ViewBuilder private func techBadges(_ it: MediaItem) -> some View {
+        let res = BrowseCore.resolution(width: it.width, height: it.height)
+        let hdr = BrowseCore.hdrLabel(it.hdr)
+        let snd = BrowseCore.audioLabel(channels: (it.audio ?? []).compactMap(\.channels), names: (it.audio ?? []).compactMap(\.title))
+        let cc = !(it.subtitles ?? []).isEmpty
+        if res != nil || hdr != nil || snd != nil || cc {
+            HStack(spacing: 6) {
+                if let r = res { MetaBadge(text: r) }
+                if let h = hdr { MetaBadge(text: h) }
+                if let s = snd { MetaBadge(text: s) }
+                if cc { MetaBadge(text: "CC") }
+            }
         }
     }
 
@@ -161,139 +247,391 @@ struct ItemDetailView: View {
                                 episodeRuntime: it.episodeRuntime.map(Double.init), tr: L)
     }
 
-    private var headerHeight: CGFloat {
-        #if os(tvOS)
-        return 520
-        #else
-        return 280
-        #endif
-    }
-
-    @MainActor @ViewBuilder func content(_ it: MediaItem) -> some View {
-        VStack(alignment: .leading, spacing: 18) {
-            header(it)
-            if it.isShow { showContent(it) } else { mediaContent(it) }
+    @MainActor @ViewBuilder func content(_ it: MediaItem, headerH: CGFloat, top: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.xl) {
+            header(it, height: headerH)
+            Group {
+                if it.isShow { showContent(it) } else { mediaContent(it) }
+            }
+            .frame(maxWidth: compact ? .infinity : 760, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+            extras(it)
         }
     }
 
     private func selectedSubtitle(_ it: MediaItem) -> SubtitleTrack? { it.subtitles?.first { $0.id == subtitle } }
 
+    // MARK: Film och avsnitt
+
     @MainActor @ViewBuilder func mediaContent(_ it: MediaItem) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: DS.Space.l) {
+            HStack(spacing: DS.Space.m) {
                 if let p = it.position, p > 30 {
                     Button { play = PlayRequest(itemId: it.id, start: p, audio: playAudio, subtitle: selectedSubtitle(it)) } label: {
-                        Label("Fortsätt från \(formatTime(p))", systemImage: "play.fill")
-                    }.buttonStyle(.borderedProminent)
+                        Label("Fortsätt från \(formatTime(p))", systemImage: "play.fill").frame(maxWidth: compact ? .infinity : nil)
+                    }
+                    .dsPrimaryButton()
                     .warmOnFocus(it.id, start: p, audio: playAudio, subtitle: selectedSubtitle(it))
-                    Button("Börja om") { play = PlayRequest(itemId: it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it)) }
-                        .buttonStyle(.bordered)
-                        .warmOnFocus(it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it))
+                    Button { play = PlayRequest(itemId: it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it)) } label: {
+                        Label("Börja om", systemImage: "arrow.counterclockwise")
+                    }
+                    .dsSecondaryButton()
+                    .warmOnFocus(it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it))
                 } else {
                     Button { play = PlayRequest(itemId: it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it)) } label: {
-                        Label("Spela", systemImage: "play.fill")
-                    }.buttonStyle(.borderedProminent)
+                        Label("Spela", systemImage: "play.fill").frame(maxWidth: compact ? .infinity : nil)
+                    }
+                    .dsPrimaryButton()
                     .warmOnFocus(it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it))
+                }
+            }
+            // "38 min kvar · slutar 21:47" när titeln är påbörjad; sluttiden följer klockan medan sidan är öppen
+            TimelineView(.everyMinute) { ctx in
+                if let line = RuntimeCore.progressLine(RuntimeCore.movie(runtime: it.length, position: it.position, watched: it.watched, now: ctx.date, tr: L)) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ProgressLine(value: it.progress, height: 3).clipShape(Capsule())
+                        Text(line).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             // Samma val som i Fortsätt titta (ListenMenu.swift), utom Ta bort: här gör den samma sak som ej påbörjad.
             // Titeln laddas om efteråt, Ångra visas ovanför flikarna och fel visas i stället för att sväljas.
-            HStack(spacing: 14) {
+            HStack(alignment: .top, spacing: DS.Space.s) {
                 let pos = it.position ?? 0
                 let seen = it.watched == true
                 ForEach(ListenMenuCore.choices(position: pos, done: seen, inShelf: false, kind: .item).filter { $0 != .remove }, id: \.self) { c in
-                    Button {
+                    IconAction(title: ListenActions.title(c, .item, done: seen), symbol: ListenActions.symbol(c)) {
                         Task { await ListenActions.shared.run(c, kind: .item, id: it.id, model: model, before: ListenPrev.item(position: pos, watched: seen)) }
-                    } label: {
-                        Label(ListenActions.title(c, .item, done: seen), systemImage: ListenActions.symbol(c))
                     }
-                    .buttonStyle(.bordered)
                 }
-            }
-            HStack(spacing: 14) {
                 watchlistButton(it)
                 #if os(iOS)
                 // Konton utan rätt att ladda ner (rättigheter per användare) får 403 – visa inte knappen alls
                 if model.user?.canDownload != false { DownloadButton(item: it) }
                 #endif
-            }
-            HStack(spacing: 14) {
-                if let a = it.audio, a.count > 1 {
-                    OptionButton<Int>(title: L("Ljud"), options: a.map { ($0.index, $0.label) }, selection: $audio)
-                }
-                if let s = it.subtitles, !s.isEmpty {
-                    OptionButton<String>(title: L("Undertext"), options: [("none", L("Inga"))] + s.map { ($0.id, $0.label) }, selection: $subtitle)
+                if (it.audio?.count ?? 0) > 1 || !(it.subtitles ?? []).isEmpty {
+                    IconAction(title: L("Ljud och text"), symbol: "captions.bubble") { showTracks = true }
                 }
             }
-            if let o = it.overview { Text(o).font(.body).foregroundStyle(.secondary) }
-            if let c = castLine(it.cast) { Text(c).font(.callout).foregroundStyle(.secondary) }
+            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+            if (it.audio?.count ?? 0) > 1 || !(it.subtitles ?? []).isEmpty { trackRow(it) }
+            if let o = it.overview, !o.isEmpty { ExpandableText(text: o) }
         }
-        .padding(.horizontal)
+        .dsPageMargin()
     }
+
+    /// Ljud och undertext som ett tydligt menyval: "Ljud: Svenska · Undertext: Inga ›"
+    @MainActor private func trackRow(_ it: MediaItem) -> some View {
+        let a = (it.audio ?? []).first { $0.index == audio }
+        let audioName = a.map(trackName) ?? L("Förvalt")
+        let subName = selectedSubtitle(it)?.label ?? L("Inga")
+        return Button { showTracks = true } label: {
+            HStack(spacing: DS.Space.m) {
+                Image(systemName: "speaker.wave.2").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(String(format: L("Ljud: %@"), audioName)).lineLimit(1)
+                    Text(String(format: L("Undertext: %@"), subName)).lineLimit(1).foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(DS.Space.m)
+            .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.Radius.large, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        #if os(iOS)
+        .buttonStyle(.plain)
+        #endif
+    }
+
+    // MARK: Serie
 
     @MainActor @ViewBuilder func showContent(_ it: MediaItem) -> some View {
         let eps = it.children ?? []
         let seasons = Array(Set(eps.compactMap { $0.season })).sorted()
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: DS.Space.l) {
             if let n = it.next {
                 Button {
                     play = PlayRequest(itemId: n.id, start: n.position ?? 0, audio: nil, subtitle: nil)
                 } label: {
                     Label(String(format: L((n.position ?? 0) > 0 ? "Fortsätt S%dE%d" : "Spela S%dE%d"), n.season ?? 0, n.episode ?? 0), systemImage: "play.fill")
+                        .frame(maxWidth: compact ? .infinity : nil)
                 }
-                .buttonStyle(.borderedProminent)
+                .dsPrimaryButton()
                 .warmOnFocus(n.id, start: n.position ?? 0)
             }
-            watchlistButton(it)
-            if let o = it.overview { Text(o).foregroundStyle(.secondary) }
-            if let c = castLine(it.cast) { Text(c).font(.callout).foregroundStyle(.secondary) }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(seasons, id: \.self) { s in
-                        Button(s == 0 ? L("Special") : String(format: L("Säsong %d"), s)) { season = s }
-                            .buttonStyle(.bordered)
-                            .tint(s == season ? accent : Color.secondary)
-                    }
-                }
+            HStack(alignment: .top, spacing: DS.Space.s) {
+                watchlistButton(it)
             }
-            ForEach(eps.filter { $0.season == season }) { e in
-                Button {
-                    play = PlayRequest(itemId: e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0, audio: nil, subtitle: nil)
-                } label: {
-                    HStack(alignment: .top, spacing: 14) {
-                        PosterCard(item: e, landscape: true).frame(maxWidth: 250)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("\(e.episode ?? 0). \(e.title)").font(.headline)
-                            // Avsnittets längd, tid kvar om det är påbörjat, eller Sedd (RuntimeCore)
-                            let line = RuntimeCore.episode(runtime: e.length, position: e.position, watched: e.watched, tr: L)
-                            if !line.isEmpty { Text(line).font(.caption).foregroundStyle(.secondary) }
-                            if let o = e.overview { Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(3) }
-                        }
-                        Spacer()
+            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+            if let o = it.overview, !o.isEmpty { ExpandableText(text: o) }
+            seasonPicker(seasons, eps: eps)
+                .padding(.top, DS.Space.s)
+            LazyVStack(alignment: .leading, spacing: DS.Space.l) {
+                ForEach(eps.filter { $0.season == season }) { e in
+                    Button {
+                        play = PlayRequest(itemId: e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0, audio: nil, subtitle: nil)
+                    } label: {
+                        EpisodeRow(episode: e, compact: compact)
                     }
+                    .cardButton()
+                    .warmOnFocus(e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0)
                 }
-                .cardButton()
-                .warmOnFocus(e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0)
             }
         }
-        .padding(.horizontal)
+        .dsPageMargin()
+    }
+
+    /// Säsongsväljaren: en meny på iPhone/iPad, knappar i rad på Apple TV
+    @ViewBuilder private func seasonPicker(_ seasons: [Int], eps: [MediaItem]) -> some View {
+        let name: (Int) -> String = { $0 == 0 ? L("Special") : String(format: L("Säsong %d"), $0) }
+        let count = eps.filter { $0.season == season }.count
+        #if os(tvOS)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack {
+                ForEach(seasons, id: \.self) { s in
+                    Button(name(s)) { season = s }
+                        .buttonStyle(.bordered)
+                        .tint(s == season ? accent : Color.secondary)
+                }
+            }
+            .padding(.vertical, 20)
+        }
+        #else
+        HStack(alignment: .firstTextBaseline) {
+            if seasons.count > 1 {
+                Menu {
+                    ForEach(seasons, id: \.self) { s in
+                        Button { season = s } label: {
+                            if s == season { Label(name(s), systemImage: "checkmark") } else { Text(name(s)) }
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(name(season)).font(DS.Font.section)
+                        Image(systemName: "chevron.down").font(.subheadline.weight(.bold))
+                    }
+                    .foregroundStyle(.primary)
+                }
+            } else {
+                Text(name(season)).font(DS.Font.section)
+            }
+            Spacer()
+            if count > 0 { Text(count == 1 ? L("1 avsnitt") : String(format: L("%d avsnitt"), count)).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        #endif
+    }
+
+    // MARK: Skådespelare, liknande och uppgifter
+
+    @MainActor @ViewBuilder private func extras(_ it: MediaItem) -> some View {
+        if let cast = it.cast, !cast.isEmpty {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                SectionHeader(title: L("Skådespelare och team"))
+                ShelfRow {
+                    ForEach(Array(cast.prefix(30).enumerated()), id: \.offset) { _, c in
+                        NavigationLink(value: Route.person(c.id, c.name)) {
+                            PersonBubble(id: c.id, name: c.name, detail: castDetail(c), image: c.image ?? true)
+                        }
+                        .cardButton()
+                    }
+                }
+            }
+        }
+        if let s = it.similar, !s.isEmpty {
+            Shelf(title: L("Liknande"), items: s)
+        }
+        infoSection(it)
+    }
+
+    private func castDetail(_ c: CastMember) -> String? {
+        switch c.role ?? "cast" {
+        case "cast": return c.character
+        case "director": return L("Regi")
+        case "creator": return L("Skapare")
+        case "writer": return L("Manus")
+        default: return c.character
+        }
+    }
+
+    /// Uppgifter längst ned: originaltitel, studio, genrer, ljud, undertexter och filen
+    @ViewBuilder private func infoSection(_ it: MediaItem) -> some View {
+        let rows: [(String, String)] = [
+            (L("Originaltitel"), it.originalTitle ?? ""),
+            (L("Genrer"), (it.genres ?? []).joined(separator: ", ")),
+            (L("Studio"), it.studio ?? ""),
+            (L("Ljud"), (it.audio ?? []).map(trackName).joined(separator: ", ")),
+            (L("Undertexter"), (it.subtitles ?? []).map(\.label).joined(separator: ", ")),
+            (L("Bild"), [BrowseCore.resolution(width: it.width, height: it.height), it.vcodec?.uppercased(), BrowseCore.hdrLabel(it.hdr)].compactMap { $0 }.joined(separator: " · ")),
+        ].filter { !$0.1.isEmpty && !($0.0 == L("Originaltitel") && $0.1 == it.title) }
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                Text("Information").font(DS.Font.section)
+                VStack(alignment: .leading, spacing: DS.Space.s) {
+                    ForEach(rows, id: \.0) { r in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(r.0).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(r.1).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 760, alignment: .leading)
+            .dsPageMargin()
+        }
+    }
+
+    private func skeleton(_ h: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: DS.Space.l) {
+            SkeletonBlock(height: h, radius: 0)
+            SkeletonBlock(height: 48, radius: DS.Radius.small).dsPageMargin()
+            SkeletonBlock(width: 240, height: 14, radius: 4).dsPageMargin()
+            SkeletonBlock(height: 60, radius: 4).dsPageMargin()
+            Spacer()
+        }
+    }
+}
+
+/// Spårets namn: språket i klartext ("Svenska"), annars serverns etikett
+func trackName(_ a: AudioStream) -> String {
+    if let l = a.lang, let n = appLocale.localizedString(forLanguageCode: l), !n.isEmpty {
+        let name = n.prefix(1).uppercased() + n.dropFirst()
+        if let c = a.channels, c >= 6 { return "\(name) \(c >= 8 ? "7.1" : "5.1")" }
+        return name
+    }
+    return a.label
+}
+
+private struct DetailScrollKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Ett avsnitt i listan: stillbild med förlopp, nummer och namn, längd och beskrivning
+struct EpisodeRow: View {
+    @EnvironmentObject var model: AppModel
+    let episode: MediaItem
+    var compact = true
+
+    private var thumbWidth: CGFloat {
+        #if os(tvOS)
+        return 320
+        #else
+        return compact ? 148 : 220
+        #endif
+    }
+
+    var body: some View {
+        let e = episode
+        HStack(alignment: .top, spacing: DS.Space.m) {
+            Artwork(url: model.imageURL(e, landscape: true), title: e.title, ratio: 16.0 / 9.0,
+                    placeholderHex: e.thumb ? e.phThumb : e.ph, progress: e.progress, watched: e.watched == true,
+                    symbol: "play.rectangle")
+                .overlay {
+                    Image(systemName: "play.fill").font(.title3).foregroundStyle(.white)
+                        .padding(10).background(.black.opacity(0.35), in: Circle())
+                }
+                .frame(width: thumbWidth)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(e.episode ?? 0). \(e.title)").font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(2)
+                // Avsnittets längd, tid kvar om det är påbörjat, eller Sedd (RuntimeCore)
+                let line = RuntimeCore.episode(runtime: e.length, position: e.position, watched: e.watched, tr: L)
+                if !line.isEmpty { Text(line).font(.caption).foregroundStyle(.secondary) }
+                if let o = e.overview, !o.isEmpty { Text(o).font(.caption).foregroundStyle(.secondary).lineLimit(compact ? 3 : 4) }
+            }
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+        #if os(tvOS)
+        .padding(12)
+        #endif
+    }
+}
+
+/// Ljud och undertext i ett ark: två listor med det valda markerat
+struct TrackSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let audioTracks: [AudioStream]
+    let subtitles: [SubtitleTrack]
+    @Binding var audio: Int
+    @Binding var subtitle: String
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if audioTracks.count > 1 {
+                    Section("Ljud") {
+                        ForEach(audioTracks) { a in
+                            row(trackName(a), detail: a.label, on: a.index == audio) { audio = a.index }
+                        }
+                    }
+                }
+                if !subtitles.isEmpty {
+                    Section("Undertext") {
+                        row(L("Inga"), detail: nil, on: subtitle == "none" || subtitle.isEmpty) { subtitle = "none" }
+                        ForEach(subtitles) { s in
+                            row(s.label, detail: s.forced == true ? L("Tvingad") : nil, on: s.id == subtitle) { subtitle = s.id }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Ljud och undertext")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klar") { dismiss() } } }
+            #endif
+        }
+        #if os(iOS)
+        .presentationDetents([.medium, .large])
+        #endif
+    }
+
+    private func row(_ title: String, detail: String?, on: Bool, _ pick: @escaping () -> Void) -> some View {
+        Button(action: pick) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(.primary)
+                    if let d = detail, d != title { Text(d).font(.caption).foregroundStyle(.secondary) }
+                }
+                Spacer()
+                if on { Image(systemName: "checkmark").foregroundStyle(DS.accent).fontWeight(.semibold) }
+            }
+            .contentShape(Rectangle())
+        }
     }
 }
 
 #if os(iOS)
+/// Ladda ner (ikonknapp på titelsidan): kvalitet väljs i en fråga, förloppet visas som en ring
 struct DownloadButton: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var dl = Downloads.shared
     let item: MediaItem
     @State private var ask = false
+    @State private var askRemove = false
     var body: some View {
         if dl.isDownloaded(item.id) {
-            Button(role: .destructive) { dl.remove(item.id) } label: { Label("Ta bort nedladdning", systemImage: "trash") }.buttonStyle(.bordered)
+            Button { askRemove = true } label: { IconActionLabel(title: L("Nedladdad"), symbol: "checkmark.circle.fill", active: true) }
+                .buttonStyle(.plain)
+                .confirmationDialog("Ta bort nedladdning", isPresented: $askRemove) {
+                    Button("Ta bort nedladdning", role: .destructive) { dl.remove(item.id) }
+                }
         } else if let p = dl.active[item.id] {
-            HStack { ProgressView(value: p).frame(width: 160); Text(p < 0.5 ? "Förbereder…" : "Laddar ner…").font(.caption) }
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle().stroke(DS.surfaceStrong, lineWidth: 3)
+                    Circle().trim(from: 0, to: max(0.03, p)).stroke(DS.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                }
+                .frame(width: 24, height: 24)
+                .frame(height: 28)
+                Text(p < 0.5 ? L("Förbereder…") : L("Laddar ner…")).font(.caption2.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(minWidth: 64, maxWidth: 96)
+            .animation(.linear, value: p)
         } else {
-            Button { ask = true } label: { Label("Ladda ner för offline", systemImage: "arrow.down.circle") }
-                .buttonStyle(.bordered)
+            Button { ask = true } label: { IconActionLabel(title: L("Ladda ner"), symbol: "arrow.down.circle") }
+                .buttonStyle(.plain)
                 .confirmationDialog("Kvalitet", isPresented: $ask) {
                     Button("Hög (1080p)") { dl.download(item, quality: "1080", model: model) }
                     Button("Mellan (720p)") { dl.download(item, quality: "720", model: model) }
@@ -311,14 +649,11 @@ extension ItemDetailView {
     /// Lägg till/ta bort i Min lista – bara filmer och serier, och bara när servern skickar inWatchlist
     @MainActor @ViewBuilder func watchlistButton(_ it: MediaItem) -> some View {
         if !it.isEpisode, let on = inList ?? it.inWatchlist {
-            Button {
+            IconAction(title: on ? L("I Min lista") : L("Min lista"), symbol: on ? "checkmark" : "plus", active: on) {
                 Task {
                     do { try await model.setWatchlist(it.id, !on); inList = !on } catch {}
                 }
-            } label: {
-                Label(on ? "I Min lista" : "Min lista", systemImage: on ? "checkmark" : "plus")
             }
-            .buttonStyle(.bordered)
         }
     }
 }
