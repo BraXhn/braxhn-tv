@@ -2,6 +2,57 @@
 
 ## Ej utgiven
 
+## 1.7.0 – 2026-12-27
+- **iPhone- och iPad-appen är omgjord.** Nytt utseende med en stor bild överst på startsidan och hyllor som Fortsätt
+  titta, Nytt i varje bibliotek, Min lista och Kommer snart. Titelsidan har en tydlig Spela-knapp, säsonger och
+  avsnitt med bilder, skådespelare och liknande titlar. Biblioteket fyller skärmen och kan sorteras och filtreras, och
+  sök visar senaste sökningar och personer. Bilderna sparas i appen, så att rullningen går mjukt. Appen är alltid mörk.
+- Fem flikar på iPhone och iPad: Hem, Sök, Musik, Lyssna och Mer (Live-TV, Nedladdat och Inställningar).
+
+### Spelaren i iPhone- och iPad-appen
+- Egna reglage i stället för Apples, så att inget längre ligger ovanpå titeln eller knapparna. Stor spela/paus med
+  ±10 sekunder, tidslinje med kapitel och förhandsbild, dubbeltryck för att hoppa och svep för ljusstyrka och volym.
+- Inga tekniska ord på skärmen. Ljudspåren heter till exempel "Engelska · 5.1", och detaljerna om strömmen står under
+  Information, där du också väljer kvalitet.
+- Ljud och undertexter i en egen panel med Sök undertext…, tidsjustering, Nattläge och Tydligare dialog.
+- Hastighet, sovtimer, kapitel, nästa avsnitt, fyll skärmen, AirPlay och bild-i-bild (startar också när du lägger
+  undan appen). Låsskärmen visar titel och bild och har egna knappar.
+- Går filen inte att spela direkt byter spelaren själv till omkodning, och en ström som bryts mitt i filmen fortsätter
+  där den var. Felen säger vad du ska göra och har Försök igen.
+
+### Musik, ljudböcker och nedladdat i iPhone- och iPad-appen
+- Ny albumsida där knapparna aldrig bryts mitt i ord, nya sidor för artister, spellistor och smarta listor, och Spela
+  härnäst och Lägg sist i kön på varje låt.
+- Nu spelas i helskärm med omslagets färger, kö som går att ordna om, låttext, AirPlay och sovtimer. Dra upp
+  minispelaren för att öppna den.
+- Samtal och utdragna hörlurar pausar, och uppspelningen fortsätter efter samtalet. Spolning från låsskärmen.
+- Ljudböcker visar kapitel, tid kvar vid vald hastighet (0,75–3×), sovtimer till kapitlets slut och Markera som
+  lyssnad.
+- Nedladdat visar hur mycket som används och är ledigt. Filmnedladdningar kan pausas och fortsättas.
+
+### Apple TV
+- Samma utseende som i iPhone-appen: bakgrunden når ut till kanterna och knapparnas text syns hel.
+
+### TMDB
+- TMDB:s logotyp och texten "This application uses TMDB and the TMDB APIs but is not endorsed, certified, or
+  otherwise approved by TMDB." finns under Om BraXhn TV i webben (Mitt konto), iPhone- och Apple TV-appen och
+  Windows-appen, och i README.
+- Uppgifter och bilder från TMDB förnyas efter ungefär fem månader och tas bort efter sex om de inte gick att förnya.
+  Titeln går då tillbaka till filnamnet eller NFO-filen. Sett, framsteg, betyg, Min lista, egna bilder och låsta fält
+  rörs aldrig.
+
+### Undertexter
+- Subdl och Podnapisi används som reserv när OpenSubtitles inte hittar något. Undertexter därifrån synkas alltid mot
+  ljudet. Automatisk hämtning kräver fortfarande en nyckel till OpenSubtitles eller Subdl (Administration →
+  Inställningar).
+
+### App Store
+- App Store-sidan, skärmbilderna och integritetsuppgifterna fylls i från repot. Byggena till TestFlight görs med
+  Xcode 27 och får rätt version och byggnummer.
+
+### Språk
+- Engelska: hyllan "New in <bibliotek>" och de smarta musiklistornas namn följer profilens språk.
+
 ## 1.6.0 – 2026-12-26
 - **Apple-appen förberedd för App Store och TestFlight.** Ett nytt flöde i GitHub signerar och laddar upp
   iPhone/iPad- och Apple TV-appen, med version från servern. iPhone, iPad och Apple TV är nu samma app i butiken.
