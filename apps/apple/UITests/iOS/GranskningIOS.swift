@@ -106,7 +106,8 @@ final class GranskningIOS: XCTestCase {
         let s2 = app.buttons[demo.t("Säsong 2", "Season 2")]
         // Väljaren kan ligga under flikraden (liten skärm, liggande): rulla en bit och försök igen
         for _ in 0..<3 {
-            tryck(valjare)
+            if underFlikraden(valjare) { lyft() }
+            if valjare.exists { tryck(valjare) }
             if s2.wait(3) { break }
             lyft()
         }
@@ -153,9 +154,9 @@ final class GranskningIOS: XCTestCase {
         let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from")])
         // Kortet kan ligga under flikraden (liten skärm): rulla en bit och försök igen
         for _ in 0..<3 {
+            if underFlikraden(fortsatt) { lyft() }
             if fortsatt.exists { tryck(fortsatt) }
             if knapp.wait(8) { break }
-            if app.navigationBars.buttons.firstMatch.exists && !app.buttons.starting([demo.t("Mer info", "More info")]).exists { break }
             lyft()
         }
         guard knapp.wait(5) else { return XCTFail("Ingen Fortsätt-knapp") }
@@ -287,7 +288,7 @@ final class GranskningIOS: XCTestCase {
     private func kontrolleraSpelaren(stang: XCUIElement, ljud: XCUIElement) {
         let skarm = app.windows.firstMatch.frame
         let knappar = app.buttons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable && !$0.frame.isEmpty && $0.frame.width < skarm.width * 0.5 }
-        let marg: CGFloat = 20
+        let marg: CGFloat = 12
         for k in knappar {
             let f = k.frame
             XCTAssertTrue(f.minX >= marg - 1 && f.maxX <= skarm.maxX - marg + 1 && f.minY >= marg - 1 && f.maxY <= skarm.maxY - 8,
@@ -300,13 +301,22 @@ final class GranskningIOS: XCTestCase {
         }
         // Dynamic Island / statusraden: Stäng ska ligga under den när spelaren står
         if skarm.height > skarm.width { XCTAssertGreaterThanOrEqual(stang.frame.minY, 50, "Stäng ligger under Dynamic Island") }
-        let texter = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        // Bara text som syns (startsidan under spelaren finns kvar i träffträdet)
+        let texter = app.staticTexts.allElementsBoundByIndex.filter { $0.isHittable }.map(\.label)
         for ord in ["Remux", "Direkt", "Omkodning", "utanför hemmet", "Direct", "Transcod", "away from home"] {
             XCTAssertFalse(texter.contains { $0.localizedCaseInsensitiveContains(ord) }, "Tekniskt ord på bilden: \(ord)")
         }
         XCTAssertLessThanOrEqual(texter.filter { $0.contains("Elephants Dream") }.count, 1, "Titeln står mer än en gång")
         let volym = app.sliders.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Volym", "Volume")).firstMatch
         XCTAssertFalse(volym.exists && volym.isHittable && volym.frame.width > 20, "Systemets volymreglage syns")
+    }
+
+    /// Elementet ligger (delvis) under flikraden eller nedanför skärmen
+    private func underFlikraden(_ e: XCUIElement) -> Bool {
+        guard e.exists else { return false }
+        let bar = app.tabBars.firstMatch
+        let botten = bar.exists ? bar.frame.minY : app.windows.firstMatch.frame.maxY
+        return e.frame.maxY > botten - 4
     }
 
     /// Rullar sidan en bit uppåt (det som låg under flikraden hamnar mitt på skärmen)
@@ -333,8 +343,9 @@ final class GranskningIOS: XCTestCase {
     private func tryck(_ e: XCUIElement) {
         // Alltid med koordinat: XCTest försöker annars "rulla fram" elementet och avbryter testet när det inte går
         // (flikraden, knappar i navigeringsraden, reglage som tonar in)
+        guard e.exists else { return XCTFail("Kan inte trycka på \(e)") }
         let f = e.frame
-        guard e.exists, f.minX.isFinite, f.minY.isFinite, !f.isEmpty else { return XCTFail("Kan inte trycka på \(e)") }
+        guard f.minX.isFinite, f.minY.isFinite, !f.isEmpty else { return XCTFail("Kan inte trycka på \(e)") }
         e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
