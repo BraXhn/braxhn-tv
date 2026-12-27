@@ -1027,19 +1027,19 @@
     "DELETE /api/items/:id/offline": {
       "expo": { "källa": "apps/expo/src/offline.ts:264 (Ta bort medan servern förbereder filen: omkodningen stoppas)", "query": { "q": "360" }, "svar": null } },
     "GET /api/photos/libraries": {
-      "ios": { "källa": "apps/apple/Shared/Photos.swift:130 (startsidans knappar, PhotosEntry – appar ser inte fotobiblioteken i /api/libraries)", "svar": ["@PhotoLib.ios"] },
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:129 (startsidans knappar, PhotosEntry – appar ser inte fotobiblioteken i /api/libraries)", "svar": ["@PhotoLib.ios"] },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:78 (startsidans knappar, MainActivity.kt HomeScreen)", "svar": ["@PhotoLib.android"] } },
     "GET /api/photos/lib/:lib/timeline": {
-      "ios": { "källa": "apps/apple/Shared/Photos.swift:180", "svar": "@PhotoTimeline.ios" },
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:179", "svar": "@PhotoTimeline.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:121", "svar": "@PhotoTimeline.android" } },
     "GET /api/photos/lib/:lib/month/:ym": {
-      "ios": { "källa": "apps/apple/Shared/Photos.swift:216 (när månaden kommer i bild)", "svar": "@PhotoMonth.ios" },
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:215 (när månaden kommer i bild)", "svar": "@PhotoMonth.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:138 (när månadens rubrik kommer i bild)", "svar": "@PhotoMonth.android" } },
     "GET /api/photos/lib/:lib/albums": {
-      "ios": { "källa": "apps/apple/Shared/Photos.swift:334 (folder tom = översta nivån)", "query": [{ "folder": "" }, { "folder": "Resa" }], "svar": "@PhotoAlbum.ios" },
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:333 (folder tom = översta nivån)", "query": [{ "folder": "" }, { "folder": "Resa" }], "svar": "@PhotoAlbum.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:167 (folder tom = översta nivån)", "query": [{ "folder": "" }, { "folder": "Resa" }], "svar": "@PhotoAlbum.android" } },
     "GET /api/photos/:id/img": {
-      "ios": { "källa": "apps/apple/Shared/Photos.swift:260 (bredden ur PhotoCore.width, bildtoken i ?t=)", "svar": { "media": "^image/" } },
+      "ios": { "källa": "apps/apple/Shared/Photos.swift:259 (bredden ur PhotoCore.width, bildtoken i ?t=)", "svar": { "media": "^image/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:75 (bredden ur PhotoCore.width, bildtoken i ?t=)", "svar": { "media": "^image/" } } }
   }
 }
