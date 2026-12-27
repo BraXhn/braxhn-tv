@@ -16,13 +16,23 @@ extension View {
         navigationDestination(for: Route.self) { r in
             switch r {
             case .item(let id): ItemDetailView(id: id).feedbackPage("Titelsidan")
-            case .library(let l): LibraryView(library: l).feedbackPage("Bibliotek")
-            case .watchlist: WatchlistView().feedbackPage("Min lista")
+            case .library(let l): LibraryView(library: l).listPageBar().feedbackPage("Bibliotek")
+            case .watchlist: WatchlistView().listPageBar().feedbackPage("Min lista")
             case .photos(let l): PhotoLibraryView(lib: l).feedbackPage("Foton")
-            case .items(let t, let list): ItemListView(title: t, items: list).feedbackPage("Bibliotek")
+            case .items(let t, let list): ItemListView(title: t, items: list).listPageBar().feedbackPage("Bibliotek")
             case .person(let id, let name): PersonView(id: id, name: name).feedbackPage("Titelsidan")
             }
         }
+    }
+
+    /// Listsidor efter startsidan (som döljer navigeringsraden): visa raden uttryckligen, annars kan den stora
+    /// rubriken hamna ovanpå rutnätet
+    @ViewBuilder func listPageBar() -> some View {
+        #if os(iOS)
+        toolbar(.visible, for: .navigationBar)
+        #else
+        self
+        #endif
     }
 
     @ViewBuilder func cardButton() -> some View {
