@@ -1,21 +1,27 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.1 – 2026-12-27
+- **Filmer i 4K HDR startar i iPhone- och iPad-appen** (ärende #6). Om telefonen inte vill spela HDR just då, kom
+  felet "URL som inte stöds" och filmen startade inte. Servern erbjuder nu också en vanlig version (högst 1080p, utan
+  HDR) som telefonen kan välja, och appen byter själv till omkodning om felet ändå kommer. Serverns del hjälper även
+  äldre versioner av appen.
+- **Anpassa startsidan i iPhone-, iPad- och Apple TV-appen** (ärende #7). Knappen längst ned på startsidan (eller
+  Anpassa i raden överst) visar alla hyllor: visa eller dölj dem, dra dem i den ordning du vill, stäng av den stora
+  bilden överst eller återställ. Valen sparas på servern och gäller också i webben och på dina andra enheter.
+- **Notis när ditt feedbackärende uppdateras.** När teamet svarar eller ändrar status, eller en administratör svarar,
+  godkänner eller öppnar ärendet igen, visar iPhone- och iPad-appen en notis, till exempel "Ditt ärende är åtgärdat i
+  1.7.1". Appen frågar om lov först när du har skickat ett ärende eller öppnar Mina ärenden. Ett tryck öppnar ärendet,
+  Mina ärenden visar en prick vid det som är nytt och fliken Mer en siffra. Webbens Feedback-knapp räknar med
+  uppdateringarna, och Apple TV visar siffran under Inställningar → Feedback.
+- **Push-notiser via BraXhn Relay.** Är servern parad med ett relä som har en push-nyckel kommer notisen direkt, även
+  när appen är stängd. Annars kontrollerar appen själv när den öppnas, var femte minut och i bakgrunden. Notisen säger
+  bara vad som hänt, aldrig vad ärendet handlar om. Administration → Fjärråtkomst via relä visar om push fungerar och
+  har knappen *Skicka testnotis till mig*.
+- BraXhn Relay kan skicka push-notiser till apparna när den som driver reläet har lagt in en APNs-nyckel
+  (`APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`). Reläet behöver byggas om för det.
 - iPhone och iPad: när musiken eller ljudboken är pausad har minispelaren ett kryss som stänger den.
-- **Notis när ditt feedbackärende uppdateras.** När teamet svarar eller ändrar status, eller en administratör svarar
-  eller öppnar ärendet igen, visar iPhone- och iPad-appen en notis, till exempel "Ditt ärende har fått svar" eller
-  "Ditt ärende är åtgärdat i 1.7.1". Appen kontrollerar när den öppnas, var femte minut och i bakgrunden, och frågar
-  om lov först när du skickat ett ärende eller öppnar Mina ärenden. Ett tryck öppnar ärendet. Mina ärenden visar en
-  prick vid det som är nytt, fliken Mer en siffra, och webbens Feedback-knapp räknar med uppdateringarna. Apple TV visar
-  siffran under Inställningar → Feedback.
-- **Push-notiser i iPhone- och iPad-appen.** Du får en notis när ditt ärende får svar eller byter status, även när
-  appen är stängd, och ett tryck öppnar Mina ärenden. Notisen säger bara vad som hänt, aldrig vad ärendet handlar om.
-  Det kräver att servern är parad med BraXhn Relay och att reläet har en push-nyckel. Appen frågar om notiser när du
-  har skickat ett ärende.
-- Administration → Fjärråtkomst via relä visar om push fungerar och hur många enheter som tar emot notiser, med
-  knappen *Skicka testnotis till mig*.
-- BraXhn Relay kan skicka push-notiser till apparna (`POST /_relay/push`) när den som driver reläet har lagt in en
-  APNs-nyckel (`APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`). Reläet behöver byggas om för det.
 
 ## 1.7.0 – 2026-12-27
 - **iPhone- och iPad-appen är omgjord.** Nytt utseende med en stor bild överst på startsidan och hyllor som Fortsätt
