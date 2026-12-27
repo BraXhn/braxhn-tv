@@ -140,3 +140,13 @@ test('skanning: ReplayGain-taggar sparas, otaggade spår mäts i bakgrunden', { 
   assert.equal(get('SELECT rg_track, loudness FROM tracks WHERE id=?', tagged.id).loudness, 'tag');
   assert.equal(get('SELECT rg_track FROM tracks WHERE id=?', tagged.id).rg_track, -6.5);
 });
+
+test('smarta listor: fasta namn och stationer på engelska, egna listor som de heter', () => {
+  const list = [{ id: 'recent', name: 'Nyligen tillagt' }, { id: 'sonic-calm', name: 'Lugnt', text: 'Låg energi, mjuk klang', station: true },
+    { id: 'u1', name: 'Lugnt', custom: true }];
+  const en = L.smartIn('en', list);
+  assert.equal(en[0].name, 'Recently added');
+  assert.equal(en[1].name, 'Calm');
+  assert.equal(en[2].name, 'Lugnt', 'egen lista översätts inte');
+  assert.equal(L.smartIn('sv', list), list);
+});

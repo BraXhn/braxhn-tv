@@ -2595,6 +2595,7 @@ self.BX_I18N = {
   "Smarta listor <a class=\"btn ghost small\" href=\"#/smartedit/{lid}/new\">+ Ny smart spellista</a>": "Smart lists <a class=\"btn ghost small\" href=\"#/smartedit/{lid}/new\">+ New smart playlist</a>",
   "<p class=\"muted\">Inga smarta listor med låtar ännu.</p>": "<p class=\"muted\">No smart lists with songs yet.</p>",
   "Nytt i biblioteket": "New in the library",
+  "Nytt i {name}": "New in {name}",
   "<p class=\"muted\">Inga album ännu.</p>": "<p class=\"muted\">No albums yet.</p>",
   "Favoriter": "Favourites",
   "⤨ Blanda": "⤨ Shuffle",

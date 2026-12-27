@@ -28,7 +28,7 @@ import { canRequest as canRequestMusic } from '../lidarr.js';
 const musicLib = (c) => { const l = get("SELECT * FROM libraries WHERE id=? AND type='music'", +c.p.lib); if (!l || !libOk(c.user.id, l.id)) { fail(c.res, 404, 'Inget musikbibliotek'); return null; } return l; };
 /** Spår som användaren får se (för spellistor) */
 const trackOk = (uid, id) => { const t = get('SELECT library_id FROM tracks WHERE id=?', +id); return !!t && libOk(uid, t.library_id); };
-route('GET', '/api/music/:lib/home', user, (c) => { const l = musicLib(c); if (l) send(c.res, 200, { library: libraryView(l, c.user.is_admin), ...music.musicHome(l.id, c.user.id), playlists: music.playlists(c.user.id), smart: listen.smartLists(l.id, c.user.id), sonic: sonic.libraryStats(l.id), canRequest: canRequestMusic(c.user) }); });
+route('GET', '/api/music/:lib/home', user, (c) => { const l = musicLib(c); if (l) send(c.res, 200, { library: libraryView(l, c.user.is_admin), ...music.musicHome(l.id, c.user.id), playlists: music.playlists(c.user.id), smart: listen.smartIn(reqLang(c.req), listen.smartLists(l.id, c.user.id)), sonic: sonic.libraryStats(l.id), canRequest: canRequestMusic(c.user) }); });
 route('GET', '/api/music/:lib/albums', user, (c) => { const l = musicLib(c); if (l) send(c.res, 200, music.albums(l.id, c.q.get('sort') || 'title')); });
 route('GET', '/api/music/:lib/artists', user, (c) => {
   const l = musicLib(c); if (!l) return;
@@ -277,7 +277,7 @@ route('POST', '/api/music/playlists/:pid/tracks', user, async (c) => {
 route('DELETE', '/api/music/playlists/:pid', user, (c) => { run('DELETE FROM playlists WHERE id=? AND user_id=?', +c.p.pid, c.user.id); send(c.res, 200, { ok: true }); });
 
 // ---------- Lyssning: smarta spellistor, låttexter och lyssningsinställningar ----------
-route('GET', '/api/music/:lib/smart', user, (c) => { const l = musicLib(c); if (l) send(c.res, 200, listen.smartLists(l.id, c.user.id)); });
+route('GET', '/api/music/:lib/smart', user, (c) => { const l = musicLib(c); if (l) send(c.res, 200, listen.smartIn(reqLang(c.req), listen.smartLists(l.id, c.user.id))); });
 route('GET', '/api/music/:lib/smart/:sid', user, (c) => {
   const l = musicLib(c); if (!l) return;
   const cached = listen.smartTracks(l.id, c.user.id, c.p.sid);
@@ -285,7 +285,7 @@ route('GET', '/api/music/:lib/smart/:sid', user, (c) => {
   const trackList = ratings.annotate(c.user.id, 'track', cached.map(t => ({ ...t }))); // kopior: listan cachas
   // Egen/delad lista: samma fält som de fasta, plus vem som äger den (tillägg)
   const cl = /^u\d+$/.test(c.p.sid) ? smartl.getFor(+c.p.sid.slice(1), c.user.id) : null;
-  send(c.res, 200, { id: c.p.sid, name: listen.smartName(c.p.sid, c.user.id), trackList,
+  send(c.res, 200, { id: c.p.sid, name: cl ? cl.name : tr(reqLang(c.req), listen.smartName(c.p.sid, c.user.id)), trackList,
     ...(cl ? { custom: true, listId: cl.id, mine: cl.mine, shared: cl.shared, owner: cl.mine ? null : cl.owner } : {}) });
 });
 // ---------- Smarta spellistor med egna regler (privata, kan delas med alla på servern) ----------

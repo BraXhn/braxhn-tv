@@ -9,6 +9,7 @@ import { probe, TRACK_SQL, shapeTrack } from './music.js';
 import * as custom from './smartlists.js';
 import * as sonic from './sonic.js';
 import { libOk } from './perms.js';
+import { tr } from './i18n.js';
 import { id3Lyrics } from './lyricstags.js';
 
 // Tabellen listen_prefs skapas i db.js (där får den nya kolumner)
@@ -273,6 +274,8 @@ function countSmartLists(libId, uid) {
   catch (e) { console.warn('[ljudanalys] stationer:', e.message); }
   return [...fixed, ...own, ...st].filter(s => s.count > 0);
 }
+/** De fasta listornas och stationernas namn på svarets språk (egna listor heter som användaren döpt dem). */
+export const smartIn = (lang, list) => lang === 'en' ? list.map(s => s.custom ? s : { ...s, name: tr(lang, s.name), ...(s.text ? { text: tr(lang, s.text) } : {}) }) : list;
 export function smartName(id, uid) {
   const cm = CUSTOM_ID.exec(String(id));
   if (cm) return custom.getFor(+cm[1], uid)?.name || null;
