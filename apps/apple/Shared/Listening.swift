@@ -1,5 +1,6 @@
 import SwiftUI
 import Foundation
+import AVFoundation
 
 // MARK: - Lyssningsinställningar (per användare på servern: /api/me/listening)
 
@@ -151,6 +152,92 @@ struct SleepLabel: View {
             if st.mode != .off { Text(st.label).font(.caption2) }
         }
         .accessibilityLabel("Sovtimer")
+    }
+}
+
+#if os(iOS)
+/// Sovtimern som meny (Nu spelas): välj minuter, "när låten/kapitlet tar slut" eller stäng av. endText = vad
+/// "när det tar slut" heter här (låten, kapitlet eller avsnittet).
+struct SleepMenu: View {
+    @ObservedObject private var st = SleepTimer.shared
+    var endText: String
+    var body: some View {
+        Menu {
+            ForEach([15, 30, 45, 60], id: \.self) { m in
+                Button { st.set(.minutes(m)) } label: {
+                    if st.mode == .minutes(m) { Label(String(format: L("%d minuter"), m), systemImage: "checkmark") }
+                    else { Text(String(format: L("%d minuter"), m)) }
+                }
+            }
+            Button { st.set(.endOfItem) } label: {
+                if st.mode == .endOfItem { Label(endText, systemImage: "checkmark") } else { Text(endText) }
+            }
+            if st.mode != .off {
+                Button(role: .destructive) { st.set(.off) } label: { Label("Stäng av sovtimern", systemImage: "moon.zzz") }
+            }
+        } label: {
+            SleepLabel()
+        }
+    }
+}
+#endif
+
+/// Samtal, larm, Siri och hörlurar som dras ur: det som spelas (musik eller tal) pausas, och efter ett avbrott som
+/// systemet säger att man får fortsätta efter (samtalet är slut) spelar det vidare. Hörlurar ur: pausat tills Spela.
+@MainActor
+final class AudioInterruptions {
+    static let shared = AudioInterruptions()
+    private var started = false
+    private var resumeMusic = false
+    private var resumeSpoken = false
+
+    func start() {
+        guard !started else { return }
+        started = true
+        let nc = NotificationCenter.default
+        _ = nc.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { n in
+            let info = n.userInfo ?? [:]
+            let type = (info[AVAudioSessionInterruptionTypeKey] as? UInt).flatMap { AVAudioSession.InterruptionType(rawValue: $0) }
+            let resume = ((info[AVAudioSessionInterruptionOptionKey] as? UInt) ?? 0) & AVAudioSession.InterruptionOptions.shouldResume.rawValue != 0
+            // Avbrottet gällde en app som var i bakgrunden (systemet säger till sent): inget att pausa
+            #if os(iOS)
+            let suspended = (info[AVAudioSessionInterruptionWasSuspendedKey] as? Bool) ?? false
+            #else
+            let suspended = false
+            #endif
+            Task { @MainActor in
+                if type == .began, !suspended { AudioInterruptions.shared.began() }
+                else if type == .ended { AudioInterruptions.shared.ended(resume: resume) }
+            }
+        }
+        _ = nc.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { n in
+            let reason = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt).flatMap { AVAudioSession.RouteChangeReason(rawValue: $0) }
+            guard reason == .oldDeviceUnavailable else { return }
+            Task { @MainActor in AudioInterruptions.shared.unplugged() }
+        }
+    }
+
+    private func began() {
+        resumeMusic = MusicPlayer.shared.playing
+        resumeSpoken = SpokenPlayer.shared.playing
+        if resumeMusic { MusicPlayer.shared.pause() }
+        if resumeSpoken { SpokenPlayer.shared.pause() }
+    }
+
+    private func ended(resume: Bool) {
+        defer { resumeMusic = false; resumeSpoken = false }
+        guard resume else { return }
+        #if os(iOS)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
+        if resumeSpoken { SpokenPlayer.shared.resume() } else if resumeMusic { MusicPlayer.shared.resume() }
+    }
+
+    private func unplugged() {
+        resumeMusic = false
+        resumeSpoken = false
+        if MusicPlayer.shared.playing { MusicPlayer.shared.pause() }
+        if SpokenPlayer.shared.playing { SpokenPlayer.shared.pause() }
     }
 }
 

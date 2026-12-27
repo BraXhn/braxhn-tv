@@ -110,3 +110,77 @@ enum MusicQueueSync {
         return p
     }
 }
+
+/// Upprepning i Nu spelas: av, hela kön eller samma låt. Servern sparar bara av/på för hela kön (repeat i
+/// /api/me/queue), så "samma låt" gäller i appen tills den startas om.
+enum MusicRepeat: Equatable {
+    case off, all, one
+
+    /// Nästa läge när knappen trycks: av → hela kön → samma låt → av (som Apple Musik och Plexamp)
+    var next: MusicRepeat {
+        switch self {
+        case .off: return .all
+        case .all: return .one
+        case .one: return .off
+        }
+    }
+
+    /// Värdet som sparas på servern (repeat: true = hela kön)
+    var server: Bool { self == .all }
+
+    /// Platsen efter att låten på i spelat klart: samma låt med "samma låt", annars som MusicNext.after
+    func afterEnd(_ i: Int, count: Int) -> Int? {
+        if self == .one, i >= 0, i < count { return i }
+        return MusicNext.after(i, count: count, repeating: self == .all)
+    }
+}
+
+/// Kön när man blandar, ordnar om eller lägger till låtar. Allt räknas på platser, så att låten som spelas fortsätter
+/// spela och index pekar på den efteråt.
+enum MusicQueueEdit {
+    /// Blandar kön: låten som spelas hamnar först och resten i slumpad ordning. Ger den nya kön (index blir 0).
+    static func shuffled<T, R: RandomNumberGenerator>(_ q: [T], current i: Int, using rng: inout R) -> [T] {
+        guard q.indices.contains(i) else { return q.shuffled(using: &rng) }
+        var rest = q
+        let cur = rest.remove(at: i)
+        rest.shuffle(using: &rng)
+        return [cur] + rest
+    }
+
+    /// Slutar blanda: den ursprungliga ordningen, och platsen för låten som spelas i den (id). Finns låten inte kvar i
+    /// den ursprungliga kön blir platsen 0.
+    static func unshuffled<T>(original: [T], currentId: Int, id: (T) -> Int) -> (queue: [T], index: Int) {
+        (original, original.firstIndex { id($0) == currentId } ?? 0)
+    }
+
+    /// Flyttar låtarna på platserna from till före platsen to (som List.onMove). Ger den nya kön och var låten som
+    /// spelades (current) ligger nu.
+    static func move<T>(_ q: [T], current: Int, from: [Int], to: Int) -> (queue: [T], current: Int) {
+        let src = Set(from.filter { q.indices.contains($0) })
+        guard !src.isEmpty else { return (q, current) }
+        let tagged = Array(q.enumerated())
+        let moving = tagged.filter { src.contains($0.offset) }
+        var rest = tagged.filter { !src.contains($0.offset) }
+        let dest = max(0, min(rest.count, to - src.filter { $0 < to }.count))
+        rest.insert(contentsOf: moving, at: dest)
+        return (rest.map(\.element), rest.firstIndex { $0.offset == current } ?? current)
+    }
+
+    /// Tar bort låtarna på platserna at. Låten som spelas tas inte bort. Ger den nya kön och platsen för låten som spelas.
+    static func remove<T>(_ q: [T], current: Int, at: [Int]) -> (queue: [T], current: Int) {
+        let drop = Set(at.filter { q.indices.contains($0) && $0 != current })
+        let kept = Array(q.enumerated()).filter { !drop.contains($0.offset) }
+        return (kept.map(\.element), kept.firstIndex { $0.offset == current } ?? 0)
+    }
+
+    /// Spela härnäst: låtarna läggs direkt efter den som spelas (tom kö: de blir kön)
+    static func playNext<T>(_ q: [T], current: Int, items: [T]) -> [T] {
+        guard !q.isEmpty else { return items }
+        var out = q
+        out.insert(contentsOf: items, at: min(q.count, max(0, current + 1)))
+        return out
+    }
+
+    /// Platserna i hela kön för raderna i listan "Nästa" (låtarna efter den som spelas): rad r = plats current + 1 + r
+    static func upcoming(_ rows: [Int], current: Int) -> [Int] { rows.map { current + 1 + $0 } }
+}

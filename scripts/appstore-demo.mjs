@@ -243,6 +243,14 @@ function buildMedia(lang, films, music, show) {
   }
   for (const a of music) for (const t of a.files) link(t, path.join(media, 'Musik', a.artist, a.album, path.basename(t)));
   for (const a of music) if (a.coverFile) link(a.coverFile, path.join(media, 'Musik', a.artist, a.album, 'cover.jpg'));
+  // En ljudbok för granskningsbilderna av Lyssna och bokens spelare (UITests/iOS/VisaMusikIOS.swift): Elephants
+  // Dream-musiken som en bok med ett kapitel per fil
+  const ed = music.find(a => a.album === 'Elephants Dream');
+  if (ed) {
+    const d = path.join(media, 'Ljudbocker', 'Jan Morgenstern', lang === 'sv' ? 'Elefanternas dröm' : 'Dream of the Elephants');
+    for (const t of ed.files) link(t, path.join(d, path.basename(t)));
+    if (ed.coverFile) link(ed.coverFile, path.join(d, 'cover.jpg'));
+  }
   return media;
 }
 
@@ -302,6 +310,7 @@ async function startServer(lang, port, media) {
   await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Filmer' : 'Movies', type: 'movie', path: path.join(media, 'Filmer') });
   if (fs.existsSync(path.join(media, 'Serier'))) await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Serier' : 'TV Shows', type: 'show', path: path.join(media, 'Serier') });
   if (fs.existsSync(path.join(media, 'Musik'))) await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Musik' : 'Music', type: 'music', path: path.join(media, 'Musik') });
+  if (fs.existsSync(path.join(media, 'Ljudbocker'))) await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Ljudböcker' : 'Audiobooks', type: 'audiobook', path: path.join(media, 'Ljudbocker') });
   for (let i = 0; i < 900; i++) {
     await sleep(1000);
     const s = await req('/api/scan');

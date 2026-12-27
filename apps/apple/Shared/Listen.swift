@@ -120,6 +120,8 @@ final class SpokenPlayer: ObservableObject {
             let s = t.seconds
             Task { @MainActor [weak self] in self?.tick(s) }
         }
+        // Samtal och hörlurar som dras ur pausar (Listening.swift)
+        AudioInterruptions.shared.start()
     }
 
     /// Hoppintervallen på låsskärmen följer lyssningsinställningarna
@@ -135,22 +137,19 @@ final class SpokenPlayer: ObservableObject {
         refreshSkipIntervals()
         cc.skipBackwardCommand.removeTarget(nil)
         cc.skipForwardCommand.removeTarget(nil)
-        cc.changePlaybackPositionCommand.removeTarget(nil)
         cc.skipBackwardCommand.addTarget { [weak self] _ in Task { @MainActor in self?.skip(-Double(ListenSettings.shared.skipBack)) }; return .success }
         cc.skipForwardCommand.addTarget { [weak self] _ in Task { @MainActor in self?.skip(Double(ListenSettings.shared.skipForward)) }; return .success }
-        cc.changePlaybackPositionCommand.addTarget { [weak self] e in
-            if let e = e as? MPChangePlaybackPositionCommandEvent { let t = e.positionTime; Task { @MainActor in self?.seek(t) } }
-            return .success
-        }
+        // Spolningen på låsskärmen registrerar musikspelaren (den går till det som spelas, även boken)
+        _ = MusicPlayer.shared
         Self.setSkipCommands(true)
     }
 
-    /// Hopp ±15/30 s visas bara på låsskärmen när tal spelas (annars syns inte musikens nästa/föregående)
+    /// Hopp ±15/30 s visas bara på låsskärmen när tal spelas (annars syns inte musikens nästa/föregående).
+    /// Spolningen gäller både musik och tal och är alltid på.
     static func setSkipCommands(_ on: Bool) {
         let cc = MPRemoteCommandCenter.shared()
         cc.skipBackwardCommand.isEnabled = on
         cc.skipForwardCommand.isEnabled = on
-        cc.changePlaybackPositionCommand.isEnabled = on
     }
 
     func play(book id: Int, model: AppModel, from start: Double? = nil) async {
@@ -368,8 +367,15 @@ final class SpokenPlayer: ObservableObject {
     /// Sovtimern: tona ner (0…1)
     func setFade(_ f: Float) { player.volume = f }
 
+    /// Kapitlen som delar i Nu spelas (NowPlayingCore)
+    var parts: [NowPlayingCore.Part] { (track?.chapters ?? []).map { NowPlayingCore.Part(start: $0.start, end: $0.end) } }
+
+    /// Föregående kapitel (eller början av kapitlet), nästa kapitel
+    func previousChapter() { if let t = NowPlayingCore.previousPart(parts, pos: livePosition) { seek(t + 0.01) } }
+    func nextChapter() { if let t = NowPlayingCore.nextPart(parts, pos: livePosition) { seek(t + 0.01) } }
+
     /// Aktuell position direkt från spelaren (position uppdateras bara en gång per sekund)
-    private var livePosition: Double {
+    var livePosition: Double {
         guard let tr = track, tr.files.indices.contains(fileIndex) else { return position }
         let s = player.currentTime().seconds
         return s.isFinite ? tr.files[fileIndex].offset + s : position
@@ -514,21 +520,28 @@ func speedLabel(_ s: Float) -> String {
     return t.replacingOccurrences(of: ".", with: appLocale.decimalSeparator ?? ",") + "×"
 }
 
+/// Adressen till en bild för tal (bokomslag, poddbild) med bildtoken
+@MainActor
+func artURL(_ model: AppModel, path: String?, w: Int = 400) -> URL? {
+    guard let p = path, let t = model.imageToken else { return nil }
+    return model.url(p, [URLQueryItem(name: "t", value: t), URLQueryItem(name: "w", value: String(w))])
+}
+
 @MainActor
 func artView(_ model: AppModel, path: String?, size: CGFloat, symbol: String) -> some View {
-    let url: URL? = {
-        guard let p = path, let t = model.imageToken else { return nil }
-        return model.url(p, [URLQueryItem(name: "t", value: t)])
-    }()
-    let empty = ZStack { LinearGradient(colors: [.orange.opacity(0.45), .black], startPoint: .topLeading, endPoint: .bottomTrailing); Image(systemName: symbol).font(.title) }
-    return AsyncImage(url: url) { ph in
-        if let img = ph.image { img.resizable().scaledToFill() }
-        // Bilden gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
-        else if ph.error != nil { empty.onAppear { model.imageFailed(url) } }
-        else { empty }
-    }
-    .frame(width: size, height: size)
-    .clipShape(RoundedRectangle(cornerRadius: 8))
+    // Bilden gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
+    ArtImage(url: artURL(model, path: path, w: size > 200 ? 600 : 300), symbol: symbol) { model.imageFailed($0) }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size < 60 ? 6 : 8, style: .continuous))
+}
+
+/// Bild för tal i en fyrkant som fyller bredden den får (rutnät, bokens sida, Nu spelas)
+@MainActor
+func artSquare(_ model: AppModel, path: String?, file: URL? = nil, symbol: String, w: Int = 600, corner: CGFloat = 8) -> some View {
+    Color.clear
+        .aspectRatio(1, contentMode: .fit)
+        .overlay(ArtImage(url: file ?? artURL(model, path: path, w: w), symbol: symbol) { model.imageFailed($0) })
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
 }
 
 struct ListenView: View {
@@ -543,37 +556,36 @@ struct ListenView: View {
     @State private var books: BookList?
     @State private var pods: PodcastList?
     @State private var error: String?
-
-    private var size: CGFloat {
-        #if os(tvOS)
-        return 240
-        #else
-        return 140
-        #endif
-    }
+    @State private var loaded = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 26) {
                 // Poddar finns inte för barnprofiler (servern ger en tom lista) – då visas bara ljudböckerna
                 if !isKid {
                     Picker("", selection: $tab) {
                         Text("Ljudböcker").tag(0)
                         Text("Poddar").tag(1)
                     }
-                    .pickerStyle(.segmented).padding(.horizontal)
+                    .pickerStyle(.segmented).padding(.horizontal, MusicMetrics.pad)
                 }
-                if let e = error { Text(e).foregroundStyle(.secondary).padding(.horizontal) }
+                if let e = error {
+                    VStack(spacing: 12) {
+                        Text(e).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button("Försök igen") { Task { await load() } }
+                    }.frame(maxWidth: .infinity).padding(.horizontal, MusicMetrics.pad)
+                }
+                if !loaded && error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 40) }
                 #if os(iOS)
                 downloadedSection
                 #endif
                 if tab == 0 || isKid { booksSection } else { podsSection }
             }
-            .padding(.vertical)
+            .padding(.vertical, 12)
         }
         .navigationTitle("Lyssna")
-        .navigationDestination(for: Book.self) { BookView(bookId: $0.id) }
-        .navigationDestination(for: Podcast.self) { PodcastView(podcastId: $0.id) }
+        .navigationDestination(for: Book.self) { BookView(bookId: $0.id).miniPlayerInset() }
+        .navigationDestination(for: Podcast.self) { PodcastView(podcastId: $0.id).miniPlayerInset() }
         .task { await load() }
         .refreshable { await load() }
         .onChange(of: listenGen.generation) { _ in Task { await load() } }
@@ -587,63 +599,99 @@ struct ListenView: View {
                 Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(.orange).font(.callout)
                 Spacer()
                 Button { dl.lastError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel(Text("Stäng"))
-            }.padding(.horizontal)
+            }.padding(.horizontal, MusicMetrics.pad)
         }
         if !dl.spoken.isEmpty {
-            Text("Nedladdat").font(.title3.bold()).padding(.horizontal)
-            VStack(spacing: 10) { ForEach(dl.spoken, id: \.key) { AudioDownloadRow(record: $0) } }.padding(.horizontal)
+            VStack(alignment: .leading, spacing: 10) {
+                MusicHeader(L("Nedladdat"))
+                VStack(spacing: 10) { ForEach(dl.spoken, id: \.key) { AudioDownloadRow(record: $0) } }.padding(.horizontal, MusicMetrics.pad)
+            }
         }
     }
     #endif
 
     @ViewBuilder private var booksSection: some View {
-        if bookLib == nil { Text("Inget ljudboksbibliotek ännu – lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal) }
+        if loaded && bookLib == nil { Text("Inget ljudboksbibliotek ännu – lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal, MusicMetrics.pad) }
         if let b = books {
             if !b.continue.isEmpty {
-                Text("Fortsätt lyssna").font(.title3.bold()).padding(.horizontal)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 16) { ForEach(b.continue) { bookLink($0, inShelf: true) } }.padding(.horizontal)
+                VStack(alignment: .leading, spacing: 12) {
+                    MusicHeader(L("Fortsätt lyssna"))
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        LazyHStack(alignment: .top, spacing: 16) { ForEach(b.continue) { bookLink($0, inShelf: true, width: MusicMetrics.card * 1.2) } }
+                            .padding(.horizontal, MusicMetrics.pad)
+                            #if os(tvOS)
+                            .padding(.vertical, 30)
+                            #endif
+                    }
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: 16)], spacing: 20) {
-                ForEach(b.books) { bookLink($0) }
-            }.padding(.horizontal)
+            if !b.books.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    MusicHeader(L("Alla böcker"))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: MusicMetrics.gridMin), spacing: 16, alignment: .top)], spacing: 22) {
+                        ForEach(b.books) { bookLink($0) }
+                    }.padding(.horizontal, MusicMetrics.pad)
+                }
+            }
         }
     }
 
     @ViewBuilder private var podsSection: some View {
         if let p = pods {
-            if p.podcasts.isEmpty { Text("Inga poddar ännu – lägg till under Poddar i webben.").foregroundStyle(.secondary).padding(.horizontal) }
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 16) {
-                    ForEach(p.podcasts) { pod in
-                        NavigationLink(value: pod) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                artView(model, path: pod.image ? "/api/podcasts/\(pod.id)/image" : nil, size: size, symbol: "mic")
-                                Text(pod.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text((pod.unplayed ?? 0) > 0 ? String(format: L("%d nya"), pod.unplayed ?? 0) : (pod.author ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }.frame(width: size)
-                        }
-                        .cardButton()
-                    }
-                }.padding(.horizontal)
-            }
+            if p.podcasts.isEmpty { Text("Inga poddar ännu – lägg till under Poddar i webben.").foregroundStyle(.secondary).padding(.horizontal, MusicMetrics.pad) }
             if !p.latest.isEmpty {
-                Text("Senaste avsnitten").font(.title3.bold()).padding(.horizontal)
-                VStack(spacing: 0) { ForEach(p.latest) { EpisodeRow(episode: $0) } }.padding(.horizontal)
+                VStack(alignment: .leading, spacing: 4) {
+                    MusicHeader(L("Senaste avsnitten"))
+                    VStack(spacing: 0) {
+                        ForEach(p.latest.prefix(8)) { EpisodeRow(episode: $0, showArt: true); Divider() }
+                    }.padding(.horizontal, MusicMetrics.pad)
+                }
+            }
+            if !p.podcasts.isEmpty {
+                VStack(alignment: .leading, spacing: 12) {
+                    MusicHeader(L("Poddar"))
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: MusicMetrics.gridMin), spacing: 16, alignment: .top)], spacing: 22) {
+                        ForEach(p.podcasts) { pod in
+                            NavigationLink(value: pod) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    artSquare(model, path: pod.image ? "/api/podcasts/\(pod.id)/image" : nil, symbol: "mic", w: 400)
+                                        .overlay(alignment: .topTrailing) {
+                                            if let n = pod.unplayed, n > 0 {
+                                                Text("\(n)").font(.caption.bold()).foregroundStyle(.white)
+                                                    .padding(.horizontal, 7).padding(.vertical, 3)
+                                                    .background(accent, in: Capsule()).padding(6)
+                                                    .accessibilityLabel(Text(String(format: L("%d nya"), n)))
+                                            }
+                                        }
+                                    Text(pod.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
+                                    Text(pod.author ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .cardButton()
+                        }
+                    }.padding(.horizontal, MusicMetrics.pad)
+                }
             }
         }
     }
 
     /// Bokens kort; håll inne för Markera som färdig, Markera som ej påbörjad och (i Fortsätt lyssna) Ta bort
-    private func bookLink(_ b: Book, inShelf: Bool = false) -> some View {
+    private func bookLink(_ b: Book, inShelf: Bool = false, width: CGFloat? = nil) -> some View {
         NavigationLink(value: b) {
-            VStack(alignment: .leading, spacing: 4) {
-                artView(model, path: b.cover ? "/api/audiobooks/cover/\(b.id)" : nil, size: size, symbol: "book")
-                if let d = b.duration, d > 0, b.position > 0 { ProgressView(value: min(1, b.position / d)).tint(accent) }
+            VStack(alignment: .leading, spacing: 6) {
+                artSquare(model, path: b.cover ? "/api/audiobooks/cover/\(b.id)" : nil, symbol: "book", w: 400)
+                    .overlay(alignment: .bottom) {
+                        if let d = b.duration, d > 0, b.position > 0, !b.finished {
+                            ProgressView(value: min(1, b.position / d)).tint(accent).padding(.horizontal, 8).padding(.bottom, 6)
+                        }
+                    }
+                    .shadow(color: .black.opacity(0.25), radius: 6, y: 3)
                 Text(b.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(b.author ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }.frame(width: size)
+                Text(b.finished ? L("Lyssnad") : (b.author ?? "")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(width: width)
+            .frame(maxWidth: width == nil ? .infinity : nil, alignment: .leading)
         }
         .cardButton()
         .contextMenu { ListenMenuItems(model: model, kind: .book, id: b.id, position: b.position, done: b.finished, inShelf: inShelf) }
@@ -661,6 +709,7 @@ struct ListenView: View {
         } catch {
             if !isCancellation(error) { self.error = error.localizedDescription }
         }
+        loaded = true
         // Poddarna för sig: ett fel där (t.ex. 404 för en barnprofil på en äldre server) ska inte dölja ljudböckerna
         guard !isKid else { pods = nil; return }
         pods = try? await model.get("/api/podcasts")
@@ -669,19 +718,26 @@ struct ListenView: View {
 
 struct EpisodeRow: View {
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var sp = SpokenPlayer.shared
     #if os(iOS)
     @ObservedObject private var dl = AudioDownloads.shared
     #endif
     let episode: Episode
+    var showArt = false
     var body: some View {
+        let on = sp.track?.kind == .podcast && sp.track?.id == episode.id
         Button { Task { await SpokenPlayer.shared.play(episode: episode, model: model) } } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(episode.title).font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(episode.played ? .secondary : .primary)
-                    Text([episode.podcastTitle, episode.duration.map { formatTime($0) }, episode.played ? L("Lyssnad") : nil].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                if showArt { artView(model, path: "/api/podcasts/\(episode.podcast)/image", size: 52, symbol: "mic") }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(episode.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                        .foregroundStyle(on ? accent : episode.played ? .secondary : .primary)
+                    Text(meta).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if let d = episode.duration, d > 0, episode.position > 0, !episode.played {
+                        ProgressView(value: min(1, episode.position / d)).tint(accent).frame(maxWidth: 160)
+                    }
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 #if os(iOS)
                 if dl.isDownloaded(ProgressQueue.pod, episode.id) {
                     Image(systemName: "arrow.down.circle.fill").foregroundStyle(.secondary).accessibilityLabel(Text("Nedladdad"))
@@ -689,9 +745,10 @@ struct EpisodeRow: View {
                     ProgressView(value: p).frame(width: 40)
                 }
                 #endif
-                Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(accent)
+                Image(systemName: on && sp.playing ? "speaker.wave.2.circle.fill" : "play.circle.fill").font(.title).foregroundStyle(accent)
             }
-            .padding(.vertical, 8)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
             #if os(tvOS)
             .padding(.horizontal, 16)
             #endif
@@ -712,6 +769,17 @@ struct EpisodeRow: View {
         }
     }
 
+    /// "Poddens namn · 12 maj · 45 min · Lyssnad" (kvar: "12 min kvar")
+    private var meta: String {
+        let date = episode.published.map { Date(timeIntervalSince1970: $0 > 1e12 ? $0 / 1000 : $0).formatted(.dateTime.day().month(.abbreviated)) }
+        let left: String? = {
+            guard let d = episode.duration, d > 0 else { return nil }
+            if episode.position > 30, !episode.played { return String(format: L("%@ kvar"), formatDuration(d - episode.position)) }
+            return formatDuration(d)
+        }()
+        return [showArt ? episode.podcastTitle : nil, date, left, episode.played ? L("Lyssnad") : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     #if os(iOS)
     @ViewBuilder private var downloadMenu: some View {
         let key = AudioKey.of(ProgressQueue.pod, episode.id)
@@ -730,58 +798,185 @@ struct BookView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var sp = SpokenPlayer.shared
     @ObservedObject private var listenGen = ListenActions.shared
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var hsize
+    #endif
     let bookId: Int
     @State private var book: Book?
+    @State private var failed = false
+    @State private var more = false
+
+    private var wide: Bool {
+        #if os(iOS)
+        return hsize == .regular
+        #else
+        return true
+        #endif
+    }
 
     var body: some View {
-        List {
-            if let b = book {
-                HStack(alignment: .top, spacing: 16) {
-                    artView(model, path: b.cover ? "/api/audiobooks/cover/\(b.id)" : nil, size: 140, symbol: "book")
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(b.title).font(.title2.bold())
-                        Text(b.author ?? "").foregroundStyle(.secondary)
-                        if let n = b.narrator { Text("Uppläsare: \(n)").font(.caption).foregroundStyle(.secondary) }
-                        if let d = b.duration { Text(b.position > 30 ? String(format: L("%@ kvar"), formatTime(d - b.position)) : formatTime(d)).font(.caption).foregroundStyle(.secondary) }
-                        Button { Task { await sp.play(book: b.id, model: model) } } label: {
-                            Label(b.position > 30 ? "Fortsätt" : "Lyssna", systemImage: "play.fill")
-                        }.buttonStyle(.borderedProminent)
-                        #if os(iOS)
-                        // Konton utan rätt att ladda ner får 403 – visa inte knappen alls (som filmerna)
-                        if model.user?.canDownload != false { AudioDownloadButton(kind: ProgressQueue.book, id: b.id, episode: nil) }
-                        #endif
-                    }
-                }
-                if let d = b.description, !d.isEmpty { Text(d).font(.callout).foregroundStyle(.secondary) }
-                // Samma val som i Fortsätt lyssna (ListenMenu.swift); boken laddas om efteråt och Ångra visas ovanför flikarna
-                Section {
-                    ForEach(ListenMenuCore.choices(position: b.position, done: b.finished, inShelf: false), id: \.self) { c in
-                        Button(role: c == .remove ? ButtonRole.destructive : nil) {
-                            Task { await ListenActions.shared.run(c, kind: .book, id: b.id, model: model) }
-                        } label: {
-                            Label(ListenActions.title(c), systemImage: ListenActions.symbol(c))
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 22) {
+                if let b = book {
+                    header(b)
+                    if let d = b.description, !d.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(more ? nil : 4)
+                            Button(more ? L("Visa mindre") : L("Visa mer")) { withAnimation { more.toggle() } }
+                                .font(.callout.weight(.semibold))
+                                #if os(iOS)
+                                .buttonStyle(.borderless)
+                                #endif
                         }
+                        .padding(.horizontal, MusicMetrics.pad)
                     }
-                }
-                Section("Kapitel") {
-                    ForEach(b.chapters ?? []) { c in
-                        Button {
-                            if sp.track?.kind == .book && sp.track?.id == b.id { sp.seek(c.start + 0.01) }
-                            else { Task { await sp.play(book: b.id, model: model, from: c.start + 0.01) } }
-                        } label: {
-                            HStack { Text(c.title).foregroundStyle(sp.chapter == c && sp.track?.id == b.id ? accent : .primary); Spacer(); Text(formatTime(c.end - c.start)).foregroundStyle(.secondary).font(.caption) }
-                        }
-                    }
+                    chapters(b)
+                } else if failed {
+                    VStack(spacing: 12) {
+                        Text("Kunde inte hämta boken. Kontrollera nätet och försök igen.").foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        Button("Försök igen") { Task { await load() } }
+                    }.frame(maxWidth: .infinity).padding()
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 }
             }
+            .padding(.bottom, 30)
         }
         .navigationTitle(book?.title ?? "")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .task { await load() }
         .onChange(of: listenGen.generation) { _ in Task { await load() } }
     }
 
+    private var playingThis: Bool { sp.track?.kind == .book && sp.track?.id == bookId }
+
+    @ViewBuilder private func header(_ b: Book) -> some View {
+        let cover = artSquare(model, path: b.cover ? "/api/audiobooks/cover/\(b.id)" : nil, symbol: "book", w: 900, corner: 12)
+            .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+        if wide {
+            HStack(alignment: .bottom, spacing: 28) {
+                cover.frame(width: 300)
+                VStack(alignment: .leading, spacing: 14) { info(b, center: false); actions(b) }
+            }
+            .padding(.horizontal, MusicMetrics.pad).padding(.top, 16)
+        } else {
+            VStack(spacing: 16) {
+                cover.frame(maxWidth: 280).padding(.horizontal, 36)
+                info(b, center: true)
+                actions(b)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, MusicMetrics.pad).padding(.top, 8)
+        }
+    }
+
+    private func info(_ b: Book, center: Bool) -> some View {
+        let align: TextAlignment = center ? .center : .leading
+        return VStack(alignment: center ? .center : .leading, spacing: 4) {
+            Text(b.title).font(.title2.bold()).multilineTextAlignment(align).lineLimit(3)
+            if let a = b.author, !a.isEmpty { Text(a).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(align) }
+            if let n = b.narrator, !n.isEmpty { Text("Uppläsare: \(n)").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(align) }
+            if let d = b.duration, d > 0 {
+                if b.position > 30 && !b.finished {
+                    VStack(spacing: 4) {
+                        ProgressView(value: min(1, b.position / d)).tint(accent).frame(maxWidth: 260)
+                        Text(String(format: L("%@ kvar"), formatDuration(d - b.position))).font(.footnote).foregroundStyle(.secondary)
+                    }.padding(.top, 6)
+                } else {
+                    Text([formatDuration(d), b.finished ? L("Lyssnad") : nil].compactMap { $0 }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(.secondary).padding(.top, 2)
+                }
+            }
+        }
+    }
+
+    /// Lyssna/Fortsätt som stor knapp, nedladdning och menyn (Markera som lyssnad …) som ikoner bredvid
+    private func actions(_ b: Book) -> some View {
+        HStack(spacing: 12) {
+            Button { Task { await sp.play(book: b.id, model: model) } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "play.fill")
+                    Text(b.position > 30 && !b.finished ? L("Fortsätt") : L("Lyssna")).lineLimit(1).fixedSize()
+                }
+                .font(.body.weight(.semibold))
+                .frame(maxWidth: .infinity, minHeight: 30)
+            }
+            .dsPrimaryButton()
+            .accessibilityIdentifier("bok-lyssna")
+            #if os(iOS)
+            // Konton utan rätt att ladda ner får 403 – visa inte knappen alls (som filmerna)
+            if model.user?.canDownload != false { AudioDownloadButton(kind: ProgressQueue.book, id: b.id, episode: nil) }
+            #endif
+            menu(b)
+        }
+        .frame(maxWidth: 460)
+    }
+
+    /// Samma val som i Fortsätt lyssna (ListenMenu.swift); boken laddas om efteråt och Ångra visas ovanför flikarna
+    @ViewBuilder private func menu(_ b: Book) -> some View {
+        let choices = ListenMenuCore.choices(position: b.position, done: b.finished, inShelf: false)
+        #if os(iOS)
+        Menu {
+            ForEach(choices, id: \.self) { c in
+                Button(role: c == .remove ? ButtonRole.destructive : nil) {
+                    Task { await ListenActions.shared.run(c, kind: .book, id: b.id, model: model) }
+                } label: {
+                    Label(ListenActions.title(c), systemImage: ListenActions.symbol(c))
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(.title2).foregroundStyle(accent).frame(minWidth: 44, minHeight: 44)
+        }
+        .accessibilityLabel(Text("Fler val"))
+        #else
+        ForEach(choices, id: \.self) { c in
+            Button { Task { await ListenActions.shared.run(c, kind: .book, id: b.id, model: model) } } label: {
+                Image(systemName: ListenActions.symbol(c))
+            }
+            .accessibilityLabel(Text(ListenActions.title(c)))
+        }
+        #endif
+    }
+
+    @ViewBuilder private func chapters(_ b: Book) -> some View {
+        let list = b.chapters ?? []
+        if list.count > 1 {
+            VStack(alignment: .leading, spacing: 0) {
+                MusicHeader(L("Kapitel"))
+                    .padding(.bottom, 6)
+                ForEach(Array(list.enumerated()), id: \.element.id) { i, c in
+                    let on = playingThis && sp.chapter == c
+                    Button {
+                        if playingThis { sp.seek(c.start + 0.01) }
+                        else { Task { await sp.play(book: b.id, model: model, from: c.start + 0.01) } }
+                    } label: {
+                        HStack(spacing: 14) {
+                            ZStack {
+                                if on { Image(systemName: sp.playing ? "speaker.wave.2.fill" : "speaker.fill").font(.footnote).foregroundStyle(accent) }
+                                else { Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit() }
+                            }.frame(minWidth: 28)
+                            Text(c.title).foregroundStyle(on ? accent : .primary).lineLimit(2)
+                            Spacer(minLength: 8)
+                            Text(formatTime(c.end - c.start)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                        .padding(.vertical, 10)
+                        .padding(.horizontal, MusicMetrics.pad)
+                        .contentShape(Rectangle())
+                    }
+                    .listRowButton()
+                    if i < list.count - 1 { Divider().padding(.leading, MusicMetrics.pad + 42) }
+                }
+            }
+        }
+    }
+
     private func load() async {
-        if let b: Book = try? await model.get("/api/audiobooks/book/\(bookId)") { book = b }
+        failed = false
+        await model.refreshImageToken()
+        do { book = try await model.get("/api/audiobooks/book/\(bookId)") }
+        catch { if !isCancellation(error) && book == nil { failed = true } }
     }
 }
 
@@ -790,61 +985,337 @@ struct PodcastView: View {
     @ObservedObject private var listenGen = ListenActions.shared
     let podcastId: Int
     @State private var pod: Podcast?
+    @State private var more = false
     var body: some View {
-        List {
-            if let p = pod {
-                HStack(alignment: .top, spacing: 16) {
-                    artView(model, path: p.image ? "/api/podcasts/\(p.id)/image" : nil, size: 120, symbol: "mic")
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(p.title ?? "").font(.title3.bold())
-                        Text(p.author ?? "").foregroundStyle(.secondary)
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                if let p = pod {
+                    VStack(spacing: 12) {
+                        artSquare(model, path: p.image ? "/api/podcasts/\(p.id)/image" : nil, symbol: "mic", w: 600, corner: 12)
+                            .frame(maxWidth: 220)
+                            .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
+                        Text(p.title ?? "").font(.title2.bold()).multilineTextAlignment(.center)
+                        if let a = p.author, !a.isEmpty { Text(a).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                        if let d = p.description, !d.isEmpty {
+                            Text(d).font(.callout).foregroundStyle(.secondary).lineLimit(more ? nil : 3).multilineTextAlignment(.center)
+                                .onTapGesture { withAnimation { more.toggle() } }
+                        }
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, MusicMetrics.pad).padding(.top, 8)
+                    VStack(spacing: 0) {
+                        ForEach((p.episodes ?? []).map { Episode(id: $0.id, podcast: $0.podcast, podcastTitle: p.title, title: $0.title, description: $0.description,
+                                                                 published: $0.published, duration: $0.duration, position: $0.position, played: $0.played) }) { EpisodeRow(episode: $0); Divider() }
+                    }
+                    .padding(.horizontal, MusicMetrics.pad)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
                 }
-                ForEach((p.episodes ?? []).map { Episode(id: $0.id, podcast: $0.podcast, podcastTitle: p.title, title: $0.title, description: $0.description,
-                                                         published: $0.published, duration: $0.duration, position: $0.position, played: $0.played) }) { EpisodeRow(episode: $0) }
             }
+            .padding(.bottom, 30)
         }
         .navigationTitle(pod?.title ?? "")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .task { await load() }
         // Avsnittets meny (Markera som färdig …) eller Ångra: raderna visar det nya läget
         .onChange(of: listenGen.generation) { _ in Task { await load() } }
     }
 
     private func load() async {
+        await model.refreshImageToken()
         if let p: Podcast = try? await model.get("/api/podcasts/\(podcastId)") { pod = p }
     }
 }
 
-/// Minispelare för tal (visas ovanför flikarna, under musikens minispelare)
+/// Minispelare för tal (visas ovanför flikarna, under musikens minispelare): bild, titel, kapitel, hoppa bakåt och
+/// Spela/Paus. Tryck (eller dra uppåt): Nu spelas i helskärm. Håll inne: Stäng spelaren.
 struct SpokenMiniPlayer: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var sp = SpokenPlayer.shared
     @ObservedObject private var ls = ListenSettings.shared
+    @State private var full = false
     var body: some View {
         if let t = sp.track {
-            HStack(spacing: 12) {
-                artView(model, path: t.artPath, size: 44, symbol: t.kind == .book ? "book" : "mic")
-                VStack(alignment: .leading) {
-                    Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(sp.chapter?.title ?? t.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 10) {
+                Button { full = true } label: {
+                    HStack(spacing: 12) {
+                        ArtImage(url: t.artFile ?? artURL(model, path: t.artPath, w: 300), symbol: t.kind == .book ? "book" : "mic") { model.imageFailed($0) }
+                            .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(sp.chapter?.title ?? t.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
                 }
-                Spacer()
-                Button { sp.skip(-Double(ls.skipBack)) } label: { Image(systemName: "gobackward.\(ls.skipBack)") }
-                Button { sp.toggle() } label: { Image(systemName: sp.playing ? "pause.fill" : "play.fill").font(.title2) }
+                .accessibilityHint(Text("Öppnar Nu spelas"))
+                .accessibilityIdentifier("minispelare-tal")
+                Button { sp.skip(-Double(ls.skipBack)) } label: { Image(systemName: "gobackward.\(ls.skipBack)").font(.title3).frame(width: 40, height: 44) }
+                    .accessibilityLabel(Text(String(format: L("Bakåt %d sekunder"), ls.skipBack)))
+                Button { sp.toggle() } label: { Image(systemName: sp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44) }
+                    .accessibilityLabel(Text(sp.playing ? L("Pausa") : L("Spela")))
+                #if os(tvOS)
                 Button { sp.skip(Double(ls.skipForward)) } label: { Image(systemName: "goforward.\(ls.skipForward)") }
-                // Hastighet: tryck för att stega 1× → 1,25× → 1,5× → 1,75× → 2× → 0,75×
-                Button {
-                    let steps: [Float] = [0.75, 1, 1.25, 1.5, 1.75, 2]
-                    let i = steps.firstIndex { $0 >= sp.speed - 0.01 } ?? 0
-                    sp.speed = steps[(i + 1) % steps.count]
-                } label: { Text(speedLabel(sp.speed)).font(.caption.bold()).frame(minWidth: 40) }
                 Button { SleepTimer.shared.cycle() } label: { SleepLabel() }
-                Button { sp.stop() } label: { Image(systemName: "xmark") }
+                Button { sp.stop() } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Stäng spelaren"))
+                #endif
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 6)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
             .padding(.horizontal, 10)
+            #if os(iOS)
+            .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.height < -30 { full = true } })
+            #endif
+            .contextMenu {
+                Button(role: .destructive) { sp.stop() } label: { Label("Stäng spelaren", systemImage: "xmark") }
+            }
+            .fullScreenCover(isPresented: $full) { SpokenNowPlayingView().environmentObject(model) }
+        }
+    }
+}
+
+/// Nu spelas för ljudböcker och poddar: stor bild, kapitlet, spolning i kapitlet, hopp bakåt/framåt, föregående och
+/// nästa kapitel, hastighet, sovtimer (slut på kapitlet) och kapitellistan.
+struct SpokenNowPlayingView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var sp = SpokenPlayer.shared
+    @ObservedObject private var ls = ListenSettings.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var tint = Color(white: 0.22)
+    @State private var scrub: Double?
+    @State private var chaptersOpen = false
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [tint, tint.opacity(0.55), .black], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.6), value: tint)
+            if let t = sp.track {
+                GeometryReader { g in
+                    if g.size.width > g.size.height * 1.1 {
+                        HStack(spacing: 36) {
+                            art(t).frame(width: min(g.size.height - 40, g.size.width * 0.42))
+                            VStack(spacing: 18) { topBar(t); Spacer(minLength: 0); details(t) }
+                        }
+                        .padding(.horizontal, 28).padding(.vertical, 12)
+                    } else {
+                        VStack(spacing: 0) {
+                            topBar(t)
+                            Spacer(minLength: 12)
+                            art(t).frame(width: min(g.size.width - 64, g.size.height * 0.42))
+                            Spacer(minLength: 12)
+                            details(t)
+                        }
+                        .padding(.horizontal, 24).padding(.bottom, 8)
+                    }
+                }
+            } else {
+                VStack(spacing: 16) {
+                    Text("Inget spelas just nu.").foregroundStyle(.secondary)
+                    Button("Stäng") { dismiss() }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .task(id: sp.track?.id) {
+            guard let t = sp.track else { return }
+            if let c = await tintColor(t.artFile ?? artURL(model, path: t.artPath, w: 600)) { tint = c }
+        }
+        .sheet(isPresented: $chaptersOpen) { ChapterListView().environmentObject(model) }
+    }
+
+    private func topBar(_ t: SpokenPlayer.Track) -> some View {
+        HStack {
+            Button { dismiss() } label: { Image(systemName: "chevron.down").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
+                .accessibilityLabel(Text("Stäng"))
+                .accessibilityIdentifier("nu-spelas-stang")
+            Spacer()
+            Text(t.kind == .book ? L("Ljudbok") : L("Podd")).font(.footnote.weight(.semibold)).opacity(0.8)
+            Spacer()
+            #if os(iOS)
+            Menu {
+                Button { markDone(t) } label: { Label("Markera som lyssnad", systemImage: "checkmark.circle") }
+                Button(role: .destructive) { sp.stop(); dismiss() } label: { Label("Stäng spelaren", systemImage: "xmark") }
+            } label: {
+                Image(systemName: "ellipsis").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Text("Fler val"))
+            .accessibilityIdentifier("nu-spelas-meny")
+            #else
+            Button { markDone(t) } label: { Image(systemName: "checkmark.circle") }.accessibilityLabel(Text("Markera som lyssnad"))
+            #endif
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func art(_ t: SpokenPlayer.Track) -> some View {
+        artSquare(model, path: t.artPath, file: t.artFile, symbol: t.kind == .book ? "book" : "mic", w: 1200, corner: 14)
+            .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+            .scaleEffect(sp.playing ? 1 : 0.88)
+            .animation(.spring(response: 0.45, dampingFraction: 0.75), value: sp.playing)
+            .accessibilityHidden(true)
+    }
+
+    private func details(_ t: SpokenPlayer.Track) -> some View {
+        VStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(t.title).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.8)
+                Text(t.subtitle).font(.title3).opacity(0.7).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            scrubber(t)
+            controls
+            bottomRow(t)
+        }
+        .frame(maxWidth: 560)
+    }
+
+    private func scrubber(_ t: SpokenPlayer.Track) -> some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+            let pos = sp.livePosition
+            let sec = NowPlayingCore.section(sp.parts, pos: pos, duration: t.duration)
+            let len = max(1, sec.end - sec.start)
+            let local = scrub ?? (pos - sec.start)
+            VStack(spacing: 4) {
+                if let i = sec.index, let c = sp.chapter {
+                    Text(String(format: L("Kapitel %d av %d"), i + 1, sp.parts.count) + " · " + c.title)
+                        .font(.footnote.weight(.semibold)).opacity(0.8).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                #if os(iOS)
+                Slider(value: Binding(get: { min(max(0, local), len) }, set: { scrub = $0 }), in: 0...len, onEditingChanged: { editing in
+                    if !editing, let s = scrub { sp.seek(NowPlayingCore.seekTarget(sec.start + s, duration: t.duration)); scrub = nil }
+                })
+                .tint(.white)
+                .accessibilityLabel(Text("Spola"))
+                #else
+                ProgressView(value: NowPlayingCore.fraction(local, duration: len)).tint(.white)
+                #endif
+                HStack {
+                    Text(NowPlayingCore.elapsed(local))
+                    Spacer()
+                    Text(String(format: L("%@ kvar"), formatDuration(NowPlayingCore.timeLeft(duration: t.duration, pos: pos, speed: sp.speed))))
+                    Spacer()
+                    Text(NowPlayingCore.remaining(local, duration: len))
+                }
+                .font(.caption.monospacedDigit()).opacity(0.7)
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack {
+            if sp.parts.count > 1 {
+                Button { sp.previousChapter() } label: { Image(systemName: "backward.end.fill").font(.title3).frame(width: 44, height: 44) }
+                    .accessibilityLabel(Text("Föregående kapitel"))
+                Spacer()
+            }
+            Button { sp.skip(-Double(ls.skipBack)) } label: { Image(systemName: "gobackward.\(ls.skipBack)").font(.system(size: 32)).frame(width: 60, height: 60) }
+                .accessibilityLabel(Text(String(format: L("Bakåt %d sekunder"), ls.skipBack)))
+            Spacer()
+            Button { sp.toggle() } label: {
+                Image(systemName: sp.playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 72)).frame(width: 84, height: 84)
+            }
+            .accessibilityLabel(Text(sp.playing ? L("Pausa") : L("Spela")))
+            Spacer()
+            Button { sp.skip(Double(ls.skipForward)) } label: { Image(systemName: "goforward.\(ls.skipForward)").font(.system(size: 32)).frame(width: 60, height: 60) }
+                .accessibilityLabel(Text(String(format: L("Framåt %d sekunder"), ls.skipForward)))
+            if sp.parts.count > 1 {
+                Spacer()
+                Button { sp.nextChapter() } label: { Image(systemName: "forward.end.fill").font(.title3).frame(width: 44, height: 44) }
+                    .accessibilityLabel(Text("Nästa kapitel"))
+            }
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func bottomRow(_ t: SpokenPlayer.Track) -> some View {
+        HStack {
+            speedControl
+            Spacer()
+            #if os(iOS)
+            MusicAirPlayButton().frame(width: 44, height: 44).accessibilityLabel(Text("AirPlay"))
+            Spacer()
+            SleepMenu(endText: t.kind == .book && sp.parts.count > 1 ? L("När kapitlet tar slut") : L("När avsnittet tar slut"))
+                .font(.title3).frame(minWidth: 44, minHeight: 44)
+            #else
+            Button { SleepTimer.shared.cycle() } label: { SleepLabel() }
+            #endif
+            if sp.parts.count > 1 {
+                Spacer()
+                Button { chaptersOpen = true } label: { Image(systemName: "list.bullet").font(.title3).frame(width: 44, height: 44) }
+                    .accessibilityLabel(Text("Kapitel"))
+            }
+        }
+        .buttonStyle(.plain)
+        .opacity(0.9)
+    }
+
+    @ViewBuilder private var speedControl: some View {
+        #if os(iOS)
+        Menu {
+            ForEach(NowPlayingCore.speeds, id: \.self) { s in
+                Button { sp.speed = s } label: {
+                    if abs(sp.speed - s) < 0.01 { Label(speedLabel(s), systemImage: "checkmark") } else { Text(speedLabel(s)) }
+                }
+            }
+        } label: {
+            Text(speedLabel(sp.speed)).font(.callout.weight(.bold)).frame(minWidth: 52, minHeight: 44)
+        }
+        .accessibilityLabel(Text("Hastighet"))
+        .accessibilityValue(Text(speedLabel(sp.speed)))
+        #else
+        Button {
+            let steps = NowPlayingCore.speeds
+            let i = steps.firstIndex { $0 >= sp.speed - 0.01 } ?? 0
+            sp.speed = steps[(i + 1) % steps.count]
+        } label: { Text(speedLabel(sp.speed)).font(.callout.weight(.bold)) }
+        #endif
+    }
+
+    /// Markera som lyssnad (samma som i Fortsätt lyssna, med Ångra ovanför flikarna); spelaren stängs
+    private func markDone(_ t: SpokenPlayer.Track) {
+        let kind: ListenKind = t.kind == .book ? .book : .episode
+        Task { if await ListenActions.shared.run(.finished, kind: kind, id: t.id, model: model) { dismiss() } }
+    }
+}
+
+/// Kapitlen i boken som spelas: tryck för att spela från kapitlet
+struct ChapterListView: View {
+    @ObservedObject private var sp = SpokenPlayer.shared
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(Array((sp.track?.chapters ?? []).enumerated()), id: \.element.id) { i, c in
+                        let on = sp.chapter == c
+                        Button { sp.seek(c.start + 0.01); dismiss() } label: {
+                            HStack {
+                                Text("\(i + 1)").foregroundStyle(.secondary).monospacedDigit().frame(minWidth: 28, alignment: .leading)
+                                Text(c.title).foregroundStyle(on ? accent : .primary).lineLimit(2)
+                                Spacer()
+                                Text(formatTime(c.end - c.start)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .id(i)
+                    }
+                }
+                .onAppear { if let i = sp.chapterIndex { proxy.scrollTo(i, anchor: .center) } }
+            }
+            .navigationTitle("Kapitel")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klar") { dismiss() } } }
         }
     }
 }
