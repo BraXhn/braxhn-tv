@@ -202,6 +202,10 @@ try {
   // ---- strömmarna (med mediatoken i URL:en, som apparna) ----
   // AVPlayer går genom mellanhanden även här, så att det syns vilka filer den hämtade innan den gav upp
   const cases = [];
+  // HDR-remuxfallen på en maskin som inte kan spela HDR spelas sist: AVPlayer väljer där SDR-varianten bredvid
+  // HDR-remuxen (ärende #6), och dess tonmappning med processorn (lutrgb) pågår en stund efteråt. Före de krävda fallen
+  // tog den så mycket av maskinens tre kärnor att spolningen i tonmappningsfallen inte hann (-12889, körning 52153824426).
+  const late = [];
   const playback = (c, id) => srv.req(`/api/items/${id}/playback?${c.q}`, { auth: false, headers: { authorization: 'Bearer ' + token, ...(c.remote ? { 'x-forwarded-for': '81.2.3.4' } : {}) } });
   for (const c of CASES) {
     const id = idOf(c.src);
@@ -222,9 +226,10 @@ try {
     fs.writeFileSync(path.join(dir, 'playback.json'), JSON.stringify(r.data, null, 2));
     const v = parseMaster(master).variants[0];
     if (v) fs.writeFileSync(path.join(dir, 'variant.m3u8'), (await srv.req(new URL(v.uri, url).href, { auth: false, raw: true })).data);
-    cases.push({ name: c.name, url: proxy.base + r.data.url, required, mode: r.data.mode, reasons: r.data.reasons });
+    const to = c.hdrOnly && !machine.hdr ? late : cases;
+    to.push({ name: c.name, url: proxy.base + r.data.url, required, mode: r.data.mode, reasons: r.data.reasons });
     console.log(`[fall] ${c.name}: ${r.data.mode} – ${r.data.reasons.join(', ')}`);
-    if (c.diag && r.data.mode === 'remux') cases.push(...await diagCases(c, id, dir));
+    if (c.diag && r.data.mode === 'remux') to.push(...await diagCases(c, id, dir));
   }
   // Startposition: AVPlayerCheck frågar /playback själv (med Bearer-token, som appen) när fallet spelas
   for (const c of START) {
@@ -232,6 +237,7 @@ try {
     if (!id) { results.push({ tool: 'server', name: c.name, ok: false, required: c.required !== false, detail: `källan ${c.src} saknas` }); continue; }
     cases.push({ name: c.name, api: `${proxy.base}/api/items/${id}/playback?${c.q}`, bearer: token, start: c.start, restartAt: c.restartAt, flow: c.flow, seekTo: c.seekTo, seekBuffered: c.seekBuffered, seekEarly: c.seekEarly, forwardBuffer: c.forwardBuffer, required: c.required !== false });
   }
+  cases.push(...late);
   fs.writeFileSync(path.join(OUT, 'fall.json'), JSON.stringify(cases, null, 2));
 
   // ---- mediastreamvalidator (Apples HLS-verktyg; finns bara om de installerats på maskinen) ----

@@ -211,3 +211,15 @@ Därför: HDR-remuxfallen (`hdrOnly`) krävs bara när `avcheck --maskin` säger
 underlag. Det appen skickar på en enhet utan HDR provas i stället av tre tonmappningsfall som alltid krävs: HDR10
 (Safari, `hdr=0`), HLG (Safari) och Dolby Vision 8.1 (iOS-appen med `hdr=0`). Att HDR-remux spelar i Apples spelare
 går alltså inte att visa på GitHubs maskiner; det kräver en riktig Mac, iPhone eller Apple TV med HDR.
+
+### SDR-variant bredvid HDR-remuxen (supportärende #6, 2026-12-27)
+
+En riktig användare (iOS-appen 1.6.0, iPhone) fick "URL som inte stöds" (-1002) för en HEVC HDR-film i 2160p ur
+Matroska – samma fel som HDR-fallen ovan: AVPlayer valde bort den enda varianten (`VIDEO-RANGE=PQ`). Servern listar
+nu, för Apples spelare, en omkodad SDR-variant efter HDR-remuxen (`sdrAltVariant` i `server/stream.js`: H.264 i TS,
+tonmappad, högst 1080p, AAC, `VIDEO-RANGE=SDR` och `FRAME-RATE` på båda). I körning 52153824426 spelade alla tre
+HDR-remuxfallen på den virtuella Macen den varianten (avc1/aac) i stället för att ge -1002. Fallen spelas sist på en
+maskin utan HDR, eftersom tonmappningen med processorn annars tog kärnorna från de krävda fallen.
+
+Inte provat: att en enhet som kan spela HDR fortfarande väljer HDR-remuxen och stannar där (Apple anger att AVPlayer
+inte byter mellan HDR- och SDR-varianter under uppspelningen), och varför iPhonen i ärendet valde bort HDR-varianten.
