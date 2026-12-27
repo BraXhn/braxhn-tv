@@ -16,6 +16,8 @@ final class GranskningIOS: XCTestCase {
     private var liggande: Bool { demo.env["DEMO_LANDSCAPE"] == "1" }
 
     func testGranska() throws {
+        // Bara i granskningsflödet, inte bland App Store-bilderna (apple-screenshots.yml kör alla UI-test)
+        try XCTSkipUnless(demo.env["GRANSKNING"] == "1", "Körs bara av ios-granskning.yml")
         app = demo.app()
         app.launch()
         loggaIn()
@@ -50,7 +52,7 @@ final class GranskningIOS: XCTestCase {
         // Hjälten är en karusell: sidorna bredvid finns också, utanför skärmen. Tryck på den som syns
         let mer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", demo.t("Mer info", "More info")))
         guard mer.firstMatch.wait(20) else { return XCTFail("Hjälten visade ingen Mer info") }
-        if let syns = mer.allElementsBoundByIndex.first(where: { $0.isHittable }) { syns.tap() } else { tryck(mer.firstMatch) }
+        if let syns = mer.allElementsBoundByIndex.first(where: { $0.isHittable }) { tryck(syns) } else { tryck(mer.firstMatch) }
         let spela = app.buttons.starting([demo.t("Spela", "Play"), demo.t("Fortsätt från", "Resume from")])
         guard spela.wait() else { return XCTFail("Titelsidan visade ingen Spela-knapp") }
         bilderKlara()
@@ -77,7 +79,7 @@ final class GranskningIOS: XCTestCase {
         demo.shot("g07-bibliotek", in: self)
         let meny = app.buttons[demo.t("Sortera och filtrera", "Sort and filter")]
         guard meny.wait(10) else { return XCTFail("Knappen Sortera och filtrera syns inte") }
-        meny.tap()
+        tryck(meny)
         let sortera = app.buttons[demo.t("Senast tillagda", "Recently added")]
         XCTAssertTrue(sortera.wait(5), "Menyn Sortera och filtrera öppnades inte")
         bilderKlara(0.8)
@@ -101,12 +103,12 @@ final class GranskningIOS: XCTestCase {
         guard synlig(valjare) else { return XCTFail("Säsongsväljaren går inte att nå") }
         bilderKlara(0.5)
         demo.shot("g10-serie-avsnitt", in: self)
-        valjare.tap()
+        tryck(valjare)
         let s2 = app.buttons[demo.t("Säsong 2", "Season 2")]
         guard s2.wait(5) else { return XCTFail("Säsongsväljaren visade inte säsong 2") }
         bilderKlara(0.8)
         demo.shot("g11-serie-sasonger", in: self)
-        s2.tap()
+        tryck(s2)
         XCTAssertTrue(app.buttons.starting([demo.t("Säsong 2", "Season 2")]).wait(5), "Säsong 2 valdes inte")
         bilderKlara()
         demo.shot("g12-serie-sasong2", in: self)
@@ -127,14 +129,14 @@ final class GranskningIOS: XCTestCase {
         flik(demo.t("Sök", "Search"))
         let falt = app.searchFields.firstMatch
         guard falt.wait(10) else { return XCTFail("Sökfältet syns inte") }
-        falt.tap()
+        tryck(falt)
         falt.typeText("el")
         XCTAssertTrue(app.buttons.starting(["Elephants Dream"]).wait(15), "Sökningen gav inga träffar")
         bilderKlara()
         demo.shot("g14-sok", in: self)
         // Tangentbordet bort (Avbryt) så att nästa del börjar rent
         let avbryt = app.buttons[demo.t("Avbryt", "Cancel")]
-        if avbryt.exists { avbryt.tap() }
+        if avbryt.exists { tryck(avbryt) }
     }
 
     /// Spelaren: Fortsätt titta (Elephants Dream), reglagen, panelen Ljud och undertexter och informationen
@@ -154,8 +156,8 @@ final class GranskningIOS: XCTestCase {
         guard stang.wait(30) else { return XCTFail("Spelaren öppnades inte") }
         // Reglagen tonar bort efter en stund: fram med ett tryck på bilden, och pausa så att de står kvar
         if paus.wait(20) {
-            if !paus.isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
-            paus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            fram(paus)
+            tryck(paus)
         } else {
             XCTFail("Spelaren startade inte (ingen Pausa)")
         }
@@ -165,7 +167,7 @@ final class GranskningIOS: XCTestCase {
 
         fram(ljud)
         if ljud.exists {
-            ljud.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            tryck(ljud)
             XCTAssertTrue(app.buttons[demo.t("Inga", "None")].firstMatch.wait(5), "Panelen Ljud och undertexter öppnades inte")
             bilderKlara(0.8)
             demo.shot("g16-spelare-ljud", in: self)
@@ -177,7 +179,7 @@ final class GranskningIOS: XCTestCase {
         let info = app.buttons[demo.t("Information", "Information")].firstMatch
         fram(info)
         if info.exists {
-            info.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            tryck(info)
             bilderKlara(1)
             demo.shot("g17-spelare-info", in: self)
             stangPanel()
@@ -186,7 +188,7 @@ final class GranskningIOS: XCTestCase {
         }
 
         fram(stang)
-        if stang.exists { stang.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        if stang.exists { tryck(stang) }
         if liggande { XCUIDevice.shared.orientation = .landscapeLeft } else { XCUIDevice.shared.orientation = .portrait }
         XCTAssertTrue(stang.waitForNonExistence(timeout: 10), "Spelaren stängdes inte")
     }
@@ -227,7 +229,7 @@ final class GranskningIOS: XCTestCase {
         flik(demo.t("Hem", "Home"))
         let tillbaka = app.navigationBars.buttons.element(boundBy: 0)
         for _ in 0..<4 where app.navigationBars.count > 0 && tillbaka.exists && tillbaka.isHittable && !app.buttons.starting([demo.t("Mer info", "More info")]).isHittable {
-            tillbaka.tap()
+            tryck(tillbaka)
             _ = app.buttons.starting([demo.t("Mer info", "More info")]).wait(2)
         }
         _ = app.buttons.starting([demo.t("Mer info", "More info")]).wait(10)
@@ -250,7 +252,7 @@ final class GranskningIOS: XCTestCase {
     /// Stänger en panel i spelaren: knappen Stäng i panelen, annars ett tryck utanför
     private func stangPanel() {
         let knappar = app.buttons.matching(NSPredicate(format: "label == %@", demo.t("Stäng", "Close")))
-        if knappar.count > 1, let k = knappar.allElementsBoundByIndex.last(where: { $0.isHittable }) { k.tap() }
+        if knappar.count > 1, let k = knappar.allElementsBoundByIndex.last(where: { $0.isHittable }) { tryck(k) }
         else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap() }
         vila(0.8)
     }
@@ -270,20 +272,28 @@ final class GranskningIOS: XCTestCase {
     }
 
     private func tryck(_ e: XCUIElement) {
-        if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        // Alltid med koordinat: XCTest försöker annars "rulla fram" elementet och avbryter testet när det inte går
+        // (flikraden, knappar i navigeringsraden, reglage som tonar in)
+        let f = e.frame
+        guard e.exists, f.minX.isFinite, f.minY.isFinite, !f.isEmpty else { return XCTFail("Kan inte trycka på \(e)") }
+        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
     /// Byter flik: flikraden (nederst på iPhone, överst på iPad) eller under Mer när flikarna inte ryms
     private func flik(_ namn: String) {
         let iRaden = app.tabBars.buttons[namn]
-        if iRaden.wait(5) { iRaden.tap(); iRaden.tap(); return }
+        // Ett tryck till på fliken går tillbaka till flikens första sida
+        if iRaden.wait(5) { tryck(iRaden); vila(0.5); tryck(iRaden); return }
         let knapp = app.buttons.matching(NSPredicate(format: "label == %@", namn)).firstMatch
-        if knapp.exists && knapp.isHittable { knapp.tap(); return }
+        if knapp.exists && knapp.isHittable { tryck(knapp); return }
+        // iPhone: Live-TV, Nedladdat och Inställningar ligger under appens egen flik Mer
         let mer = app.tabBars.buttons[demo.t("Mer", "More")]
         if mer.exists {
-            mer.tap(); mer.tap()
-            let rad = app.cells.staticTexts[namn]
-            if rad.wait(5) { rad.tap(); return }
+            tryck(mer); vila(0.5); tryck(mer)
+            let rad = app.buttons.matching(NSPredicate(format: "label == %@", namn)).firstMatch
+            let cell = app.cells.staticTexts[namn]
+            if rad.wait(5) { tryck(rad); return }
+            if cell.exists { tryck(cell); return }
         }
         XCTFail("Fliken \(namn) syns inte")
     }
@@ -293,7 +303,7 @@ final class GranskningIOS: XCTestCase {
         for i in 0...sekunder {
             for q in [app.buttons, sb.buttons] {
                 let inteNu = q.starting(["Not Now", "Inte nu"])
-                if inteNu.exists { inteNu.tap(); vila(1); return }
+                if inteNu.exists { tryck(inteNu); vila(1); return }
             }
             if i < sekunder { vila(1) }
         }
@@ -301,7 +311,7 @@ final class GranskningIOS: XCTestCase {
 
     private func skriv(_ falt: XCUIElement, _ text: String) {
         for _ in 0..<4 {
-            falt.tap()
+            tryck(falt)
             if (falt.value(forKey: "hasKeyboardFocus") as? Bool) == true { break }
             vila(0.5)
         }
@@ -315,7 +325,12 @@ final class GranskningIOS: XCTestCase {
         XCTAssertFalse(demo.user.isEmpty, "Inget demokonto (TEST_RUNNER_DEMO_USER)")
         skriv(adress, demo.url)
         skriv(app.textFields.element(boundBy: 1), demo.user)
-        skriv(app.secureTextFields.firstMatch, demo.password)
+        let losen = app.secureTextFields.firstMatch
+        skriv(losen, demo.password)
+        // Lösenordet kom inte fram (liggande iPhone): försök en gång till
+        if ((losen.value as? String) ?? "").isEmpty || (losen.value as? String) == losen.placeholderValue {
+            skriv(losen, demo.password)
+        }
         demo.shot("g00-inloggning", in: self)
         // Liten skärm och stor text: knappen kan ligga under tangentbordet
         let knapp = app.buttons[demo.t("Logga in", "Sign in")]

@@ -1263,7 +1263,7 @@ struct MiniPlayer: View {
             .contextMenu {
                 Button(role: .destructive) { mp.stop() } label: { Label("Stäng spelaren", systemImage: "xmark") }
             }
-            .fullScreenCover(isPresented: $full) { NowPlayingView().environmentObject(model) }
+            .fullScreenCover(isPresented: $full) { NowPlayingView().environmentObject(model).environment(\.noMiniPlayer, true) }
         }
     }
 }
@@ -1287,10 +1287,12 @@ struct MusicProgressLine: View {
 struct MiniPlayerInset: ViewModifier {
     @ObservedObject private var mp = MusicPlayer.shared
     @ObservedObject private var sp = SpokenPlayer.shared
+    @Environment(\.noMiniPlayer) private var noMiniPlayer
     func body(content: Content) -> some View {
         #if os(iOS)
         content.safeAreaInset(edge: .bottom, spacing: 0) {
-            let n = (mp.current != nil ? 1 : 0) + (sp.track != nil ? 1 : 0)
+            // I blad (kön och sidorna från Nu spelas) syns inga minispelare: ingen tom yta längst ned
+            let n = noMiniPlayer ? 0 : (mp.current != nil ? 1 : 0) + (sp.track != nil ? 1 : 0)
             Color.clear.frame(height: n == 0 ? 0 : CGFloat(n) * 62 + 6).allowsHitTesting(false)
         }
         #else
@@ -1301,6 +1303,15 @@ struct MiniPlayerInset: ViewModifier {
 
 extension View {
     func miniPlayerInset() -> some View { modifier(MiniPlayerInset()) }
+}
+
+private struct NoMiniPlayerKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Vyn ligger i ett blad ovanpå minispelarna (MiniPlayerInset lämnar då ingen plats)
+    var noMiniPlayer: Bool {
+        get { self[NoMiniPlayerKey.self] }
+        set { self[NoMiniPlayerKey.self] = newValue }
+    }
 }
 
 #if os(iOS)
@@ -1388,7 +1399,7 @@ struct NowPlayingView: View {
             else { tint = Color(white: 0.22) }
         }
         .sheet(isPresented: $lyrics) { LyricsView().environmentObject(model) }
-        .sheet(isPresented: $queueOpen) { QueueView().environmentObject(model) }
+        .sheet(isPresented: $queueOpen) { QueueView().environmentObject(model).environment(\.noMiniPlayer, true) }
         .sheet(item: $sheet) { r in
             NavigationStack {
                 MusicRouteView(route: r)
@@ -1396,6 +1407,7 @@ struct NowPlayingView: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { sheet = nil } } }
             }
             .environmentObject(model)
+            .environment(\.noMiniPlayer, true)
         }
     }
 

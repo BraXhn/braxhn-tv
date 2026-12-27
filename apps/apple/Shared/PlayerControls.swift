@@ -816,6 +816,9 @@ struct ChaptersPanel: View {
 struct InfoPanel: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var ctrl: PlayerController
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Etiketternas spalt växer med textstorleken, så att "Bithastighet" inte bryts mitt i ordet
+    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 110
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -823,11 +826,22 @@ struct InfoPanel: View {
             if !rows.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, r in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(verbatim: r.0).foregroundStyle(.white.opacity(0.6)).frame(width: 110, alignment: .leading)
-                            Text(verbatim: r.1).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                        // Mycket stor text: etiketten ovanför värdet i stället för i en egen spalt
+                        if typeSize >= .xxLarge {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: r.0).foregroundStyle(.white.opacity(0.6))
+                                Text(verbatim: r.1).foregroundStyle(.white)
+                            }
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Text(verbatim: r.0).foregroundStyle(.white.opacity(0.6)).lineLimit(1).minimumScaleFactor(0.8)
+                                    .frame(width: labelWidth, alignment: .leading)
+                                Text(verbatim: r.1).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .font(.subheadline)
                         }
-                        .font(.subheadline)
                     }
                 }
             }

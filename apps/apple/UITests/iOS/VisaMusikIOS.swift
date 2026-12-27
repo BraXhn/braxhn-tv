@@ -71,7 +71,8 @@ final class VisaMusikIOS: XCTestCase {
         if let bok = synlig(app, ["Elephants Dream", demo.t("Elefanternas dröm", "Dream of the Elephants")]) {
             vila(2)
             bild("m7-lyssna")
-            bok.tap()
+            // Med koordinat: på iPad liggande har kortet ingen giltig träffpunkt för XCTest (kraschade med tap())
+            tryck(bok)
             let lyssna = app.buttons["bok-lyssna"]
             if lyssna.wait() {
                 vila(3)

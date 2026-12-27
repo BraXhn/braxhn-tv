@@ -2,7 +2,7 @@ name: iOS – granskning av bläddrandet (tillfälligt)
 # TILLFÄLLIGT under arbetet med grenen team/ios-blader-2026-12-27, tas bort före sammanslagning.
 # Samma demoserver som skärmbilderna till App Store (scripts/appstore-demo.mjs), men UI-testet GranskningIOS i flera
 # storlekar och lägen: iPhone 16 Pro Max (mörkt), iPhone SE (ljust, stor text), iPhone liggande, iPad liggande och
-# Apple TV (SkarmbilderTV). Bilderna sparas som en zip.
+# Apple TV (GranskningTV). Bilderna sparas som en zip.
 on:
   workflow_dispatch:
   push:
@@ -61,7 +61,7 @@ jobs:
             [ "$schema" = Skarmbilder-iOS ] && xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
             echo "::group::$mapp"
             TEST_RUNNER_DEMO_URL="$SV_URL" TEST_RUNNER_DEMO_USER="$konto" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
-            TEST_RUNNER_DEMO_LANG=sv TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$ligg \
+            TEST_RUNNER_GRANSKNING=1 TEST_RUNNER_DEMO_LANG=sv TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$ligg \
               xcodebuild -project BraXhnTV.xcodeproj -scheme "$schema" -destination "id=$udid" -derivedDataPath "$DD" \
               -only-testing:"$only" -resultBundlePath "$RUNNER_TEMP/resultat/$mapp.xcresult" test-without-building > "$RUNNER_TEMP/test-$mapp.log" 2>&1 || true
             grep -E "Skärmbild:|error:|XCTAssert|failed|passed" "$RUNNER_TEMP/test-$mapp.log" | head -40
@@ -74,7 +74,7 @@ jobs:
           kor iphone-se-ljus-stor-text Skarmbilder-iOS $G light extra-extra-large 0 "iPhone SE (3rd generation)" "iPhone 16e" "iPhone 16"
           kor iphone-liggande Skarmbilder-iOS $G dark - 1 "iPhone 16 Pro" "iPhone 17 Pro" "iPhone 15 Pro"
           kor ipad-liggande Skarmbilder-iOS $G dark - 1 "iPad Pro 13-inch (M4)" "iPad Pro 11-inch (M4)" "iPad Air 13-inch (M2)"
-          kor appletv Skarmbilder-tvOS BraXhnTV-tvOS-UITests/SkarmbilderTV dark - 0 "Apple TV 4K (3rd generation) (at 1080p)" "Apple TV 4K (3rd generation)" "Apple TV"
+          kor appletv Skarmbilder-tvOS BraXhnTV-tvOS-UITests/GranskningTV dark - 0 "Apple TV 4K (3rd generation) (at 1080p)" "Apple TV 4K (3rd generation)" "Apple TV"
           for f in "$UT"/appletv/*.png; do [ -f "$f" ] && sips -Z 1280 "$f" > /dev/null; done
           find "$UT" -name '*.png' | sort
       - name: Stoppa demoservrarna

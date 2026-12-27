@@ -33,7 +33,9 @@ extension View {
     /// rubriken hamna ovanpå rutnätet
     @ViewBuilder func listPageBar() -> some View {
         #if os(iOS)
+        // Liten rubrik i raden: den stora lade sig ovanpå första raden i rutnätet på iPad (flikraden överst)
         toolbar(.visible, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
         #else
         self
         #endif
@@ -98,21 +100,61 @@ struct MainTabs: View {
                 .tabItem { Label("Hem", systemImage: "house") }
             NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }.miniPlayerInset()
                 .tabItem { Label("Sök", systemImage: "magnifyingglass") }
+            #if os(iOS)
+            if UIDevice.current.userInterfaceIdiom == .phone {
+                // iPhone: fem flikar. Systemets Mer-lista (fler än fem flikar) lade sin navigeringsrad ovanpå flikens
+                // egen, med två tillbakaknappar; appens egen Mer har en enda
+                NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
+                    .tabItem { Label("Musik", systemImage: "music.note") }
+                NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
+                    .tabItem { Label("Lyssna", systemImage: "headphones") }
+                NavigationStack { MoreView() }.miniPlayerInset()
+                    .tabItem { Label("Mer", systemImage: "ellipsis") }
+            } else {
+                NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
+                    .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
+                NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
+                    .tabItem { Label("Musik", systemImage: "music.note") }
+                NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
+                    .tabItem { Label("Lyssna", systemImage: "headphones") }
+                NavigationStack { DownloadsView().feedbackPage("Nedladdat") }.miniPlayerInset()
+                    .tabItem { Label("Nedladdat", systemImage: "arrow.down.circle") }
+                NavigationStack { SettingsView() }.miniPlayerInset()
+                    .tabItem { Label("Inställningar", systemImage: "gearshape") }
+            }
+            #else
             NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
                 .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
             NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
                 .tabItem { Label("Musik", systemImage: "music.note") }
             NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
                 .tabItem { Label("Lyssna", systemImage: "headphones") }
-            #if os(iOS)
-            NavigationStack { DownloadsView().feedbackPage("Nedladdat") }.miniPlayerInset()
-                .tabItem { Label("Nedladdat", systemImage: "arrow.down.circle") }
-            #endif
             NavigationStack { SettingsView() }.miniPlayerInset()
                 .tabItem { Label("Inställningar", systemImage: "gearshape") }
+            #endif
         }
     }
 }
+
+#if os(iOS)
+/// iPhone: fliken Mer med Live-TV, Nedladdat och Inställningar (sidorna öppnas i flikens egen navigering)
+struct MoreView: View {
+    var body: some View {
+        List {
+            NavigationLink { LiveView().feedbackPage("Live-TV") } label: {
+                Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            NavigationLink { DownloadsView().feedbackPage("Nedladdat") } label: {
+                Label("Nedladdat", systemImage: "arrow.down.circle")
+            }
+            NavigationLink { SettingsView() } label: {
+                Label("Inställningar", systemImage: "gearshape")
+            }
+        }
+        .navigationTitle("Mer")
+    }
+}
+#endif
 
 // MARK: - Inloggning
 
@@ -130,6 +172,21 @@ struct LoginView: View {
     @State private var ssoList: [SsoProvider] = []
 
     var body: some View {
+        #if os(iOS)
+        // Rullbar och centrerad: på liggande iPhone och med stor text ryms inte allt (logotypen hamnade under
+        // statusraden och fälten under tangentbordet)
+        GeometryReader { geo in
+            ScrollView {
+                form.frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        #else
+        form
+        #endif
+    }
+
+    private var form: some View {
         VStack(spacing: 18) {
             Image(systemName: "play.rectangle.fill").font(.system(size: 64)).foregroundStyle(accent)
             Text("BraXhn TV").font(.largeTitle.bold())
@@ -142,6 +199,8 @@ struct LoginView: View {
                     .textContentType(.username)
                 SecureField("Lösenord", text: $password)
                     .textContentType(.password)
+                    .submitLabel(.go)
+                    .onSubmit { if !busy && !server.isEmpty && !name.isEmpty { signIn() } }
                 if needCode {
                     TextField("Kod från autentiseringsappen", text: $code)
                         .textContentType(.oneTimeCode)
@@ -170,17 +229,7 @@ struct LoginView: View {
             #endif
             if let e = error { Text(e).foregroundStyle(.red).font(.footnote) }
             Button {
-                Task {
-                    busy = true; error = nil
-                    do { try await model.login(server: server, name: name, password: password, code: needCode ? code : nil) }
-                    catch let e as APIError where e.need2fa {
-                        // Servern kräver tvåstegskod – visa fältet (felmeddelande bara om en kod redan skickats)
-                        if needCode { self.error = e.message }
-                        needCode = true
-                    }
-                    catch { if !isCancellation(error) { self.error = error.localizedDescription } }
-                    busy = false
-                }
+                signIn()
             } label: {
                 HStack { if busy { ProgressView() }; Text("Logga in") }.frame(maxWidth: .infinity)
             }
@@ -209,6 +258,20 @@ struct LoginView: View {
             if !Task.isCancelled { ssoList = list }
         }
         #endif
+    }
+
+    private func signIn() {
+        Task {
+            busy = true; error = nil
+            do { try await model.login(server: server, name: name, password: password, code: needCode ? code : nil) }
+            catch let e as APIError where e.need2fa {
+                // Servern kräver tvåstegskod – visa fältet (felmeddelande bara om en kod redan skickats)
+                if needCode { self.error = e.message }
+                needCode = true
+            }
+            catch { if !isCancellation(error) { self.error = error.localizedDescription } }
+            busy = false
+        }
     }
 
     #if os(iOS)
@@ -302,7 +365,8 @@ struct HomeView: View {
             .ignoresSafeArea(edges: .top)
             #if os(iOS)
             .overlay(alignment: .top) {
-                Rectangle().fill(.bar)
+                // Nästan heltäckande: .bar är genomskinlig på nyare iOS, och klockan hamnade ovanpå texten
+                Rectangle().fill(DS.background.opacity(0.94))
                     .frame(height: geo.safeAreaInsets.top)
                     .ignoresSafeArea(edges: .top)
                     .opacity(scrolled ? 1 : 0)

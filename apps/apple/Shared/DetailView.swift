@@ -15,6 +15,7 @@ struct ItemDetailView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     let id: Int
     @State private var item: MediaItem?
     @State private var error: String?
@@ -71,7 +72,8 @@ struct ItemDetailView: View {
                     // Egen bakgrund bakom navigeringsraden när bilden rullats bort: på nyare iOS är raden genomskinlig
                     // och knapparna skulle annars hamna ovanpå texten
                     .overlay(alignment: .top) {
-                        Rectangle().fill(.bar)
+                        // Nästan heltäckande: .bar är också genomskinlig på nyare iOS
+                        Rectangle().fill(DS.background.opacity(0.94))
                             .frame(height: geo.safeAreaInsets.top)
                             .ignoresSafeArea(edges: .top)
                             .opacity(scrolled ? 1 : 0)
@@ -299,8 +301,11 @@ struct ItemDetailView: View {
     // MARK: Film och avsnitt
 
     @MainActor @ViewBuilder func mediaContent(_ it: MediaItem) -> some View {
+        // Stor text på smal skärm: Fortsätt och Börja om under varandra, så att texten inte kortas av
+        let stacked = compact && typeSize >= .xLarge
+        let buttons = stacked ? AnyLayout(VStackLayout(spacing: DS.Space.s)) : AnyLayout(HStackLayout(spacing: DS.Space.m))
         VStack(alignment: .leading, spacing: DS.Space.l) {
-            HStack(spacing: DS.Space.m) {
+            buttons {
                 if let p = it.position, p > 30 {
                     Button { play = PlayRequest(itemId: it.id, start: p, audio: playAudio, subtitle: selectedSubtitle(it)) } label: {
                         Label("Fortsätt från \(formatTime(p))", systemImage: "play.fill").frame(maxWidth: compact ? .infinity : nil)
@@ -308,7 +313,7 @@ struct ItemDetailView: View {
                     .dsPrimaryButton()
                     .warmOnFocus(it.id, start: p, audio: playAudio, subtitle: selectedSubtitle(it))
                     Button { play = PlayRequest(itemId: it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it)) } label: {
-                        Label("Börja om", systemImage: "arrow.counterclockwise")
+                        Label("Börja om", systemImage: "arrow.counterclockwise").frame(maxWidth: stacked ? .infinity : nil)
                     }
                     .dsSecondaryButton()
                     .warmOnFocus(it.id, start: 0, audio: playAudio, subtitle: selectedSubtitle(it))
