@@ -26,7 +26,8 @@ final class HomeLayoutCoreTests: XCTestCase {
 
     func testFullOrderTarBortOkandaOchDubbletter() {
         let o = HomeLayoutCore.fullOrder(["gems", "okänd", "gems", "foryou"])
-        XCTAssertEqual(Array(o.prefix(2)), ["gems", "foryou"])
+        // Samlingar saknas och hamnar direkt efter Glömda guldkorn (närmaste föregående i standardordningen), som på servern
+        XCTAssertEqual(Array(o.prefix(4)), ["gems", "collections", "foryou", "continue"])
         XCTAssertEqual(o.count, all.count)
         XCTAssertFalse(o.contains("okänd"))
     }
@@ -49,7 +50,7 @@ final class HomeLayoutCoreTests: XCTestCase {
     func testRaderBaraAppensHyllorMedServernsNamn() {
         let names = [HomeShelfName(id: "foryou", name: "New for you"), HomeShelfName(id: "gems", name: "Forgotten gems"),
                      HomeShelfName(id: "reading", name: "Continue reading")]
-        let r = HomeLayoutCore.rows(order: ["gems", "reading", "foryou"], hidden: ["foryou"], shelves: names)
+        let r = HomeLayoutCore.rows(order: ["gems", "foryou", "reading"], hidden: ["foryou"], shelves: names)
         XCTAssertEqual(r.count, HomeLayoutCore.appShelves.count)
         XCTAssertEqual(r[0], HomeShelfRow(id: "gems", name: "Forgotten gems", shown: true))
         XCTAssertEqual(r[1], HomeShelfRow(id: "foryou", name: "New for you", shown: false))
