@@ -11,8 +11,13 @@ on:
         type: choice
         options: [ja, nej]
         default: ja
+      skarmbilder_kor:
+        description: 'Skärmbilder: id för en körning av apple-screenshots.yml (siffrorna i dess adress); tomt = rör inte skärmbilderna'
+        type: string
+        default: ''
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: appstore-metadata
   cancel-in-progress: false
@@ -36,12 +41,21 @@ jobs:
           [ -n "$ISSUER" ] || saknas="$saknas APPSTORE_ISSUER_ID"
           [ -n "$P8" ] || saknas="$saknas APPSTORE_KEY_P8"
           if [ -n "$saknas" ]; then echo "::error::Lägg in hemligheterna i repots inställningar (se apps/apple/APPSTORE.md):$saknas"; exit 1; fi
+      - name: Hämta skärmbilderna från skärmbildskörningen
+        if: inputs.skarmbilder_kor != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: appstore-skarmbilder
+          path: ${{ runner.temp }}/skarmbilder
+          run-id: ${{ inputs.skarmbilder_kor }}
+          github-token: ${{ github.token }}
       - name: Fyll i App Store-sidan
         env:
           APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
           P8: ${{ secrets.APPSTORE_KEY_P8 }}
           TORR: ${{ inputs.torr }}
+          KOR: ${{ inputs.skarmbilder_kor }}
         run: |
           set -euo pipefail
           umask 077
@@ -50,6 +64,8 @@ jobs:
           unset P8
           # Allt utom ett uttryckligt "nej" är en torrkörning
           if [ "$TORR" = "nej" ]; then flagga=(); else flagga=(--torr); fi
+          # Skärmbilderna (sv och en-US, per enhetstyp) bara när en skärmbildskörning angetts
+          if [ -n "$KOR" ]; then flagga+=(--skarmbilder="$RUNNER_TEMP/skarmbilder"); fi
           node apps/apple/appstore/metadata.mjs "${flagga[@]}"
       - name: Ta bort nyckeln
         if: always()

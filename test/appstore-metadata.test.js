@@ -310,3 +310,11 @@ test('workflowet: bara för hand från main, torrt som standard, låsta actions,
   assert.match(WF, /\$RUNNER_TEMP\/AuthKey_/);
   assert.match(WF, /if: always\(\)\n\s+run: rm -f "\$RUNNER_TEMP"\/AuthKey_\*\.p8/);
 });
+
+test('workflowet: skärmbilderna hämtas bara när en skärmbildskörning anges', () => {
+  assert.match(WF, /skarmbilder_kor:[\s\S]*?default: ''/);
+  assert.match(WF, /permissions:\n  contents: read\n  actions: read\n/);
+  assert.match(WF, /if: inputs\.skarmbilder_kor != ''\n\s+uses: actions\/download-artifact@[0-9a-f]{40}/);
+  assert.match(WF, /name: appstore-skarmbilder/);
+  assert.match(WF, /if \[ -n "\$KOR" \]; then flagga\+=\(--skarmbilder=/);
+});

@@ -109,3 +109,49 @@ targets:
         CODE_SIGN_IDENTITY: "-"
     scheme:
       testTargets: [CoreTests]
+  # Skärmbilderna till App Store (UI-test, XCUITest) – körs bara av .github/workflows/apple-screenshots.yml mot en
+  # demoserver med Blenders öppna filmer. Testet loggar in via appens vanliga inloggningsskärm; appen ändras inte.
+  BraXhnTV-iOS-UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests/Shared
+      - path: UITests/iOS
+    dependencies:
+      - target: BraXhnTV-iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.braxhn.tv.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+  BraXhnTV-tvOS-UITests:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - path: UITests/Shared
+      - path: UITests/tvOS
+    dependencies:
+      - target: BraXhnTV-tvOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.braxhn.tv.tvuitests
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "3"
+# Egna scheman för skärmbilderna, så att appmålens scheman (och släppflödet) inte påverkas
+schemes:
+  Skarmbilder-iOS:
+    build:
+      targets:
+        BraXhnTV-iOS: all
+        BraXhnTV-iOS-UITests: [test]
+    test:
+      config: Debug
+      targets: [BraXhnTV-iOS-UITests]
+  Skarmbilder-tvOS:
+    build:
+      targets:
+        BraXhnTV-tvOS: all
+        BraXhnTV-tvOS-UITests: [test]
+    test:
+      config: Debug
+      targets: [BraXhnTV-tvOS-UITests]

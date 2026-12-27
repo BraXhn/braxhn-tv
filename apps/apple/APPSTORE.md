@@ -61,7 +61,8 @@ och video), beskrivning, nyckelord, kampanjtext, support- och marknadsförings-U
 skickar **aldrig** något till granskning och rör inte pris, tillgänglighet, åldersgräns, appintegritet eller
 granskningsinformationen – de fyller du i själv i App Store Connect. Skärmbilder kan skriptet ladda upp från en mapp
 (`node apps/apple/appstore/metadata.mjs --skarmbilder=<mapp>`, undermappar `<språk>/<enhetstyp>`, t.ex.
-`sv/APP_IPHONE_67`, `sv/APP_IPAD_PRO_3GEN_129`, `sv/APP_APPLE_TV`), men det steget finns inte i flödet än.
+`sv/APP_IPHONE_67`, `sv/APP_IPAD_PRO_3GEN_129`, `sv/APP_APPLE_TV`). I flödet: fyll i *skarmbilder_kor* med id:t för en
+lyckad körning av skärmbildsflödet nedan (siffrorna i körningens adress); tomt rör inte skärmbilderna.
 
 ### Resten, för hand
 
@@ -73,8 +74,33 @@ granskningsinformationen – de fyller du i själv i App Store Connect. Skärmbi
 | Åldersgräns | Svara på frågorna. Appen visar det som finns på användarens egen server, så svara ärligt om innehåll som kan förekomma; *Obegränsad webbåtkomst*: nej |
 | Exportregler | Besvaras redan i appen (`ITSAppUsesNonExemptEncryption = false`: bara Apples vanliga https) |
 | Pris | Gratis, alla länder (eller bara Sverige) |
-| Skärmbilder | iPhone 6,9", iPad 13" och Apple TV (1920×1080). Ta dem i simulatorn mot en server med fria filmer, till exempel Blenders öppna filmer |
+| Skärmbilder | iPhone 6,9", iPad 13" och Apple TV (1920×1080). Tas automatiskt, se *Skärmbilder* nedan |
 | Support-URL | <https://github.com/BraXhn/braxhn-tv/issues> |
+
+### Skärmbilder
+
+GitHub → *Actions* → **Apple-app – skärmbilder till App Store** → *Run workflow* (valfri gren). Flödet
+(`.github/workflows/apple-screenshots.yml`, ca 45–90 minuter; byggmaskinen *xcode-27* som
+standard, samma Xcode som släppflödet, eller *macos-15*) gör allt själv:
+
+1. Startar två demoservrar på Mac-maskinen, en med svenska och en med engelska texter (`scripts/appstore-demo.mjs`).
+   Biblioteket är korta klipp ur **Blender Foundations öppna filmer** – *Big Buck Bunny*, *Elephants Dream*, *Sintel*,
+   *Tears of Steel* och *Caminandes: Gran Dillama* – med titlar och beskrivningar i NFO-filer, affischer och
+   bakgrunder ur filmerna och musiken från *Elephants Dream* och *Tears of Steel*. Allt hämtas från
+   download.blender.org; inga TMDB-anrop och inga nycklar.
+2. Bygger appen för simulatorn och kör UI-testerna (`apps/apple/UITests`, målen `BraXhnTV-iOS-UITests` och
+   `BraXhnTV-tvOS-UITests`). Testet loggar in via appens vanliga inloggningsskärm – appen har inget särskilt läge
+   – och tar bilder av startsidan, en films sida, spelaren, biblioteket och musiken.
+3. Sparar bilderna som artifacten **appstore-skarmbilder** (zip) under körningen: `sv/` och `en-US/`, med en mapp
+   per enhetstyp i App Store Connect – `APP_IPHONE_67` (6,9" iPhone, 1320×2868), `APP_IPAD_PRO_3GEN_129` (13" iPad,
+   liggande 2752×2064) och `APP_APPLE_TV` (1920×1080). Flödet fallerar om en bild har mått som Apple inte godtar.
+
+Titta igenom bilderna först: de ska bara visa det fria innehållet. Ladda sedan upp dem med flödet *App Store-sidan*
+ovan (*skarmbilder_kor* = skärmbildskörningens id), eller för hand under *Svenska* och *English (U.S.)*.
+
+**Erkännande** (finns också i `ERKANNANDE.txt` i zip-filen): filmerna © Blender Foundation | www.blender.org,
+Creative Commons Attribution (CC BY). Musik: *Elephants Dream* – Jan Morgenstern (CC BY); *Tears of Steel* –
+© Joram Letwory, www.tearsofsteel.org (CC BY-ND 3.0). Samma demobibliotek passar demoservern till granskningen nedan.
 
 ### Beskrivning (svenska)
 
