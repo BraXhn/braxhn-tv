@@ -92,7 +92,8 @@
       "required": { "library": "@Library.ios", "items": ["@MediaItem.ios"] }, "optional": { "total": "integer" } },
     "PlaybackSubtitle.ios": { "källa": "apps/apple/Shared/Models.swift:213",
       "required": { "id": "string", "label": "string", "url": "string:path" },
-      "optional": { "lang": "string", "syncable": "boolean", "source": "string" } },
+      "optional": { "lang": "string", "syncable": "boolean", "source": "string", "forced": "boolean", "key": "string",
+        "fetched": { "optional": { "exact": "boolean", "sync": "string" } } } },
     "NextEpisode.ios": { "källa": "apps/apple/Shared/NextCore.swift:43 (varje fält med try?: fel typ ger nil; NextCore.number och imagePath)",
       "optional": { "id": "integer", "title": "string", "season": "integer", "episode": "integer", "image": "string:path" } },
     "Playback.ios": { "källa": "apps/apple/Shared/Models.swift:220 (autoNext: NextCore.swift, stillWatching och stillWatchingMinutes: NextCore.stillWatchingDue; autoSkip: SkipCore.swift; gop: SeekCore.gopWatch)",
@@ -101,7 +102,7 @@
         "remote": "boolean", "tonemap": "boolean", "chapters": ["@Chapter.ios"], "audio": ["@AudioStream.ios"], "audioSelected": "string",
         "preroll": [{ "required": { "url": "string:path" }, "optional": { "kind": "string", "itemId": "integer", "title": "string", "mime": "string", "duration": "number" } }],
         "autoNext": { "optional": { "enabled": "boolean", "countdown": "number", "stillWatching": "number", "stillWatchingMinutes": "number" } }, "autoSkip": "@AutoSkip.ios",
-        "gop": "string", "gopIdr": "number" } },
+        "gop": "string", "gopIdr": "number", "defaultSub": "string", "subsFetching": ["string"], "version": "integer" } },
     "AutoSkip.ios": { "källa": "apps/apple/Shared/SkipCore.swift:17 (fel typ räknas som av; knappen och nedräkningen: SkipCore.plan, Player.swift tick/startSkipCountdown)",
       "optional": { "intro": "boolean", "recap": "boolean", "credits": "boolean" } },
     "Chapter.ios": { "källa": "apps/apple/Shared/Models.swift:247",
@@ -941,6 +942,9 @@
 
     "PUT /api/items/:id/rating": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:104 (stjärnorna: :126-150, titelsidan MainActivity.kt)", "body": { "rating": 4.5 }, "svar": null } },
+    "GET /api/items/:id/subfetch": {
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2445 (refreshSubs: när servern hämtar en undertext, subsFetching i /playback, och efter Sök undertext…; adresserna utan token hämtas med inloggningen, loadCues)",
+        "svar": { "optional": { "fetching": ["string"], "subtitles": ["@PlaybackSubtitle.ios"] } } } },
     "GET /api/items/:id/trickplay": {
       "ios": { "källa": "apps/apple/Shared/Player.swift:1601 (bara när titeln har trickplay; förhandsbilden efter en spolning, TrickCore.swift)", "svar": "@TrickInfo.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:697 (bara när titeln har trickplay; förhandsbilden ovanför tidslinjen, TrickCore.kt)", "svar": "@TrickInfo.android" } },

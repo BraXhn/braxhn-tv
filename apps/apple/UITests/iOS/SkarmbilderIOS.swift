@@ -36,7 +36,9 @@ final class SkarmbilderIOS: XCTestCase {
         let fortsatt = app.buttons.starting(["Elephants Dream"])
         if fortsatt.wait() && synlig(app, fortsatt) {
             tryck(fortsatt)
-            let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from"), demo.t("Spela", "Play")])
+            // Fortsätt från först: minispelarens knapp heter också Spela (musiken från förra körningen kan ligga kvar)
+            let fran = app.buttons.starting([demo.t("Fortsätt från", "Resume from")])
+            let knapp = fran.wait() ? fran : app.buttons.starting([demo.t("Spela", "Play")])
             if knapp.wait() { tryck(knapp) } else { XCTFail("Ingen Fortsätt-knapp") }
             vila(8)
             stangFragor(app)

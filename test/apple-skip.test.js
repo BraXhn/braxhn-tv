@@ -136,7 +136,7 @@ test('nedräkningen "Hoppar över intro… 3" med Avbryt: 3 s som webben, vänta
 });
 
 test('vyn: iPhone/iPad visar nedräkningen med Avbryt, Apple TV har Avbryt i spelarens knappar (nås med fjärrkontrollen)', () => {
-  assert.match(player, /if let n = ctrl\.skipNotice \{[\s\S]{0,200}?Text\(n\)[\s\S]{0,300}?Button\("Avbryt"\) \{ ctrl\.cancelSkip\(\) \}/);
+  assert.match(read('apps', 'apple', 'Shared', 'PlayerControls.swift'), /if let n = ctrl\.skipNotice \{[\s\S]{0,200}?Text\(n\)[\s\S]{0,300}?Button\("Avbryt"\) \{ ctrl\.cancelSkip\(\) \}/);
   const vc = body(player, 'func updateUIViewController(');
   assert.match(vc, /if ctrl\.skipNotice != nil \{\s*actions\.insert\(UIAction\(title: L\("Avbryt"\), image: UIImage\(systemName: "xmark"\)\) \{ _ in ctrl\.cancelSkip\(\) \}, at: 0\)\s*\}/);
   assert.match(vc, /if vc\.contextualActions\.map\(\\\.title\) != actions\.map\(\\\.title\) \{ vc\.contextualActions = actions \}/, 'knapparna byts bara när de ändras (fokus står kvar)');

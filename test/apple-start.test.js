@@ -96,7 +96,9 @@ test('spelaren: /playback samtidigt med titeln, utan /api/me/cinema, och en str�
   // Titeln hämtas medan förra strömmens stopp går iväg; /playback skickas först när stoppet nått servern
   assert.match(fn, /let itemTask = Task[^\n]*model\.get\("\/api\/items\/\\\(itemId\)"\)[\s\S]*await stopping\?\.value[\s\S]*StartCore\.together\(/);
   assert.match(fn, /let q = Start\.query\(model, audio: audio, subtitle: subtitle, start: start, cinema: cinema, bw: Bandwidth\.forPlay\(model, id: itemId\)\)/);
-  assert.match(fn, /playback: \{ \[model\] \(\) async throws -> Playback in try await model\.get\("\/api\/items\/\\\(itemId\)\/playback", q\) \}/);
+  // Spelarens egna val (kvaliteten i informationspanelen, läget efter ett fel) läggs till med PlayerCore.query
+  assert.match(fn, /let pq = PlayerCore\.query\(q, quality: qualityPick, force: forceMode\)/);
+  assert.match(fn, /playback: \{ \[model\] \(\) async throws -> Playback in try await model\.get\("\/api\/items\/\\\(itemId\)\/playback", pq\) \}/);
   assert.match(fn, /drop: \{ \[model\] \(np: Playback\) in await Start\.drop\(model, id: itemId, np\) \}/);
   assert.match(fn, /guard isLive\(gen\) else \{[^}]*Start\.drop\(model, id: itemId, p\)/, 'ersatt eller stängd: den strömmen stoppas');
   assert.ok(fn.indexOf('StartCore.together(') < fn.indexOf('var sub = subtitle'), 'undertexten väljs efter svaret, den påverkar inte frågan');
