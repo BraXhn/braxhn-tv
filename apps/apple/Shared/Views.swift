@@ -306,6 +306,9 @@ struct HomeView: View {
     @State private var play: PlayRequest?
     /// Sidan har rullats förbi hjälten: statusraden får en mjuk bakgrund
     @State private var scrolled = false
+    /// Anpassa startsidan (HomeCustomize.swift) är öppet, och något har sparats där (startsidan laddas om när bladet stängs)
+    @State private var customize = false
+    @State private var layoutChanged = false
 
     var body: some View {
         GeometryReader { geo in
@@ -326,6 +329,11 @@ struct HomeView: View {
                         }
                         // Hyllorna i användarens ordning (Home.swift); äldre servrar ger bara Nytt för dig, Fortsätt titta och biblioteken
                         HomeShelves(home: h)
+                        // Anpassa startsidan längst ned, som i webben (också i flikraden överst)
+                        Button { customize = true } label: { Label(L("Anpassa startsidan"), systemImage: "slider.horizontal.3") }
+                            .dsSecondaryButton()
+                            .frame(maxWidth: .infinity)
+                            .padding(.top, DS.Space.l)
                     } else if let e = error {
                         Color.clear.frame(height: geo.safeAreaInsets.top + 40)
                         ErrorState(message: e) { Task { await load() } }
@@ -387,6 +395,13 @@ struct HomeView: View {
         .fullScreenCover(item: $play, onDismiss: { Task { await load() } }) { req in
             PlayerScreen(request: req).environmentObject(model)
         }
+        .sheet(isPresented: $customize, onDismiss: {
+            guard layoutChanged else { return }
+            layoutChanged = false
+            Task { await load() }
+        }) {
+            HomeCustomizeSheet { layoutChanged = true }.environmentObject(model)
+        }
     }
 
     /// Sidan har rullats förbi hjälten (y = innehållets överkant, 0 i vila och negativ när man rullar nedåt)
@@ -415,6 +430,9 @@ struct HomeView: View {
                         .chipButton()
                     // Fotobiblioteken (Photos.swift) – bara de profilen får se
                     PhotosEntry()
+                    Button { customize = true } label: { LibraryChip(title: L("Anpassa"), symbol: "slider.horizontal.3") }
+                        .chipButton()
+                        .accessibilityLabel(Text(L("Anpassa startsidan")))
                 }
                 .dsPageMargin()
                 #if os(tvOS)
@@ -424,8 +442,10 @@ struct HomeView: View {
         }
     }
 
-    /// Hjältens titlar: de nyaste i varje bibliotek turvis, sedan rekommenderat – bara med bakgrundsbild
+    /// Hjältens titlar: de nyaste i varje bibliotek turvis, sedan rekommenderat – bara med bakgrundsbild. Inga när
+    /// användaren slagit av Utvalt under Anpassa startsidan (hero "off").
     private func heroItems(_ h: HomeResponse) -> [MediaItem] {
+        guard HomeLayoutCore.showsHero(h.homeLayout?.hero) else { return [] }
         let lists = h.rows.map(\.items) + [h.recommended ?? [], h.topRated ?? []]
         return BrowseCore.heroPicks(lists, id: { $0.id }, ok: { $0.backdrop && !$0.isEpisode }, max: 6)
     }

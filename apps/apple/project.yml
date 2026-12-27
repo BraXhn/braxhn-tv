@@ -106,6 +106,7 @@ targets:
       - path: Shared/NowPlayingCore.swift
       - path: Shared/BrowseCore.swift
       - path: Shared/PlayerCore.swift
+      - path: Shared/HomeLayoutCore.swift
       - path: Tests
     settings:
       base:

@@ -56,10 +56,12 @@ struct ListeningEntry: Decodable {
     var key: String { "\(type)-\(id)" }
 }
 
-/// Användarens ordning och dolda hyllor (Anpassa startsidan i webben)
+/// Användarens ordning, dolda hyllor och Utvalt (Anpassa startsidan: HomeCustomize.swift och webben)
 struct HomeLayout: Decodable {
     let order: [String]?
     let hidden: [String]?
+    /// "auto" | "on" | "off" (saknas hos äldre servrar); appen döljer Utvalt bara med "off"
+    let hero: String?
 }
 
 /// Bio-läge: en trailer eller förfilm som spelas före filmen (Playback.preroll)
@@ -92,10 +94,6 @@ struct ProfileSwitchResponse: Decodable {
 
 // MARK: - Startsidans hyllor i användarens ordning
 
-/// Hyllornas id:n i serverns standardordning (server/homeshelves.js). En sparad ordning kompletteras med nya id:n.
-let defaultHomeOrder = ["foryou", "continue", "listening", "watchlist", "upcoming", "because", "recommended", "custom",
-                        "recent", "short", "toprated", "onthisday", "genre", "gems", "collections"]
-
 struct HomeShelves: View {
     @EnvironmentObject var model: AppModel
     let home: HomeResponse
@@ -106,11 +104,9 @@ struct HomeShelves: View {
         return model.user?.kid == true ? l.filter { $0.type == "book" } : l
     }
 
+    /// Hyllornas ordning utan de dolda; en sparad ordning kompletteras med nya hyllor som på servern (HomeLayoutCore.swift)
     private var order: [String] {
-        var o: [String] = []
-        for id in (home.homeLayout?.order ?? []) + defaultHomeOrder where !o.contains(id) { o.append(id) }
-        let hidden = Set(home.homeLayout?.hidden ?? [])
-        return o.filter { !hidden.contains($0) }
+        HomeLayoutCore.visibleOrder(order: home.homeLayout?.order, hidden: home.homeLayout?.hidden)
     }
 
     var body: some View {
