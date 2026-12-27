@@ -1,6 +1,14 @@
 # Ändringar
 
 ## Ej utgiven
+- **Push-notiser i iPhone- och iPad-appen.** Du får en notis när ditt ärende får svar eller byter status, även när
+  appen är stängd, och ett tryck öppnar Mina ärenden. Notisen säger bara vad som hänt, aldrig vad ärendet handlar om.
+  Det kräver att servern är parad med BraXhn Relay och att reläet har en push-nyckel. Appen frågar om notiser när du
+  har skickat ett ärende.
+- Administration → Fjärråtkomst via relä visar om push fungerar och hur många enheter som tar emot notiser, med
+  knappen *Skicka testnotis till mig*.
+- BraXhn Relay kan skicka push-notiser till apparna (`POST /_relay/push`) när den som driver reläet har lagt in en
+  APNs-nyckel (`APNS_KEY_FILE`, `APNS_KEY_ID`, `APNS_TEAM_ID`). Reläet behöver byggas om för det.
 
 ## 1.7.0 – 2026-12-27
 - **iPhone- och iPad-appen är omgjord.** Nytt utseende med en stor bild överst på startsidan och hyllor som Fortsätt

@@ -509,6 +509,17 @@ db.exec(`CREATE TABLE IF NOT EXISTS support_tickets(id INTEGER PRIMARY KEY, user
 CREATE INDEX IF NOT EXISTS support_user ON support_tickets(user_id, created);
 CREATE INDEX IF NOT EXISTS support_status ON support_tickets(status, updated);`);
 
+// Push-notiser till apparna (server/push.js): en rad per enhet. user_id = profilen som är inloggad på enheten (profiler
+// är egna användare) och får notiserna, sid = inloggningen (sessions.rowid) som registrerade token – den tas bort när
+// inloggningen avslutas (utloggning, profilbyte, borttagen enhet). token = enhetens APNs-token (hex, unik: byts
+// användare på enheten flyttas den), env = 'production' | 'sandbox' (Xcode-byggen), platform = 'ios' | 'ipados',
+// lang = enhetens språk när profilen inte valt något. Följer kontot (ON DELETE CASCADE, export utan token i privacy.js).
+db.exec(`CREATE TABLE IF NOT EXISTS push_devices(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sid INTEGER, token TEXT NOT NULL UNIQUE, env TEXT NOT NULL DEFAULT 'production', platform TEXT NOT NULL DEFAULT 'ios', app_version TEXT,
+  lang TEXT, created INTEGER NOT NULL, last_seen INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS push_user ON push_devices(user_id);
+CREATE INDEX IF NOT EXISTS push_sid ON push_devices(sid);`);
+
 // Musikkön per användare/profil (server/musicqueue.js): låtarnas id i köns ordning (JSON), platsen, positionen,
 // upprepning och låtradions start (JSON). En rad per användare; följer kontot (export och radering, privacy.js).
 db.exec(`CREATE TABLE IF NOT EXISTS music_queue(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,

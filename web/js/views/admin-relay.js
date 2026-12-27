@@ -26,7 +26,30 @@ export function relayHtml(R) {
     <div class="tiles"><div class="tile"><b>${+R.requests}</b><span>${t('förfrågningar')}</span></div><div class="tile"><b>${+R.active}</b><span>${t('pågående')}</span></div>
       <div class="tile"><b>${esc(fmtBytes(R.bytesOut))}</b><span>${t('skickat')}</span></div><div class="tile"><b>${esc(fmtBytes(R.bytesIn))}</b><span>${t('mottaget')}</span></div>
       <div class="tile"><b>${+R.reconnects}</b><span>${t('återanslutningar')}</span></div></div>
-    <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="rlnow">${t('Anslut nu')}</button><button type="button" class="danger" id="rloff">${t('Koppla bort')}</button></div>`;
+    <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="rlnow">${t('Anslut nu')}</button><button type="button" class="danger" id="rloff">${t('Koppla bort')}</button></div>
+    <div id="rlpush"></div>`;
+}
+
+// Push-notiser till iPhone- och iPad-appen via reläet (server/push.js): fungerar det, hur många enheter, testnotis
+export function pushHtml(P) {
+  if (!P) return '';
+  const state = P.push === true ? t('<span class="ok-badge">På</span> Reläet kan skicka push-notiser.')
+    : P.push === false ? t('<span class="warn-badge">Av</span> Reläet har ingen push-nyckel. Den som driver reläet lägger in en APNs-nyckel (se reläets README). Apparna visar ändå sina egna notiser när de är öppna.')
+    : t('Det gick inte att fråga reläet just nu.');
+  return `<h3 style="font-size:.9375rem;margin:18px 0 4px">${t('Push-notiser till iPhone och iPad')}</h3>
+    <p class="muted small">${t('Appen får en notis när något händer, till exempel när ditt ärende får svar, även när den är stängd. Notisen går via reläet och Apple och säger bara vad som hänt, aldrig ärendets text.')}</p>
+    <p class="small" role="status">${state} ${t('{n} enheter registrerade ({m} dina).', { n: +P.devices || 0, m: +P.mine || 0 })}</p>
+    ${P.push === true ? `<div class="row"><button type="button" class="ghost" id="rlpushtest">${t('Skicka testnotis till mig')}</button></div>` : ''}`;
+}
+async function adminPush(el) {
+  const box = $('#rlpush', el); if (!box) return;
+  const P = await api('/admin/push').catch(() => null);
+  if (!box.isConnected) return;
+  box.innerHTML = pushHtml(P);
+  if ($('#rlpushtest', box)) $('#rlpushtest', box).onclick = act(async () => {
+    const r = await api('/admin/push/test', { method: 'POST' });
+    toast(t('Testnotis skickad till {n} enheter', { n: +r.sent || 0 }));
+  });
 }
 
 export async function adminRelay() {
@@ -48,6 +71,7 @@ export async function adminRelay() {
     toast(r.relayForgot ? t('Bortkopplad') : t('Bortkopplad här – reläet kunde inte nås, ta bort servern på reläets adminsida'));
     again();
   });
+  if (R.paired) adminPush(el).catch(() => {});
   // Statusen uppdateras medan avsnittet visas
   if (R.paired) later(again, R.connected ? 15000 : 4000);
 }

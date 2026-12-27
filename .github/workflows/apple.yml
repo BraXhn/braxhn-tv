@@ -51,3 +51,30 @@ jobs:
           grep -E "Test Case .*(passed|failed)|error:|Executed" test.log | tail -60
           grep -E "error:" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
           exit $code
+  # Samma arkiv som släppflödet (apple-release.yml, osignerat för en riktig iPhone) och samma lokala signering med
+  # iOS/BraXhnTV.entitlements: rätten för push-notiser (aps-environment) ska finnas i arkivet när exporten tar över.
+  arkiv:
+    name: Arkiv för iPhone/iPad med push-rätten
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: brew install xcodegen
+      - name: Generera Xcode-projekt
+        working-directory: apps/apple
+        run: xcodegen generate
+      - name: Arkivera osignerat och signera lokalt med rättigheterna
+        working-directory: apps/apple
+        run: |
+          set +e
+          xcodebuild -project BraXhnTV.xcodeproj -scheme BraXhnTV-iOS -destination 'generic/platform=iOS' -configuration Release \
+            -archivePath "$RUNNER_TEMP/app.xcarchive" archive CODE_SIGNING_ALLOWED=NO > archive.log 2>&1
+          code=$?
+          tail -20 archive.log
+          grep -E "error:" archive.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
+          [ $code -eq 0 ] || exit $code
+          set -e
+          APP=$(ls -d "$RUNNER_TEMP/app.xcarchive/Products/Applications/"*.app | head -1)
+          codesign --force --sign - --timestamp=none --entitlements iOS/BraXhnTV.entitlements "$APP"
+          codesign -d --entitlements - "$APP" 2>/dev/null | tee ent.txt
+          grep -q aps-environment ent.txt || { echo "::error::aps-environment saknas i arkivet"; exit 1; }
+          codesign --verify --deep --strict "$APP"

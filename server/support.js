@@ -9,6 +9,8 @@
 // fixed | rejected → (administratören öppnar igen) approved (syns för teamet igen) eller pending (granskas på nytt).
 // Det som väntar på granskning ger administratören en notis (händelsen support i notify.js) – utan text och namn.
 // Avslutade ärenden gallras efter supportDays() i privacy.js.
+// Den som rapporterade får en push-notis i iPhone/iPad-appen (push.js, via reläet) när teamet eller en administratör
+// svarar eller ändrar status – bara vad som hänt, aldrig ärendets text (pushOwner nedan).
 //
 // Tabellen support_tickets skapas i db.js. Rutterna: server/routes/support.js. Webben: web/js/feedback.js (knappen),
 // web/js/views/support.js (dialogen och Mina ärenden) och web/js/views/admin-support.js (granskningen).
@@ -17,6 +19,8 @@ import { clean } from './util.js';
 import { maskSupport } from './supportpack.js';
 import { VERSION } from './updates.js';
 import { notify, enabled as notifyOn } from './notify.js';
+import { pushLater } from './push.js';
+import { msg } from './i18n.js';
 
 /** Typ av ärende */
 export const KINDS = ['bug', 'idea']; // fel eller förslag/synpunkt
@@ -238,6 +242,27 @@ export function _noticeFlush() {
   try { sendNotice(); } catch (e) { console.warn('[support] notisen:', e.message); }
 }
 
+// ---------- push till den som rapporterade ----------
+// Notisen går via reläet och Apple, så den säger bara vad som hänt och var man läser mer – aldrig ärendets rubrik, text
+// eller svar. data.kind/id låter appen öppna ärendet. Samma ärende ersätter sin förra notis (collapseId).
+const PUSH_TITLES = {
+  reply: msg('Ditt ärende har fått svar'), needinfo: msg('Teamet har en fråga om ditt ärende'), working: msg('Teamet arbetar med ditt ärende'),
+  fixed: msg('Ditt ärende är åtgärdat'), approved: msg('Ditt ärende är skickat till teamet'), rejected: msg('Ditt ärende skickades inte vidare'),
+  reopened: msg('Ditt ärende har öppnats igen')
+};
+/** Notisen för en händelse i ärendet r: { title, body, data, collapseId, threadId } (exporteras för testerna) */
+export function pushMessage(r, what, version = null) {
+  const title = what === 'fixed' && version ? msg('Ditt ärende är åtgärdat i {v}', { v: version }) : PUSH_TITLES[what];
+  if (!title) return null;
+  return { title, body: msg('Öppna Mina ärenden för att se mer.'), data: { kind: 'support', id: r.id }, collapseId: `support-${r.id}`, threadId: 'support' };
+}
+/** Push till den som rapporterade – inte när det är hen själv som gjorde ändringen (actor) */
+function pushOwner(r, what, { actor = null, version = null } = {}) {
+  if (!r || (actor != null && actor === r.user_id)) return;
+  const m = pushMessage(r, what, version);
+  if (m) try { pushLater(r.user_id, m); } catch (e) { console.warn('[support] push:', e.message); }
+}
+
 /** Alla ärenden för administratören: det som väntar på granskning först, sedan öppna, sist avslutade */
 export function adminList() {
   const rank = (r) => r.status === 'pending' || hasPendingReply(r) ? 0 : OPEN.includes(r.status) ? 1 : 2;
@@ -259,21 +284,25 @@ export function edit(id, b) {
   return save(r, threadOf(r), applyEdit(r, b));
 }
 /** Godkänn: ärendet syns för teamet. b kan ha de sista ändringarna (samma som edit) */
-export function approve(id, b = {}) {
+export function approve(id, b = {}, actor = null) {
   const r = row(id);
   if (!r) return null;
   if (r.status !== 'pending') throw err(409, 'Ärendet är redan granskat');
-  return save(r, threadOf(r), { ...applyEdit(r, b), status: 'approved', reviewed: now() });
+  const saved = save(r, threadOf(r), { ...applyEdit(r, b), status: 'approved', reviewed: now() });
+  pushOwner(saved, 'approved', { actor });
+  return saved;
 }
 /** Avslå: ärendet lämnar aldrig servern. note = valfri förklaring till användaren (stannar på servern) */
-export function reject(id, b = {}) {
+export function reject(id, b = {}, actor = null) {
   const r = row(id);
   if (!r) return null;
   if (r.status !== 'pending') throw err(409, 'Ärendet är redan granskat');
   const note = limited(b.note, MAX_REPLY, LONG.note);
   const th = threadOf(r);
   if (note) th.push({ from: 'admin', text: note, ts: now(), local: 1 });
-  return save(r, th, { status: 'rejected', reviewed: now() });
+  const saved = save(r, th, { status: 'rejected', reviewed: now() });
+  pushOwner(saved, 'rejected', { actor });
+  return saved;
 }
 /**
  * Öppna ett avslutat (åtgärdat eller avslaget) ärende igen, t.ex. när felet kom tillbaka eller avslaget var fel.
@@ -281,7 +310,7 @@ export function reject(id, b = {}) {
  * teamet, och note stannar på servern som anteckningen vid avslag). Användaren ser den nya statusen i Mina ärenden.
  */
 export const REOPEN_TO = ['approved', 'pending'];
-export function reopen(id, b = {}) {
+export function reopen(id, b = {}, actor = null) {
   const r = row(id);
   if (!r) return null;
   if (!['fixed', 'rejected'].includes(r.status)) throw err(409, 'Bara åtgärdade och avslagna ärenden kan öppnas igen');
@@ -291,7 +320,9 @@ export function reopen(id, b = {}) {
   const th = threadOf(r);
   if (th.length >= MAX_THREAD) throw err(400, 'Ärendet har för många inlägg – skicka ett nytt ärende');
   th.push({ from: 'admin', text: note, ts: now(), status: 'reopened', ...(to === 'pending' ? { local: 1 } : {}) });
-  return save(r, th, { status: to, version: null, reviewed: to === 'approved' ? now() : null });
+  const saved = save(r, th, { status: to, version: null, reviewed: to === 'approved' ? now() : null });
+  pushOwner(saved, 'reopened', { actor });
+  return saved;
 }
 /** Gallring (privacy.js): åtgärdade och avslagna ärenden som inte ändrats på days dagar. Öppna ärenden rörs aldrig. */
 export const pruneClosed = (days, at = now()) =>
@@ -320,7 +351,9 @@ export function reply(r, user, b) {
     return saved;
   }
   th.push({ from: 'admin', text, ts: now() });
-  return save(r, th, { status: 'approved' });
+  const saved = save(r, th, { status: 'approved' });
+  pushOwner(saved, 'reply', { actor: user.id });
+  return saved;
 }
 /** Administratören granskar ett väntande svar: godkänn (ev. med ändrad text) eller avslå (svaret tas bort) */
 export function reviewReply(id, ok, b = {}) {
@@ -355,5 +388,9 @@ export function teamUpdate(id, b) {
   if (th.length >= MAX_THREAD) th.splice(0, th.length - MAX_THREAD + 1);
   // Ett svar som väntar på granskning hör till en tidigare fråga – det ligger kvar tills administratören granskat det
   if (text || b.status !== r.status) th.push({ from: 'team', text, ts: now(), status: b.status, ...(b.status === 'fixed' && version ? { version } : {}) });
-  return save(r, th, { status: b.status, ...(b.status === 'fixed' ? { version: version || null } : {}) });
+  const saved = save(r, th, { status: b.status, ...(b.status === 'fixed' ? { version: version || null } : {}) });
+  // Ny status ger sin egen notis (åtgärdat, fråga, arbetar med); samma status med ett svar ger "fått svar"
+  if (b.status !== r.status) pushOwner(saved, b.status, { version: b.status === 'fixed' ? version || null : null });
+  else if (text) pushOwner(saved, 'reply');
+  return saved;
 }

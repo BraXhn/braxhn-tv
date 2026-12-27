@@ -1183,11 +1183,46 @@ Bara webbens administration använder routes nedan. Hemligheten lämnas aldrig u
 - `DELETE /api/relay` → `{ ...status, relayForgot }` – tunneln stängs, inställningarna raderas och reläet ombeds glömma servern
   (`relayForgot: false` om reläet inte kunde nås – ta då bort servern på reläets adminsida).
 
-Reläets egna adresser (`relay/server.js`): `GET /_relay/health`, `GET /_relay/admin` (adminsida), `GET /_relay/challenge?server=`,
-`GET /_relay/tunnel` (uppgradering, se arkitektur.md, bro 35), `POST /_relay/pair`, `POST /_relay/unpair` och adminens API med
+Reläets egna adresser (`relay/server.js`): `GET /_relay/health` (`{ ok, version, push }`), `GET /_relay/admin` (adminsida), `GET /_relay/challenge?server=`,
+`GET /_relay/tunnel` (uppgradering, se arkitektur.md, bro 35), `POST /_relay/pair`, `POST /_relay/unpair`, `POST /_relay/push` (push-notiser, se nedan) och adminens API med
 `Authorization: Bearer <RELAY_ADMIN_TOKEN>`: `GET /_relay/api/status`, `POST /_relay/api/codes` `{ host? }` → `{ code, expires }`,
 `PUT /_relay/api/servers/:id` `{ hosts: [] }`, `DELETE /_relay/api/servers/:id`. Fel token ger **401**; efter 10 fel
 från samma IP-adress ger alla anrop **429** – även med rätt token – tills spärren släppt (en ny chans var 3:e sekund).
+
+## Push-notiser till apparna: `/api/push/*` och `/api/admin/push*`
+
+iPhone/iPad-appen får riktiga push-notiser (APNs) via BraXhn Relay: servern ber reläet som den är parad med skicka
+(`server/push.js`), och bara reläets operatör har Apples nyckel. Utan relä, eller med ett relä utan nyckel, skickas
+ingenting och anropen nedan fungerar ändå (registreringen sparas). Notisen säger bara vad som hänt, aldrig innehåll
+från servern som ärendets text.
+
+- `POST /api/push/register` `{ token, env?, platform?, appVersion? }` (appinloggning; webben får 403) → `{ ok: true }`.
+  `token` = enhetens APNs-token som hex (64–200 tecken), `env` = `production` (standard, TestFlight och App Store) eller
+  `sandbox` (byggen från Xcode), `platform` = `ios` (standard) eller `ipados`, `appVersion` sparas bara med rätt form
+  (högst 30 tecken). En token hör till en profil: samma token från en annan profil flyttas dit. Enhetens språk
+  (`Accept-Language`) används när profilen inte valt språk. Högst 10 enheter per profil. Anropas efter inloggning,
+  profilbyte och vid varje start.
+- `DELETE /api/push/register` `{ token? }` → `{ ok: true, removed }`: glömmer enheten som inloggningen registrerade (och
+  `token` om den hör till profilen). Utloggning, profilbyte och borttagna enheter glömmer den av sig själva.
+- `GET /api/admin/push` (administratör, hemnätet) → `{ relay, push, devices, users, mine }`: `relay` = parad med ett relä,
+  `push` = reläet kan skicka (`true`), saknar nyckel eller är för gammalt (`false`), eller gick inte att fråga (`null`);
+  antal enheter, profiler med enheter och administratörens egna.
+- `POST /api/admin/push/test` → `{ sent, invalid }`: testnotis till administratörens egna enheter. 409 utan enheter, utan
+  relä eller när reläet saknar push; 502 när ingen notis kom iväg.
+
+Notisernas data: `{ kind, id? }` bredvid `aps` – `kind: "support"` med ärendets `id` (appen öppnar Mina ärenden),
+`kind: "test"` för testnotisen. Supportärenden: den som rapporterade får en notis när teamet svarar eller ändrar status
+(`working`, `needinfo`, `fixed` med eller utan version) och när en administratör godkänner, avslår, öppnar igen eller
+svarar – inte när det är hen själv som ändrar. Samma ärende ersätter sin förra notis (`collapseId` `support-<id>`).
+
+Reläets väg (`relay/server.js`, se arkitektur.md, bro 35): `POST /_relay/push` med `X-BraXhn-Server`, `X-BraXhn-Time`
+(unix-sekunder, högst 5 minuter fel), `X-BraXhn-Nonce` (32 hex, en gång) och `X-BraXhn-Sig` =
+HMAC-SHA256(parningens hemlighet, `push1|id|tid|nonce|sha256(kroppen)`). Kroppen: `{ tokens: [{ token, env, topic? }]
+(1–100), alert: { title, body }, data?, collapseId?, threadId? }`. Svaret `{ ok, sent, failed, invalid: [token …] }` har
+`X-BraXhn-Proof` = HMAC(hemligheten, `push2|id|nonce|sha256(svaret)`); `invalid` = token som Apple svarat 410,
+`BadDeviceToken`, `Unregistered` eller `DeviceTokenNotForTopic` på. 401 vid fel signatur, tid eller återanvänd nonce, 400
+vid fel kropp (även `topic` som inte är reläets app), 429 över `RELAY_PUSH_RATE` notiser per minut och server, 503 med
+`push: false` utan nyckel. `GET /_relay/health` har `push: true|false`.
 
 ## Hemma via den publika adressen: `/api/local*`
 

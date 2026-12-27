@@ -33,6 +33,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var donateURL: URL?
     /// Meddelande som visas som en ruta över flikarna (t.ex. när skärmtiden pausade en ljudbok)
     @Published var notice: String?
+    /// Ärendet som en push-notis vill öppna (Push.swift); BraXhnTVApp.swift visar Mina ärenden och nollställer det
+    @Published var openSupportTicket: Int?
 
     var isLoggedIn: Bool { token != nil && !server.isEmpty }
     /// Hemma via den publika adressen: hemadressen som används just nu (Hemma.swift)
@@ -195,6 +197,8 @@ final class AppModel: ObservableObject {
             session.dataTask(with: r).resume()
         }
         Keychain.delete("token")
+        // Servern glömmer enhetens push-token när inloggningen tas bort; appen glömmer vad den skickat (Push.swift)
+        PushRegistration.shared.loggedOut()
         // De sparade bildtoken för servern tas också bort (som Expo-appens utloggning)
         Keychain.delete(ImageTokenBook.key(server: server))
         token = nil
@@ -389,6 +393,12 @@ extension AppModel {
     @discardableResult
     func delete(_ path: String) async throws -> Data {
         try await request(path, method: "DELETE")
+    }
+
+    /// DELETE med en JSON-kropp (t.ex. glöm enhetens push-token, Push.swift)
+    @discardableResult
+    func deleteWithBody(_ path: String, _ body: [String: Any]) async throws -> Data {
+        try await request(path, method: "DELETE", body: body)
     }
 }
 

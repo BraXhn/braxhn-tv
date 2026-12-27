@@ -6,6 +6,8 @@
 #        RELAY_DOMAIN=tv.example.com
 #        RELAY_ADMIN_TOKEN=<lång slumpad text, t.ex. från: openssl rand -hex 24>
 #   3. docker compose up -d   och   docker compose logs relay   → parningskoden står i loggen.
+#   Push-notiser till iPhone/iPad-appen (valfritt, bara för den som äger appens utvecklarkonto): lägg AuthKey_<id>.p8
+#   som apns/AuthKey.p8 bredvid den här filen och skriv APNS_KEY_ID och APNS_TEAM_ID i .env (README → Push-notiser).
 services:
   relay:
     build: .
@@ -15,8 +17,15 @@ services:
     environment:
       - RELAY_PUBLIC_URL=https://${RELAY_DOMAIN:?Ange RELAY_DOMAIN i .env}
       - RELAY_ADMIN_TOKEN=${RELAY_ADMIN_TOKEN:-}
+      # Push (APNs): utan APNS_KEY_ID är push av och reläet fungerar som vanligt
+      - APNS_KEY_FILE=${APNS_KEY_ID:+/apns/AuthKey.p8}
+      - APNS_KEY_ID=${APNS_KEY_ID:-}
+      - APNS_TEAM_ID=${APNS_TEAM_ID:-}
+      - APNS_TOPIC=${APNS_TOPIC:-net.braxhn.tv}
     volumes:
       - relay_data:/data
+      # APNs-nyckeln, bara läsbar (mappen apns/ bredvid den här filen; filen måste kunna läsas av användaren node, uid 1000)
+      - ./apns:/apns:ro
     # Loggen (anslutningar och misslyckade parningsförsök med IP-adress) roteras: högst 3 × 5 MB
     logging: &rotate
       driver: json-file

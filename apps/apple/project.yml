@@ -51,6 +51,13 @@ targets:
         # (LocalPick.swift) och skickar inloggningen bara till den sparade eller en bekräftad hemadress.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+    # Push-notiser (APNs via BraXhn Relay, Shared/Push.swift). "development" här: Xcode-byggen får sandbox-token, och
+    # exporten till App Store Connect (apple-release.yml) byter till "production" efter distributionsprofilen – TestFlight
+    # och App Store använder alltid production. App-id:t måste ha förmågan Push Notifications (släppflödet slår på den).
+    entitlements:
+      path: iOS/BraXhnTV.entitlements
+      properties:
+        aps-environment: development
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.braxhn.tv
@@ -106,6 +113,7 @@ targets:
       - path: Shared/NowPlayingCore.swift
       - path: Shared/BrowseCore.swift
       - path: Shared/PlayerCore.swift
+      - path: Shared/PushCore.swift
       - path: Tests
     settings:
       base:

@@ -8,7 +8,10 @@ resten sköter repot (`.github/workflows/apple-release.yml`).
 1. **Apple Developer Program** (99 USD/år) på <https://developer.apple.com/programs/>. Som privatperson visas ditt
    namn som säljare. Som företag behövs ett D-U-N-S-nummer.
 2. **App-id:** developer.apple.com → *Certificates, Identifiers & Profiles* → *Identifiers* → `+` → *App IDs* →
-   Bundle ID `net.braxhn.tv` (explicit). Inga extra förmågor behövs.
+   Bundle ID `net.braxhn.tv` (explicit). Förmågan **Push Notifications** behövs för push-notiserna (Mina ärenden):
+   släppflödet slår på den själv via App Store Connect API (`appstore/push-capability.mjs`). Står det en varning om
+   det i körningen: bocka i *Push Notifications* på app-id:t för hand och spara. Själva notiserna skickas av BraXhn
+   Relay med en egen APNs-nyckel (se `relay/README.md` → *Push-notiser*), inte av appen eller flödet.
 3. **Appen i App Store Connect:** <https://appstoreconnect.apple.com> → *Appar* → `+` → *Ny app*. Välj både **iOS** och
    **tvOS**, namnet *BraXhn TV* (är det upptaget: t.ex. *BraXhn TV – egen mediaserver*), primärt språk svenska,
    Bundle ID `net.braxhn.tv`, SKU t.ex. `braxhn-tv`. iPhone, iPad och Apple TV delar app-id, så det blir en app i

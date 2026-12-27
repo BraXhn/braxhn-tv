@@ -1024,6 +1024,10 @@
       "ios": { "källa": "apps/apple/Shared/Feedback.swift:391-393 (svaret läses inte – Mina ärenden hämtas igen)", "body": { "text": "Kontrakt: det gäller alla filmer" }, "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Feedback.kt:104 (svaret läses inte – Mina ärenden hämtas igen)", "body": { "text": "Kontrakt: det gäller alla filmer" }, "svar": null },
       "expo": { "källa": "apps/expo/src/feedback.ts:125 och screens/Feedback.tsx:174 (svaret läses inte – Mina ärenden hämtas igen)", "body": { "text": "Kontrakt: det gäller alla filmer" }, "svar": null } },
+    "POST /api/push/register": {
+      "ios": { "källa": "apps/apple/Shared/Push.swift:81 (PushRegistration.send: efter inloggning, profilbyte och vid varje start när notiser är tillåtna; env sandbox i Debug-byggen, annars production; svaret läses inte)", "body": { "token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "env": "production", "platform": "ios", "appVersion": "1.7.1" }, "svar": null } },
+    "DELETE /api/push/register": {
+      "ios": { "källa": "apps/apple/Shared/Push.swift:93 (PushRegistration.unregister: notiser avstängda i Inställningar; utloggningen tar bort enheten på servern av sig själv)", "body": { "token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }, "svar": null } },
     "DELETE /api/items/:id/offline": {
       "expo": { "källa": "apps/expo/src/offline.ts:264 (Ta bort medan servern förbereder filen: omkodningen stoppas)", "query": { "q": "360" }, "svar": null } },
     "GET /api/photos/libraries": {
