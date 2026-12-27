@@ -126,7 +126,7 @@ const masterOf = (it, hp) => {
   st.serveMaster(res, it, hp);
   return { body, head, variants: [...body.matchAll(/#EXT-X-STREAM-INF:([^\n]*)\n(\S+)/g)].map(m => ({ attrs: m[1], q: new URLSearchParams(m[2].split('?')[1]) })) };
 };
-const darkKnight = (extra = {}) => film('The Dark Knight (2008).mkv', { codec: 'hevc', width: 3840, height: 2160, pix: 'yuv420p10le', profile: 'Main 10' },
+const darkKnight = (extra = {}) => film('The Dark Knight (2008).mkv', { codec: 'hevc', width: 3840, height: 2160, pix: 'yuv420p10le', profile: 'Main 10', fps: 23.976 },
   { codec: 'dts', channels: 6 }, { hdr: 'hdr10', size: 6.5e10, duration: 9132, ...extra });
 
 test('Ärende #6: HEVC HDR10 2160p med DTS i MKV till iOS-appen – remux med E-AC-3 och en SDR-variant i mastern', () => {
@@ -145,10 +145,10 @@ test('Ärende #6: HEVC HDR10 2160p med DTS i MKV till iOS-appen – remux med E-
   assert.match(m.body, /#EXT-X-START:TIME-OFFSET=1586,PRECISE=YES/);
   assert.equal(m.variants.length, 2, 'HDR-remuxen och SDR-varianten');
   // HDR först: en enhet som spelar HDR börjar på remuxen (startsOnFirstEligibleVariant)
-  assert.match(m.variants[0].attrs, /RESOLUTION=3840x2160,VIDEO-RANGE=PQ/);
+  assert.match(m.variants[0].attrs, /RESOLUTION=3840x2160,FRAME-RATE=23\.976,VIDEO-RANGE=PQ/);
   assert.equal(m.variants[0].q.get('mode'), 'remux');
   const alt = m.variants[1];
-  assert.match(alt.attrs, /RESOLUTION=1920x1080,VIDEO-RANGE=SDR/);
+  assert.match(alt.attrs, /RESOLUTION=1920x1080,FRAME-RATE=23\.976,VIDEO-RANGE=SDR/, 'AVPlayer vill ha FRAME-RATE när det finns en HDR-variant');
   assert.equal(alt.q.get('mode'), 'transcode');
   assert.equal(alt.q.get('tm'), '1', 'tonmappad till SDR');
   assert.equal(alt.q.get('q'), '1080');

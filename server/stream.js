@@ -1058,9 +1058,12 @@ export function serveMaster(res, it, query) {
   let m = '#EXTM3U\n#EXT-X-VERSION:4\n' + startTag(it, d) + subs.m;
   // VIDEO-RANGE talar om för Apple-enheter att strömmen är HDR (krävs för att HDR-läget ska slås på)
   const vr = d.mode === 'remux' && d.vr ? `,VIDEO-RANGE=${d.vr}` : '';
-  m += `#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${w}x${h}${vr}${subs.attr}\nindex.m3u8?${params}\n`;
   const alt = vr ? sdrAltVariant(it, query) : null;
-  if (alt) m += `#EXT-X-STREAM-INF:BANDWIDTH=${alt.bw},RESOLUTION=${alt.w}x${alt.h},VIDEO-RANGE=SDR${subs.attr}\nindex.m3u8?${alt.params}\n`;
+  // Med en SDR-variant bredvid HDR-varianten vill AVPlayer ha FRAME-RATE på båda (annars -12642 "HDR alternate is
+  // missing FRAME-RATE" i felloggen). Omkodningen behåller källans bildfrekvens.
+  const fr = alt && v?.fps > 0 ? `,FRAME-RATE=${(+v.fps).toFixed(3)}` : '';
+  m += `#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${w}x${h}${fr}${vr}${subs.attr}\nindex.m3u8?${params}\n`;
+  if (alt) m += `#EXT-X-STREAM-INF:BANDWIDTH=${alt.bw},RESOLUTION=${alt.w}x${alt.h}${fr},VIDEO-RANGE=SDR${subs.attr}\nindex.m3u8?${alt.params}\n`;
   send(res, 200, m, { 'Content-Type': 'application/vnd.apple.mpegurl' });
 }
 /**
