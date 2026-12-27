@@ -385,6 +385,9 @@ const CASES = {
   'GET /api/libraries': () => [{}],
   'GET /api/libraries/:id/items': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
   'GET /api/search': () => [{}],
+  'GET /api/libraries/:id/facets': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
+  'GET /api/search/people': () => [{}],
+  'GET /api/people/:pid': () => [{ p: { pid: 501 } }],
   'GET /api/items/:id': () => [S.film, S.remux, S.show, S.ep1, S.ep2].map(id => ({ p: { id } })),
   'GET /api/items/:id/playback': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),
   // Förvärmningen (warm=1): samma titlar; servern svarar { warm, mode } och räknar inget som uppspelning
@@ -512,6 +515,7 @@ const CASES = {
   'PUT /api/items/:id/rating': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/theme': () => [{ p: { id: S.show } }],
   // Förhandsbilderna: beskrivningen och arket (med bildtoken i adressen, som apparna hämtar bilder)
+  'GET /api/items/:id/subfetch': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/trickplay': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/trickplay/:n': (app) => [{ url: `/api/items/${S.film}/trickplay/1?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/trailers/:tid/play': async (app) => [{ p: { tid: (await json(app, `/api/items/${S.show}`)).extras[0].id } }],

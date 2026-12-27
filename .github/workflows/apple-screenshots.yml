@@ -10,14 +10,12 @@ on:
         description: 'Byggmaskin: macos-15 (Xcode 16) eller xcode-27 (Xcode 27, samma som apple-release.yml)'
         type: choice
         options: [macos-15, xcode-27]
-        default: macos-15
-  push: # TILLFÄLLIGT för provkörning på grenen, tas bort före sammanslagning
-    branches: [team/appstore-skarmbilder-2026-12-26]
+        default: xcode-27
 permissions:
   contents: read
 jobs:
   skarmbilder:
-    runs-on: ${{ inputs.avbild || 'xcode-27' }} # TILLFÄLLIGT xcode-27 vid push
+    runs-on: ${{ inputs.avbild || 'xcode-27' }}
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,6 +57,8 @@ jobs:
             local mapp=$1 schema=$2; shift 2
             local t; t=$(typ "$@") || { echo "::error::Ingen simulator för $mapp ($*)"; fel=1; return; }
             local udid; udid=$(xcrun simctl create "Skarmbild-$mapp" "$t")
+            # Eget konto per enhet (scripts/appstore-demo.mjs): musikkön från en enhet syns inte i nästa
+            local konto=$DEMO_USER_IPHONE; case $mapp in *IPAD*) konto=$DEMO_USER_IPAD;; *TV*) konto=$DEMO_USER_TV;; esac
             for lang in sv en; do
               local url=$SV_URL; [ $lang = en ] && url=$EN_URL
               local sprak=sv; [ $lang = en ] && sprak=en-US
@@ -73,7 +73,7 @@ jobs:
               [ "$schema" = Skarmbilder-iOS ] && xcrun simctl status_bar "$udid" override --time 9:41 --dataNetwork wifi --wifiMode active --wifiBars 3 \
                 --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100 || true
               echo "::group::$mapp ($lang)"
-              TEST_RUNNER_DEMO_URL="$url" TEST_RUNNER_DEMO_USER="$DEMO_USER" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
+              TEST_RUNNER_DEMO_URL="$url" TEST_RUNNER_DEMO_USER="$konto" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
               TEST_RUNNER_DEMO_LANG=$lang TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$([ $mapp = APP_IPAD_PRO_3GEN_129 ] && echo 1 || echo 0) \
                 xcodebuild -project BraXhnTV.xcodeproj -scheme "$schema" -destination "id=$udid" -derivedDataPath "$DD" \
                 -resultBundlePath "$RUNNER_TEMP/resultat/$mapp-$lang.xcresult" test-without-building > "$RUNNER_TEMP/test-$mapp-$lang.log" 2>&1 || fel=1

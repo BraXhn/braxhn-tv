@@ -1,0 +1,94 @@
+name: iOS – granskning av bläddrandet (tillfälligt)
+# TILLFÄLLIGT under arbetet med grenen team/ios-blader-2026-12-27, tas bort före sammanslagning.
+# Samma demoserver som skärmbilderna till App Store (scripts/appstore-demo.mjs), men UI-testet GranskningIOS i flera
+# storlekar och lägen: iPhone 16 Pro Max (mörkt), iPhone SE (ljust, stor text), iPhone liggande, iPad liggande och
+# Apple TV (SkarmbilderTV). Bilderna sparas som en zip.
+on:
+  workflow_dispatch:
+  push:
+    branches: [team/ios-samlat-2026-12-27]
+    paths: ['apps/apple/**', '.github/workflows/ios-granskning.yml']
+permissions:
+  contents: read
+concurrency:
+  group: ios-granskning
+  cancel-in-progress: true
+jobs:
+  granska:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Mappar
+        run: |
+          { echo "DEMO=$RUNNER_TEMP/demo"; echo "UT=$RUNNER_TEMP/granskning"; echo "DD=$RUNNER_TEMP/dd"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: '22' }
+      - name: Installera xcodegen och ffmpeg
+        run: brew install xcodegen ffmpeg && xcodebuild -version
+      - name: Demoservrar
+        run: node scripts/appstore-demo.mjs --work "$DEMO"
+      - name: Generera Xcode-projekt
+        working-directory: apps/apple
+        run: xcodegen generate
+      - name: Bygg appen och UI-testerna
+        working-directory: apps/apple
+        run: |
+          set -o pipefail
+          for s in Skarmbilder-iOS Skarmbilder-tvOS; do
+            case $s in *iOS) dest='generic/platform=iOS Simulator';; *) dest='generic/platform=tvOS Simulator';; esac
+            xcodebuild -project BraXhnTV.xcodeproj -scheme "$s" -destination "$dest" -derivedDataPath "$DD" build-for-testing > "$RUNNER_TEMP/bygg-$s.log" 2>&1 \
+              || { tail -60 "$RUNNER_TEMP/bygg-$s.log"; grep -E "error:" "$RUNNER_TEMP/bygg-$s.log" | sort -u | head -30 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
+          done
+      - name: Granska
+        working-directory: apps/apple
+        run: |
+          source "$DEMO/demo.env"
+          typ() { for n in "$@"; do xcrun simctl list devicetypes | grep -F "$n (" | head -1 | sed -E 's/.*\((com\.apple[^)]*)\).*/\1/' | grep . && return 0; done; return 1; }
+          kor() { # mapp schema test läge(dark/light) text liggande enhetstyp...
+            local mapp=$1 schema=$2 only=$3 lage=$4 text=$5 ligg=$6; shift 6
+            local t; t=$(typ "$@") || { echo "::warning::Ingen simulator för $mapp"; return; }
+            local udid; udid=$(xcrun simctl create "G-$mapp" "$t")
+            local dir="$UT/$mapp"; mkdir -p "$dir"
+            xcrun simctl boot "$udid"; xcrun simctl bootstatus "$udid" -b > /dev/null
+            xcrun simctl spawn "$udid" defaults write -g AppleLanguages -array sv
+            xcrun simctl spawn "$udid" defaults write -g AppleLocale sv_SE
+            xcrun simctl ui "$udid" appearance "$lage" || true
+            [ "$text" != "-" ] && { xcrun simctl ui "$udid" content_size "$text" || true; }
+            [ "$schema" = Skarmbilder-iOS ] && xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
+            echo "::group::$mapp"
+            TEST_RUNNER_DEMO_URL="$SV_URL" TEST_RUNNER_DEMO_USER="$DEMO_USER" TEST_RUNNER_DEMO_PASSWORD="$DEMO_PASSWORD" \
+            TEST_RUNNER_DEMO_LANG=sv TEST_RUNNER_SHOT_DIR="$dir" TEST_RUNNER_DEMO_LANDSCAPE=$ligg \
+              xcodebuild -project BraXhnTV.xcodeproj -scheme "$schema" -destination "id=$udid" -derivedDataPath "$DD" \
+              -only-testing:"$only" -resultBundlePath "$RUNNER_TEMP/resultat/$mapp.xcresult" test-without-building > "$RUNNER_TEMP/test-$mapp.log" 2>&1 || true
+            grep -E "Skärmbild:|error:|XCTAssert|failed|passed" "$RUNNER_TEMP/test-$mapp.log" | head -40
+            echo "::endgroup::"
+            xcrun simctl shutdown "$udid" 2>/dev/null || true
+            xcrun simctl delete "$udid" || true
+          }
+          G=BraXhnTV-iOS-UITests/GranskningIOS
+          kor iphone-promax Skarmbilder-iOS $G dark - 0 "iPhone 16 Pro Max" "iPhone 17 Pro Max" "iPhone 15 Pro Max"
+          kor iphone-se-ljus-stor-text Skarmbilder-iOS $G light extra-extra-large 0 "iPhone SE (3rd generation)" "iPhone 16e" "iPhone 16"
+          kor iphone-liggande Skarmbilder-iOS $G dark - 1 "iPhone 16 Pro" "iPhone 17 Pro" "iPhone 15 Pro"
+          kor ipad-liggande Skarmbilder-iOS $G dark - 1 "iPad Pro 13-inch (M4)" "iPad Pro 11-inch (M4)" "iPad Air 13-inch (M2)"
+          kor appletv Skarmbilder-tvOS BraXhnTV-tvOS-UITests/SkarmbilderTV dark - 0 "Apple TV 4K (3rd generation) (at 1080p)" "Apple TV 4K (3rd generation)" "Apple TV"
+          for f in "$UT"/appletv/*.png; do [ -f "$f" ] && sips -Z 1280 "$f" > /dev/null; done
+          find "$UT" -name '*.png' | sort
+      - name: Stoppa demoservrarna
+        if: always()
+        run: if [ -f "$DEMO/pids" ]; then while read -r p; do kill "$p" 2>/dev/null || true; done < "$DEMO/pids"; fi
+      - name: Spara bilderna
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-granskning
+          path: ${{ runner.temp }}/granskning
+          retention-days: 7
+      - name: Spara loggar
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-granskning-loggar
+          path: |
+            ${{ runner.temp }}/*.log
+          retention-days: 7

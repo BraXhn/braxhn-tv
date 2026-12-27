@@ -455,7 +455,7 @@ Servern kontaktar externa tjänster bara för funktioner du använder:
 |---|---|
 | TMDB (`api.themoviedb.org`, `image.tmdb.org`) | Bara med TMDB-nyckel: matchning, metadata, bilder, rollista, trailers, sändningsdatum för kalendern och *var kan jag se den?* (JustWatch via TMDB) |
 | GitHub (`raw.githubusercontent.com`) | Leta efter ny version – stäng av med `UPDATE_CHECK=0` eller under Administration |
-| OpenSubtitles | Bara med nyckel: sökning och nedladdning av undertexter, och automatisk hämtning av saknade undertexter (kan stängas av) |
+| [OpenSubtitles.com](https://www.opensubtitles.com), med [Subdl](https://subdl.com) och [Podnapisi](https://www.podnapisi.net) som reserv | Sökning och nedladdning av undertexter, och automatisk hämtning av saknade undertexter (kan stängas av). OpenSubtitles och Subdl bara med nyckel; Podnapisi behöver ingen nyckel, används i sökningen och – när en nyckel finns – som sista reserv (kan stängas av). Bara titel eller TMDB-id, år, säsong/avsnitt och språk skickas, och filhashen till OpenSubtitles |
 | MusicBrainz, Wikidata, Wikipedia, Wikimedia Commons, LRCLIB, fanart.tv (med nyckel) | Artist- och albuminformation, bilder och låttexter för musikbibliotek – stäng av med `MUSIC_METADATA=0`/`MUSIC_LYRICS_ONLINE=0` eller i webbgränssnittet |
 | Audible, Audnexus, Google Books, Open Library | Metadata och kapitel för ljudböcker – stäng av med `BOOK_METADATA=0` |
 | Apple Podcasts sökning (`itunes.apple.com`) och poddarnas egna flöden | Poddar |
@@ -481,7 +481,13 @@ webbläsare kontaktar alltså aldrig TMDB, och Content-Security-Policy spärrar 
 
 Mer i [PRIVACY.md](PRIVACY.md), som också är integritetspolicyn för apparna.
 
-*Den här produkten använder TMDB:s API men är inte godkänd eller certifierad av TMDB.*
+### TMDB
+
+<a href="https://www.themoviedb.org/"><img src="web/vendor/tmdb.svg" alt="TMDB" height="14"></a>
+
+*This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.*
+
+Titlar, beskrivningar, betyg, bilder och rollistor för filmer och serier kommer från [TMDB](https://www.themoviedb.org/) (The Movie Database) när du har lagt in en TMDB-nyckel. Logotypen och meningen ovan visas också i webben (*Mitt konto → Om BraXhn TV*) och i iPhone-, iPad- och Apple TV-appen (*Inställningar → Om BraXhn TV*). Servern sparar inget från TMDB längre än sex månader: uppgifterna förnyas automatiskt efter ungefär fem månader, och det som inte går att förnya (t.ex. om nyckeln tagits bort) rensas efter sex månader. Dina egna uppgifter (sett, betyg, listor), NFO-filer och egna bilder rörs inte. Se [docs/funktioner.md](docs/funktioner.md#tmdb-uppgifter-förnyas-och-rensas).
 
 ## Säkerhetskopior och återställning
 
@@ -553,7 +559,7 @@ Bra att veta:
 | `REMOTE_QUALITY` | 1080 | Maxkvalitet utanför hemmet |
 | `TRUST_PROXY` | auto | 1 = lita alltid på X-Forwarded-For, 0 = aldrig |
 | `HSTS` | 1 | 0 = skicka inte HSTS-header via HTTPS |
-| `TMDB_API_KEY` / `OPENSUBTITLES_API_KEY` | – | Valfria nycklar (kan även sättas i webbgränssnittet) |
+| `TMDB_API_KEY` / `OPENSUBTITLES_API_KEY` / `SUBDL_API_KEY` | – | Valfria nycklar (kan även sättas i webbgränssnittet) |
 | `SCAN_INTERVAL` | 60 | Minuter mellan skanningar |
 | `PHOTO_HEIC` | auto | 1 = läs HEIC/HEIF-bilder även om ffmpeg-versionen ser för gammal ut, 0 = hoppa alltid över dem. Standard: på med ffmpeg 7.1 eller senare |
 | `TRUSTED_NETWORKS` | – | Extra betrodda nät (CIDR, minst /16) utöver hemnätet |
@@ -664,7 +670,7 @@ Det jag inte har kunnat prova här:
 - HEVC/AV1 med grafikkortet (hevc/av1_nvenc, hevc/av1_vaapi, hevc/av1_qsv) och tonmappning med libplacebo, tonemap_opencl och tonemap_cuda på riktiga grafikkort – bara kommandoraderna och sonderingen är testade
 - Dolby Vision profil 5 med riktig RPU (ffmpeg kan inte skapa en), och HEVC/AV1-strömmarna i Safari/iPhone, Chrome och Edge på riktigt
 - Docker-imagen för arm64 (paketen finns för arm64 i Debian; bara amd64-imagen byggdes och provades)
-- OpenSubtitles (API:t var inte nåbart härifrån)
+- OpenSubtitles, Subdl och Podnapisi (API:erna var inte nåbara härifrån – provat mot låtsade tjänster byggda efter deras dokumentation)
 - Chromecast på riktigt (bara med en låtsad Cast-SDK) och AirPlay
 - certifikat från Let's Encrypt på riktigt (kräver en publik domän)
 - IPTV mot riktiga leverantörer (Xtream-paneler skiljer sig åt, särskilt catch-up-adressernas tidszon), Flussonic-servrar, tusentals kanaler på en riktig TV-webbläsare och uppspelning av bilden i catch-up/VOD-spelaren (Chromium i testmiljön saknar H.264)

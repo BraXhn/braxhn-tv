@@ -114,7 +114,7 @@ struct MusicHeader<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text(title).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).font(DS.Font.section).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             trailing()
         }
@@ -141,19 +141,11 @@ struct PlayShuffleButtons: View {
     }
 
     @ViewBuilder private var playButton: some View {
-        #if os(tvOS)
-        Button(action: play) { label(playTitle, "play.fill") }.buttonStyle(.borderedProminent)
-        #else
-        Button(action: play) { label(playTitle, "play.fill") }.buttonStyle(FilledButtonStyle(prominent: true))
-        #endif
+        Button(action: play) { label(playTitle, "play.fill") }.dsPrimaryButton()
     }
 
     @ViewBuilder private var shuffleButton: some View {
-        #if os(tvOS)
-        Button(action: shuffle) { label("Blanda", "shuffle") }.buttonStyle(.bordered)
-        #else
-        Button(action: shuffle) { label("Blanda", "shuffle") }.buttonStyle(FilledButtonStyle(prominent: false))
-        #endif
+        Button(action: shuffle) { label("Blanda", "shuffle") }.dsSecondaryButton()
     }
 
     private func label(_ title: LocalizedStringKey, _ symbol: String) -> some View {
@@ -163,21 +155,6 @@ struct PlayShuffleButtons: View {
         }
         .font(.body.weight(.semibold))
         .frame(maxWidth: .infinity, minHeight: 30)
-    }
-}
-
-/// Fylld knapp med rundade hörn (iPhone/iPad). Apple TV: systemets knapp, som får fokus.
-struct FilledButtonStyle: ButtonStyle {
-    var prominent: Bool
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .padding(.vertical, 12)
-            .padding(.horizontal, 16)
-            .foregroundStyle(prominent ? Color.white : accent)
-            .background(prominent ? accent : Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .opacity(configuration.isPressed ? 0.7 : 1)
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
-            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 }
 
@@ -410,11 +387,7 @@ struct ArtistView: View {
     }
 
     private var retry: some View {
-        VStack(spacing: 12) {
-            Text("Kunde inte hämta artisten. Kontrollera nätet och försök igen.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Försök igen") { Task { await load() } }
-        }
-        .frame(maxWidth: .infinity).padding()
+        ErrorState(message: L("Kunde inte hämta artisten. Kontrollera nätet och försök igen.")) { Task { await load() } }
     }
 
     /// Spela: populära låtarna och sedan albumens låtar (hämtas när man trycker), utan dubbletter
@@ -471,10 +444,7 @@ struct TrackListView: View {
                         TrackRow(track: tr, showCover: true, play: { mp.play(t, at: i, model: model) }, goTo: { route = $0 })
                     }
                 } else if failed {
-                    VStack(spacing: 12) {
-                        Text("Kunde inte hämta listan. Kontrollera nätet och försök igen.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button("Försök igen") { Task { await load() } }
-                    }.frame(maxWidth: .infinity).padding()
+                    ErrorState(message: L("Kunde inte hämta listan. Kontrollera nätet och försök igen.")) { Task { await load() } }
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 30)
                 }

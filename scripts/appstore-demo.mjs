@@ -5,7 +5,7 @@
 //
 //   node scripts/appstore-demo.mjs --work <mapp>
 //
-// Skriver <mapp>/demo.env (SV_URL, EN_URL, DEMO_USER, DEMO_PASSWORD) och <mapp>/pids (serverprocesserna).
+// Skriver <mapp>/demo.env (SV_URL, EN_URL, DEMO_USER_<ENHET>, DEMO_PASSWORD) och <mapp>/pids (serverprocesserna).
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
@@ -16,7 +16,8 @@ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ?
 const WORK = path.resolve(arg('work', path.join(ROOT, '.appstore-demo')));
 const BLENDER = 'https://download.blender.org';
 const ADMIN = 'admin', ADMIN_PW = 'Huvudkonto-Bild-2026!';
-const USER = 'familjen', USER_PW = 'Skarmbild-2026!';
+// Ett konto per enhet: det som en enhet gör (musikkö, framsteg) syns inte i nästa enhets bilder
+const USERS = { IPHONE: 'familjen', IPAD: 'familjen-ipad', TV: 'familjen-tv' }, USER_PW = 'Skarmbild-2026!';
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const log = (...a) => console.log('[demo]', ...a);
 
@@ -231,17 +232,23 @@ async function startServer(lang, port, media) {
     const s = await req('/api/scan');
     if (i > 3 && !s.running && !s.analysis?.running && s.last) break;
   }
-  await req('/api/users', 'POST', { name: USER, password: USER_PW });
-  // Kontot: Fortsätt titta på en film (startsidans hylla)
-  cookie = '';
-  await req('/api/login', 'POST', { name: USER, password: USER_PW });
-  const libs = await req('/api/libraries');
-  const movies = libs.find(l => l.type === 'movie');
-  const items = (await req(`/api/libraries/${movies.id}/items`)).items || [];
-  log(lang, 'filmer:', items.map(i => i.title).join(', '));
-  const ed = items.find(i => i.title === 'Elephants Dream');
-  if (ed) await req(`/api/items/${ed.id}/progress`, 'POST', { position: 95, duration: ed.duration || 300 }).catch(e => log('framsteg:', e.message));
-  return { base, count: items.length };
+  const adminCookie = cookie;
+  let count = 0;
+  for (const user of Object.values(USERS)) {
+    cookie = adminCookie;
+    await req('/api/users', 'POST', { name: user, password: USER_PW });
+    // Kontot: Fortsätt titta på en film (startsidans hylla)
+    cookie = '';
+    await req('/api/login', 'POST', { name: user, password: USER_PW });
+    const libs = await req('/api/libraries');
+    const movies = libs.find(l => l.type === 'movie');
+    const items = (await req(`/api/libraries/${movies.id}/items`)).items || [];
+    if (!count) log(lang, 'filmer:', items.map(i => i.title).join(', '));
+    count = items.length;
+    const ed = items.find(i => i.title === 'Elephants Dream');
+    if (ed) await req(`/api/items/${ed.id}/progress`, 'POST', { position: 95, duration: ed.duration || 300 }).catch(e => log('framsteg:', e.message));
+  }
+  return { base, count };
 }
 
 async function main() {
@@ -261,7 +268,7 @@ async function main() {
     servers[lang] = await startServer(lang, port, media);
   }
   fs.writeFileSync(path.join(WORK, 'demo.env'),
-    `SV_URL=${servers.sv.base}\nEN_URL=${servers.en.base}\nDEMO_USER=${USER}\nDEMO_PASSWORD=${USER_PW}\n`);
+    `SV_URL=${servers.sv.base}\nEN_URL=${servers.en.base}\n${Object.entries(USERS).map(([k, u]) => `DEMO_USER_${k}=${u}\n`).join('')}DEMO_PASSWORD=${USER_PW}\n`);
   log('klart:', JSON.stringify(servers));
 }
 main().catch(e => { console.error('[demo] FEL:', e.message); process.exit(1); });

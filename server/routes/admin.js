@@ -8,6 +8,7 @@ import { send, readJson, readJsonLoose, str, strNum, fail, isLocalReq, isHttps, 
 import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
 import * as autosubs from '../autosubs.js';
+import * as backoff from '../backoff.js';
 import * as st from '../stream.js';
 import * as act from '../activity.js';
 import { reqLang, reasonsIn } from '../i18n.js';
@@ -39,6 +40,7 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { configuredDonateUrl, donateShown } from '../project.js';
 import * as privacy from '../privacy.js';
+import * as tmdbstore from '../tmdbstore.js';
 import * as localaddr from '../localaddr.js';
 import * as homewan from '../homewan.js';
 import { paired as relayPaired } from '../relay.js';
@@ -194,6 +196,8 @@ route('GET', '/api/settings', admin, (c) => {
   const k = getSetting('tmdb_key') || '';
   send(c.res, 200, {
     tmdbKeySet: !!(k || process.env.TMDB_API_KEY), tmdbFromEnv: !k && !!process.env.TMDB_API_KEY,
+    // TMDB-uppgifter förnyas och rensas efter sex månader (tmdbstore.js): senaste omgången och summan hittills
+    tmdbUpkeep: tmdbstore.lastRun(),
     language: getSetting('language', 'sv-SE'), scanInterval: +getSetting('scan_interval', process.env.SCAN_INTERVAL || '60'),
     hwaccel: st.hwMode, mediaRoot: MEDIA_ROOT, activeTranscodes: st.activeTranscodes().length, version: VERSION,
     osKeySet: !!(getSetting('os_key') || process.env.OPENSUBTITLES_API_KEY), osUser: getSetting('os_user'), osPassSet: !!getSetting('os_pass'),
@@ -201,6 +205,9 @@ route('GET', '/api/settings', admin, (c) => {
     // Automatiska undertexter (autosubs.js): på som standard när nyckeln finns; subAutoCounts = alla hämtade hittills
     subAuto: getSetting('sub_auto', '1') !== '0', subAutoLangs: getSetting('sub_auto_langs', getSetting('sub_langs', 'sv,en')), subAutoHash: autosubs.exactOnly(),
     subAutoMax: +getSetting('sub_auto_max', '10'), subAutoStats: autoSubs, subAutoCounts: autosubs.counts(),
+    // Reservkällor (subsources.js): Subdl med nyckel (visas aldrig, bara om den finns), Podnapisi utan nyckel (på som standard)
+    subdlKeySet: !!(getSetting('subdl_key') || process.env.SUBDL_API_KEY), subdlFromEnv: !getSetting('subdl_key') && !!process.env.SUBDL_API_KEY,
+    subdlOn: getSetting('subdl_on', '1') !== '0', podnapisiOn: getSetting('podnapisi_on', '1') !== '0',
     remoteQuality: getSetting('remote_quality', process.env.REMOTE_QUALITY || '1080'), publicUrl: getSetting('public_url', process.env.PUBLIC_URL || ''),
     // Hemma via den publika adressen (server/localaddr.js): egen hemadress och de adresser klienterna provar
     localUrl: getSetting('local_url', process.env.LOCAL_URL || ''), localAddrs: localaddr.addresses(),
@@ -242,6 +249,9 @@ route('PUT', '/api/settings', admin, async (c) => {
   if (typeof b.osKey === 'string') setSetting('os_key', b.osKey.trim());
   if (typeof b.osUser === 'string') setSetting('os_user', b.osUser.trim());
   if (typeof b.osPass === 'string' && b.osPass) setSetting('os_pass', b.osPass);
+  if (typeof b.subdlKey === 'string') { const k = b.subdlKey.trim(); if (k !== getSetting('subdl_key', '')) { setSetting('subdl_key', k); backoff.reset('subdl'); } }
+  if (b.subdlOn != null) setSetting('subdl_on', b.subdlOn ? '1' : '0');
+  if (b.podnapisiOn != null) setSetting('podnapisi_on', b.podnapisiOn ? '1' : '0');
   if (typeof b.subLangs === 'string') setSetting('sub_langs', b.subLangs.replace(/[^a-z,-]/gi, ''));
   if (b.remoteQuality && st.isQuality(b.remoteQuality)) setSetting('remote_quality', b.remoteQuality);
   if (['auto', 'cpu', 'h264'].includes(b.transcodeVcodec)) setSetting('transcode_vcodec', b.transcodeVcodec);

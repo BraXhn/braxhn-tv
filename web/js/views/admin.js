@@ -23,6 +23,15 @@ import { renderFamilyAdmin } from '../familyprefs.js';
  * Ändra ett bibliotek: namn, mappar (lägg till/ta bort), NFO och hemvideor. En borttagen mapp tar bort titlarna i den ur
  * biblioteket när man sparar (filerna på disken rörs inte); en mapp som bara saknas tillfälligt rör skanningen aldrig.
  */
+// TMDB-uppgifter sparas högst sex månader (server/tmdbstore.js): diskret rad under nyckeln om senaste förnyelsen
+function tmdbUpkeepLine(u) {
+  if (!u?.at) return '';
+  const l = u.last, tot = u.total || {};
+  const what = l ? t('senast {date}: {renewed} förnyade, {purged} rensade', { date: fmtDate(l.at), renewed: l.renewed || 0, purged: l.purged || 0 }) : t('inget har behövt förnyas än');
+  return `<p class="muted small" style="margin:4px 0 0" id="tmdb-upkeep">${t('Uppgifter från TMDB förnyas efter ungefär fem månader och rensas efter sex om de inte går att förnya – {what} (totalt {renewed} förnyade, {purged} rensade).',
+    { what, renewed: tot.renewed || 0, purged: tot.purged || 0 })}</p>`;
+}
+
 function editLibrary(l, mediaRoot) {
   if (!l) return;
   const orig = [...(l.paths || [l.path])];
@@ -322,6 +331,7 @@ views.admin = async (sec) => {
   <div class="panel"><h2>${t('Inställningar')}</h2><form id="settings">
     <label for="tk">${t('TMDB API-nyckel (gratis på themoviedb.org – ger affischer, beskrivningar och betyg)')}</label>
     <input id="tk" type="password" placeholder="${S.tmdbKeySet ? (S.tmdbFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad – lämna tomt för att behålla)')) : t('Ingen nyckel – endast filnamn och miniatyrer används')}">
+    ${tmdbUpkeepLine(S.tmdbUpkeep)}
     <div class="row"><div style="flex:1"><label for="lang">${t('Språk för metadata')}</label><select id="lang">
       ${[['sv-SE', t('Svenska')], ['en-US', t('Engelska')], ['nb-NO', t('Norska')], ['da-DK', t('Danska')], ['fi-FI', t('Finska')], ['de-DE', t('Tyska')]].map(([v, n]) => `<option value="${v}" ${S.language === v ? 'selected' : ''}>${n}</option>`).join('')}
     </select></div><div style="flex:1"><label for="si">${t('Automatisk skanning (minuter, 0 = av)')}</label><input id="si" type="number" min="0" max="10080" value="${S.scanInterval}"></div></div>
@@ -337,6 +347,12 @@ views.admin = async (sec) => {
     <div><label for="osam">${t('Max per skanning')}</label><input id="osam" type="number" min="1" max="100" value="${S.subAutoMax}" style="width:110px"></div></div>
     <label class="switch"><input type="checkbox" id="osah" ${S.subAutoHash ? 'checked' : ''}> ${t('Bara exakta träffar (filhash) – annars hämtas bästa träffen och synkas mot ljudet')}</label>
     <p class="muted small" style="margin:4px 0 0" id="osastat">${subAutoText(S)}</p>
+    <h4 style="margin:16px 0 0;font-size:.875rem">${t('Reservkällor')}</h4>
+    <p class="muted small" style="margin:4px 0 0">${t('Används i tur och ordning när OpenSubtitles saknar undertexten på språket, inte har någon nyckel eller har bett om en paus. Undertexter därifrån synkas alltid mot ljudet. Sökningen på titelsidan och i spelaren visar träffar från alla påslagna källor.')}</p>
+    <label class="switch"><input type="checkbox" id="sdlon" ${S.subdlOn ? 'checked' : ''}> ${t('Subdl (subdl.com) – kräver en gratis API-nyckel från kontot')}</label>
+    <label for="sdlk">${t('Subdl API-nyckel')}</label><input id="sdlk" type="password" autocomplete="off" placeholder="${S.subdlKeySet ? (S.subdlFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad)')) : t('Ingen nyckel')}">
+    <label class="switch"><input type="checkbox" id="pnon" ${S.podnapisiOn ? 'checked' : ''}> ${t('Podnapisi (podnapisi.net) – ingen nyckel behövs')}</label>
+    <p class="muted small" style="margin:4px 0 0">${t('Automatisk hämtning kräver en nyckel till OpenSubtitles eller Subdl. Podnapisi används då som sista reserv, och alltid i sökningen.')}</p>
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Ljudböcker')}</h3>
     <label class="switch"><input type="checkbox" id="bmeta" ${S.bookMeta ? 'checked' : ''}> ${t('Hämta beskrivning, omslag, serie och kapitel från nätet (Audible, Audnexus, Google Books, Open Library)')}</label>
     <label for="bmreg">${t('Audible-butik (region)')}</label><select id="bmreg">${(S.bookMetaRegions || ['us']).map(r => `<option value="${esc(r)}" ${r === S.bookMetaRegion ? 'selected' : ''}>${esc(r.toUpperCase())}</option>`).join('')}</select>
@@ -489,11 +505,12 @@ views.admin = async (sec) => {
     e.preventDefault();
     const body = { language: $('#lang').value, scanInterval: $('#si').value, osUser: $('#osu').value, subLangs: $('#osl').value,
       remoteQuality: $('#rq').value, publicUrl: $('#pu').value, transcodeVcodec: $('#tvc').value,
-      subAuto: $('#osa').checked, subAutoLangs: $('#osal').value, subAutoMax: $('#osam').value, subAutoHash: $('#osah').checked, bookMeta: $('#bmeta').checked, bookMetaRegion: $('#bmreg')?.value,
+      subAuto: $('#osa').checked, subdlOn: $('#sdlon').checked, podnapisiOn: $('#pnon').checked, subAutoLangs: $('#osal').value, subAutoMax: $('#osam').value, subAutoHash: $('#osah').checked, bookMeta: $('#bmeta').checked, bookMetaRegion: $('#bmreg')?.value,
       cinemaPreroll: $('#cpre').value };
     if ($('#tk').value.trim()) body.tmdbKey = $('#tk').value.trim();
     if ($('#osk').value.trim()) body.osKey = $('#osk').value.trim();
     if ($('#osp').value) body.osPass = $('#osp').value;
+    if ($('#sdlk').value.trim()) body.subdlKey = $('#sdlk').value.trim();
     await api('/settings', { method: 'PUT', body }); toast(t('Sparat')); route();
   });
   $('#remark').onclick = act(async () => { await api('/settings', { method: 'PUT', body: { resetMarkers: true } }); await api('/scan', { method: 'POST' }); toast(t('Analyserar intro/eftertexter i bakgrunden')); });
@@ -535,6 +552,9 @@ function subAutoText(S) {
   const parts = [t('{n} exakta', { n: c.exact || 0 }), t('{n} synkade', { n: c.synced || 0 })];
   if (c.waiting) parts.push(t('{n} väntar på synk', { n: c.waiting }));
   if (c.unsure || c.failed) parts.push(t('{n} kanske inte synkade', { n: (c.unsure || 0) + (c.failed || 0) }));
+  // Per källa (OpenSubtitles, Subdl, Podnapisi)
+  const by = c.bySource;
+  if (by && c.total) parts.push(t('{os} från OpenSubtitles, {sd} från Subdl, {pn} från Podnapisi', { os: by.opensubtitles || 0, sd: by.subdl || 0, pn: by.podnapisi || 0 }));
   return t('Hämtade hittills: {total} ({parts}){v}. Gratiskonton får ett begränsat antal nedladdningar per dygn – resten hämtas senare.',
     { total: c.total || 0, parts: parts.join(', '), v: S.subAutoStats?.error ? t(' · senaste fel: ') + esc(S.subAutoStats.error) : '' });
 }

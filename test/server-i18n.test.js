@@ -148,6 +148,11 @@ t('startsidan: hyllnamnen och avsnitt utan namn på profilens språk', async () 
   assert.equal(en.collections, 'Collections'); assert.equal(sv.collections, 'Samlingar');
   assert.equal(en.custom, 'My collections');
   assert.equal((await req('/api/home', { tok: S.anna })).data.homeLayout.shelves.find(s => s.id === 'because').name, 'Because you watched …');
+  // Hyllan med det senaste i varje bibliotek: "Nytt i <bibliotek>" / "New in <bibliotek>" (bibliotekets namn översätts inte)
+  const lib = async (tok) => (await req('/api/home', { tok })).data.rows.map(r => r.title);
+  assert.ok((await lib(S.anna)).length > 0, 'minst ett bibliotek');
+  assert.ok((await lib(S.anna)).every(x => /^New in /.test(x)), 'engelska hyllor');
+  assert.ok((await lib(S.sven)).every(x => /^Nytt i /.test(x)), 'svenska hyllor');
   // Avsnittet saknar titel i filnamnet och TMDB: sparas som "Avsnitt 2", visas som "Episode 2" på engelska
   const ep = async (tok) => (await req(`/api/items/${S.show}`, { tok })).data.children[0].title;
   assert.equal(await ep(S.anna), 'Episode 2');

@@ -138,8 +138,10 @@ test('spelaren: "när avsnittet tar slut" stoppar före nästa avsnitt och "Titt
 
 test('vyerna: månen på iPhone/iPad, menyraden på Apple TV, mörkare bild och nedräkningen', () => {
   const content = body(player, 'struct PlayerContent: View');
-  assert.match(content, /Menu \{ SleepChoices\(ctrl: ctrl\) \} label:/);
-  assert.match(content, /\.accessibilityLabel\(ctrl\.sleepTitle\)/);
+  // iPhone/iPad: månen i reglagen (PlayerControls.swift)
+  const controls = read('apps', 'apple', 'Shared', 'PlayerControls.swift');
+  assert.match(controls, /Menu \{ SleepChoices\(ctrl: ctrl\) \} label:/);
+  assert.match(controls, /\.accessibilityLabel\(ctrl\.sleepTitle\)/);
   assert.match(content, /if ctrl\.sleepDim > 0 \{\s*Color\.black\.opacity\(ctrl\.sleepDim\)\.ignoresSafeArea\(\)\.allowsHitTesting\(false\)/);
   assert.match(content, /if let text = sleepText, ctrl\.error == nil, ctrl\.stopNotice == nil/);
   assert.match(player, /if let n = ctrl\.sleepCountdown \{ return String\(format: L\("Sovtimern pausar om %d s"\), n\) \}/);

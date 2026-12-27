@@ -772,7 +772,10 @@ final class ArtCache: @unchecked Sendable {
 
     private init() { cache.countLimit = 400 }
 
-    func cached(_ url: URL?) -> UIImage? { url.flatMap { cache.object(forKey: $0 as NSURL) } }
+    func cached(_ url: URL?) -> UIImage? {
+        guard let url else { return nil }
+        return cache.object(forKey: url as NSURL) ?? (url.isFileURL ? nil : ImageStore.shared.cached(url))
+    }
 
     /// Bilden (nil = finns inte eller gick inte att hämta)
     func image(_ url: URL, maxSide: CGFloat = 1400) async -> UIImage? {
@@ -780,13 +783,16 @@ final class ArtCache: @unchecked Sendable {
         let task: Task<UIImage?, Never> = lock.withLock {
             if let t = running[url] { return t }
             let t = Task.detached(priority: .userInitiated) { () -> UIImage? in
-                let data: Data?
-                if url.isFileURL { data = try? Data(contentsOf: url) } else {
-                    guard let (d, r) = try? await URLSession.shared.data(from: url),
-                          ((r as? HTTPURLResponse)?.statusCode ?? 200) < 400 else { return nil }
-                    data = d
+                // Serverns bilder går genom appens gemensamma cache (ImageStore i Design.swift: på disk, och samma
+                // bild även när bildtoken byts); de nedladdade omslagen läses från filen
+                let img: UIImage
+                if url.isFileURL {
+                    guard let data = try? Data(contentsOf: url), let i = UIImage(data: data) else { return nil }
+                    img = i
+                } else {
+                    guard let i = await ImageStore.shared.image(url).0 else { return nil }
+                    img = i
                 }
-                guard let data, let img = UIImage(data: data) else { return nil }
                 // Stora bilder förminskas (minnet), och alla avkodas här i stället för när de ritas
                 let side = max(img.size.width, img.size.height)
                 if side > maxSide {
@@ -897,13 +903,10 @@ struct MusicView: View {
 
     @ViewBuilder private var content: some View {
         if let e = error {
-            VStack(spacing: 12) {
-                Text(e).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Button("Försök igen") { Task { await load() } }
-            }.frame(maxWidth: .infinity).padding()
+            ErrorState(message: e) { Task { await load() } }
         }
         if loaded && libs.isEmpty && error == nil {
-            Text("Inget musikbibliotek ännu – lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal, MusicMetrics.pad)
+            EmptyState(symbol: "music.note.house", title: L("Inget musikbibliotek ännu"), message: L("Lägg till ett under Administration i webben."))
         }
         if !loaded && error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
         if let h = home, let lib = libs.first {
@@ -1082,10 +1085,7 @@ struct AlbumView: View {
                 header.padding(.bottom, 18)
                 if let d = detail { trackList(d) }
                 else if failed {
-                    VStack(spacing: 12) {
-                        Text("Kunde inte hämta albumet. Kontrollera nätet och försök igen.").foregroundStyle(.secondary).multilineTextAlignment(.center)
-                        Button("Försök igen") { Task { await load() } }
-                    }.frame(maxWidth: .infinity).padding()
+                    ErrorState(message: L("Kunde inte hämta albumet. Kontrollera nätet och försök igen.")) { Task { await load() } }
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
                 }

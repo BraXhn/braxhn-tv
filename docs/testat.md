@@ -113,7 +113,7 @@ Allt i tabellen nedan kördes mot riktiga testfiler, och uppspelning och introkn
 - HEVC/AV1 med grafikkortet (hevc/av1_nvenc, hevc/av1_vaapi, hevc/av1_qsv) och tonmappning med libplacebo, tonemap_opencl och tonemap_cuda på riktiga grafikkort – bara kommandoraderna och sonderingen är testade
 - Dolby Vision profil 5 med riktig RPU (ffmpeg kan inte skapa en), och HEVC/AV1-strömmarna i Safari/iPhone, Chrome och Edge på riktigt
 - Docker-imagen för arm64 (paketen finns för arm64 i Debian; bara amd64-imagen byggdes och provades)
-- OpenSubtitles (API:t var inte nåbart härifrån)
+- OpenSubtitles, Subdl och Podnapisi (API:erna var inte nåbara härifrån – provat mot låtsade tjänster byggda efter deras dokumentation)
 - Chromecast på riktigt (bara med en låtsad Cast-SDK) och AirPlay
 - certifikat från Let's Encrypt på riktigt (kräver en publik domän)
 - IPTV mot riktiga leverantörer (Xtream-paneler skiljer sig åt, särskilt catch-up-adressernas tidszon), Flussonic-servrar, tusentals kanaler på en riktig TV-webbläsare och uppspelning av bilden i catch-up/VOD-spelaren (Chromium i testmiljön saknar H.264)

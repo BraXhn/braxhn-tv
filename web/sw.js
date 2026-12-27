@@ -19,7 +19,7 @@ const MODULES = ['core.js', 'router.js', 'lazy.js', 'passkeys.js', 'screentime.j
 const HASH = JSON.parse('{{hashes}}');
 const hashed = (f) => HASH[f.slice(1)] ? `/m${f}?h=${HASH[f.slice(1)]}` : V + f;
 const SHELL = [...['/app.js', '/i18n/en.js', ...MODULES, '/style.css', '/vendor/hls.min.js'].map(hashed),
-  '/icon.svg', '/icon.png', '/manifest.webmanifest', '/brand/logo.svg', '/brand/icon-192.png', '/brand/icon-512.png', '/offline.html', '/'];
+  '/icon.svg', '/icon.png', '/manifest.webmanifest', '/brand/logo.svg', '/vendor/tmdb.svg', '/brand/icon-192.png', '/brand/icon-512.png', '/offline.html', '/'];
 const versioned = (p) => p.startsWith('/m/') || p.startsWith(V + '/');
 // Servern svarar immutable bara när hashen/bygget i adressen stämmer med filen (server/http/static.js)
 const confirmed = (res) => res.ok && /immutable/.test(res.headers.get('cache-control') || '');

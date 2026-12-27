@@ -23,6 +23,7 @@ import { TRAILER_SCOPE } from '../trailers.js';
 import * as libfilter from '../libfilter.js';
 import * as subsync from '../subsync.js';
 import * as autosubs from '../autosubs.js';
+import * as subsources from '../subsources.js';
 import * as prestart from '../prestart.js';
 import * as pace from '../pace.js';
 import * as screen from '../screentime.js';
@@ -321,7 +322,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   });
 });
 // Textundertexterna som /playback skickar dem. source/syncable/sync (tillägg): webbens "Synka automatiskt" – servern
-// lägger själv på sparad synk i url. fetched (tillägg): automatiskt hämtad från OpenSubtitles ({ exact, sync }, sync =
+// lägger själv på sparad synk i url. fetched (tillägg): automatiskt hämtad från nätet ({ exact, sync }, sync =
 // 'queued'|'running'|'done'|'unsure'|'error' – unsure/error = kanske inte synkad), key se nedan. ff=1: maskerad text (familjefiltret)
 // – en egen adress så att webbläsarens cache inte blandar ihop profilerna.
 function textSubsOut(it, allSubs, tq, fmode) {
@@ -508,19 +509,22 @@ route('POST', '/api/stream/:id/opengop', user, async (c) => {
   send(c.res, 202, { ok: true });
 });
 
-// Undertexter från OpenSubtitles
+// Undertexter från nätet: OpenSubtitles.com och reserverna Subdl och Podnapisi (server/subsources.js). Svaret är en
+// lista som förut; source/sourceName (tillägg) säger varifrån träffen kommer, OpenSubtitles först. Nedladdningen går
+// alltid via servern (webbläsaren kontaktar aldrig källorna); source saknas = OpenSubtitles (äldre klienter).
 route('GET', '/api/items/:id/subsearch', user, async (c) => {
   const it = mediaItem(c); if (!it) return;
   const langs = (c.q.get('lang') || 'sv,en').split(',').map(x => x.trim().toLowerCase()).filter(x => /^[a-z]{2}(-[a-z]{2})?$/.test(x)).slice(0, 5);
-  try { send(c.res, 200, await os.search(it, langs.length ? langs : ['sv'])); }
+  try { send(c.res, 200, await subsources.searchAll(it, langs.length ? langs : ['sv'])); }
   catch (e) { fail(c.res, e.status || 502, e.message); }
 });
 route('POST', '/api/items/:id/subdownload', user, async (c) => {
   const it = mediaItem(c); if (!it) return;
-  const { fileId, lang } = await readJson(c.req);
+  const { fileId, lang, source } = await readJson(c.req);
   if (!fileId) return fail(c.res, 400, 'fileId saknas');
+  if (source != null && !subsources.byId(String(source))) return fail(c.res, 400, 'Okänd undertextkälla');
   try {
-    const r = await os.download(it, fileId, lang); st.forgetSubtitles(it); libfilter.forget(it.id);
+    const r = await subsources.download(it, source ? String(source) : 'opensubtitles', String(fileId), lang); st.forgetSubtitles(it); libfilter.forget(it.id);
     // Synka direkt i bakgrunden (Mitt konto → Uppspelning) – klart när filmen startas
     const sub = st.subtitlesOf(it).find(s => s.source === 'downloaded' && path.basename(s.file) === r.file);
     if (sub && pp.getPrefs(c.user.id).autoSync) { startSync(it, sub, null); r.syncing = true; }

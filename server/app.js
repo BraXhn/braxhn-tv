@@ -20,6 +20,7 @@ import * as booktools from './booktools.js';
 import * as musicmeta from './musicmeta.js';
 import * as follows from './follows.js';
 import * as calendar from './calendar.js';
+import * as tmdbstore from './tmdbstore.js';
 import { allowedFor, clearRecommendations } from './http/context.js';
 import { clearHome } from './homeshelves.js';
 import * as colors from './imgcolor.js';
@@ -162,6 +163,8 @@ envcheck.startMemoryWatch();
 
 // Kalendern: avsnitt och sändningsdatum från TMDB, utspritt (pågående och följda serier en gång per dygn)
 calendar.start();
+// TMDB-uppgifter och -bilder sparas högst sex månader: förnyas efter ca fem, det som inte går att förnya rensas (tmdbstore.js)
+tmdbstore.start();
 // Platshållarfärger för bilder som saknar en (befintliga bibliotek) – i bakgrunden, en bild åt gången
 colors.kick(20000);
 // Filtrens fil-egenskaper för titlar som inte räknats än (t.ex. efter uppgradering)

@@ -27,7 +27,7 @@ import * as playprefs from '../playprefs.js';
 import * as libfilter from '../libfilter.js';
 import * as serieshuffle from '../serieshuffle.js';
 import { sendSized } from '../imgsize.js';
-import { reqLang, subsIn } from '../i18n.js';
+import { reqLang, subsIn, tr } from '../i18n.js';
 import { isWatched, startedSql } from '../resume.js';
 import * as photos from '../photos.js';
 import * as ebooks from '../ebooks.js';
@@ -154,7 +154,7 @@ route('GET', '/api/home', user, (c) => {
   cont.length = Math.min(cont.length, CONTINUE_MAX);
   // Musik och ljudböcker har egna startsidor (och inga titlar i items)
   const rows = all("SELECT * FROM libraries WHERE type NOT IN ('music','audiobook','photo','ebook') ORDER BY name").filter(l => libOk(uid, l.id)).map(l => {
-    const row = { library: libraryView(l, c.user.is_admin), title: `Nytt i ${l.name}`, items: listItems(uid, `i.library_id=? AND i.kind=?`, [l.id, l.type], 'i.added DESC', 24) };
+    const row = { library: libraryView(l, c.user.is_admin), title: tr(reqLang(c.req), 'Nytt i {name}', { name: l.name }), items: listItems(uid, `i.library_id=? AND i.kind=?`, [l.id, l.type], 'i.added DESC', 24) };
     // Serier: nya avsnitt grupperade per säsong (nytt fält – items är oförändrat för apparna)
     if (l.type === 'show') row.seasons = groupNewEpisodes(listItems(uid, `i.library_id=? AND i.kind='episode'`, [l.id],
       'i.added DESC, i.season DESC, i.episode DESC', 400, 0, { slim: true }), 24);

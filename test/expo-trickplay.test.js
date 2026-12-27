@@ -97,7 +97,7 @@ test('spelarna hämtar beskrivningen bara när titeln har förhandsbilder, och a
 
   const sw = read('apps', 'apple', 'Shared', 'Player.swift');
   assert.match(sw, /guard it\.trickplay == true else \{ return \}/);
-  assert.match(sw, /model\.url\(TrickCore\.path\(item: id, sheet: tile\.sheet\), \[URLQueryItem\(name: "t", value: tok\)\]\)/);
+  assert.match(sw, /model\.url\(TrickCore\.path\(item: id, sheet: n\), \[URLQueryItem\(name: "t", value: tok\)\]\)/);
   assert.match(sw, /r\.maxX <= CGFloat\(cg\.width\), r\.maxY <= CGFloat\(cg\.height\)/);
   assert.match(sw, /while self\.trickOrder\.count > 3/);
   assert.match(sw, /trickHold = t\n\s*updateTrick\(\)/, 'bilden för målet medan strömmen startas om');

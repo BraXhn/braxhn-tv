@@ -100,6 +100,8 @@ targets:
       - path: Shared/SsoCore.swift
       - path: Shared/PhotoCore.swift
       - path: Shared/NowPlayingCore.swift
+      - path: Shared/BrowseCore.swift
+      - path: Shared/PlayerCore.swift
       - path: Tests
     settings:
       base:

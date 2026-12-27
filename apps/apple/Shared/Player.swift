@@ -1,6 +1,7 @@
 import SwiftUI
 import AVKit
 import AVFoundation
+import MediaPlayer
 import UIKit.UIGestureRecognizerSubclass
 
 struct SubtitleCue {
@@ -38,9 +39,58 @@ enum VTT {
     }
 }
 
+/// Tiden och bufferten för reglagen på iPhone/iPad. Egen ObservableObject: den ändras fyra gånger i sekunden, och då
+/// ritas bara tidslinjen om (inte hela spelaren)
+final class PlayerClock: ObservableObject {
+    @Published var pos: Double = 0
+    @Published var buffered: Double = 0
+    @Published var length: Double = 0
+    /// Spelaren väntar på data (buffrar) – reglagen visar en snurra i stället för paus
+    @Published var waiting = false
+}
+
+/// En träff i Sök undertext… (GET /api/items/:id/subsearch, OpenSubtitles via servern)
+struct SubHit: Decodable, Identifiable, Hashable {
+    let fileId: Int
+    let name: String?
+    let lang: String?
+    let downloads: Int?
+    let hi: Bool?
+    let hashMatch: Bool?
+    var id: Int { fileId }
+}
+
+/// GET /api/items/:id/subfetch: språken som servern hämtar undertext för och titelns textundertexter
+private struct SubFetchReply: Decodable {
+    let fetching: [String]?
+    let subtitles: [PlaybackSubtitle]?
+}
+
+/// Svaret på POST /api/items/:id/subdownload
+private struct SubDownloadReply: Decodable {
+    let file: String?
+    let remaining: Int?
+    let syncing: Bool?
+}
+
 @MainActor
 final class PlayerController: ObservableObject {
     let player = AVPlayer()
+    /// Tiden för reglagen (iPhone/iPad)
+    let clock = PlayerClock()
+    /// Reglagen syns (iPhone/iPad): undertexten flyttas upp ovanför tidslinjen
+    @Published var controlsVisible = true
+    /// Uppspelningshastigheten (iPhone/iPad; Apple TV har spelarens egen). Följer med till nästa avsnitt.
+    @Published private(set) var speed: Double = 1
+    /// Kvaliteten som valts i spelaren (informationspanelen); nil = kontots och appens val
+    @Published private(set) var qualityPick: String?
+    /// Raden om undertexten som servern hämtar ("Hämtar undertext (svenska) …"); nil = ingen
+    @Published private(set) var subNote: String?
+    /// Förhandsbilden medan man drar i tidslinjen (iPhone/iPad)
+    @Published private(set) var scrubImage: UIImage?
+    /// Bild-i-bild går att starta just nu, och är igång
+    @Published private(set) var pipPossible = false
+    @Published private(set) var pipActive = false
     @Published var subtitleText = ""
     @Published var skipTitle: String?
     @Published var status = ""
@@ -105,7 +155,37 @@ final class PlayerController: ObservableObject {
     private var item: MediaItem?
     private var pb: Playback?
     private var cues: [SubtitleCue] = []
-    var subtitleOffset: Double = 0
+    /// Undertextens tidsjustering i sekunder (panelen Ljud och undertexter): positiv = texten kommer senare
+    @Published var subtitleOffset: Double = 0
+    /// Textundertexterna med adresser (/playback, och nya från /subfetch när servern hämtat en undertext)
+    private var textSubs: [PlaybackSubtitle] = []
+    /// Läget som servern ska ge i stället (force=hls eller transcode) efter att direktuppspelningen eller remuxen inte
+    /// gick att spela, och titeln det gäller (nästa avsnitt börjar om med serverns val)
+    private var forceMode: String?
+    private var forceFor: Int?
+    /// Nya försök mitt i filmen efter att strömmen avbröts (högst två per titel innan felet visas)
+    private var recoveries = 0
+    private var recoverFor: Int?
+    /// Användaren valde Inga undertexter i den här spelaren: profilens förval slår inte på dem igen i nästa avsnitt
+    private var subOff = false
+    /// Målet för en spolning som pågår (knapparna, dubbeltryck och tidslinjen räknar vidare därifrån)
+    private var seekTarget: Double?
+    /// Tiden vars förhandsbild visas medan man drar i tidslinjen
+    private var scrubWant: Double?
+    private var subFetchTask: Task<Void, Never>?
+    private var subNoteTask: Task<Void, Never>?
+    private var appObservers: [NSObjectProtocol] = []
+    #if os(iOS)
+    // Bild-i-bild (AVPictureInPictureController på spelarens AVPlayerLayer), Nu spelas och låsskärmen
+    // (MPNowPlayingSession med egna knappar, så att musikspelarens knappar inte påverkas)
+    private var pip: AVPictureInPictureController?
+    private var pipHelper: PiPHelper?
+    private var pipObs: [NSKeyValueObservation] = []
+    private var pipStarting = false
+    private weak var surface: AVPlayerLayer?
+    private var nowPlaying: MPNowPlayingSession?
+    private var artTask: Task<Void, Never>?
+    #endif
     private var observer: Any?
     private var endObserver: NSObjectProtocol?
     private var lastReport = Date.distantPast
@@ -209,8 +289,10 @@ final class PlayerController: ObservableObject {
         timeControl = player.observe(\.timeControlStatus, options: [.new]) { [weak self] p, _ in
             let playing = p.timeControlStatus == .playing
             let paused = p.timeControlStatus == .paused
+            let waiting = p.timeControlStatus == .waitingToPlayAtSpecifiedRate
             Task { @MainActor [weak self] in
                 self?.paused = paused
+                self?.clock.waiting = waiting
                 self?.playStateChanged(playing)
                 if paused { self?.pausedNow() }
             }
@@ -218,7 +300,17 @@ final class PlayerController: ObservableObject {
         #if os(iOS)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        // Skärmdubblering till en Apple TV: filmen skickas med AirPlay (full kvalitet) i stället för att speglas
+        player.usesExternalPlaybackWhileExternalScreenIsActive = true
         #endif
+        // Appen läggs undan: positionen sparas direkt (systemet kan avsluta appen när som helst efter det), och på
+        // iPhone/iPad fortsätter ljudet i bakgrunden
+        appObservers.append(NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.enteredBackground() }
+        })
+        appObservers.append(NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.enteringForeground() }
+        })
     }
 
     /// Startar (eller byter till) en titel. En pågående laddning avbryts.
@@ -267,16 +359,19 @@ final class PlayerController: ObservableObject {
             screenLeft = ScreenLeftCore.ofGate(gate)
             player.replaceCurrentItem(with: AVPlayerItem(url: local))
             reporting = true
+            mainStart = start
             markSelf()
             if start > 1 { _ = await player.seek(to: CMTime(seconds: start, preferredTimescale: 600)) }
             guard isLive(gen) else { return }
             player.play()
             installObservers()
+            setupNowPlaying()
             // Metadata (titel, intro/eftertexter, undertexter) hämtas i bakgrunden om servern nås.
             // /playback anropas inte – det skulle starta en strömningssession på servern.
             guard let it: MediaItem = try? await model.get("/api/items/\(itemId)"), isLive(gen) else { return }
             item = it
             loadTrick(it, gen: gen)
+            loadArtwork(it, gen: gen)
             title = it.isEpisode ? "\(it.showTitle ?? "") · \(it.sxe) · \(it.title)" : it.title
             intro = it.intro
             recap = it.recap
@@ -296,6 +391,9 @@ final class PlayerController: ObservableObject {
         #endif
         beginPreparing(gen: gen)
         retries = 0
+        // Läget som servern ska ge i stället (efter att direktuppspelningen inte gick) gäller bara samma titel
+        if forceFor != itemId { forceMode = nil; forceFor = nil }
+        if recoverFor != itemId { recoverFor = itemId; recoveries = 0 }
         do {
             // Titelns uppgifter hämtas redan medan ett stopp av förra strömmen går iväg
             let itemTask = Task { [model] () async throws -> MediaItem in try await model.get("/api/items/\(itemId)") }
@@ -309,9 +407,11 @@ final class PlayerController: ObservableObject {
             // en textundertext skickas aldrig till servern (bara en bildundertext som användaren valt).
             // bw: uppkopplingen utanför hemmet, en färsk mätning (eller förvärmningens) – starten väntar aldrig på provet
             let q = Start.query(model, audio: audio, subtitle: subtitle, start: start, cinema: cinema, bw: Bandwidth.forPlay(model, id: itemId))
+            // Spelarens egna val: kvaliteten i informationspanelen och läget efter ett fel (PlayerCore.query)
+            let pq = PlayerCore.query(q, quality: qualityPick, force: forceMode)
             let (it, p): (MediaItem, Playback) = try await StartCore.together(
                 item: { try await itemTask.value },
-                playback: { [model] () async throws -> Playback in try await model.get("/api/items/\(itemId)/playback", q) },
+                playback: { [model] () async throws -> Playback in try await model.get("/api/items/\(itemId)/playback", pq) },
                 drop: { [model] (np: Playback) in await Start.drop(model, id: itemId, np) })
             guard isLive(gen) else {
                 // Ersatt eller stängd medan servern förberedde strömmen – stäng den strömmen igen (pid: inte en nyare)
@@ -323,6 +423,9 @@ final class PlayerController: ObservableObject {
             if sub == nil, let subs = it.subtitles {
                 sub = subs.first { $0.forced == true && $0.bitmap != true }
                     ?? subs.first { !model.subtitleLang.isEmpty && $0.lang == model.subtitleLang && $0.bitmap != true }
+                    // Profilens förval (Mitt konto → Uppspelning: undertexter alltid eller vid främmande språk), om
+                    // ingen valt Inga i den här spelaren
+                    ?? (subOff ? nil : p.defaultSub.flatMap { d in subs.first { $0.id == d && $0.bitmap != true } })
             }
             // xs: spellistan säger var uppspelningen börjar (EXT-X-START) – även på Apple TV (SeekCore.withStart)
             guard let url = model.absolute(p.mode == "direct" ? p.url : SeekCore.withStart(p.url, at: start)) else { throw APIError(message: L("Ogiltig ström-URL")) }
@@ -339,6 +442,7 @@ final class PlayerController: ObservableObject {
             self.subtitle = sub
             title = it.isEpisode ? "\(it.showTitle ?? "") · \(it.sxe) · \(it.title)" : it.title
             subtitleTracks = it.subtitles ?? []
+            textSubs = p.subtitles
             selectedSubtitle = sub?.id ?? "none"
             audioTracks = p.audio ?? []
             chapters = p.chapters ?? []
@@ -350,6 +454,10 @@ final class PlayerController: ObservableObject {
             let playerItem = makeMainItem(url)
             serverSession = true
             canComfort = true
+            setupNowPlaying()
+            loadArtwork(it, gen: gen)
+            // Servern hämtar en undertext som profilen vill visa: följ den tills den finns
+            followSubs(p.subsFetching, gen: gen)
             if p.mode == "transcode" { watchStream(url, from: start) }
             gopWatch = SeekCore.gopWatch(mode: p.mode, gop: p.gop, idr: p.gopIdr)
             // Bio-läge: trailers och förfilm först (filer som AVPlayer inte klarar hoppas över)
@@ -368,7 +476,13 @@ final class PlayerController: ObservableObject {
             if isLive(gen), !isCancellation(error) {
                 preparing = false
                 slowStart = false
-                self.error = error.localizedDescription
+                self.error = friendly(error)
+                // Försök igen gör en ny start (servern kanske inte svarade)
+                canRetry = true
+                currentId = itemId
+                mainStart = start
+                self.audio = audio
+                self.subtitle = subtitle
             }
         }
     }
@@ -532,6 +646,14 @@ final class PlayerController: ObservableObject {
         trickLoading = []
         trickImage = nil
         trickTime = nil
+        scrubImage = nil
+        scrubWant = nil
+        seekTarget = nil
+        subtitleOffset = 0
+        textSubs = []
+        subFetchTask?.cancel()
+        subFetchTask = nil
+        subNote = nil
     }
 
     private func metadata(_ it: MediaItem) -> [AVMetadataItem] {
@@ -577,6 +699,7 @@ final class PlayerController: ObservableObject {
         noteActivity()
         let s = subtitleTracks.first { $0.id == id }
         model.subtitleLang = s?.lang ?? ""
+        subOff = s == nil
         // Bildundertexter bränns in av servern och kräver en ny ström; textundertexter byts direkt
         if !isLocal, s?.bitmap == true || subtitle?.bitmap == true { restart(audio: audio, subtitle: s); return }
         subtitle = s
@@ -606,8 +729,10 @@ final class PlayerController: ObservableObject {
     private func loadCues(for s: SubtitleTrack, gen: Int) async {
         guard s.bitmap != true else { return }
         var data: Data?
-        if let ps = pb?.subtitles.first(where: { $0.id == s.id }), let url = model.absolute(ps.url) {
-            data = try? await URLSession.shared.data(from: url).0
+        if let ps = textSubs.first(where: { $0.id == s.id }) {
+            // Adressen från /playback har strömmens token; de från /subfetch har den inte och hämtas med inloggningen
+            if ps.url.contains("t="), let url = model.absolute(ps.url) { data = try? await URLSession.shared.data(from: url).0 }
+            else { data = try? await model.data(ps.url) }
         } else if isLocal, let id = currentId {
             data = try? await model.data("/api/stream/\(id)/subs/\(s.id).vtt")
         }
@@ -630,6 +755,7 @@ final class PlayerController: ObservableObject {
     private var duration: Double { pb?.duration ?? item?.duration ?? localDuration ?? 0 }
 
     private func tick(_ t: Double) {
+        if !closed { updateClock(t) }
         guard t.isFinite, !closed, prerollTitle == nil else { return }
         // Spolning i en omkodning: ett hopp utanför bufferten startar om strömmen vid målet
         if seekWatch != nil || gopWatch != nil, !seekRestarting { observeSeek(t) }
@@ -730,7 +856,13 @@ final class PlayerController: ObservableObject {
                     Task { @MainActor in _ = OfflineScreen.played(model, seconds: secs, play: play) }
                 }
             }
-            if t.isFinite, t > 1 { model.reportProgress(id: id, position: t, duration: duration, noAnswer: noAnswer) }
+            // När servern sparat positionen läser titelsidan och Fortsätt titta om den (ListenActions.refresh), så att
+            // de visar var filmen stannade och inte positionen från före uppspelningen
+            if t.isFinite, t > 1 {
+                model.reportProgress(id: id, position: t, duration: duration, noAnswer: noAnswer, onScreen: { _ in
+                    Task { @MainActor in ListenActions.shared.refresh() }
+                })
+            }
         }
         guard serverSession else { return nil }
         serverSession = false
@@ -760,6 +892,13 @@ final class PlayerController: ObservableObject {
         trickTask = nil
         trickHide?.cancel()
         trickHide = nil
+        subFetchTask?.cancel()
+        subFetchTask = nil
+        subNoteTask?.cancel()
+        subNoteTask = nil
+        for o in appObservers { NotificationCenter.default.removeObserver(o) }
+        appObservers = []
+        closeExtras()
         onFinished = nil
         stopReporting()
         clearPrerollObservers()
@@ -877,6 +1016,12 @@ struct PlayerScreen: View {
         .feedbackPage("Spelaren")
         #if os(iOS)
         .statusBarHidden()
+        // Hemindikatorn tonas bort medan filmen spelar (kommer fram vid ett tryck nära kanten)
+        .persistentSystemOverlays(.hidden)
+        .preferredColorScheme(.dark)
+        // iPhone: filmen i liggande läge från början; vrid telefonen för stående. Tillbaka som förut när spelaren stängs.
+        .onAppear { PlayerOrientation.enter() }
+        .onDisappear { PlayerOrientation.leave() }
         #endif
     }
 
@@ -886,6 +1031,44 @@ struct PlayerScreen: View {
     }
 }
 
+#if os(iOS)
+/// Liggande läge för filmen på iPhone (iPad vrids som användaren håller den)
+@MainActor
+enum PlayerOrientation {
+    private static var before: UIInterfaceOrientation?
+
+    private static var scene: UIWindowScene? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    }
+
+    static func enter() {
+        guard UIDevice.current.userInterfaceIdiom == .phone, let s = scene else { return }
+        before = s.interfaceOrientation
+        guard !s.interfaceOrientation.isLandscape else { return }
+        rotate(s, to: .landscape)
+        // Under helskärmsövergången kan systemet strunta i önskan: försök igen när spelaren visas
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard before != nil, let s = scene, !s.interfaceOrientation.isLandscape else { return }
+            rotate(s, to: .landscape)
+        }
+    }
+
+    private static func rotate(_ s: UIWindowScene, to o: UIInterfaceOrientationMask) {
+        for w in s.windows { w.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations() }
+        s.requestGeometryUpdate(.iOS(interfaceOrientations: o)) { _ in }
+    }
+
+    static func leave() {
+        guard UIDevice.current.userInterfaceIdiom == .phone, let s = scene, let b = before else { return }
+        before = nil
+        if b.isPortrait, s.interfaceOrientation.isLandscape {
+            rotate(s, to: .portrait)
+        }
+    }
+}
+#endif
+
 struct PlayerContent: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var ctrl: PlayerController
@@ -893,11 +1076,28 @@ struct PlayerContent: View {
     /// Rapportera felet: Feedback med Något fungerar inte och Uppspelning förvalt
     @State private var report = false
     #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// Bilden fyller skärmen (nyp isär, eller knappen i reglagen) i stället för att visas hel med svarta kanter
+    @State private var fill = false
     #endif
 
     var body: some View {
         ZStack {
+            #if os(iOS)
+            // iPhone/iPad: bildytan med egna reglage (PlayerControls.swift). Ytan står kvar vid fel, så att bild-i-bild
+            // fortsätter fungera efter Försök igen.
+            VideoSurface(ctrl: ctrl, fill: fill).ignoresSafeArea()
+            // Medan strömmen förbereds: titelns bakgrund, dämpad
+            if ctrl.preparing, ctrl.prerollTitle == nil, ctrl.error == nil, let it = ctrl.artItem, let u = model.backdropURL(it) ?? model.imageURL(it, landscape: true) {
+                AsyncImage(url: u) { ph in
+                    if let img = ph.image { img.resizable().scaledToFill() } else { Color.black }
+                }
+                .opacity(0.35)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .transition(.opacity)
+            }
+            #else
             // Vid fel eller stopp (och på Apple TV medan kortet för nästa avsnitt syns) tas spelarvyn bort: på Apple TV
             // får rutans knappar då fokus (annars behåller AVPlayerViewController fokus och Stäng/Försök igen/Spela nu går
             // inte att nå med fjärrkontrollen)
@@ -905,107 +1105,49 @@ struct PlayerContent: View {
                 PlayerVC(player: ctrl.player, skipTitle: ctrl.skipTitle, onSkip: { ctrl.skip() }, ctrl: ctrl)
                     .ignoresSafeArea()
             }
+            #endif
             // Sovtimern: bilden mörknar de sista tio sekunderna (ljudet tonas ner i PlayerController.sleepStep)
             if ctrl.sleepDim > 0 {
                 Color.black.opacity(ctrl.sleepDim).ignoresSafeArea().allowsHitTesting(false)
             }
-            // Undertexter ritas av appen (fungerar för alla lägen, även direktuppspelning)
-            VStack {
-                Spacer()
-                if !ctrl.subtitleText.isEmpty {
-                    Text(ctrl.subtitleText)
-                        .font(subtitleFont)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(.white)
-                        .shadow(color: .black, radius: 2)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
-                        .padding(.bottom, subtitleBottom)
+            // Undertexter ritas av appen (fungerar för alla lägen, även direktuppspelning). iPhone/iPad: ovanför
+            // tidslinjen när reglagen syns
+            GeometryReader { geo in
+                VStack {
+                    Spacer()
+                    if !ctrl.subtitleText.isEmpty {
+                        Text(ctrl.subtitleText)
+                            .font(subtitleFont(geo.size))
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(.white)
+                            .shadow(color: .black, radius: 2)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Color.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, subtitleBottom)
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .animation(.easeInOut(duration: 0.25), value: subtitleBottom)
             }
             .allowsHitTesting(false)
             #if os(iOS)
-            VStack {
-                HStack {
-                    Button { close() } label: { Image(systemName: "xmark").font(.title3.bold()).padding(10).background(.ultraThinMaterial, in: Circle()) }
-                    Text(ctrl.title).font(.subheadline.weight(.semibold)).lineLimit(1).shadow(radius: 2)
+            if ctrl.error == nil && ctrl.stopNotice == nil {
+                PlayerControls(ctrl: ctrl, clock: ctrl.clock, close: close, fill: $fill)
+            } else {
+                // Felet eller stoppet: Stäng uppe till vänster även här
+                VStack {
+                    HStack {
+                        Button { close() } label: {
+                            Image(systemName: "xmark").font(.title3.weight(.semibold)).foregroundStyle(.white)
+                                .frame(width: 44, height: 44).background(.ultraThinMaterial, in: Circle())
+                        }
+                        .accessibilityLabel(L("Stäng"))
+                        Spacer()
+                    }
                     Spacer()
-                    // Skärmtiden kvar idag (kort text på en smal skärm, som webben på telefonen)
-                    if let l = ctrl.screenLeft, ctrl.stopNotice == nil {
-                        leftPill(ScreenLeftCore.texts(l, compact: sizeClass == .compact, tr: L).pill, low: l.warn)
-                    }
-                    Text(ctrl.status).font(.caption2).foregroundStyle(.secondary)
-                    // Sovtimern (månen): 15–60 minuter, när avsnittet/filmen tar slut, eller av (SleepCore)
-                    Menu { SleepChoices(ctrl: ctrl) } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: SleepCore.on(ctrl.sleep) ? "moon.zzz.fill" : "moon.zzz").font(.title3)
-                            if let s = ctrl.sleepShort { Text(s).font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1) }
-                        }
-                        .padding(10).background(.ultraThinMaterial, in: Capsule())
-                    }
-                    .accessibilityLabel(ctrl.sleepTitle)
-                    if ctrl.audioTracks.count > 1 || !ctrl.subtitleTracks.isEmpty || !ctrl.chapters.isEmpty || ctrl.canComfort {
-                        Menu {
-                            if ctrl.audioTracks.count > 1 {
-                                Picker("Ljud", selection: Binding(get: { ctrl.selectedAudio ?? -1 }, set: { ctrl.selectAudio($0) })) {
-                                    ForEach(ctrl.audioTracks) { a in Text(a.label).tag(a.index) }
-                                }
-                                .pickerStyle(.menu)
-                            }
-                            if !ctrl.subtitleTracks.isEmpty {
-                                Picker("Undertexter", selection: Binding(get: { ctrl.selectedSubtitle }, set: { ctrl.selectSubtitle($0) })) {
-                                    Text("Inga").tag("none")
-                                    ForEach(ctrl.subtitleTracks) { s in Text(s.label).tag(s.id) }
-                                }
-                                .pickerStyle(.menu)
-                            }
-                            if ctrl.canComfort {
-                                Button { ctrl.toggleNight() } label: { Label("Nattläge", systemImage: ctrl.night ? "checkmark" : "moon") }
-                                Button { ctrl.toggleDialog() } label: { Label("Tydligare dialog", systemImage: ctrl.dialog ? "checkmark" : "person.wave.2") }
-                            }
-                            if !ctrl.chapters.isEmpty {
-                                Menu("Kapitel") {
-                                    ForEach(ctrl.chapters) { c in
-                                        Button { ctrl.seek(to: c) } label: { Text("\(c.title)  \(Self.fmt(c.start))") }
-                                    }
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "list.bullet.rectangle").font(.title3).padding(10).background(.ultraThinMaterial, in: Circle())
-                        }
-                    }
                 }
                 .padding()
-                Spacer()
-                if let s = ctrl.skipTitle, ctrl.nextIn == nil {
-                    HStack {
-                        Spacer()
-                        if let pt = ctrl.prerollTitle {
-                            Text(pt).font(.caption).lineLimit(1).padding(.horizontal, 10).padding(.vertical, 6)
-                                .background(.ultraThinMaterial, in: Capsule()).padding(.bottom, 110)
-                            Button { ctrl.skipAllPreroll() } label: {
-                                Text("Hoppa över alla").font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
-                                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-                            }
-                            .padding(.bottom, 110)
-                        }
-                        // Kontots val: "Hoppar över intro… 3" med Avbryt (SkipCore)
-                        if let n = ctrl.skipNotice {
-                            HStack(spacing: 10) {
-                                Text(n).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1)
-                                Button("Avbryt") { ctrl.cancelSkip() }.font(.subheadline.weight(.semibold))
-                            }
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-                            .padding(.bottom, 110)
-                        }
-                        Button { ctrl.skip() } label: {
-                            Label(L(s), systemImage: "forward.end.fill").font(.headline).padding(.horizontal, 16).padding(.vertical, 10)
-                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10))
-                        }
-                        .padding(.trailing, 20).padding(.bottom, 110)
-                    }
-                }
             }
             #endif
             #if os(tvOS)
@@ -1063,6 +1205,21 @@ struct PlayerContent: View {
                 }
                 .allowsHitTesting(false)
             }
+            // Undertexten som servern hämtar ("Hämtar undertext (svenska) …", "Undertexten är tillagd")
+            if let text = ctrl.subNote, sleepText == nil, ctrl.error == nil, ctrl.stopNotice == nil {
+                VStack {
+                    Text(text)
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .background(Color.black.opacity(0.7), in: Capsule())
+                        .padding(.top, warnTop + (ctrl.screenLeft?.warn == true ? 52 : 0))
+                        .padding(.horizontal)
+                    Spacer()
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
+            }
             // Förhandsbilden vid spolning (TrickCore): en stund efter en spolning och medan strömmen startas om vid målet
             if let img = ctrl.trickImage, let at = ctrl.trickTime, ctrl.error == nil, ctrl.stopNotice == nil, ctrl.nextIn == nil {
                 VStack(spacing: 6) {
@@ -1089,7 +1246,7 @@ struct PlayerContent: View {
                         .font(.callout).multilineTextAlignment(.center)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
-                        .padding(.bottom, 40).padding(.horizontal)
+                        .padding(.bottom, slowBottom).padding(.horizontal)
                 }
                 .allowsHitTesting(false)
             }
@@ -1101,10 +1258,13 @@ struct PlayerContent: View {
                     Button("Stäng") { close() }.buttonStyle(.borderedProminent)
                 }
                 .padding(24).frame(maxWidth: 640).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .padding()
             } else if let e = ctrl.error {
                 VStack(spacing: 14) {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.largeTitle).foregroundStyle(Self.lowTime)
                     Text("Kunde inte spela").font(.headline)
-                    Text(e).font(.footnote).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    Text(e).font(.callout).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 16) {
                         if ctrl.canRetry { Button("Försök igen") { ctrl.retry() }.buttonStyle(.borderedProminent) }
                         Button("Stäng") { close() }.buttonStyle(.bordered)
@@ -1112,10 +1272,14 @@ struct PlayerContent: View {
                     // Egen rad: tre knappar får inte plats bredvid varandra på Apple TV
                     Button("Rapportera felet") { report = true }.buttonStyle(.bordered)
                 }
-                .padding(24).frame(maxWidth: 640).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+                .padding(24).frame(maxWidth: 520).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                .padding()
                 .sheet(isPresented: $report) { FeedbackSheet(kind: "bug", area: "uppspelning").environmentObject(model) }
             }
         }
+        #if os(iOS)
+        .animation(.easeInOut(duration: 0.3), value: ctrl.preparing)
+        #endif
     }
 
     static func fmt(_ s: Double) -> String { formatTime(s) }
@@ -1132,7 +1296,7 @@ struct PlayerContent: View {
         #if os(tvOS)
         return 230
         #else
-        return 120
+        return 170
         #endif
     }
 
@@ -1168,22 +1332,32 @@ struct PlayerContent: View {
         #if os(tvOS)
         return 60
         #else
-        return 64
+        return ctrl.controlsVisible ? 76 : 16
         #endif
     }
 
-    private var subtitleFont: Font {
+    /// Undertextens storlek: på iPhone/iPad efter bildens höjd (större på iPad och i liggande läge på stora telefoner)
+    private func subtitleFont(_ size: CGSize) -> Font {
         #if os(tvOS)
         return .system(size: 44, weight: .semibold)
         #else
-        return .system(size: 20, weight: .semibold)
+        let h = min(size.width, size.height)
+        return .system(size: max(17, min(34, h * 0.05)), weight: .semibold)
         #endif
     }
     private var subtitleBottom: CGFloat {
         #if os(tvOS)
         return 90
         #else
-        return 60
+        return ctrl.controlsVisible ? 150 : 24
+        #endif
+    }
+    /// Raden "Servern förbereder strömmen" ovanför tidslinjen
+    private var slowBottom: CGFloat {
+        #if os(tvOS)
+        return 40
+        #else
+        return 160
         #endif
     }
 }
@@ -1359,6 +1533,9 @@ extension PlayerController {
     fileprivate func makeMainItem(_ url: URL) -> AVPlayerItem {
         let item = AVPlayerItem(asset: AVURLAsset(url: url))
         item.externalMetadata = mainMeta
+        // HLS: börja med första steget i spellistan – det som servern redan förstartat – i stället för att AVPlayer
+        // provar sig fram (snabbare första bild, särskilt utanför hemmet)
+        item.startsOnFirstEligibleVariant = true
         #if os(tvOS)
         item.navigationMarkerGroups = chapterMarkers(chapters)
         #endif
@@ -1371,12 +1548,12 @@ extension PlayerController {
         let oid = ObjectIdentifier(item)
         mainStatus = item.observe(\.status, options: [.new]) { [weak self] it, _ in
             guard it.status == .failed else { return }
-            let msg = it.error?.localizedDescription
-            Task { @MainActor [weak self] in self?.mainFailed(oid, gen: gen, message: msg) }
+            let err = it.error as NSError?
+            Task { @MainActor [weak self] in self?.mainFailed(oid, gen: gen, failure: err) }
         }
         mainFail = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] n in
-            let msg = (n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error)?.localizedDescription
-            Task { @MainActor [weak self] in self?.mainFailed(oid, gen: gen, message: msg) }
+            let err = n.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? NSError
+            Task { @MainActor [weak self] in self?.mainFailed(oid, gen: gen, failure: err) }
         }
     }
 
@@ -1389,7 +1566,7 @@ extension PlayerController {
     /// Filmen gick inte att spela. Under starten (innan bilden rört sig) provas samma ström-URL igen – samma pid,
     /// alltså samma session och samma ffmpeg på servern, ingen ny /playback. AVPlayer kan ge upp på ett segment som
     /// grafikkortet inte hunnit koda klart. Annars: stoppad av servern, eller ett fel med Försök igen.
-    fileprivate func mainFailed(_ oid: ObjectIdentifier, gen: Int, message: String?) {
+    fileprivate func mainFailed(_ oid: ObjectIdentifier, gen: Int, failure: NSError?) {
         guard !closed, gen == generation, let cur = player.currentItem, ObjectIdentifier(cur) == oid,
               stopNotice == nil, error == nil, !seekRestarting else { return }
         // Hemadressen svarar inte längre: samma ström-URL (samma session) via adressen som gäller nu, där filmen var
@@ -1397,7 +1574,26 @@ extension PlayerController {
             _ = model.homeFailed(url)
             if let fixed = model.homeRewrite(url) { switchStream(fixed, gen: gen); return }
         }
-        if !playbackBegan, retries < 3, let url = mainURL {
+        let problem = PlayerCore.problem(failure)
+        let mode = pb?.mode ?? ""
+        // Direktuppspelningen eller remuxen gick inte att spela: servern får ge nästa läge (force=hls, sedan transcode),
+        // där filmen var – utan att användaren behöver göra något
+        if !isLocal, let id = currentId, PlayerCore.transcodeHelps(problem), let f = PlayerCore.fallback(mode: mode) {
+            forceFor = id
+            forceMode = f
+            clearMainObservers()
+            restart(audio: audio, subtitle: subtitle)
+            return
+        }
+        // Strömmen avbröts mitt i filmen (servern startades om, nätet hackade): en ny start där filmen var, högst två
+        // gånger per titel – sedan visas felet med Försök igen
+        if !isLocal, playbackBegan, recoveries < 2, problem != .offline, problem != .notFound, problem != .denied {
+            recoveries += 1
+            clearMainObservers()
+            restart(audio: audio, subtitle: subtitle)
+            return
+        }
+        if !playbackBegan, retries < 3, let url = mainURL, PlayerCore.retrySame(mode: mode, problem: problem) {
             retries += 1
             let at = mainStart
             let item = makeMainItem(url)
@@ -1411,7 +1607,7 @@ extension PlayerController {
         clearMainObservers()
         preparing = false
         slowStart = false
-        let text = message ?? L("Strömmen kunde inte spelas.")
+        let text = L(PlayerCore.text(problem))
         // Har servern stoppat uppspelningen (Föräldraöversikten/skärmtiden) är det den förklaringen som gäller:
         // fråga med en framstegsrapport – svarar den stop ersätts felet av stoppmeddelandet
         if let id = currentId, serverSession {
@@ -1498,6 +1694,7 @@ extension PlayerController {
         noteActivity()
         error = nil
         canRetry = false
+        recoveries = 0
         restart(audio: audio, subtitle: subtitle)
     }
 }
@@ -1606,6 +1803,8 @@ extension PlayerController {
 
     /// Användaren spolade: bilden för den nya positionen en stund (AVPlayerViewController har ingen egen plats för den)
     private func trickJumped(to t: Double) {
+        // iPhone/iPad: tidslinjen visar bilden medan man drar (scrubPreview) – ingen extra bild efteråt
+        #if os(tvOS)
         guard trick != nil else { return }
         trickJump = (t, ProcessInfo.processInfo.systemUptime * 1000)
         updateTrick()
@@ -1615,6 +1814,7 @@ extension PlayerController {
             guard !Task.isCancelled else { return }
             self?.updateTrick()
         }
+        #endif
     }
 
     /// Bilden som ska visas nu (TrickCore.show); ett ark som inte är hämtat hämtas med appens bildtoken och visas sedan
@@ -1626,28 +1826,15 @@ extension PlayerController {
             return
         }
         let tile = TrickCore.tile(tp, at: at)
-        if let sheet = trickSheets[tile.sheet] {
-            let r = CGRect(x: tile.x, y: tile.y, width: tile.w, height: tile.h)
-            if let cg = sheet.cgImage, r.maxX <= CGFloat(cg.width), r.maxY <= CGFloat(cg.height), let crop = cg.cropping(to: r) {
-                trickImage = UIImage(cgImage: crop)
+        if trickSheets[tile.sheet] != nil {
+            if let img = trickCrop(tile) {
+                trickImage = img
                 trickTime = at
             }
             return
         }
-        guard !trickLoading.contains(tile.sheet), let tok = model.imageToken,
-              let url = model.url(TrickCore.path(item: id, sheet: tile.sheet), [URLQueryItem(name: "t", value: tok)]) else { return }
-        trickLoading.insert(tile.sheet)
-        let gen = generation
-        Task { [weak self] in
-            let img = (try? await URLSession.shared.data(from: url)).flatMap { UIImage(data: $0.0) }
-            guard let self, self.isLive(gen), self.currentId == id else { return }
-            self.trickLoading.remove(tile.sheet)
-            guard let img = img else { return }
-            self.trickSheets[tile.sheet] = img
-            self.trickOrder.append(tile.sheet)
-            while self.trickOrder.count > 3 { self.trickSheets[self.trickOrder.removeFirst()] = nil }
-            self.updateTrick()
-        }
+        // Arket hämtas med appens bildtoken (?t=), utan inloggningen i headern
+        fetchTrickSheet(tile.sheet, id: id) { [weak self] in self?.updateTrick() }
     }
 
     /// Spelaren pausades. Avgörs en sekund senare, så att spelarens egen paus i slutet (ended) hinner märkas: bara en
@@ -1841,12 +2028,14 @@ extension PlayerController {
         var q = model.capabilities(audio: selectedAudio ?? audio, subtitle: subtitle) + model.comfortQuery() + BwCore.query(Bandwidth.fresh(model))
         q.append(URLQueryItem(name: "start", value: String(Int(t))))
         if let pid = SeekCore.pidOf(old.url) { q.append(URLQueryItem(name: "prev", value: pid)) }
+        q = PlayerCore.query(q, quality: qualityPick, force: forceMode)
         do {
             let p: Playback = try await model.get("/api/items/\(id)/playback", q)
             guard !closed, generation == gen, seekGen == sg else { stopReplaced(id, p.url); return }
             guard let url = model.absolute(p.mode == "direct" ? p.url : SeekCore.withStart(p.url, at: t)) else { throw APIError(message: L("Ogiltig ström-URL")) }
             pb = p
             mainURL = url
+            if !p.subtitles.isEmpty { textSubs = p.subtitles }
             if let a = p.audio, !a.isEmpty { audioTracks = a }
             selectedAudio = p.audioSelected.flatMap { Int($0) } ?? selectedAudio
             let item = makeMainItem(url)
@@ -1863,7 +2052,7 @@ extension PlayerController {
             seekRestarting = false
             preparing = false
             slowStart = false
-            self.error = error.localizedDescription
+            self.error = friendly(error)
             canRetry = true
         }
     }
@@ -2031,3 +2220,453 @@ struct SleepChoices: View {
         }
     }
 }
+
+// MARK: - Reglagen på iPhone/iPad (PlayerControls.swift): tid, spolning, hastighet, kvalitet och informationen
+
+extension PlayerController {
+    /// Tidslinjens tid och buffert (var 0,25 s). Under starten och en omstart vid spolning visas målet, inte spelarens
+    /// tid (som står kvar på den gamla strömmen eller på 0)
+    fileprivate func updateClock(_ t: Double) {
+        let d = player.currentItem?.duration.seconds ?? .nan
+        let own = d.isFinite && d > 0 ? d : 0
+        let len = prerollTitle != nil ? own : (duration > 0 ? duration : own)
+        let holding = prerollTitle == nil && (seekRestarting || (!playbackBegan && !isLocal))
+        let pos = seekTarget ?? (holding ? mainStart : (t.isFinite ? t : clock.pos))
+        if abs(clock.pos - pos) > 0.05 { clock.pos = pos }
+        if clock.length != len { clock.length = len }
+        let b = t.isFinite ? bufferedEnd(t) : 0
+        if abs(clock.buffered - b) > 0.5 { clock.buffered = b }
+    }
+
+    /// Längden som tidslinjen visar
+    var length: Double { clock.length }
+
+    /// Spola till tiden t (tidslinjen, kapitel, låsskärmen). Användarens egen spolning: räknas som aktivitet, och i en
+    /// omkodning startar strömmen om vid målet om det ligger utanför bufferten (SeekCore, tick)
+    func seek(to t: Double) {
+        noteActivity()
+        let to = PlayerCore.target(t, duration: clock.length)
+        seekTarget = to
+        clock.pos = to
+        let tol = CMTime(seconds: 0.5, preferredTimescale: 600)
+        player.seek(to: CMTime(seconds: to, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol) { [weak self] _ in
+            Task { @MainActor [weak self] in if self?.seekTarget == to { self?.seekTarget = nil } }
+        }
+    }
+
+    /// ±10 s (knapparna, dubbeltryck, hörlurarna): flera tryck i rad räknar vidare från målet, inte från bilden
+    func seekBy(_ d: Double) {
+        let base = seekTarget ?? (playbackBegan ? player.currentTime().seconds : mainStart)
+        seek(to: (base.isFinite ? base : 0) + d)
+    }
+
+    func seekChapter(_ i: Int) {
+        guard chapters.indices.contains(i) else { return }
+        seek(to: chapters[i].start + 0.05)
+    }
+
+    /// Spela eller pausa. En paus sparar positionen direkt (Fortsätt titta stämmer även om appen avslutas)
+    func togglePlay() {
+        noteActivity()
+        if player.rate == 0 {
+            player.play()
+        } else {
+            player.pause()
+            savePosition()
+        }
+    }
+
+    func setPlaying(_ on: Bool) {
+        if on != (player.rate != 0) { togglePlay() }
+    }
+
+    /// Uppspelningshastigheten (0,5–2×). defaultRate gör att den gäller även efter paus och i nästa avsnitt
+    func setSpeed(_ r: Double) {
+        noteActivity()
+        speed = r
+        player.defaultRate = Float(r)
+        if player.rate != 0 { player.rate = Float(r) }
+    }
+
+    /// Kvaliteten i informationspanelen: strömmen startas om där filmen är (ny /playback med q)
+    func setQuality(_ q: String) {
+        noteActivity()
+        guard q != (qualityPick ?? model.quality) else { return }
+        qualityPick = q
+        restart(audio: audio, subtitle: subtitle)
+    }
+
+    /// Kvaliteten som gäller just nu (spelarens val, annars appens)
+    var qualityNow: String { qualityPick ?? model.quality }
+
+    /// Undertexten tidigare eller senare (±0,5 s per tryck)
+    func nudgeSubtitles(_ d: Double) {
+        noteActivity()
+        subtitleOffset = min(30, max(-30, subtitleOffset + d))
+    }
+
+    /// Positionen till servern nu (paus, appen läggs undan), inte först vid nästa tiosekundersrapport
+    func savePosition() {
+        guard reporting, let id = currentId, prerollTitle == nil, playbackBegan || isLocal else { return }
+        let t = player.currentTime().seconds
+        guard t.isFinite, t > 1 else { return }
+        lastReport = Date()
+        model.reportProgress(id: id, position: t, duration: duration)
+    }
+
+    /// Felet att visa: serverns egna besked som de är, nätets och spelarens fel på svenska med vad man ska göra
+    fileprivate func friendly(_ e: Error) -> String {
+        if e is APIError { return e.localizedDescription }
+        return L(PlayerCore.text(PlayerCore.problem(e as NSError)))
+    }
+
+    /// Översta raden: serien (avsnitt), filmen eller trailern i bio-läget
+    var headline: String {
+        if let p = prerollTitle { return p }
+        guard let it = item else { return title }
+        return it.isEpisode ? (it.showTitle ?? it.title) : it.title
+    }
+
+    /// Raden under: "S1 · A3 · Avsnittets namn", filmens år, eller filmen som trailern visas före
+    var subline: String? {
+        if prerollTitle != nil { return item.map { String(format: L("Före %@"), $0.title) } }
+        guard let it = item else { return nil }
+        if it.isEpisode {
+            var parts: [String] = []
+            if let s = it.season, let e = it.episode { parts.append(s == 0 ? "\(L("Specialavsnitt")) · \(e)" : String(format: L("S%d · A%d"), s, e)) }
+            if it.showTitle != nil { parts.append(it.title) }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+        return it.year.map(String.init)
+    }
+
+    /// Det finns ett nästa avsnitt (knappen Nästa avsnitt i reglagen)
+    var hasNext: Bool { item?.nextId != nil && prerollTitle == nil }
+
+    /// Titeln vars bakgrund visas medan strömmen förbereds
+    var artItem: MediaItem? { item }
+
+    /// Kapitlet som tiden ligger i
+    func chapterTitle(at t: Double) -> String? {
+        PlayerCore.chapter(chapters.map(\.start), at: t).map { chapters[$0].title }
+    }
+
+    /// Automatiskt hämtad undertext: { exact, sync } (märkningen "kanske inte synkad" i panelen)
+    func subFetched(_ id: String) -> SubFetched? { textSubs.first { $0.id == id }?.fetched }
+
+    /// Raderna i informationspanelen: hur filmen spelas, med vanliga ord
+    var infoRows: [(String, String)] {
+        var r: [(String, String)] = []
+        guard let p = pb else {
+            if isLocal { r.append((L("Uppspelning"), L("Nedladdad på enheten"))) }
+            return r
+        }
+        r.append((L("Uppspelning"), p.mode == "direct" ? L("Direkt från filen") : p.mode == "remux" ? L("Servern packar om filen") : L("Servern kodar om filen")))
+        r.append((L("Kvalitet"), PlayerCore.qualityLabel(p.quality) ?? L("Original")))
+        if let sz = player.currentItem?.presentationSize, sz.width > 0 { r.append((L("Bild"), "\(Int(sz.width))×\(Int(sz.height))")) }
+        if p.tonemap == true { r.append((L("HDR"), L("Visas som SDR"))) }
+        if p.remote == true { r.append((L("Anslutning"), L("Utanför hemmet"))) }
+        if let b = player.currentItem?.accessLog()?.events.last?.indicatedBitrate, b > 0 { r.append((L("Bithastighet"), String(format: "%.1f Mbit/s", locale: appLocale, b / 1_000_000))) }
+        if let a = audioTracks.first(where: { $0.index == selectedAudio }) { r.append((L("Ljud"), a.label)) }
+        if !p.reasons.isEmpty { r.append((L("Varför"), p.reasons.joined(separator: ", "))) }
+        return r
+    }
+
+    // MARK: Förhandsbilden medan man drar i tidslinjen
+
+    /// Bilden för tiden t (nil = släppt): utklippt ur ett hämtat ark, annars hämtas arket och bilden visas sedan
+    func scrubPreview(_ t: Double?) {
+        scrubWant = t
+        guard let t, let tp = trick, let id = currentId else {
+            if scrubImage != nil { scrubImage = nil }
+            return
+        }
+        let tile = TrickCore.tile(tp, at: t)
+        if let img = trickCrop(tile) { scrubImage = img; return }
+        fetchTrickSheet(tile.sheet, id: id) { [weak self] in
+            guard let self, let w = self.scrubWant else { return }
+            self.scrubPreview(w)
+        }
+    }
+
+    /// Rutan ur ett ark som redan hämtats
+    fileprivate func trickCrop(_ tile: TrickCore.Tile) -> UIImage? {
+        guard let sheet = trickSheets[tile.sheet], let cg = sheet.cgImage else { return nil }
+        let r = CGRect(x: tile.x, y: tile.y, width: tile.w, height: tile.h)
+        guard r.maxX <= CGFloat(cg.width), r.maxY <= CGFloat(cg.height), let crop = cg.cropping(to: r) else { return nil }
+        return UIImage(cgImage: crop)
+    }
+
+    /// Hämtar ark n med bildtoken (högst tre i minnet) och anropar then när det finns
+    fileprivate func fetchTrickSheet(_ n: Int, id: Int, then: @escaping @MainActor () -> Void) {
+        guard !trickLoading.contains(n), let tok = model.imageToken,
+              let url = model.url(TrickCore.path(item: id, sheet: n), [URLQueryItem(name: "t", value: tok)]) else { return }
+        trickLoading.insert(n)
+        let gen = generation
+        Task { [weak self] in
+            let img = (try? await URLSession.shared.data(from: url)).flatMap { UIImage(data: $0.0) }
+            guard let self, self.isLive(gen), self.currentId == id else { return }
+            self.trickLoading.remove(n)
+            guard let img else { return }
+            self.trickSheets[n] = img
+            self.trickOrder.append(n)
+            while self.trickOrder.count > 3 { self.trickSheets[self.trickOrder.removeFirst()] = nil }
+            then()
+        }
+    }
+
+    // MARK: Undertexter som servern hämtar, och Sök undertext…
+
+    /// Filen som undertexterna gäller (versionen som spelas); nil för en nedladdad titel utan /playback
+    var subSearchId: Int? { isLocal || pb == nil ? nil : (pb?.version ?? currentId) }
+
+    /// Språket på appens språk ("svenska")
+    func langName(_ code: String?) -> String {
+        guard let c = code, !c.isEmpty else { return L("Okänt språk") }
+        return appLocale.localizedString(forLanguageCode: c) ?? c.uppercased()
+    }
+
+    /// Sök undertext… (OpenSubtitles via servern): profilens språk, appens språk och engelska
+    func searchSubtitles() async throws -> [SubHit] {
+        guard let id = subSearchId else { throw APIError(message: L("Undertexter kan bara sökas när filmen spelas från servern.")) }
+        var langs: [String] = []
+        for l in [model.subtitleLang, Bundle.main.preferredLocalizations.first ?? "sv", "sv", "en"] {
+            let b = String(l.lowercased().prefix(2))
+            if b.count == 2, !langs.contains(b) { langs.append(b) }
+        }
+        return try await model.get("/api/items/\(id)/subsearch", [URLQueryItem(name: "lang", value: langs.prefix(3).joined(separator: ","))])
+    }
+
+    /// Hämtar träffen till servern, lägger till den i listan och slår på den
+    func downloadSubtitle(_ h: SubHit) async throws {
+        guard let id = subSearchId else { return }
+        noteActivity()
+        let data = try await model.post("/api/items/\(id)/subdownload", ["fileId": h.fileId, "lang": h.lang ?? "und"])
+        let r = try? JSONDecoder().decode(SubDownloadReply.self, from: data)
+        let want = r?.file.map { "downloaded:" + $0 }
+        await refreshSubs(gen: generation, pick: { s in want != nil && s.key == want })
+        showSubNote(r?.syncing == true ? L("Undertexten är tillagd – den synkas mot ljudet") : L("Undertexten är tillagd"))
+    }
+
+    /// Ny lista från /subfetch: textundertexterna byts ut (valet följer med via key, id kan ha flyttats), och pick
+    /// väljer bland de nya spåren vilket som slås på. Returnerar de nya spåren (jämfört med seen) och språken som
+    /// servern fortfarande hämtar, nil om servern inte svarade.
+    @discardableResult
+    fileprivate func refreshSubs(gen: Int, pick: ((PlaybackSubtitle) -> Bool)?, seen: Set<String>? = nil) async -> (added: [PlaybackSubtitle], fetching: [String])? {
+        guard let id = subSearchId else { return nil }
+        guard let r: SubFetchReply = try? await model.get("/api/items/\(id)/subfetch"), isLive(gen), let list = r.subtitles else { return nil }
+        func keyOf(_ s: PlaybackSubtitle) -> String { s.key ?? s.id }
+        let known = seen ?? Set(textSubs.map(keyOf))
+        let added = list.filter { !known.contains(keyOf($0)) }
+        let selKey = textSubs.first { $0.id == selectedSubtitle }.map(keyOf)
+        textSubs = list
+        let bitmaps = subtitleTracks.filter { $0.bitmap == true }
+        subtitleTracks = list.map { SubtitleTrack(id: $0.id, label: $0.label, lang: $0.lang, forced: $0.forced, bitmap: false) } + bitmaps
+        if let k = selKey, let s = list.first(where: { keyOf($0) == k }) {
+            selectedSubtitle = s.id
+            subtitle = subtitleTracks.first { $0.id == s.id }
+        }
+        if let pick, let chosen = added.first(where: pick) { selectSubtitle(chosen.id) }
+        return (added, r.fetching ?? [])
+    }
+
+    /// Servern hämtar undertext på langs (subsFetching i /playback): visa det, och lägg till och slå på spåret när det
+    /// finns – om ingen annan undertext valts (en tvingad räknas inte). Sedan följs synken tills den är klar, och
+    /// texterna läses om (servern lägger på synken i filen).
+    fileprivate func followSubs(_ langs: [String]?, gen: Int) {
+        guard let langs, !langs.isEmpty, subFetchTask == nil, subSearchId != nil else { return }
+        let name = langs.map { langName($0) }.joined(separator: ", ")
+        subNote = String(format: L("Hämtar undertext (%@) …"), name)
+        let seen = Set(textSubs.map { $0.key ?? $0.id })
+        let t0 = ProcessInfo.processInfo.systemUptime
+        subFetchTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
+            var syncKey: String?
+            while !Task.isCancelled {
+                guard let self, self.isLive(gen) else { return }
+                if let k = syncKey {
+                    // Undertexten finns: vänta på serverns synk och läs om texterna när den är klar
+                    await self.refreshSubs(gen: gen, pick: nil)
+                    guard self.isLive(gen) else { return }
+                    let s = self.textSubs.first { ($0.key ?? $0.id) == k }
+                    if s == nil || !PlayerCore.syncing(exact: s?.fetched?.exact, sync: s?.fetched?.sync) {
+                        if let s, s.id == self.selectedSubtitle, let t = self.subtitle { await self.loadCues(for: t, gen: gen) }
+                        self.subFetchTask = nil
+                        return
+                    }
+                } else {
+                    let want = self.subtitle == nil || self.subtitle?.forced == true
+                    let r = await self.refreshSubs(gen: gen, pick: { s in want && s.forced != true && langs.contains { PlayerCore.sameLang(s.lang, $0) } }, seen: seen)
+                    guard self.isLive(gen) else { return }
+                    if let r {
+                        if let got = r.added.first(where: { s in langs.contains { PlayerCore.sameLang(s.lang, $0) } }) {
+                            let syncing = PlayerCore.syncing(exact: got.fetched?.exact, sync: got.fetched?.sync)
+                            self.showSubNote(syncing ? L("Undertexten är tillagd – den synkas mot ljudet") : L("Undertexten är tillagd"))
+                            if !syncing { self.subFetchTask = nil; return }
+                            syncKey = got.key ?? got.id
+                        } else if !r.fetching.contains(where: { f in langs.contains { PlayerCore.sameLang(f, $0) } }) {
+                            self.showSubNote(String(format: L("Hittade ingen undertext (%@)"), name))
+                            self.subFetchTask = nil
+                            return
+                        }
+                    }
+                }
+                guard let d = PlayerCore.subPollDelay(elapsed: ProcessInfo.processInfo.systemUptime - t0) else {
+                    if syncKey == nil { self.subNote = nil }
+                    self.subFetchTask = nil
+                    return
+                }
+                try? await Task.sleep(nanoseconds: UInt64(d * 1_000_000_000))
+            }
+        }
+    }
+
+    /// Ett kort besked om undertexten i sex sekunder
+    fileprivate func showSubNote(_ text: String) {
+        subNote = text
+        subNoteTask?.cancel()
+        subNoteTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled, let self, self.subNote == text else { return }
+            self.subNote = nil
+        }
+    }
+
+    // MARK: Appen i bakgrunden
+
+    fileprivate func enteredBackground() {
+        guard !closed else { return }
+        savePosition()
+        #if os(iOS)
+        // Utan bild-i-bild kopplas bilden bort, så att ljudet fortsätter (systemet pausar annars video i bakgrunden)
+        if !pipActive, !pipStarting { surface?.player = nil }
+        #endif
+    }
+
+    fileprivate func enteringForeground() {
+        #if os(iOS)
+        if let s = surface, s.player == nil { s.player = player }
+        #endif
+    }
+}
+
+#if os(iOS)
+// MARK: - Bild-i-bild och Nu spelas (iPhone/iPad)
+
+/// Säger när bild-i-bild startar och slutar (då kopplas bilden inte bort när appen läggs undan)
+final class PiPHelper: NSObject, AVPictureInPictureControllerDelegate {
+    var onState: ((_ starting: Bool, _ active: Bool) -> Void)?
+
+    func pictureInPictureControllerWillStartPictureInPicture(_ c: AVPictureInPictureController) { onState?(true, false) }
+    func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) { onState?(false, true) }
+    func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) { onState?(false, false) }
+    func pictureInPictureController(_ c: AVPictureInPictureController, failedToStartPictureInPictureWithError error: Error) { onState?(false, false) }
+    func pictureInPictureController(_ c: AVPictureInPictureController,
+                                    restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(true)
+    }
+}
+
+extension PlayerController {
+    /// Bildytan (VideoSurface) är klar: bild-i-bild kopplas till den, och startar av sig själv när appen läggs undan
+    /// medan filmen spelar
+    func attachSurface(_ layer: AVPlayerLayer) {
+        surface = layer
+        guard pip?.playerLayer !== layer, AVPictureInPictureController.isPictureInPictureSupported(),
+              let p = AVPictureInPictureController(playerLayer: layer) else { return }
+        p.canStartPictureInPictureAutomaticallyFromInline = true
+        let h = PiPHelper()
+        h.onState = { [weak self] starting, active in
+            Task { @MainActor [weak self] in
+                self?.pipStarting = starting
+                self?.pipActive = active
+            }
+        }
+        p.delegate = h
+        pipHelper = h
+        pip = p
+        pipObs = [p.observe(\.isPictureInPicturePossible, options: [.initial, .new]) { [weak self] c, _ in
+            let v = c.isPictureInPicturePossible
+            Task { @MainActor [weak self] in self?.pipPossible = v }
+        }]
+    }
+
+    func togglePiP() {
+        noteActivity()
+        guard let p = pip else { return }
+        if p.isPictureInPictureActive { p.stopPictureInPicture() } else { p.startPictureInPicture() }
+    }
+
+    /// Nu spelas och låsskärmen: titeln och bilden (externalMetadata), tiden och knapparna. En egen session med egna
+    /// knappar, så att musikspelarens knappar (MusicPlayer) inte styr filmen och tvärtom.
+    fileprivate func setupNowPlaying() {
+        guard nowPlaying == nil, !closed else { return }
+        let s = MPNowPlayingSession(players: [player])
+        s.automaticallyPublishesNowPlayingInfo = true
+        let cc = s.remoteCommandCenter
+        _ = cc.playCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.setPlaying(true) }; return .success }
+        _ = cc.pauseCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.setPlaying(false) }; return .success }
+        _ = cc.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.togglePlay() }; return .success }
+        cc.skipForwardCommand.preferredIntervals = [NSNumber(value: PlayerCore.step)]
+        cc.skipBackwardCommand.preferredIntervals = [NSNumber(value: PlayerCore.step)]
+        _ = cc.skipForwardCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.seekBy(PlayerCore.step) }; return .success }
+        _ = cc.skipBackwardCommand.addTarget { [weak self] _ in Task { @MainActor [weak self] in self?.seekBy(-PlayerCore.step) }; return .success }
+        _ = cc.changePlaybackPositionCommand.addTarget { [weak self] e in
+            guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let t = e.positionTime
+            Task { @MainActor [weak self] in self?.seek(to: t) }
+            return .success
+        }
+        s.becomeActiveIfPossible { _ in }
+        nowPlaying = s
+    }
+
+    /// Titelns bild till Nu spelas och låsskärmen (läggs till i filmens externalMetadata när den hämtats)
+    fileprivate func loadArtwork(_ it: MediaItem, gen: Int) {
+        artTask?.cancel()
+        guard let u = model.imageURL(it, landscape: true) else { return }
+        artTask = Task { [weak self] in
+            guard let pair = try? await URLSession.shared.data(from: u), UIImage(data: pair.0) != nil else { return }
+            guard let self, self.isLive(gen), !Task.isCancelled else { return }
+            let a = AVMutableMetadataItem()
+            a.identifier = .commonIdentifierArtwork
+            a.value = pair.0 as NSData
+            a.dataType = kCMMetadataBaseDataType_JPEG as String
+            a.extendedLanguageTag = "und"
+            self.mainMeta.removeAll { $0.identifier == .commonIdentifierArtwork }
+            self.mainMeta.append(a)
+            if self.prerollTitle == nil, let cur = self.player.currentItem { cur.externalMetadata = self.mainMeta }
+            self.mainItem?.externalMetadata = self.mainMeta
+        }
+    }
+
+    /// Spelaren stängs: bild-i-bild, Nu spelas och bildytan släpps
+    fileprivate func closeExtras() {
+        artTask?.cancel()
+        artTask = nil
+        if pip?.isPictureInPictureActive == true { pip?.stopPictureInPicture() }
+        pipObs = []
+        pip?.delegate = nil
+        pip = nil
+        pipHelper = nil
+        if let s = nowPlaying {
+            let cc = s.remoteCommandCenter
+            let cmds: [MPRemoteCommand] = [cc.playCommand, cc.pauseCommand, cc.togglePlayPauseCommand, cc.skipForwardCommand,
+                                            cc.skipBackwardCommand, cc.changePlaybackPositionCommand]
+            for c in cmds {
+                c.removeTarget(nil)
+            }
+            s.removePlayer(player)
+        }
+        nowPlaying = nil
+        surface = nil
+    }
+}
+#else
+extension PlayerController {
+    // Apple TV: AVPlayerViewController sköter Nu spelas, bild-i-bild och fjärrkontrollen själv
+    fileprivate func setupNowPlaying() {}
+    fileprivate func loadArtwork(_ it: MediaItem, gen: Int) {}
+    fileprivate func closeExtras() {}
+}
+#endif

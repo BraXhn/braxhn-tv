@@ -80,8 +80,8 @@ lyckad körning av skärmbildsflödet nedan (siffrorna i körningens adress); to
 ### Skärmbilder
 
 GitHub → *Actions* → **Apple-app – skärmbilder till App Store** → *Run workflow* (valfri gren). Flödet
-(`.github/workflows/apple-screenshots.yml`, ca 45 minuter; välj byggmaskinen *xcode-27* för samma Xcode som
-släppflödet) gör allt själv:
+(`.github/workflows/apple-screenshots.yml`, ca 45–90 minuter; byggmaskinen *xcode-27* som
+standard, samma Xcode som släppflödet, eller *macos-15*) gör allt själv:
 
 1. Startar två demoservrar på Mac-maskinen, en med svenska och en med engelska texter (`scripts/appstore-demo.mjs`).
    Biblioteket är korta klipp ur **Blender Foundations öppna filmer** – *Big Buck Bunny*, *Elephants Dream*, *Sintel*,

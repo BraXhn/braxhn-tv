@@ -172,7 +172,7 @@ for (const file of TEMPLATES) {
     assert.ok(!by.TONEMAP.attrs.Default.split('|').includes('bt2390'), 'TONEMAP erbjuder inte bt2390 för processorn');
     for (const t of ['8420', '/config', '/media']) assert.equal(by[t].attrs.Display, 'always', `${t} syns alltid`);
     // Hemligheter maskeras
-    for (const t of ['TMDB_API_KEY', 'OPENSUBTITLES_API_KEY']) assert.equal(by[t].attrs.Mask, 'true', t);
+    for (const t of ['TMDB_API_KEY', 'OPENSUBTITLES_API_KEY', 'SUBDL_API_KEY']) assert.equal(by[t].attrs.Mask, 'true', t);
     // Hårdvaruacceleration är valfri: --runtime=nvidia bara i NVIDIA-mallen (utan pluginen startar containern inte)
     const extra = textOf(c, 'ExtraParams');
     if (file.includes('nvidia')) {

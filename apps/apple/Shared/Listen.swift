@@ -903,11 +903,7 @@ struct BookView: View {
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 30)
             }
-            #if os(tvOS)
-            .buttonStyle(.borderedProminent)
-            #else
-            .buttonStyle(FilledButtonStyle(prominent: true))
-            #endif
+            .dsPrimaryButton()
             #if os(iOS)
             // Konton utan rätt att ladda ner får 403 – visa inte knappen alls (som filmerna)
             if model.user?.canDownload != false { AudioDownloadButton(kind: ProgressQueue.book, id: b.id, episode: nil) }

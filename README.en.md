@@ -268,7 +268,7 @@ The server only contacts external services for features you use, and only from t
 |---|---|
 | TMDB (`api.themoviedb.org`, `image.tmdb.org`) | Only with a TMDB key: matching, metadata, images, cast, trailers, release dates for the calendar, "where to watch" (JustWatch data via TMDB) |
 | GitHub (`raw.githubusercontent.com`) | Checking for a new version – turn off with `UPDATE_CHECK=0` or under Administration |
-| OpenSubtitles | Only with a key: subtitle search and download, and automatic download of missing subtitles (can be turned off) |
+| [OpenSubtitles.com](https://www.opensubtitles.com), with [Subdl](https://subdl.com) and [Podnapisi](https://www.podnapisi.net) as fallbacks | Subtitle search and download, and automatic download of missing subtitles (can be turned off). OpenSubtitles and Subdl only with a key; Podnapisi needs no key, is used in the search and – when a key exists – as the last fallback (can be turned off). Only the title or TMDB id, year, season/episode and language are sent, plus the file hash to OpenSubtitles |
 | MusicBrainz, Wikidata, Wikipedia, Wikimedia Commons, LRCLIB, fanart.tv (with a key) | Artist/album information, images and lyrics for music libraries – turn off with `MUSIC_METADATA=0` / `MUSIC_LYRICS_ONLINE=0` or in the web UI |
 | Audible, Audnexus, Google Books, Open Library | Audiobook metadata and chapters – turn off with `BOOK_METADATA=0` |
 | Apple Podcasts search (`itunes.apple.com`) and the podcast feeds you subscribe to | Podcasts |
@@ -295,7 +295,13 @@ has the tools:
 
 More in [PRIVACY.md](PRIVACY.md), which is also the privacy policy for the apps.
 
-*This product uses the TMDB API but is not endorsed or certified by TMDB.*
+### TMDB
+
+<a href="https://www.themoviedb.org/"><img src="web/vendor/tmdb.svg" alt="TMDB" height="14"></a>
+
+*This application uses TMDB and the TMDB APIs but is not endorsed, certified, or otherwise approved by TMDB.*
+
+Titles, descriptions, ratings, images and cast lists for movies and shows come from [TMDB](https://www.themoviedb.org/) (The Movie Database) once you have added a TMDB key. The logo and the sentence above are also shown in the web app (*My account → About BraXhn TV*) and in the iPhone, iPad and Apple TV app (*Settings → About BraXhn TV*). The server keeps nothing from TMDB for longer than six months: the data is renewed automatically after about five months, and whatever can't be renewed (for example because the key was removed) is cleared after six months. Your own data (watched, ratings, lists), NFO files and your own images are left alone. See [docs/funktioner.md](docs/funktioner.md#tmdb-uppgifter-förnyas-och-rensas) (Swedish).
 
 ## Backups
 
@@ -368,7 +374,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `REMOTE_QUALITY` | 1080 | Max quality away from home |
 | `TRUST_PROXY` | auto | 1 = always trust X-Forwarded-For, 0 = never |
 | `HSTS` | 1 | 0 = don't send the HSTS header over HTTPS |
-| `TMDB_API_KEY` / `OPENSUBTITLES_API_KEY` | – | Optional keys (can also be set in the web UI) |
+| `TMDB_API_KEY` / `OPENSUBTITLES_API_KEY` / `SUBDL_API_KEY` | – | Optional keys (can also be set in the web UI) |
 | `SCAN_INTERVAL` | 60 | Minutes between scans |
 | `PHOTO_HEIC` | auto | 1 = read HEIC/HEIF photos even if the ffmpeg version looks too old, 0 = always skip them. Default: on with ffmpeg 7.1 or later |
 | `TRUSTED_NETWORKS` | – | Extra trusted networks (CIDR, at least /16) besides the home network |

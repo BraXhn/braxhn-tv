@@ -106,6 +106,9 @@ final class ListenActions: ObservableObject {
         case .remove: return "xmark.circle"
         }
     }
+
+    /// Vyerna som följer generation läser om (filmspelaren när positionen sparats, Player.swift stopReporting)
+    func refresh() { generation += 1 }
 }
 
 /// Valen i en kontextmeny (.contextMenu { ListenMenuItems(…) }). changed(true) när valet görs, changed(false) om det
