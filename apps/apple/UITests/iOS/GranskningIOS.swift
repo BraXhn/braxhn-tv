@@ -175,6 +175,18 @@ final class GranskningIOS: XCTestCase {
         fram(ljud)
         bilderKlara(1)
         demo.shot("g15-spelare", in: self)
+        kontrolleraSpelaren(stang: stang, ljud: ljud)
+        if !liggande && UIDevice.current.userInterfaceIdiom == .phone {
+            // Stående (iPhone med Dynamic Island): appen vrider spelaren till liggande, men den ska fungera stående
+            XCUIDevice.shared.orientation = .portrait
+            vila(1.5)
+            fram(ljud)
+            bilderKlara(0.8)
+            demo.shot("g15b-spelare-staende", in: self)
+            kontrolleraSpelaren(stang: stang, ljud: ljud)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            vila(1.5)
+        }
 
         fram(ljud)
         if ljud.exists {
@@ -268,6 +280,33 @@ final class GranskningIOS: XCTestCase {
         if knappar.count > 1, let k = knappar.allElementsBoundByIndex.last(where: { $0.isHittable }) { tryck(k) }
         else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap() }
         vila(0.8)
+    }
+
+    /// Spelarens reglage: inget överlappar, allt innanför säkra marginaler, titeln en gång, inga tekniska ord och
+    /// inget systemreglage (volym, AirPlay-meny) ovanpå
+    private func kontrolleraSpelaren(stang: XCUIElement, ljud: XCUIElement) {
+        let skarm = app.windows.firstMatch.frame
+        let knappar = app.buttons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable && !$0.frame.isEmpty && $0.frame.width < skarm.width * 0.5 }
+        let marg: CGFloat = 20
+        for k in knappar {
+            let f = k.frame
+            XCTAssertTrue(f.minX >= marg - 1 && f.maxX <= skarm.maxX - marg + 1 && f.minY >= marg - 1 && f.maxY <= skarm.maxY - 8,
+                          "Knappen \(k.label) ligger utanför säkra marginaler: \(f)")
+        }
+        for (i, a) in knappar.enumerated() {
+            for b in knappar[(i + 1)...] where a.frame.intersection(b.frame).width > 4 && a.frame.intersection(b.frame).height > 4 {
+                XCTFail("Knapparna \(a.label) och \(b.label) överlappar")
+            }
+        }
+        // Dynamic Island / statusraden: Stäng ska ligga under den när spelaren står
+        if skarm.height > skarm.width { XCTAssertGreaterThanOrEqual(stang.frame.minY, 50, "Stäng ligger under Dynamic Island") }
+        let texter = app.staticTexts.allElementsBoundByIndex.map(\.label)
+        for ord in ["Remux", "Direkt", "Omkodning", "utanför hemmet", "Direct", "Transcod", "away from home"] {
+            XCTAssertFalse(texter.contains { $0.localizedCaseInsensitiveContains(ord) }, "Tekniskt ord på bilden: \(ord)")
+        }
+        XCTAssertLessThanOrEqual(texter.filter { $0.contains("Elephants Dream") }.count, 1, "Titeln står mer än en gång")
+        let volym = app.sliders.matching(NSPredicate(format: "label CONTAINS[c] %@ OR label CONTAINS[c] %@", "Volym", "Volume")).firstMatch
+        XCTAssertFalse(volym.exists && volym.isHittable && volym.frame.width > 20, "Systemets volymreglage syns")
     }
 
     /// Rullar sidan en bit uppåt (det som låg under flikraden hamnar mitt på skärmen)

@@ -93,7 +93,7 @@ final class PlayerController: ObservableObject {
     @Published private(set) var pipActive = false
     @Published var subtitleText = ""
     @Published var skipTitle: String?
-    @Published var status = ""
+    // (Strömmens läge – direkt, remux, omkodning, utanför hemmet – visas bara i informationspanelen, inte på bilden)
     /// Felet som visas. Feedback förvalt "Något fungerar inte" en halvtimme efter ett fel (FeedbackTracker).
     @Published var error: String? { didSet { if let e = error { FeedbackTracker.shared.notePlayback(currentId ?? 0, error: e) } } }
     @Published var title = ""
@@ -348,7 +348,7 @@ final class PlayerController: ObservableObject {
             localDuration = rec?.duration
             self.audio = nil
             title = rec?.title ?? ""
-            status = "Offline"
+            // (Nedladdad titel: inget nätläge att visa)
             // Skärmtiden först, utan att vänta på nätet: den senaste statusen från servern och tiden som spelats utan
             // nät sedan dess (OfflineScreen). Säger den nej frågas servern (en vuxen kan ha gett mer tid); svarar den
             // inte gäller den sparade.
@@ -447,8 +447,8 @@ final class PlayerController: ObservableObject {
             audioTracks = p.audio ?? []
             chapters = p.chapters ?? []
             selectedAudio = p.audioSelected.flatMap { Int($0) } ?? audio
-            status = [p.mode == "direct" ? L("Direkt") : p.mode == "remux" ? L("Remux") : L("Omkodning"),
-                      p.tonemap == true ? "HDR→SDR" : nil, p.remote == true ? L("utanför hemmet") : nil].compactMap { $0 }.joined(separator: " · ")
+            // Strömmens läge (direkt, remux, omkodning, HDR→SDR, utanför hemmet) står bara i informationspanelen:
+            // tekniska ord hör inte hemma på bilden
             mainURL = url
             mainMeta = metadata(it)
             let playerItem = makeMainItem(url)
