@@ -52,6 +52,17 @@ struct ItemDetailView: View {
                         if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
                     }
                     .ignoresSafeArea(edges: .top)
+                    #if os(iOS)
+                    // Egen bakgrund bakom navigeringsraden när bilden rullats bort: på nyare iOS är raden genomskinlig
+                    // och knapparna skulle annars hamna ovanpå texten
+                    .overlay(alignment: .top) {
+                        Rectangle().fill(.bar)
+                            .frame(height: geo.safeAreaInsets.top)
+                            .ignoresSafeArea(edges: .top)
+                            .opacity(scrolled ? 1 : 0)
+                            .allowsHitTesting(false)
+                    }
+                    #endif
                 } else if let e = error {
                     ErrorState(message: e) { Task { await load() } }.frame(maxHeight: .infinity)
                 } else {
