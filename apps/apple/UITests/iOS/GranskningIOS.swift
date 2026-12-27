@@ -103,9 +103,14 @@ final class GranskningIOS: XCTestCase {
         guard synlig(valjare) else { return XCTFail("Säsongsväljaren går inte att nå") }
         bilderKlara(0.5)
         demo.shot("g10-serie-avsnitt", in: self)
-        tryck(valjare)
         let s2 = app.buttons[demo.t("Säsong 2", "Season 2")]
-        guard s2.wait(5) else { return XCTFail("Säsongsväljaren visade inte säsong 2") }
+        // Väljaren kan ligga under flikraden (liten skärm, liggande): rulla en bit och försök igen
+        for _ in 0..<3 {
+            tryck(valjare)
+            if s2.wait(3) { break }
+            lyft()
+        }
+        guard s2.exists else { return XCTFail("Säsongsväljaren visade inte säsong 2") }
         bilderKlara(0.8)
         demo.shot("g11-serie-sasonger", in: self)
         tryck(s2)
@@ -144,10 +149,16 @@ final class GranskningIOS: XCTestCase {
         tillStart()
         let fortsatt = app.buttons.starting(["Elephants Dream"])
         guard synlig(fortsatt) else { return XCTFail("Fortsätt titta syns inte") }
-        tryck(fortsatt)
         // Bara Fortsätt från: minispelarens knapp heter också Spela
         let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from")])
-        guard knapp.wait() else { return XCTFail("Ingen Fortsätt-knapp") }
+        // Kortet kan ligga under flikraden (liten skärm): rulla en bit och försök igen
+        for _ in 0..<3 {
+            if fortsatt.exists { tryck(fortsatt) }
+            if knapp.wait(8) { break }
+            if app.navigationBars.buttons.firstMatch.exists && !app.buttons.starting([demo.t("Mer info", "More info")]).exists { break }
+            lyft()
+        }
+        guard knapp.wait(5) else { return XCTFail("Ingen Fortsätt-knapp") }
         tryck(knapp)
         // iPhone vrids till liggande av appen; iPad står som den står
         let stang = app.buttons[demo.t("Stäng", "Close")].firstMatch
@@ -259,6 +270,13 @@ final class GranskningIOS: XCTestCase {
         vila(0.8)
     }
 
+    /// Rullar sidan en bit uppåt (det som låg under flikraden hamnar mitt på skärmen)
+    private func lyft() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        vila(0.8)
+    }
+
     /// Stänger en öppen meny (Menu) med ett tryck utanför den
     private func stangMeny() {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.95)).tap()
@@ -289,7 +307,9 @@ final class GranskningIOS: XCTestCase {
         let knapp = app.buttons.matching(NSPredicate(format: "label == %@", namn)).firstMatch
         if knapp.exists && knapp.isHittable { tryck(knapp); return }
         // iPhone: Live-TV, Nedladdat och Inställningar ligger under appens egen flik Mer
-        let mer = app.tabBars.buttons[demo.t("Mer", "More")]
+        // iPad: flikraden överst är inte alltid en tabBar för XCTest
+        let merRaden = app.tabBars.buttons[demo.t("Mer", "More")]
+        let mer = merRaden.exists ? merRaden : app.buttons.matching(NSPredicate(format: "label == %@", demo.t("Mer", "More"))).firstMatch
         if mer.exists {
             tryck(mer); vila(0.5); tryck(mer)
             let rad = app.buttons.matching(NSPredicate(format: "label == %@", namn)).firstMatch

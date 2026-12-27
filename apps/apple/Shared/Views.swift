@@ -689,7 +689,8 @@ extension View {
     /// knappar i en lista annars får). Apple TV: knappens egen färg, så att raden med fokus går att läsa.
     @ViewBuilder func settingsRowText(accent on: Bool = false) -> some View {
         #if os(iOS)
-        foregroundStyle(on ? AnyShapeStyle(accent) : AnyShapeStyle(HierarchicalShapeStyle.primary))
+        // Color.primary, inte .primary: den hierarkiska stilen följer knappens färg (accentfärgen)
+        foregroundStyle(on ? accent : Color.primary)
         #else
         self
         #endif

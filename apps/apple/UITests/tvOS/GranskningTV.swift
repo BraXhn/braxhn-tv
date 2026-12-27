@@ -75,7 +75,10 @@ final class GranskningTV: XCTestCase {
         guard app.buttons.starting([s2]).wait() else { return XCTFail("Serien visade ingen säsong 2") }
         vila(3)
         demo.shot("t06-serie", in: self)
-        if fokusera({ fokus([s2]) }, med: .down, max: 5) || fokusera({ fokus([s2]) }, med: .right, max: 2) {
+        // Ned till säsongsknapparna, sedan höger till säsong 2
+        let sasonger = [demo.t("Säsong", "Season")]
+        _ = fokusera({ fokus(sasonger) }, med: .down, max: 5)
+        if fokusera({ fokus([s2]) }, med: .right, max: 2) {
             remote.press(.select)
             vila(1)
             remote.press(.down)
