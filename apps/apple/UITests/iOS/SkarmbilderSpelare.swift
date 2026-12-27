@@ -35,13 +35,14 @@ final class SkarmbilderSpelare: XCTestCase {
         let ljud = app.buttons[demo.t("Ljud och undertexter", "Audio and subtitles")]
         if !ljud.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); vila(1) }
         let paus = app.buttons[demo.t("Pausa", "Pause")]
-        if paus.wait(5) { paus.tap() }
+        // Med koordinat: knappen tonar in, och XCTest kan inte "rulla fram" den
+        if paus.wait(5) { paus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         vila(1.5)
         shot("01-reglage")
 
         // Ljud och undertexter
         if ljud.wait(5) {
-            ljud.tap()
+            ljud.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             vila(1.5)
             shot("02-ljud-undertext")
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
@@ -53,7 +54,7 @@ final class SkarmbilderSpelare: XCTestCase {
         // Informationen
         let info = app.buttons[demo.t("Information", "Information")]
         if info.wait(5) {
-            info.tap()
+            info.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             vila(1.5)
             shot("03-information")
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()

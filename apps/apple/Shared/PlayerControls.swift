@@ -506,7 +506,7 @@ struct PlayerControls: View {
                 ScrollView {
                     Group {
                         switch p {
-                        case .tracks: TracksPanel(ctrl: ctrl, wide: !portrait && size.width > 700, search: { panel = .search })
+                        case .tracks: TracksPanel(ctrl: ctrl, wide: !portrait && size.width > 1000, search: { panel = .search })
                         case .chapters: ChaptersPanel(ctrl: ctrl, clock: clock) { panel = nil }
                         case .info: InfoPanel(ctrl: ctrl)
                         case .search: SubSearchPanel(ctrl: ctrl) { panel = nil }

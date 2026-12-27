@@ -2366,7 +2366,7 @@ extension PlayerController {
         if let sz = player.currentItem?.presentationSize, sz.width > 0 { r.append((L("Bild"), "\(Int(sz.width))×\(Int(sz.height))")) }
         if p.tonemap == true { r.append((L("HDR"), L("Visas som SDR"))) }
         if p.remote == true { r.append((L("Anslutning"), L("Utanför hemmet"))) }
-        if let b = player.currentItem?.accessLog()?.events.last?.indicatedBitrate, b > 0 { r.append((L("Bithastighet"), String(format: "%.1f Mbit/s", b / 1_000_000))) }
+        if let b = player.currentItem?.accessLog()?.events.last?.indicatedBitrate, b > 0 { r.append((L("Bithastighet"), String(format: "%.1f Mbit/s", locale: appLocale, b / 1_000_000))) }
         if let a = audioTracks.first(where: { $0.index == selectedAudio }) { r.append((L("Ljud"), a.label)) }
         if !p.reasons.isEmpty { r.append((L("Varför"), p.reasons.joined(separator: ", "))) }
         return r
