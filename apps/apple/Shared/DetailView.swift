@@ -544,11 +544,23 @@ struct ItemDetailView: View {
     }
 }
 
-/// Spårets namn: språket i klartext ("Svenska"), annars serverns etikett
+/// Spårets namn med vanliga ord: språket i klartext och ljudtypen ("Engelska · 5.1", "Svenska · Kommentar").
+/// Kodek, kanalantal och serverns tekniska etikett ("ENG · AAC · 2ch") visas bara i spelarens informationspanel.
 func trackName(_ a: AudioStream) -> String {
+    var name = L("Ljud")
     if let l = a.lang, let n = appLocale.localizedString(forLanguageCode: l), !n.isEmpty {
-        let name = n.prefix(1).uppercased() + n.dropFirst()
-        if let c = a.channels, c >= 6 { return "\(name) \(c >= 8 ? "7.1" : "5.1")" }
+        name = n.prefix(1).uppercased() + n.dropFirst()
+    } else if a.lang == nil || a.lang?.isEmpty == true {
+        name = "\(L("Ljud")) \(a.index + 1)"
+    }
+    let t = (a.title ?? "").lowercased()
+    if t.contains("comment") || t.contains("kommentar") { return "\(name) · \(L("Kommentar"))" }
+    if t.contains("syntolk") || t.contains("descri") { return "\(name) · \(L("Syntolkning"))" }
+    if let kind = BrowseCore.audioLabel(channels: a.channels.map { [$0] } ?? [], names: [a.title ?? ""]), kind != "Stereo", kind != "Mono" {
+        return "\(name) · \(kind)"
+    }
+    return name
+}
         return name
     }
     return a.label
@@ -620,7 +632,7 @@ struct TrackSheet: View {
                 if audioTracks.count > 1 {
                     Section("Ljud") {
                         ForEach(audioTracks) { a in
-                            row(trackName(a), detail: a.label, on: a.index == audio) { audio = a.index }
+                            row(trackName(a), detail: nil, on: a.index == audio) { audio = a.index }
                         }
                     }
                 }

@@ -729,7 +729,7 @@ struct TracksPanel: View {
                 PlayerChoiceRow(title: L("Filmens ljud"), on: true) {}
             }
             ForEach(ctrl.audioTracks) { a in
-                PlayerChoiceRow(title: a.label, on: a.index == ctrl.selectedAudio) { ctrl.selectAudio(a.index) }
+                PlayerChoiceRow(title: trackName(a), on: a.index == ctrl.selectedAudio) { ctrl.selectAudio(a.index) }
             }
             if ctrl.canComfort {
                 PlayerPanelHeader(text: L("Ljudläge")).padding(.top, 16)

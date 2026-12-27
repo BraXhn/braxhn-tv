@@ -583,3 +583,7 @@
 "Något gick fel under uppspelningen. Försök igen." = "Something went wrong during playback. Try again.";
 "Inget musikbibliotek ännu" = "No music library yet";
 "Lägg till ett under Administration i webben." = "Add one under Administration on the web.";
+
+/* Ljudspårens namn med vanliga ord */
+"Kommentar" = "Commentary";
+"Syntolkning" = "Audio description";

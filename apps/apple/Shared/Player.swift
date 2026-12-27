@@ -955,7 +955,7 @@ struct PlayerVC: UIViewControllerRepresentable {
         var menus: [UIMenuElement] = []
         if ctrl.audioTracks.count > 1 {
             menus.append(UIMenu(title: L("Ljud"), image: UIImage(systemName: "speaker.wave.2"), options: .singleSelection, children: ctrl.audioTracks.map { a in
-                UIAction(title: a.label, state: a.index == ctrl.selectedAudio ? .on : .off) { _ in ctrl.selectAudio(a.index) }
+                UIAction(title: trackName(a), state: a.index == ctrl.selectedAudio ? .on : .off) { _ in ctrl.selectAudio(a.index) }
             }))
         }
         if !ctrl.subtitleTracks.isEmpty {
