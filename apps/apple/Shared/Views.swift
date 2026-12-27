@@ -351,25 +351,26 @@ struct HomeView: View {
                 }
             }
             #endif
+            // Äldre system: läget ur inställningsvärdet (på 18 och senare gäller bara ScrollOffsetReader, så att de inte tävlar)
             .onPreferenceChange(HomeScrollKey.self) { y in
-                #if os(tvOS)
-                let s = y < -(heroH - geo.safeAreaInsets.top - 60)
-                #else
-                // Statusraden får bakgrund innan hjältens titel och knappar når den (annars hamnar klockan på titeln)
-                let s = y < -max(40, heroH - geo.safeAreaInsets.top - 320)
-                #endif
-                if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
+                if #unavailable(iOS 18.0, tvOS 18.0) { updateScrolled(y, heroH: heroH, top: geo.safeAreaInsets.top) }
             }
+            // iOS 18 och senare: rullningen direkt från ScrollView (inställningsvärdet ovan uppdaterades inte alltid
+            // under rullningen, och då låg hyllornas rubriker synliga under klockan)
+            .modifier(ScrollOffsetReader { y in updateScrolled(y, heroH: heroH, top: geo.safeAreaInsets.top) })
             .ignoresSafeArea(edges: .top)
             #if os(iOS)
             .overlay(alignment: .top) {
                 // Alltid en mörk toning bakom statusraden (som Netflix och Plex): klockan hamnade annars ovanpå
                 // hyllornas rubriker. Över hjälten syns den som bildens egen toning; när sidan rullats blir den tät
-                LinearGradient(stops: [.init(color: DS.background.opacity(scrolled ? 0.96 : 0.8), location: 0),
-                                       .init(color: DS.background.opacity(scrolled ? 0.92 : 0.6), location: 0.7),
+                // Över hela statusraden är toningen tät när sidan rullats (rubrikerna syntes annars igenom under klockan),
+                // och mjuknar först nedanför den
+                let top = geo.safeAreaInsets.top, fade: CGFloat = 24
+                LinearGradient(stops: [.init(color: DS.background.opacity(scrolled ? 1 : 0.8), location: 0),
+                                       .init(color: DS.background.opacity(scrolled ? 1 : 0.6), location: top / (top + fade)),
                                        .init(color: DS.background.opacity(0), location: 1)],
                                startPoint: .top, endPoint: .bottom)
-                    .frame(height: geo.safeAreaInsets.top + 18)
+                    .frame(height: top + fade)
                     .ignoresSafeArea(edges: .top)
                     .allowsHitTesting(false)
             }
@@ -386,6 +387,17 @@ struct HomeView: View {
         .fullScreenCover(item: $play, onDismiss: { Task { await load() } }) { req in
             PlayerScreen(request: req).environmentObject(model)
         }
+    }
+
+    /// Sidan har rullats förbi hjälten (y = innehållets överkant, 0 i vila och negativ när man rullar nedåt)
+    private func updateScrolled(_ y: CGFloat, heroH: CGFloat, top: CGFloat) {
+        #if os(tvOS)
+        let s = y < -(heroH - top - 60)
+        #else
+        // Statusraden får bakgrund innan hjältens titel och knappar når den (annars hamnar klockan på titeln)
+        let s = y < -max(40, heroH - top - 320)
+        #endif
+        if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
     }
 
     /// Flikarna till biblioteken (Filmer, Serier …), Min lista och fotona – i stället för stora knappar
@@ -428,6 +440,18 @@ struct HomeView: View {
             libs = ll.filter { $0.type == "movie" || $0.type == "show" }
             error = nil
         } catch { if !isCancellation(error) && home == nil { self.error = error.localizedDescription } }
+    }
+}
+
+/// Rullningens läge från ScrollView på iOS/tvOS 18 och senare (0 i vila, negativ nedåt); äldre system: inget
+private struct ScrollOffsetReader: ViewModifier {
+    let onChange: (CGFloat) -> Void
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, tvOS 18.0, *) {
+            content.onScrollGeometryChange(for: CGFloat.self, of: { -($0.contentOffset.y + $0.contentInsets.top) }) { _, y in onChange(y) }
+        } else {
+            content
+        }
     }
 }
 
