@@ -116,13 +116,12 @@ struct PhotosEntry: View {
     @State private var libs: [PhotoLib] = []
     var body: some View {
         // En egen HStack: .task direkt på en tom ForEach körs aldrig (modifieraren hamnar på varje knapp)
-        HStack(spacing: 12) {
+        HStack(spacing: DS.Space.s) {
             ForEach(libs) { l in
                 NavigationLink(value: Route.photos(l)) {
-                    Label(l.name, systemImage: "photo.on.rectangle")
-                        .padding(.horizontal, 16).padding(.vertical, 10)
+                    LibraryChip(title: l.name, symbol: "photo.on.rectangle")
                 }
-                .buttonStyle(.bordered)
+                .chipButton()
             }
         }
         .task(id: model.user?.id) {
