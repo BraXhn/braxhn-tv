@@ -30,7 +30,10 @@ final class GranskningIOS: XCTestCase {
         // Titelsidan via hjältens Mer info
         app.swipeDown(); app.swipeDown(); app.swipeDown()
         vila(1)
-        tryck(app.buttons.starting([demo.t("Mer info", "More info")]))
+        // Hjälten är en karusell: sidorna bredvid finns också, utanför skärmen. Tryck på den som syns
+        let mer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", demo.t("Mer info", "More info")))
+        if let syns = mer.allElementsBoundByIndex.first(where: { $0.isHittable }) { syns.tap() } else { tryck(mer.firstMatch) }
+        XCTAssertTrue(app.navigationBars.buttons.firstMatch.wait(10), "Mer info öppnade inte titelsidan")
         XCTAssertTrue(app.buttons.starting([demo.t("Spela", "Play"), demo.t("Fortsätt från", "Resume from")]).wait(), "Titelsidan visade ingen Spela-knapp")
         vila(4)
         demo.shot("g04-titel", in: self)
@@ -134,7 +137,10 @@ final class GranskningIOS: XCTestCase {
         skriv(adress, demo.url)
         skriv(app.textFields.element(boundBy: 1), demo.user)
         skriv(app.secureTextFields.firstMatch, demo.password)
-        app.buttons[demo.t("Logga in", "Sign in")].tap()
+        // Liten skärm och stor text: knappen kan ligga under tangentbordet
+        let knapp = app.buttons[demo.t("Logga in", "Sign in")]
+        for _ in 0..<3 where !knapp.isHittable { app.swipeUp(); vila(0.8) }
+        tryck(knapp)
         stangFragor(app, sekunder: 12)
     }
 }
