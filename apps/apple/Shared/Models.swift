@@ -217,6 +217,19 @@ struct PlaybackSubtitle: Decodable, Hashable {
     let label: String
     let lang: String?
     let url: String
+    /// Tillägg (saknas hos äldre servrar): tvingad, var filen kommer ifrån (embedded/external/downloaded), automatiskt
+    /// hämtad från OpenSubtitles ({ exact, sync }: spelaren märker den "kanske inte synkad", PlayerCore.maybeUnsynced) och
+    /// key = "<källa>:<filnamn>" (id kan flyttas när en fil tillkommer)
+    let forced: Bool?
+    let source: String?
+    let fetched: SubFetched?
+    let key: String?
+}
+
+/// fetched i undertextlistan: exakt träff mot filen, och serverns synk (queued, running, done, unsure, error)
+struct SubFetched: Decodable, Hashable {
+    let exact: Bool?
+    let sync: String?
 }
 
 struct Playback: Decodable {
@@ -244,6 +257,12 @@ struct Playback: Decodable {
     /// utanför bufferten startar om strömmen vid målet (SeekCore.GopWatch). gopIdr: andra nyckelbilden (före den IDR)
     let gop: String?
     let gopIdr: Double?
+    /// Tillägg (saknas hos äldre servrar): profilens förvalda undertext (ett id i subtitles), språken som servern hämtar
+    /// undertext för just nu (spelaren frågar /subfetch tills den finns) och filen som spelas när titeln har flera
+    /// versioner (Sök undertext… gäller den filen)
+    let defaultSub: String?
+    let subsFetching: [String]?
+    let version: Int?
 }
 
 struct Chapter: Decodable, Hashable, Identifiable {
