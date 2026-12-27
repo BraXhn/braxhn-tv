@@ -27,7 +27,7 @@ jobs:
       - name: Installera xcodegen och ffmpeg
         run: brew install xcodegen ffmpeg && xcodebuild -version
       - name: Demoservrar
-        run: node scripts/appstore-demo.mjs --work "$DEMO"
+        run: node scripts/appstore-demo.mjs --work "$DEMO" --serier
       - name: Generera Xcode-projekt
         working-directory: apps/apple
         run: xcodegen generate

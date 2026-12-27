@@ -277,8 +277,22 @@ struct HomeView: View {
                 })
             }
             .coordinateSpace(name: "home")
+            #if os(tvOS)
+            .background(alignment: .top) {
+                if let h = home, let it = heroItems(h).first {
+                    TVBackdrop(url: model.backdropURL(it) ?? model.imageURL(it, landscape: true),
+                               placeholder: placeholderColor(it.phBackdrop, title: it.title),
+                               height: heroH + geo.safeAreaInsets.top + 40, dimmed: scrolled)
+                }
+            }
+            #endif
             .onPreferenceChange(HomeScrollKey.self) { y in
+                #if os(tvOS)
                 let s = y < -(heroH - geo.safeAreaInsets.top - 60)
+                #else
+                // Statusraden får bakgrund innan hjältens titel och knappar når den (annars hamnar klockan på titeln)
+                let s = y < -max(40, heroH - geo.safeAreaInsets.top - 320)
+                #endif
                 if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
             }
             .ignoresSafeArea(edges: .top)
@@ -292,8 +306,9 @@ struct HomeView: View {
             }
             #endif
         }
-        .navigationTitle("BraXhn TV")
         #if os(iOS)
+        // Titeln syns inte (raden är dold) men blir tillbakaknappens text på sidorna efter startsidan
+        .navigationTitle("BraXhn TV")
         .toolbar(.hidden, for: .navigationBar)
         #endif
         .onAppear { Task { await model.refreshImageToken(); await load() } }
@@ -460,11 +475,16 @@ private struct HeroPage: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
+            #if os(tvOS)
+            // Apple TV: bilden ligger bakom hela startsidan (TVBackdrop i HomeView), ut till skärmens kanter
+            Color.clear
+            #else
             RemoteImage(url: model.backdropURL(item) ?? model.imageURL(item, landscape: true),
                         placeholder: placeholderColor(item.phBackdrop, title: item.title))
                 .dsBackdropFade(from: 0.38, mid: 0.72, midOpacity: 0.75)
             // Statusraden syns på ljusa bilder, och bilden tonar ut i sidans bakgrund
             LinearGradient(colors: [Color.black.opacity(0.45), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.22))
+            #endif
             VStack(spacing: DS.Space.m) {
                 titleView
                 Text(meta).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)

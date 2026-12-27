@@ -36,6 +36,9 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        # Alltid mörkt som Plex (bilderna och spelaren är byggda för mörk bakgrund): även systemets menyer, frågor
+        # och tangentbordet, inte bara appens egna vyer (preferredColorScheme i BraXhnTVApp.swift)
+        UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIBackgroundModes: [audio]
@@ -68,6 +71,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
         NSLocalNetworkUsageDescription: BraXhn TV ansluter till din mediaserver på hemnätverket.
         ITSAppUsesNonExemptEncryption: false
         # Samma som iOS ovan (inte NSAllowsLocalNetworking)

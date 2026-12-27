@@ -1,100 +1,271 @@
 import XCTest
 
-/// Granskning av bläddrandet (inte till App Store): startsidan, titelsidan, biblioteket med menyn, sökningen och Min
-/// lista – i olika storlekar, ljust läge och stor text (.github/workflows/ios-granskning.yml väljer enhet och läge).
+/// Granskning av appen (inte till App Store): startsidan, titelsidan, biblioteket med menyn, serien med säsongerna,
+/// Min lista, sökningen, spelaren med panelerna, musiken och Om BraXhn TV – i olika storlekar, ljust läge och stor
+/// text (.github/workflows/ios-granskning.yml väljer enhet och läge). Varje del börjar från startsidan och fortsätter
+/// även om en tidigare del misslyckats, så att så många bilder som möjligt kommer med.
 final class GranskningIOS: XCTestCase {
     private let demo = Demo()
+    private var app: XCUIApplication!
 
     override func setUp() {
         continueAfterFailure = true
-        if demo.env["DEMO_LANDSCAPE"] == "1" { XCUIDevice.shared.orientation = .landscapeLeft }
+        if liggande { XCUIDevice.shared.orientation = .landscapeLeft }
     }
 
-    func testBladdra() throws {
-        let app = demo.app()
+    private var liggande: Bool { demo.env["DEMO_LANDSCAPE"] == "1" }
+
+    func testGranska() throws {
+        app = demo.app()
         app.launch()
-        loggaIn(app)
+        loggaIn()
 
         // Startsidan: hjälten och hyllorna
         XCTAssertTrue(app.buttons.starting([demo.t("Mer info", "More info")]).wait(60), "Startsidan visade ingen hjälte")
-        vila(5)
-        stangFragor(app)
+        stangFragor(sekunder: 2)
+        bilderKlara()
         demo.shot("g01-start", in: self)
         app.swipeUp()
-        vila(2)
+        bilderKlara()
         demo.shot("g02-start-hyllor", in: self)
         app.swipeUp()
-        vila(2)
+        bilderKlara()
         demo.shot("g03-start-slut", in: self)
 
-        // Titelsidan via hjältens Mer info
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
-        vila(1)
+        titelsidan()
+        biblioteket()
+        serien()
+        minLista()
+        sok()
+        spelaren()
+        musiken()
+        om()
+    }
+
+    // MARK: - Delarna
+
+    /// Titelsidan via hjältens Mer info: överst, rullad förbi bakgrundsbilden (navigeringsraden) och längst ned
+    private func titelsidan() {
+        tillStart()
         // Hjälten är en karusell: sidorna bredvid finns också, utanför skärmen. Tryck på den som syns
         let mer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", demo.t("Mer info", "More info")))
+        guard mer.firstMatch.wait(20) else { return XCTFail("Hjälten visade ingen Mer info") }
         if let syns = mer.allElementsBoundByIndex.first(where: { $0.isHittable }) { syns.tap() } else { tryck(mer.firstMatch) }
-        XCTAssertTrue(app.navigationBars.buttons.firstMatch.wait(10), "Mer info öppnade inte titelsidan")
-        XCTAssertTrue(app.buttons.starting([demo.t("Spela", "Play"), demo.t("Fortsätt från", "Resume from")]).wait(), "Titelsidan visade ingen Spela-knapp")
-        vila(4)
+        let spela = app.buttons.starting([demo.t("Spela", "Play"), demo.t("Fortsätt från", "Resume from")])
+        guard spela.wait() else { return XCTFail("Titelsidan visade ingen Spela-knapp") }
+        bilderKlara()
         demo.shot("g04-titel", in: self)
-        app.swipeUp()
-        vila(2)
+        // Rulla så att Spela hamnar högst upp, under navigeringsraden (där knapparna kunde hamna ovanpå)
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        start.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)))
+        bilderKlara(1)
         demo.shot("g05-titel-rullad", in: self)
         app.swipeUp()
-        vila(2)
+        app.swipeUp()
+        bilderKlara(1)
         demo.shot("g06-titel-slut", in: self)
-        app.navigationBars.buttons.firstMatch.tap()
-        vila(2)
+    }
 
-        // Biblioteket via fliken Filmer, och menyn Sortera och filtrera
+    /// Biblioteket via fliken Filmer, och menyn Sortera och filtrera
+    private func biblioteket() {
+        tillStart()
         let filmer = app.buttons.starting([demo.t("Filmer", "Movies")])
-        if synlig(app, filmer) {
-            tryck(filmer)
-            XCTAssertTrue(app.buttons.starting(["Sintel"]).wait(), "Biblioteket visade inga filmer")
-            vila(4)
-            demo.shot("g07-bibliotek", in: self)
-            let meny = app.buttons[demo.t("Sortera och filtrera", "Sort and filter")]
-            if meny.wait(5) {
-                meny.tap()
-                vila(2)
-                demo.shot("g08-bibliotek-meny", in: self)
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
-                vila(1)
-            }
-            app.navigationBars.buttons.firstMatch.tap()
-            vila(1)
-        } else {
-            XCTFail("Fliken Filmer syns inte på startsidan")
-        }
+        guard synlig(filmer) else { return XCTFail("Fliken Filmer syns inte på startsidan") }
+        tryck(filmer)
+        XCTAssertTrue(app.buttons.starting(["Sintel"]).wait(), "Biblioteket visade inga filmer")
+        bilderKlara()
+        demo.shot("g07-bibliotek", in: self)
+        let meny = app.buttons[demo.t("Sortera och filtrera", "Sort and filter")]
+        guard meny.wait(10) else { return XCTFail("Knappen Sortera och filtrera syns inte") }
+        meny.tap()
+        let sortera = app.buttons[demo.t("Senast tillagda", "Recently added")]
+        XCTAssertTrue(sortera.wait(5), "Menyn Sortera och filtrera öppnades inte")
+        bilderKlara(0.8)
+        demo.shot("g08-bibliotek-meny", in: self)
+        stangMeny()
+    }
 
-        // Min lista
+    /// Serien: titelsidan med avsnitten, säsongsväljaren och säsong 2
+    private func serien() {
+        tillStart()
+        let serier = app.buttons.starting([demo.t("Serier", "TV Shows")])
+        guard synlig(serier) else { return XCTFail("Fliken Serier syns inte på startsidan (demoservern utan --serier?)") }
+        tryck(serier)
+        let serie = app.buttons.starting([demo.t("Öppna filmer", "Open Movies")])
+        guard serie.wait() else { return XCTFail("Seriebiblioteket visade ingen serie") }
+        tryck(serie)
+        let valjare = app.buttons.starting([demo.t("Säsong 1", "Season 1")])
+        guard valjare.wait() else { return XCTFail("Serien visade ingen säsongsväljare") }
+        bilderKlara()
+        demo.shot("g09-serie", in: self)
+        guard synlig(valjare) else { return XCTFail("Säsongsväljaren går inte att nå") }
+        bilderKlara(0.5)
+        demo.shot("g10-serie-avsnitt", in: self)
+        valjare.tap()
+        let s2 = app.buttons[demo.t("Säsong 2", "Season 2")]
+        guard s2.wait(5) else { return XCTFail("Säsongsväljaren visade inte säsong 2") }
+        bilderKlara(0.8)
+        demo.shot("g11-serie-sasonger", in: self)
+        s2.tap()
+        XCTAssertTrue(app.buttons.starting([demo.t("Säsong 2", "Season 2")]).wait(5), "Säsong 2 valdes inte")
+        bilderKlara()
+        demo.shot("g12-serie-sasong2", in: self)
+    }
+
+    private func minLista() {
+        tillStart()
         let lista = app.buttons.starting([demo.t("Min lista", "My List")])
-        if synlig(app, lista) {
-            tryck(lista)
-            vila(3)
-            demo.shot("g09-min-lista", in: self)
-            app.navigationBars.buttons.firstMatch.tap()
+        guard synlig(lista) else { return XCTFail("Min lista syns inte på startsidan") }
+        tryck(lista)
+        XCTAssertTrue(app.navigationBars[demo.t("Min lista", "My List")].wait(10), "Min lista öppnades inte")
+        bilderKlara()
+        demo.shot("g13-min-lista", in: self)
+    }
+
+    /// Sök: träffar för "el"
+    private func sok() {
+        flik(demo.t("Sök", "Search"))
+        let falt = app.searchFields.firstMatch
+        guard falt.wait(10) else { return XCTFail("Sökfältet syns inte") }
+        falt.tap()
+        falt.typeText("el")
+        XCTAssertTrue(app.buttons.starting(["Elephants Dream"]).wait(15), "Sökningen gav inga träffar")
+        bilderKlara()
+        demo.shot("g14-sok", in: self)
+        // Tangentbordet bort (Avbryt) så att nästa del börjar rent
+        let avbryt = app.buttons[demo.t("Avbryt", "Cancel")]
+        if avbryt.exists { avbryt.tap() }
+    }
+
+    /// Spelaren: Fortsätt titta (Elephants Dream), reglagen, panelen Ljud och undertexter och informationen
+    private func spelaren() {
+        tillStart()
+        let fortsatt = app.buttons.starting(["Elephants Dream"])
+        guard synlig(fortsatt) else { return XCTFail("Fortsätt titta syns inte") }
+        tryck(fortsatt)
+        // Bara Fortsätt från: minispelarens knapp heter också Spela
+        let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from")])
+        guard knapp.wait() else { return XCTFail("Ingen Fortsätt-knapp") }
+        tryck(knapp)
+        // iPhone vrids till liggande av appen; iPad står som den står
+        let stang = app.buttons[demo.t("Stäng", "Close")].firstMatch
+        let paus = app.buttons[demo.t("Pausa", "Pause")].firstMatch
+        let ljud = app.buttons[demo.t("Ljud och undertexter", "Audio and subtitles")].firstMatch
+        guard stang.wait(30) else { return XCTFail("Spelaren öppnades inte") }
+        // Reglagen tonar bort efter en stund: fram med ett tryck på bilden, och pausa så att de står kvar
+        if paus.wait(20) {
+            if !paus.isHittable { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            paus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        } else {
+            XCTFail("Spelaren startade inte (ingen Pausa)")
+        }
+        fram(ljud)
+        bilderKlara(1)
+        demo.shot("g15-spelare", in: self)
+
+        fram(ljud)
+        if ljud.exists {
+            ljud.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            XCTAssertTrue(app.buttons[demo.t("Inga", "None")].firstMatch.wait(5), "Panelen Ljud och undertexter öppnades inte")
+            bilderKlara(0.8)
+            demo.shot("g16-spelare-ljud", in: self)
+            stangPanel()
+        } else {
+            XCTFail("Knappen Ljud och undertexter syns inte")
         }
 
-        // Sök: tomt (senaste sökningar) och träffar
-        flik(app, demo.t("Sök", "Search"))
-        vila(2)
-        let falt = app.searchFields.firstMatch
-        if falt.wait(10) {
-            falt.tap()
-            falt.typeText("el")
-            vila(4)
-            demo.shot("g10-sok", in: self)
+        let info = app.buttons[demo.t("Information", "Information")].firstMatch
+        fram(info)
+        if info.exists {
+            info.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            bilderKlara(1)
+            demo.shot("g17-spelare-info", in: self)
+            stangPanel()
         } else {
-            XCTFail("Sökfältet syns inte")
+            XCTFail("Knappen Information syns inte")
         }
+
+        fram(stang)
+        if stang.exists { stang.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        if liggande { XCUIDevice.shared.orientation = .landscapeLeft } else { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(stang.waitForNonExistence(timeout: 10), "Spelaren stängdes inte")
+    }
+
+    /// Musiken: översikten och ett album
+    private func musiken() {
+        flik(demo.t("Musik", "Music"))
+        let album = app.buttons.starting(["Elephants Dream"])
+        guard album.wait(30) else { return XCTFail("Musiken visade inga album") }
+        bilderKlara()
+        demo.shot("g18-musik", in: self)
+        tryck(album)
+        XCTAssertTrue(app.buttons.starting([demo.t("Spela", "Play")]).wait(), "Albumet öppnades inte")
+        bilderKlara()
+        demo.shot("g19-album", in: self)
+    }
+
+    /// Inställningar och Om BraXhn TV
+    private func om() {
+        flik(demo.t("Inställningar", "Settings"))
+        let rad = app.buttons[demo.t("Om BraXhn TV", "About BraXhn TV")]
+        let cell = app.cells.containing(.staticText, identifier: demo.t("Om BraXhn TV", "About BraXhn TV")).firstMatch
+        XCTAssertTrue(app.navigationBars[demo.t("Inställningar", "Settings")].wait(10), "Inställningarna öppnades inte")
+        bilderKlara(0.5)
+        demo.shot("g20-installningar", in: self)
+        let mal = rad.exists ? rad : cell
+        guard synlig(mal) else { return XCTFail("Raden Om BraXhn TV syns inte") }
+        tryck(mal)
+        XCTAssertTrue(app.staticTexts["Version"].wait(10), "Om BraXhn TV öppnades inte")
+        bilderKlara(0.5)
+        demo.shot("g21-om", in: self)
+    }
+
+    // MARK: - Hjälp
+
+    /// Tillbaka till startsidans topp: fliken Hem, och ett tryck till på fliken tar fram första sidan
+    private func tillStart() {
+        flik(demo.t("Hem", "Home"))
+        let tillbaka = app.navigationBars.buttons.element(boundBy: 0)
+        for _ in 0..<4 where app.navigationBars.count > 0 && tillbaka.exists && tillbaka.isHittable && !app.buttons.starting([demo.t("Mer info", "More info")]).isHittable {
+            tillbaka.tap()
+            _ = app.buttons.starting([demo.t("Mer info", "More info")]).wait(2)
+        }
+        _ = app.buttons.starting([demo.t("Mer info", "More info")]).wait(10)
+    }
+
+    /// Väntar tills bilderna laddats och animationerna stannat: inga laddningssnurror, sedan en kort stund
+    private func bilderKlara(_ efter: Double = 1.5) {
+        let snurra = app.activityIndicators.firstMatch
+        if snurra.exists { _ = snurra.waitForNonExistence(timeout: 10) }
+        vila(efter)
+    }
+
+    /// Spelarens reglage fram om de tonat bort (ett tryck på bilden visar dem)
+    private func fram(_ e: XCUIElement) {
+        if e.exists && e.isHittable { return }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        _ = e.wait(3)
+    }
+
+    /// Stänger en panel i spelaren: knappen Stäng i panelen, annars ett tryck utanför
+    private func stangPanel() {
+        let knappar = app.buttons.matching(NSPredicate(format: "label == %@", demo.t("Stäng", "Close")))
+        if knappar.count > 1, let k = knappar.allElementsBoundByIndex.last(where: { $0.isHittable }) { k.tap() }
+        else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.06, dy: 0.5)).tap() }
+        vila(0.8)
+    }
+
+    /// Stänger en öppen meny (Menu) med ett tryck utanför den
+    private func stangMeny() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.95)).tap()
+        vila(0.8)
     }
 
     /// Rullar tills elementet syns (först nedåt, sedan uppåt)
-    private func synlig(_ app: XCUIApplication, _ e: XCUIElement) -> Bool {
-        if e.wait(5) && e.isHittable { return true }
-        for _ in 0..<4 { app.swipeUp(); vila(0.8); if e.exists && e.isHittable { return true } }
-        for _ in 0..<8 { app.swipeDown(); vila(0.8); if e.exists && e.isHittable { return true } }
+    private func synlig(_ e: XCUIElement) -> Bool {
+        if e.wait(8) && e.isHittable { return true }
+        for _ in 0..<5 { app.swipeUp(); if e.wait(0.8) && e.isHittable { return true } }
+        for _ in 0..<10 { app.swipeDown(); if e.wait(0.8) && e.isHittable { return true } }
         return e.exists
     }
 
@@ -102,14 +273,22 @@ final class GranskningIOS: XCTestCase {
         if e.isHittable { e.tap() } else { e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
     }
 
-    private func flik(_ app: XCUIApplication, _ namn: String) {
+    /// Byter flik: flikraden (nederst på iPhone, överst på iPad) eller under Mer när flikarna inte ryms
+    private func flik(_ namn: String) {
         let iRaden = app.tabBars.buttons[namn]
-        if iRaden.wait(5) { iRaden.tap(); return }
+        if iRaden.wait(5) { iRaden.tap(); iRaden.tap(); return }
         let knapp = app.buttons.matching(NSPredicate(format: "label == %@", namn)).firstMatch
-        if knapp.wait(5) { knapp.tap() } else { XCTFail("Fliken \(namn) syns inte") }
+        if knapp.exists && knapp.isHittable { knapp.tap(); return }
+        let mer = app.tabBars.buttons[demo.t("Mer", "More")]
+        if mer.exists {
+            mer.tap(); mer.tap()
+            let rad = app.cells.staticTexts[namn]
+            if rad.wait(5) { rad.tap(); return }
+        }
+        XCTFail("Fliken \(namn) syns inte")
     }
 
-    private func stangFragor(_ app: XCUIApplication, sekunder: Int = 0) {
+    private func stangFragor(sekunder: Int = 0) {
         let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for i in 0...sekunder {
             for q in [app.buttons, sb.buttons] {
@@ -123,24 +302,27 @@ final class GranskningIOS: XCTestCase {
     private func skriv(_ falt: XCUIElement, _ text: String) {
         for _ in 0..<4 {
             falt.tap()
-            vila(1)
             if (falt.value(forKey: "hasKeyboardFocus") as? Bool) == true { break }
+            vila(0.5)
         }
         falt.typeText(text)
     }
 
-    private func loggaIn(_ app: XCUIApplication) {
+    private func loggaIn() {
         let adress = app.textFields.element(boundBy: 0)
         guard adress.wait(30) else { return }
         if app.tabBars.firstMatch.exists { return }
-        vila(2)
+        XCTAssertFalse(demo.user.isEmpty, "Inget demokonto (TEST_RUNNER_DEMO_USER)")
         skriv(adress, demo.url)
         skriv(app.textFields.element(boundBy: 1), demo.user)
         skriv(app.secureTextFields.firstMatch, demo.password)
+        demo.shot("g00-inloggning", in: self)
         // Liten skärm och stor text: knappen kan ligga under tangentbordet
         let knapp = app.buttons[demo.t("Logga in", "Sign in")]
-        for _ in 0..<3 where !knapp.isHittable { app.swipeUp(); vila(0.8) }
+        for _ in 0..<3 where !knapp.isHittable { app.swipeUp(); vila(0.5) }
+        XCTAssertTrue(knapp.isEnabled, "Knappen Logga in är avstängd (tomt fält?)")
         tryck(knapp)
-        stangFragor(app, sekunder: 12)
+        XCTAssertTrue(app.tabBars.firstMatch.wait(30) || app.buttons.starting([demo.t("Mer info", "More info")]).wait(10), "Inloggningen gick inte igenom")
+        stangFragor(sekunder: 4)
     }
 }

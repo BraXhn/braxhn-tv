@@ -34,6 +34,9 @@ enum DS {
     static let hairline = Color.primary.opacity(0.12)
     /// Mörk toning bakom text på bilder
     static let scrim = Color.black.opacity(0.55)
+    /// Apple TV: tonade knappar (Mer info, ikonknapparna, biblioteken) i vitt som systemets egna, inte i accentfärgen –
+    /// orange text på orange botten gick inte att läsa. Spela behåller accentfärgen.
+    static let neutralTint = Color.white
 
     enum Space {
         static let xxs: CGFloat = 2
@@ -180,7 +183,7 @@ extension View {
     /// Tonad knapp (Mer info). onImage: på en bild (vit text på glas).
     @ViewBuilder func dsSecondaryButton(onImage: Bool = false) -> some View {
         #if os(tvOS)
-        buttonStyle(.bordered)
+        buttonStyle(.bordered).tint(DS.neutralTint)
         #else
         buttonStyle(DSTonedButtonStyle(onImage: onImage))
         #endif
@@ -197,6 +200,7 @@ struct IconAction: View {
         Button(action: action) { IconActionLabel(title: title, symbol: symbol, active: active) }
             #if os(tvOS)
             .buttonStyle(.bordered)
+            .tint(DS.neutralTint)
             #else
             .buttonStyle(.plain)
             #endif
@@ -209,6 +213,22 @@ struct IconActionLabel: View {
     let symbol: String
     var active = false
     var body: some View {
+        #if os(tvOS)
+        // Apple TV: knappens stil sätter färgen (vit, mörk med fokus); texten får plats på två rader utan att kortas av
+        VStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(active ? AnyShapeStyle(DS.accent) : AnyShapeStyle(HierarchicalShapeStyle.primary))
+                .frame(height: 36)
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 170)
+        .padding(.vertical, 4)
+        #else
         VStack(spacing: 6) {
             Image(systemName: symbol)
                 .font(.title2.weight(.regular))
@@ -223,6 +243,7 @@ struct IconActionLabel: View {
         }
         .frame(minWidth: 64, maxWidth: 96)
         .contentShape(Rectangle())
+        #endif
     }
 }
 
@@ -357,6 +378,31 @@ extension View {
 
     func shimmering() -> some View { modifier(ShimmerModifier()) }
 }
+
+#if os(tvOS)
+/// Apple TV: bakgrundsbilden över hela skärmen, även utanför sidans marginaler (tvOS säkra yta), fast bakom sidan som
+/// i Apple TV-appen. Tonas ut nedåt i systembakgrunden och dämpas när sidan rullats ned till hyllorna.
+struct TVBackdrop: View {
+    let url: URL?
+    let placeholder: Color
+    let height: CGFloat
+    var dimmed = false
+    var body: some View {
+        RemoteImage(url: url, placeholder: placeholder)
+            .frame(maxWidth: .infinity)
+            .frame(height: height)
+            .clipped()
+            .overlay(LinearGradient(colors: [Color.black.opacity(0.55), .clear], startPoint: .leading, endPoint: UnitPoint(x: 0.6, y: 0.5)))
+            .dsBackdropFade(from: 0.5, mid: 0.8, midOpacity: 0.7)
+            .opacity(dimmed ? 0.3 : 1)
+            .animation(.easeInOut(duration: 0.35), value: dimmed)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+#endif
 
 /// Grå platshållare i form av ett kort eller en textrad
 struct SkeletonBlock: View {

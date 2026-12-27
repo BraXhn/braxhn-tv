@@ -130,7 +130,7 @@ extension View {
     /// Knappstil för LibraryChip
     @ViewBuilder func chipButton() -> some View {
         #if os(tvOS)
-        buttonStyle(.bordered)
+        buttonStyle(.bordered).tint(DS.neutralTint)
         #else
         buttonStyle(.plain)
         #endif

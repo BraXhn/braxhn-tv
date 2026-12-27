@@ -47,10 +47,25 @@ struct ItemDetailView: View {
                             })
                     }
                     .coordinateSpace(name: "detail")
+                    #if os(tvOS)
+                    .background(alignment: .top) {
+                        TVBackdrop(url: backdrop(it), placeholder: backdropPlaceholder(it), height: h + geo.safeAreaInsets.top + 60, dimmed: scrolled)
+                    }
+                    #endif
                     .onPreferenceChange(DetailScrollKey.self) { y in
+                        #if os(tvOS)
                         let s = y < -(h - geo.safeAreaInsets.top - 80)
                         if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
+                        #endif
                     }
+                    #if os(iOS)
+                    // Navigeringsraden får bakgrund och titel när texten under bilden når raden (inte först när hela
+                    // bilden rullats bort): annars hamnar titeln, metadata och tillbakaknappen ovanpå varandra
+                    .onPreferenceChange(DetailTextKey.self) { y in
+                        let s = y < geo.safeAreaInsets.top + 52
+                        if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
+                    }
+                    #endif
                     .ignoresSafeArea(edges: .top)
                     #if os(iOS)
                     // Egen bakgrund bakom navigeringsraden när bilden rullats bort: på nyare iOS är raden genomskinlig
@@ -150,11 +165,15 @@ struct ItemDetailView: View {
     // MARK: Bilden överst
 
     @MainActor @ViewBuilder func header(_ it: MediaItem, height: CGFloat) -> some View {
-        let bg = model.backdropURL(it) ?? model.imageURL(it, landscape: true)
         ZStack(alignment: .bottom) {
-            RemoteImage(url: bg, placeholder: placeholderColor(it.backdrop ? it.phBackdrop : it.phThumb ?? it.ph, title: it.title))
+            #if os(tvOS)
+            // Apple TV: bilden ligger bakom hela sidan (TVBackdrop i body), ut till skärmens kanter
+            Color.clear
+            #else
+            RemoteImage(url: backdrop(it), placeholder: backdropPlaceholder(it))
                 .dsBackdropFade(from: 0.35, mid: 0.75, midOpacity: 0.8)
             LinearGradient(colors: [Color.black.opacity(0.5), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25))
+            #endif
             VStack(alignment: compact ? .center : .leading, spacing: DS.Space.s) {
                 if it.isEpisode, let show = it.show {
                     NavigationLink(value: Route.item(show)) {
@@ -180,11 +199,19 @@ struct ItemDetailView: View {
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             .dsPageMargin()
             .padding(.bottom, DS.Space.s)
+            .background(GeometryReader { g in
+                Color.clear.preference(key: DetailTextKey.self, value: g.frame(in: .named("detail")).minY)
+            })
         }
         // minWidth 0: en bred bakgrund (scaledToFill) får inte göra sidan bredare än skärmen
         .frame(minWidth: 0, maxWidth: .infinity)
         .frame(height: height)
         .clipped()
+    }
+
+    @MainActor private func backdrop(_ it: MediaItem) -> URL? { model.backdropURL(it) ?? model.imageURL(it, landscape: true) }
+    private func backdropPlaceholder(_ it: MediaItem) -> Color {
+        placeholderColor(it.backdrop ? it.phBackdrop : it.phThumb ?? it.ph, title: it.title)
     }
 
     /// Logotypen (genomskinlig PNG) i mörkt läge när den finns, annars titeln
@@ -525,6 +552,12 @@ func trackName(_ a: AudioStream) -> String {
 private struct DetailScrollKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// Var texten under bilden (titel, metadata) börjar, i sidans koordinater
+private struct DetailTextKey: PreferenceKey {
+    static var defaultValue: CGFloat = .infinity
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = min(value, nextValue()) }
 }
 
 /// Ett avsnitt i listan: stillbild med förlopp, nummer och namn, längd och beskrivning
