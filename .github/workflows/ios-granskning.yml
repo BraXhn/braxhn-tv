@@ -6,7 +6,7 @@ name: iOS – granskning av bläddrandet (tillfälligt)
 on:
   workflow_dispatch:
   push:
-    branches: [team/ios-blader-2026-12-27]
+    branches: [team/ios-samlat-2026-12-27]
     paths: ['apps/apple/**', '.github/workflows/ios-granskning.yml']
 permissions:
   contents: read
