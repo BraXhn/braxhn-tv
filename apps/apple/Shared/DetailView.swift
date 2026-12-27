@@ -561,10 +561,6 @@ func trackName(_ a: AudioStream) -> String {
     }
     return name
 }
-        return name
-    }
-    return a.label
-}
 
 private struct DetailScrollKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
