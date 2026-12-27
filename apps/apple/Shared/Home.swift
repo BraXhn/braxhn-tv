@@ -126,7 +126,7 @@ struct HomeShelves: View {
         case "listening":
             if !listening.isEmpty { ListeningShelf(entries: listening) }
         case "watchlist":
-            if let w = home.watchlist, !w.isEmpty { Shelf(title: L("Min lista"), items: w) }
+            if let w = home.watchlist, !w.isEmpty { Shelf(title: L("Min lista"), items: w, route: .watchlist) }
         case "upcoming":
             if let u = home.upcoming, !u.isEmpty { UpcomingShelf(entries: u) }
         case "because":
@@ -145,7 +145,7 @@ struct HomeShelves: View {
             }
         case "recent":
             ForEach(home.rows) { r in
-                if !r.items.isEmpty { Shelf(title: r.title, items: r.items) }
+                if !r.items.isEmpty { Shelf(title: r.title, items: r.items, route: .library(r.library)) }
             }
         case "short":
             if let s = home.shortTonight, !s.isEmpty { Shelf(title: L("Kort film ikväll"), items: s) }
@@ -166,60 +166,33 @@ struct HomeShelves: View {
 /// Kommer snart: kommande avsnitt av serier i biblioteket (kortet leder till avsnittet eller serien)
 struct UpcomingShelf: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.horizontalSizeClass) private var size
     let entries: [UpcomingEntry]
 
-    private var width: CGFloat {
-        #if os(tvOS)
-        return 240
-        #else
-        return 130
-        #endif
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Kommer snart").font(.title3.bold()).padding(.horizontal)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(entries) { e in
-                        if let id = e.itemId ?? e.showId {
-                            NavigationLink(value: Route.item(id)) { card(e) }.cardButton()
-                        } else {
-                            card(e)
-                        }
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            SectionHeader(title: L("Kommer snart"))
+            ShelfRow {
+                ForEach(entries) { e in
+                    if let id = e.itemId ?? e.showId {
+                        NavigationLink(value: Route.item(id)) { card(e) }.cardButton()
+                    } else {
+                        card(e)
                     }
                 }
-                .padding(.horizontal)
-                #if os(tvOS)
-                .padding(.vertical, 30)
-                #endif
             }
         }
     }
 
     @MainActor private func card(_ e: UpcomingEntry) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            AsyncImage(url: posterURL(e)) { ph in
-                if let img = ph.image { img.resizable().scaledToFill() }
-                // Bilden gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
-                else if ph.error != nil { upcomingEmpty(e).onAppear { model.imageFailed(posterURL(e)) } }
-                else { upcomingEmpty(e) }
+            Artwork(url: posterURL(e), title: e.show ?? e.name ?? "", symbol: "calendar")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(e.show ?? e.name ?? "").font(DS.Font.cardTitle).foregroundStyle(.primary).lineLimit(1)
+                Text([dateLabel(e.date), sxe(e)].compactMap { $0 }.joined(separator: " · ")).font(DS.Font.cardSubtitle).foregroundStyle(.secondary).lineLimit(1)
             }
-            .frame(width: width, height: width * 1.5)
-            .clipped()
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(e.show ?? e.name ?? "").font(.subheadline.weight(.semibold)).lineLimit(1)
-            Text([dateLabel(e.date), sxe(e)].compactMap { $0 }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
         }
-        .frame(width: width)
-    }
-
-    private func upcomingEmpty(_ e: UpcomingEntry) -> some View {
-        ZStack {
-            LinearGradient(colors: [Color(hue: hueFor(e.show ?? ""), saturation: 0.5, brightness: 0.4), Color(hue: hueFor(e.show ?? ""), saturation: 0.6, brightness: 0.18)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            Text(e.show ?? "").font(.headline).multilineTextAlignment(.center).padding(8)
-        }
+        .frame(width: DS.cardWidth(landscape: false, size))
     }
 
     @MainActor private func posterURL(_ e: UpcomingEntry) -> URL? {
@@ -268,10 +241,10 @@ struct ListeningShelf: View {
 
     // Hyllan står kvar (utan kort) tills startsidan laddats om efter valet – då döljer HomeShelves en tom hylla
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Fortsätt lyssna").font(.title3.bold()).padding(.horizontal)
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            SectionHeader(title: L("Fortsätt lyssna"))
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(shown, id: \.key) { e in
                         Button { Task { await play(e) } } label: {
                             VStack(alignment: .leading, spacing: 4) {
@@ -290,7 +263,7 @@ struct ListeningShelf: View {
                         }
                     }
                 }
-                .padding(.horizontal)
+                .dsPageMargin()
                 #if os(tvOS)
                 .padding(.vertical, 30)
                 #endif
@@ -326,14 +299,15 @@ struct WatchlistView: View {
 
     var body: some View {
         ScrollView {
-            if let e = error { Text(e).foregroundStyle(.secondary).padding(40) }
             if let it = items {
                 if it.isEmpty {
-                    Text("Min lista är tom. Lägg till filmer och serier från deras sidor.").foregroundStyle(.secondary).padding(40)
+                    EmptyState(symbol: "bookmark", title: L("Min lista är tom"), message: L("Lägg till filmer och serier från deras sidor."))
                 }
-                ItemGrid(items: it)
-            } else if error == nil {
-                ProgressView().padding(60)
+                ItemGrid(items: it).padding(.vertical)
+            } else if let e = error {
+                ErrorState(message: e) { Task { await load() } }
+            } else {
+                SkeletonGrid().padding(.vertical)
             }
         }
         .navigationTitle("Min lista")
@@ -487,10 +461,10 @@ struct ContinueShelf: View {
 
     // Hyllan står kvar (utan kort) tills startsidan laddats om efter valet – då döljer HomeShelves en tom hylla
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Fortsätt titta").font(.title3.bold()).padding(.horizontal)
+        VStack(alignment: .leading, spacing: DS.Space.m) {
+            SectionHeader(title: L("Fortsätt titta"))
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
+                LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(shown) { it in
                         NavigationLink(value: Route.item(it.id)) { PosterCard(item: it, landscape: true) }
                             .cardButton()
@@ -501,7 +475,7 @@ struct ContinueShelf: View {
                             }
                     }
                 }
-                .padding(.horizontal)
+                .dsPageMargin()
                 #if os(tvOS)
                 .padding(.vertical, 30)
                 #endif

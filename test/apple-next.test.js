@@ -139,7 +139,8 @@ test('kortet: nedräkning varje sekund med Spela nu och Avbryt, utan nedräkning
   assert.match(player, /if ctrl\.error == nil && ctrl\.stopNotice == nil && !cardTakesFocus \{\s*PlayerVC\(/);
   assert.match(body(player, 'private var cardTakesFocus: Bool'), /#if os\(tvOS\)\s*return ctrl\.nextIn != nil\s*#else\s*return false/);
   // iPhone/iPad: hoppknappen syns inte ovanpå kortet
-  assert.match(player, /if let s = ctrl\.skipTitle, ctrl\.nextIn == nil \{/);
+  // iPhone/iPad: reglagen i PlayerControls.swift
+  assert.match(read('apps', 'apple', 'Shared', 'PlayerControls.swift'), /if let s = ctrl\.skipTitle, ctrl\.nextIn == nil \{/);
   for (const k of ['Nästa avsnitt om %d s', 'Nästa avsnitt', 'Spela nu', 'Avbryt', 'Stäng']) assert.ok(strings.includes(`"${k}" = `), `${k} på engelska`);
   assert.match(strings, /"Nästa avsnitt om %d s" = "Next episode in %d s";/);
   assert.match(strings, /"Spela nu" = "Play now";/);

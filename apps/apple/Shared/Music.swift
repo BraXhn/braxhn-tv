@@ -1,7 +1,9 @@
 import SwiftUI
 import AVFoundation
+import AVKit
 import MediaPlayer
 import Combine
+import CoreImage
 
 // MARK: - Modeller (matchar /api/music)
 
@@ -27,6 +29,10 @@ struct MTrack: Decodable, Identifiable, Hashable {
     /// Jämn ljudnivå: dB mot -18 LUFS och toppvärde (saknas på äldre servrar)
     let gain: Double?
     let peak: Double?
+    /// Skiva (album med flera skivor), artistens id (Gå till artist) och favorit (hjärtat i Nu spelas)
+    var disc: Int? = nil
+    var artistId: Int? = nil
+    var favorite: Bool? = nil
 }
 
 struct MAlbumDetail: Decodable {
@@ -36,6 +42,11 @@ struct MAlbumDetail: Decodable {
     let year: Int?
     let cover: Bool
     let trackList: [MTrack]
+    var artistId: Int? = nil
+    var genre: String? = nil
+    var duration: Double? = nil
+    /// album, single, ep, compilation, live … (gissad utan MusicBrainz)
+    var type: String? = nil
 }
 
 struct MHome: Decodable {
@@ -43,6 +54,8 @@ struct MHome: Decodable {
     let recentlyPlayed: [MAlbum]
     let favorites: [MTrack]
     let smart: [MSmart]?
+    /// Profilens egna spellistor (saknas på äldre servrar)
+    var playlists: [MPlaylist]? = nil
 }
 
 /// Smarta spellistor (byggs av servern per användare)
@@ -115,6 +128,10 @@ final class MusicPlayer: ObservableObject {
     @Published private(set) var playing = false { didSet { if playing != oldValue { countLocal(flush: !playing) } } }
     /// Visas i minispelaren när en låt inte gick att spela (nil = inget fel)
     @Published private(set) var error: String?
+    /// Upprepning (av, hela kön, samma låt) och blandning i Nu spelas. unshuffled = kön före blandningen.
+    @Published private(set) var repeatMode: MusicRepeat = .off
+    @Published private(set) var shuffled = false
+    private var unshuffled: [MTrack]?
 
     var current: MTrack? { queue.indices.contains(index) ? queue[index] : nil }
     private let player = AVQueuePlayer()
@@ -142,8 +159,11 @@ final class MusicPlayer: ObservableObject {
     private var owner: Int?
     private var touched = false
     private var lastSave: Double = 0
-    /// Upprepning och låtradio från webben följer med när appen sparar kön
-    private var repeating = false
+    /// Upprepning av hela kön och låtradio från webben följer med när appen sparar kön (samma låt sparas inte)
+    private var repeating: Bool {
+        get { repeatMode == .all }
+        set { repeatMode = newValue ? .all : .off }
+    }
     private var radio: MusicRadio?
     /// Hämtad kö som inte laddats än: Spela börjar här
     private var restoredPos: Double?
@@ -164,6 +184,16 @@ final class MusicPlayer: ObservableObject {
         cc.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in if AudioFocus.spokenHasControls { SpokenPlayer.shared.toggle() } else { self?.toggle() } }; return .success }
         cc.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in if AudioFocus.spokenHasControls { SpokenPlayer.shared.skip(Double(ListenSettings.shared.skipForward)) } else { self?.next() } }; return .success }
         cc.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in if AudioFocus.spokenHasControls { SpokenPlayer.shared.skip(-Double(ListenSettings.shared.skipBack)) } else { self?.previous() } }; return .success }
+        // Spolning på låsskärmen och i Kontrollcenter: låten eller boken/avsnittet som spelas
+        cc.changePlaybackPositionCommand.addTarget { [weak self] e in
+            guard let e = e as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            let t = e.positionTime
+            Task { @MainActor in if AudioFocus.spokenHasControls { SpokenPlayer.shared.seek(t) } else { self?.seek(to: t) } }
+            return .success
+        }
+        cc.changePlaybackPositionCommand.isEnabled = true
+        // Samtal, larm och hörlurar som dras ur pausar (Listening.swift)
+        AudioInterruptions.shared.start()
         // Varje sekund: ladda nästa låt i tid och spara kön då och då
         _ = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 1, preferredTimescale: 1), queue: .main) { [weak self] _ in
             Task { @MainActor [weak self] in self?.tick() }
@@ -174,10 +204,14 @@ final class MusicPlayer: ObservableObject {
         }
     }
 
-    func play(_ tracks: [MTrack], at i: Int, model: AppModel) {
+    func play(_ tracks: [MTrack], at i: Int, model: AppModel, shuffle: Bool = false) {
         self.model = model
         SpokenPlayer.shared.stop()
-        queue = tracks
+        // Blanda: låten på i först (Blanda-knappen väljer en slumpad), resten i slumpad ordning; ordningen före sparas
+        var g = SystemRandomNumberGenerator()
+        unshuffled = shuffle ? tracks : nil
+        shuffled = shuffle
+        queue = shuffle ? MusicQueueEdit.shuffled(tracks, current: i, using: &g) : tracks
         owner = model.user?.id
         touched = true
         repeating = false
@@ -186,7 +220,8 @@ final class MusicPlayer: ObservableObject {
         failures = 0
         error = nil
         localPlay = UUID().uuidString
-        Task { await load(i) }
+        let start = shuffle ? 0 : i
+        Task { await load(start) }
     }
 
     /// Spårets adress (mediatoken per spår) med formaten enheten spelar själv. Nedladdad: filen, utan nät och utan token.
@@ -347,7 +382,7 @@ final class MusicPlayer: ObservableObject {
 
     /// Laddar nästa låt i AVQueuePlayer när låten snart är slut (MusicNext). Inte med sovtimern "när låten tar slut".
     private func preloadIfDue() {
-        guard let model, SleepTimer.shared.mode != .endOfItem, let cur = player.currentItem,
+        guard let model, SleepTimer.shared.mode != .endOfItem, repeatMode != .one, let cur = player.currentItem,
               let n = MusicNext.after(index, count: queue.count, repeating: repeating) else { return }
         let t = queue[n]
         if let p = pre, p.index == n, p.id == t.id { return }
@@ -448,6 +483,8 @@ final class MusicPlayer: ObservableObject {
     private func trackEnded() {
         let sleep = SleepTimer.shared.mode == .endOfItem
         if sleep { SleepTimer.shared.set(.off) }
+        // Upprepa samma låt: den laddas om från början (AVQueuePlayer har redan släppt den)
+        if repeatMode == .one, !sleep { Task { await load(index) }; return }
         // Nästa låt var förladdad: AVQueuePlayer går vidare själv, utan paus
         if let p = pre, player.items().contains(where: { $0 === p.item }) { take(p, play: !sleep); return }
         guard sleep else { advance(); return }
@@ -503,6 +540,110 @@ final class MusicPlayer: ObservableObject {
         if player.currentTime().seconds > 3 { player.seek(to: .zero) }
         else if index > 0 { Task { await load(index - 1) } }
     }
+    // MARK: Nu spelas: blanda, upprepa och kön
+
+    /// Låtens längd: spelarens om den är känd, annars serverns
+    var duration: Double {
+        let d = player.currentItem?.duration.seconds ?? .nan
+        if d.isFinite && d > 0 { return d }
+        return current?.duration ?? 0
+    }
+
+    /// Låtarna efter den som spelas (listan Nästa i kön)
+    var upcoming: ArraySlice<MTrack> { queue.indices.contains(index) ? queue[(index + 1)...] : [] }
+
+    /// Upprepa: av → hela kön → samma låt → av. Hela kön sparas på servern (som webben).
+    func cycleRepeat() {
+        repeatMode = repeatMode.next
+        touched = true
+        dropPreload()
+        saveQueue()
+    }
+
+    /// Blanda: låten som spelas först och resten i slumpad ordning; av igen ger den ursprungliga ordningen tillbaka
+    func toggleShuffle() {
+        guard let cur = current else { return }
+        if shuffled, let orig = unshuffled {
+            let r = MusicQueueEdit.unshuffled(original: orig, currentId: cur.id) { $0.id }
+            queue = r.queue
+            index = r.index
+            unshuffled = nil
+            shuffled = false
+        } else {
+            var g = SystemRandomNumberGenerator()
+            unshuffled = queue
+            queue = MusicQueueEdit.shuffled(queue, current: index, using: &g)
+            index = 0
+            shuffled = true
+        }
+        queueChanged()
+    }
+
+    /// Flyttar rader i listan Nästa (rad 0 = låten efter den som spelas). Kön blir då din egen ordning (blandningen
+    /// slutar gälla, som i Apple Musik).
+    func moveUpcoming(from rows: IndexSet, to row: Int) {
+        let from = MusicQueueEdit.upcoming(Array(rows), current: index)
+        let to = MusicQueueEdit.upcoming([row], current: index)[0]
+        let r = MusicQueueEdit.move(queue, current: index, from: from, to: to)
+        queue = r.queue
+        index = r.current
+        endShuffleOrder()
+        queueChanged()
+    }
+
+    /// Tar bort rader ur listan Nästa
+    func removeUpcoming(at rows: IndexSet) {
+        let r = MusicQueueEdit.remove(queue, current: index, at: MusicQueueEdit.upcoming(Array(rows), current: index))
+        queue = r.queue
+        index = r.current
+        endShuffleOrder()
+        queueChanged()
+    }
+
+    /// Spela härnäst: låtarna läggs direkt efter den som spelas. Inget spelas: de börjar spela.
+    func playNext(_ tracks: [MTrack], model: AppModel) {
+        guard !tracks.isEmpty else { return }
+        guard current != nil else { play(tracks, at: 0, model: model); return }
+        queue = MusicQueueEdit.playNext(queue, current: index, items: tracks)
+        if let orig = unshuffled, let cur = current, let at = orig.firstIndex(where: { $0.id == cur.id }) {
+            unshuffled = MusicQueueEdit.playNext(orig, current: at, items: tracks)
+        }
+        queueChanged()
+    }
+
+    /// Lägg sist i kön. Inget spelas: de börjar spela.
+    func addToQueue(_ tracks: [MTrack], model: AppModel) {
+        guard !tracks.isEmpty else { return }
+        guard current != nil else { play(tracks, at: 0, model: model); return }
+        queue += tracks
+        unshuffled? += tracks
+        queueChanged()
+    }
+
+    /// En rad i kön trycks: den låten spelas
+    func jump(to i: Int) {
+        guard queue.indices.contains(i), i != index else { return }
+        touched = true
+        error = nil
+        failures = 0
+        Task { await load(i) }
+    }
+
+    /// Ordningen i kön är ändrad för hand: blandningen glöms (Blanda av ger inte tillbaka en gammal ordning)
+    private func endShuffleOrder() {
+        unshuffled = nil
+        shuffled = false
+    }
+
+    /// Kön har ändrats runt låten som spelas: nästa låt laddas om, låtens fel och slut följer den nya platsen, och kön sparas
+    private func queueChanged() {
+        touched = true
+        dropPreload()
+        if let item = player.currentItem, currentItem == ObjectIdentifier(item) { attach(item, index: index) }
+        updateNowPlaying()
+        saveQueue()
+    }
+
     /// Krysset: spelaren stängs och kön tas bort på servern (som webben och Expo-appen när spelaren stängs med ✕)
     func stop() {
         let o = owner, m = model
@@ -520,6 +661,9 @@ final class MusicPlayer: ObservableObject {
         playing = false
         currentLocal = false
         error = nil
+        unshuffled = nil
+        shuffled = false
+        repeatMode = .off
         owner = nil
         touched = false
         restoredPos = nil
@@ -564,6 +708,8 @@ final class MusicPlayer: ObservableObject {
         owner = uid
         touched = false
         repeating = q.repeat ?? false
+        unshuffled = nil
+        shuffled = false
         radio = q.radio
         restoredPos = MusicQueueSync.restorePos(q.pos, duration: tracks[i].duration)
         playing = false
@@ -571,28 +717,42 @@ final class MusicPlayer: ObservableObject {
         failures = 0
     }
 
+    /// Omslaget på låsskärmen: hämtas en gång per album (inte vid varje paus)
+    private var artAlbum: Int?
+    private var artwork: MPMediaItemArtwork?
+
     private func updateNowPlaying() {
         guard let t = current else { return }
+        let now = player.currentTime().seconds
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: t.title,
             MPMediaItemPropertyArtist: t.artist ?? "",
             MPMediaItemPropertyAlbumTitle: t.album ?? "",
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: player.currentTime().seconds.isFinite ? player.currentTime().seconds : 0,
-            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: now.isFinite ? now : (restoredPos ?? 0),
+            MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: 1.0,
+            MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
+            MPNowPlayingInfoPropertyPlaybackQueueIndex: index,
+            MPNowPlayingInfoPropertyPlaybackQueueCount: queue.count
         ]
-        if let d = t.duration { info[MPMediaItemPropertyPlaybackDuration] = d }
+        let d = duration
+        if d > 0 { info[MPMediaItemPropertyPlaybackDuration] = d }
+        if artAlbum == t.albumId, let art = artwork { info[MPMediaItemPropertyArtwork] = art }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        guard artAlbum != t.albumId else { return }
+        artAlbum = t.albumId
+        artwork = nil
         // Omslag laddas i bakgrunden (ett nedladdat album: bilden som sparades med det, även utan nät)
         if let a = t.albumId, t.cover, let model = model,
            let url = AudioDownloads.shared.albumArt(a) ?? model.imageToken.flatMap({ model.url("/api/music/cover/\(a)", [URLQueryItem(name: "t", value: $0)]) }) {
-            Task.detached {
-                guard let res = try? await URLSession.shared.data(from: url), let img = UIImage(data: res.0) else { return }
+            Task { [weak self] in
+                guard let img = await ArtCache.shared.image(url) else { return }
                 let art = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
-                await MainActor.run {
-                    var cur = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
-                    cur[MPMediaItemPropertyArtwork] = art
-                    MPNowPlayingInfoCenter.default().nowPlayingInfo = cur
-                }
+                guard let self, self.current?.albumId == a else { return }
+                self.artwork = art
+                var cur = MPNowPlayingInfoCenter.default().nowPlayingInfo ?? [:]
+                cur[MPMediaItemPropertyArtwork] = art
+                MPNowPlayingInfoCenter.default().nowPlayingInfo = cur
             }
         }
     }
@@ -600,24 +760,116 @@ final class MusicPlayer: ObservableObject {
 
 // MARK: - Vyer
 
+// MARK: - Bilder (omslag med cache)
+
+/// Omslag och bilder i minnet: varje bild hämtas en gång, förminskas för skärmen och visas direkt nästa gång (inga
+/// grå rutor när man går tillbaka eller rullar). Nedladdade omslag läses från filen.
+final class ArtCache: @unchecked Sendable {
+    static let shared = ArtCache()
+    private let cache = NSCache<NSURL, UIImage>()
+    private let lock = NSLock()
+    private var running: [URL: Task<UIImage?, Never>] = [:]
+
+    private init() { cache.countLimit = 400 }
+
+    func cached(_ url: URL?) -> UIImage? {
+        guard let url else { return nil }
+        return cache.object(forKey: url as NSURL) ?? (url.isFileURL ? nil : ImageStore.shared.cached(url))
+    }
+
+    /// Bilden (nil = finns inte eller gick inte att hämta)
+    func image(_ url: URL, maxSide: CGFloat = 1400) async -> UIImage? {
+        if let i = cached(url) { return i }
+        let task: Task<UIImage?, Never> = lock.withLock {
+            if let t = running[url] { return t }
+            let t = Task.detached(priority: .userInitiated) { () -> UIImage? in
+                // Serverns bilder går genom appens gemensamma cache (ImageStore i Design.swift: på disk, och samma
+                // bild även när bildtoken byts); de nedladdade omslagen läses från filen
+                let img: UIImage
+                if url.isFileURL {
+                    guard let data = try? Data(contentsOf: url), let i = UIImage(data: data) else { return nil }
+                    img = i
+                } else {
+                    guard let i = await ImageStore.shared.image(url).0 else { return nil }
+                    img = i
+                }
+                // Stora bilder förminskas (minnet), och alla avkodas här i stället för när de ritas
+                let side = max(img.size.width, img.size.height)
+                if side > maxSide {
+                    let k = maxSide / side
+                    if let small = await img.byPreparingThumbnail(ofSize: CGSize(width: img.size.width * k, height: img.size.height * k)) { return small }
+                }
+                return await img.byPreparingForDisplay() ?? img
+            }
+            running[url] = t
+            return t
+        }
+        let img = await task.value
+        lock.withLock { running[url] = nil }
+        if let img { cache.setObject(img, forKey: url as NSURL) }
+        return img
+    }
+}
+
+/// En bild ur ArtCache som fyller sin ram (beskärs), med en tonad ruta och en symbol medan den hämtas eller om den saknas
+struct ArtImage: View {
+    let url: URL?
+    var symbol = "music.note"
+    var onFail: ((URL?) -> Void)? = nil
+    @State private var img: UIImage?
+
+    init(url: URL?, symbol: String = "music.note", onFail: ((URL?) -> Void)? = nil) {
+        self.url = url
+        self.symbol = symbol
+        self.onFail = onFail
+        _img = State(initialValue: ArtCache.shared.cached(url))
+    }
+
+    var body: some View {
+        ZStack {
+            if let img {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                LinearGradient(colors: [Color(white: 0.24), Color(white: 0.12)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                Image(systemName: symbol).font(.title).foregroundStyle(.white.opacity(0.35))
+            }
+        }
+        .task(id: url) {
+            guard let url else { img = nil; return }
+            if let c = ArtCache.shared.cached(url) { img = c; return }
+            if let i = await ArtCache.shared.image(url) {
+                withAnimation(.easeOut(duration: 0.2)) { img = i }
+            } else if !Task.isCancelled {
+                onFail?(url)
+            }
+        }
+    }
+}
+
+/// Adressen till ett albumomslag: det nedladdade (syns utan nät) eller serverns i bredden w
+@MainActor
+func coverURL(_ model: AppModel, albumId: Int?, has: Bool, w: Int = 600) -> URL? {
+    guard let a = albumId, has else { return nil }
+    if let f = AudioDownloads.shared.albumArt(a) { return f }
+    guard let t = model.imageToken else { return nil }
+    return model.url("/api/music/cover/\(a)", [URLQueryItem(name: "t", value: t), URLQueryItem(name: "w", value: String(w))])
+}
+
+/// Albumomslag i en fyrkant som fyller bredden den får (rutnät, albumsidan, Nu spelas)
+@MainActor
+func coverArt(_ model: AppModel, albumId: Int?, has: Bool, w: Int = 600, corner: CGFloat = 8) -> some View {
+    Color.clear
+        .aspectRatio(1, contentMode: .fit)
+        .overlay(ArtImage(url: coverURL(model, albumId: albumId, has: has, w: w)) { model.imageFailed($0) })
+        .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+}
+
 @MainActor
 func coverView(_ model: AppModel, albumId: Int?, has: Bool, size: CGFloat) -> some View {
-    let url: URL? = {
-        guard let a = albumId, has else { return nil }
-        // Nedladdat album: omslaget som sparades med det (syns utan nät)
-        if let f = AudioDownloads.shared.albumArt(a) { return f }
-        guard let t = model.imageToken else { return nil }
-        return model.url("/api/music/cover/\(a)", [URLQueryItem(name: "t", value: t)])
-    }()
-    let empty = ZStack { LinearGradient(colors: [.purple.opacity(0.5), .black], startPoint: .topLeading, endPoint: .bottomTrailing); Image(systemName: "music.note").font(.title) }
-    return AsyncImage(url: url) { ph in
-        if let img = ph.image { img.resizable().scaledToFill() }
-        // Omslaget gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
-        else if ph.error != nil { empty.onAppear { model.imageFailed(url) } }
-        else { empty }
-    }
-    .frame(width: size, height: size)
-    .clipShape(RoundedRectangle(cornerRadius: 8))
+    // Omslaget gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
+    ArtImage(url: coverURL(model, albumId: albumId, has: has, w: size > 200 ? 600 : 300)) { model.imageFailed($0) }
+        .frame(width: size, height: size)
+        .clipShape(RoundedRectangle(cornerRadius: size < 60 ? 6 : 8, style: .continuous))
 }
 
 struct MusicView: View {
@@ -625,97 +877,146 @@ struct MusicView: View {
     @State private var libs: [Library] = []
     @State private var home: MHome?
     @State private var albums: [MAlbum] = []
+    @State private var artists: [MArtist] = []
     @State private var error: String?
-
-    private var size: CGFloat {
-        #if os(tvOS)
-        return 260
-        #else
-        return 150
-        #endif
-    }
+    @State private var loaded = false
+    @State private var query = ""
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                if let e = error { Text(e).foregroundStyle(.secondary) }
-                if libs.isEmpty && error == nil { Text("Inget musikbibliotek ännu – lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding() }
-                if let h = home {
-                    if !h.recentlyPlayed.isEmpty { albumRow(L("Spelat nyligen"), h.recentlyPlayed) }
-                    if let s = h.smart, !s.isEmpty, let lib = libs.first { smartRow(s, lib: lib.id) }
-                    if !h.recentAlbums.isEmpty { albumRow(L("Nytt"), h.recentAlbums) }
-                    if !h.favorites.isEmpty {
-                        HStack { Text("Favoriter").font(.title3.bold()); Spacer()
-                            Button { MusicPlayer.shared.play(h.favorites.shuffled(), at: 0, model: model) } label: { Label("Blanda", systemImage: "shuffle") }.buttonStyle(.bordered)
-                        }.padding(.horizontal)
-                    }
-                }
-                if !albums.isEmpty {
-                    Text("Alla album").font(.title3.bold()).padding(.horizontal)
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: size), spacing: 16)], spacing: 20) {
-                        ForEach(albums) { a in albumLink(a) }
-                    }.padding(.horizontal)
+            // VStack (inte Lazy): sökresultatet har en navigationDestination, som inte får ligga i en lat behållare
+            VStack(alignment: .leading, spacing: 30) {
+                if let lib = libs.first, !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                    MusicSearchResults(lib: lib.id, query: query.trimmingCharacters(in: .whitespaces))
+                } else {
+                    content
                 }
             }
-            .padding(.vertical)
+            .padding(.vertical, 12)
         }
         .navigationTitle("Musik")
-        .navigationDestination(for: MAlbum.self) { AlbumView(album: $0) }
-        .task { await load() }
+        .searchable(text: $query, prompt: Text("Artister, album och låtar"))
+        .musicRoutes()
+        .task { if !loaded { await load() } }
+        .refreshable { await load() }
     }
 
-    private func albumRow(_ title: String, _ list: [MAlbum]) -> some View {
-        VStack(alignment: .leading) {
-            Text(title).font(.title3.bold()).padding(.horizontal)
+    @ViewBuilder private var content: some View {
+        if let e = error {
+            ErrorState(message: e) { Task { await load() } }
+        }
+        if loaded && libs.isEmpty && error == nil {
+            EmptyState(symbol: "music.note.house", title: L("Inget musikbibliotek ännu"), message: L("Lägg till ett under Administration i webben."))
+        }
+        if !loaded && error == nil { ProgressView().frame(maxWidth: .infinity).padding(.top, 60) }
+        if let h = home, let lib = libs.first {
+            if !h.recentlyPlayed.isEmpty { albumRow(L("Spelat nyligen"), h.recentlyPlayed, big: true) }
+            if let s = h.smart, !s.isEmpty { smartRow(s, lib: lib.id) }
+            if let p = h.playlists, !p.isEmpty { playlistRow(p) }
+            if !h.recentAlbums.isEmpty { albumRow(L("Nytt"), h.recentAlbums, big: false) }
+            if !artists.isEmpty { artistRow }
+            if !h.favorites.isEmpty { favorites(h.favorites) }
+        }
+        if !albums.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                MusicHeader(L("Alla album"))
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: MusicMetrics.gridMin), spacing: 16, alignment: .top)], spacing: 22) {
+                    ForEach(albums) { a in AlbumCard(album: a, width: nil) }
+                }
+                .padding(.horizontal, MusicMetrics.pad)
+            }
+        }
+    }
+
+    private func albumRow(_ title: String, _ list: [MAlbum], big: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MusicHeader(title)
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 16) { ForEach(list) { a in albumLink(a) } }.padding(.horizontal)
+                LazyHStack(alignment: .top, spacing: 16) {
+                    ForEach(list) { a in AlbumCard(album: a, width: big ? MusicMetrics.card * 1.2 : MusicMetrics.card) }
+                }
+                .padding(.horizontal, MusicMetrics.pad)
                 #if os(tvOS)
-                    .padding(.vertical, 30)
+                .padding(.vertical, 30)
                 #endif
             }
         }
     }
 
+    /// Smarta listor som färgade rutor (tryck: listan öppnas; spela direkt med knappen i rutan)
     private func smartRow(_ list: [MSmart], lib: Int) -> some View {
-        VStack(alignment: .leading) {
-            Text("Smarta listor").font(.title3.bold()).padding(.horizontal)
+        VStack(alignment: .leading, spacing: 12) {
+            MusicHeader(L("Smarta listor"))
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 16) {
-                    ForEach(list) { s in
-                        Button { Task { await playSmart(s, lib: lib) } } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Image(systemName: "sparkles").font(.title2).foregroundStyle(accent)
-                                Text(s.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                                Text("\(s.count) låtar").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(width: size, alignment: .leading)
-                            .padding(12)
-                            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                LazyHStack(spacing: 14) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, s in
+                        NavigationLink(value: MusicRoute.smart(s, lib: lib)) {
+                            ListTile(title: s.name, subtitle: trackSummary(s.count, nil), symbol: "sparkles", colors: Self.tileColors(i))
                         }
                         .cardButton()
                     }
-                }.padding(.horizontal)
+                }
+                .padding(.horizontal, MusicMetrics.pad)
                 #if os(tvOS)
-                    .padding(.vertical, 30)
+                .padding(.vertical, 30)
                 #endif
             }
         }
     }
 
-    private func playSmart(_ s: MSmart, lib: Int) async {
-        guard let d: MSmartDetail = try? await model.get("/api/music/\(lib)/smart/\(s.id)"), !d.trackList.isEmpty else { return }
-        MusicPlayer.shared.play(d.trackList, at: 0, model: model)
+    private func playlistRow(_ list: [MPlaylist]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MusicHeader(L("Spellistor"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 14) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { i, p in
+                        NavigationLink(value: MusicRoute.playlist(p)) {
+                            ListTile(title: p.name, subtitle: trackSummary(p.tracks ?? 0, p.duration), symbol: "music.note.list", colors: Self.tileColors(i + 3))
+                        }
+                        .cardButton()
+                    }
+                }
+                .padding(.horizontal, MusicMetrics.pad)
+                #if os(tvOS)
+                .padding(.vertical, 30)
+                #endif
+            }
+        }
     }
 
-    private func albumLink(_ a: MAlbum) -> some View {
-        NavigationLink(value: a) {
-            VStack(alignment: .leading, spacing: 4) {
-                coverView(model, albumId: a.id, has: a.cover, size: size)
-                Text(a.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(a.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }.frame(width: size)
+    private var artistRow: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            MusicHeader(L("Artister"))
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 18) { ForEach(artists) { ArtistCard(artist: $0) } }
+                    .padding(.horizontal, MusicMetrics.pad)
+                    #if os(tvOS)
+                    .padding(.vertical, 30)
+                    #endif
+            }
         }
-        .cardButton()
+    }
+
+    private func favorites(_ list: [MTrack]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            MusicHeader(title: L("Favoriter")) {
+                Button { MusicPlayer.shared.play(list, at: Int.random(in: 0..<list.count), model: model, shuffle: true) } label: {
+                    Label("Blanda", systemImage: "shuffle").font(.subheadline.weight(.semibold)).lineLimit(1)
+                }
+                #if os(iOS)
+                .buttonStyle(.borderless)
+                #endif
+            }
+            ForEach(Array(list.prefix(6).enumerated()), id: \.element.id) { i, t in
+                TrackRow(track: t, showCover: true) { MusicPlayer.shared.play(list, at: i, model: model) }
+            }
+        }
+    }
+
+    /// Färgerna för listrutorna (växlar så att rutorna bredvid varandra skiljer sig)
+    static func tileColors(_ i: Int) -> [Color] {
+        let sets: [[Color]] = [[accent, .pink], [.purple, .indigo], [.teal, .blue], [.orange, .red], [.green, .teal], [.indigo, .pink]]
+        return sets[i % sets.count]
     }
 
     private func load() async {
@@ -724,84 +1025,618 @@ struct MusicView: View {
             await model.refreshImageToken()
             let l: [Library] = try await model.get("/api/libraries")
             libs = l.filter { $0.type == "music" }
-            guard let m = libs.first else { return }
+            error = nil
+            guard let m = libs.first else { loaded = true; return }
             async let h: MHome = model.get("/api/music/\(m.id)/home")
             async let a: [MAlbum] = model.get("/api/music/\(m.id)/albums", [URLQueryItem(name: "sort", value: "artist")])
+            async let ar: [MArtist]? = try? model.get("/api/music/\(m.id)/artists")
             let (hh, aa) = try await (h, a)
             home = hh
             albums = aa
+            artists = await ar ?? []
         } catch { if !isCancellation(error) { self.error = error.localizedDescription } }
+        loaded = true
+    }
+}
+
+/// En färgad ruta för en smart lista eller spellista
+struct ListTile: View {
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let colors: [Color]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: symbol).font(.title2.weight(.semibold))
+            Spacer(minLength: 8)
+            Text(title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+            Text(subtitle).font(.caption).opacity(0.85).lineLimit(1)
+        }
+        .foregroundStyle(.white)
+        .padding(14)
+        .frame(width: MusicMetrics.card * 1.25, height: MusicMetrics.card * 0.95, alignment: .leading)
+        .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
 struct AlbumView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var mp = MusicPlayer.shared
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var hsize
+    #endif
     let album: MAlbum
     @State private var detail: MAlbumDetail?
+    @State private var failed = false
+    @State private var route: MusicRoute?
+
+    private var wide: Bool {
+        #if os(iOS)
+        return hsize == .regular
+        #else
+        return true
+        #endif
+    }
 
     var body: some View {
-        List {
-            HStack(spacing: 16) {
-                coverView(model, albumId: album.id, has: album.cover, size: 140)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(album.title).font(.title2.bold())
-                    Text([album.artist, album.year.map(String.init)].compactMap { $0 }.joined(separator: " · ")).foregroundStyle(.secondary)
-                    HStack {
-                        Button { if let d = detail { mp.play(d.trackList, at: 0, model: model) } } label: { Label("Spela", systemImage: "play.fill") }.buttonStyle(.borderedProminent)
-                        Button { if let d = detail { mp.play(d.trackList.shuffled(), at: 0, model: model) } } label: { Label("Blanda", systemImage: "shuffle") }.buttonStyle(.bordered)
-                    }
-                    #if os(iOS)
-                    // Ladda ner albumet (OfflineAudio.swift): spelas sedan från filerna, även utan nät
-                    if model.user?.canDownload != false { AudioDownloadButton(kind: AudioKind.album, id: album.id, episode: nil) }
-                    #endif
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                header.padding(.bottom, 18)
+                if let d = detail { trackList(d) }
+                else if failed {
+                    ErrorState(message: L("Kunde inte hämta albumet. Kontrollera nätet och försök igen.")) { Task { await load() } }
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding(.top, 20)
                 }
             }
-            ForEach(Array((detail?.trackList ?? []).enumerated()), id: \.element.id) { i, t in
-                Button { if let d = detail { mp.play(d.trackList, at: i, model: model) } } label: {
-                    HStack {
-                        Text(t.track.map(String.init) ?? "\(i + 1)").foregroundStyle(.secondary).frame(width: 28, alignment: .leading)
-                        Text(t.title).foregroundStyle(mp.current?.id == t.id ? accent : .primary)
-                        Spacer()
-                        Text(formatTime(t.duration ?? 0)).foregroundStyle(.secondary).font(.caption)
-                    }
-                }
-            }
+            .padding(.bottom, 30)
         }
         .navigationTitle(album.title)
-        .task { detail = try? await model.get("/api/music/albums/\(album.id)") }
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .primaryAction) { downloadItem } }
+        #endif
+        .navigationDestination(isPresented: Binding(get: { route != nil }, set: { if !$0 { route = nil } })) {
+            if let r = route { MusicRouteView(route: r) }
+        }
+        .task { await load() }
+    }
+
+    /// Ladda ner albumet (OfflineAudio.swift): spelas sedan från filerna, även utan nät
+    @ViewBuilder private var downloadItem: some View {
+        #if os(iOS)
+        if model.user?.canDownload != false { AudioDownloadButton(kind: AudioKind.album, id: album.id, episode: nil) }
+        #endif
+    }
+
+    @ViewBuilder private var header: some View {
+        if wide {
+            HStack(alignment: .bottom, spacing: 28) {
+                coverArt(model, albumId: album.id, has: album.cover, w: 900, corner: 12)
+                    .frame(width: coverSide)
+                    .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+                VStack(alignment: .leading, spacing: 10) {
+                    info(alignment: .leading)
+                    PlayShuffleButtons(play: { play(shuffle: false) }, shuffle: { play(shuffle: true) })
+                        .frame(maxWidth: 420)
+                        .disabled(detail?.trackList.isEmpty != false)
+                }
+            }
+            .padding(.horizontal, MusicMetrics.pad)
+            .padding(.top, 16)
+        } else {
+            VStack(spacing: 14) {
+                coverArt(model, albumId: album.id, has: album.cover, w: 900, corner: 12)
+                    .frame(maxWidth: coverSide)
+                    .padding(.horizontal, 28)
+                    .shadow(color: .black.opacity(0.35), radius: 16, y: 8)
+                info(alignment: .center)
+                PlayShuffleButtons(play: { play(shuffle: false) }, shuffle: { play(shuffle: true) })
+                    .disabled(detail?.trackList.isEmpty != false)
+                    .padding(.top, 4)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, MusicMetrics.pad)
+            .padding(.top, 8)
+        }
+    }
+
+    private var coverSide: CGFloat {
+        #if os(tvOS)
+        return 420
+        #else
+        return wide ? 300 : 320
+        #endif
+    }
+
+    private func info(alignment: HorizontalAlignment) -> some View {
+        let text: TextAlignment = alignment == .center ? .center : .leading
+        return VStack(alignment: alignment, spacing: 4) {
+            Text(album.title).font(.title2.bold()).multilineTextAlignment(text).lineLimit(3)
+            if let artist = detail?.artist ?? album.artist, !artist.isEmpty {
+                if let id = detail?.artistId ?? album.artistId {
+                    Button { route = .artist(id: id, name: artist) } label: {
+                        Text(artist).font(.title3).foregroundStyle(accent).multilineTextAlignment(text).lineLimit(2)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    Text(artist).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(text)
+                }
+            }
+            Text(meta).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(text).padding(.top, 2)
+        }
+    }
+
+    /// "Album · Rock · 2006"
+    private var meta: String {
+        [Self.kind(detail?.type), detail?.genre, (detail?.year ?? album.year).map(String.init)]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    static func kind(_ t: String?) -> String? {
+        switch t {
+        case "album": return L("Album")
+        case "single": return L("Singel")
+        case "ep": return L("EP")
+        case "compilation": return L("Samling")
+        case "live": return L("Livealbum")
+        case "soundtrack": return L("Soundtrack")
+        default: return nil
+        }
+    }
+
+    @ViewBuilder private func trackList(_ d: MAlbumDetail) -> some View {
+        let discs = Set(d.trackList.compactMap(\.disc))
+        let byDisc = discs.count > 1
+        ForEach(Array(d.trackList.enumerated()), id: \.element.id) { i, t in
+            if byDisc, t.disc != (i > 0 ? d.trackList[i - 1].disc : nil) {
+                Text(String(format: L("Skiva %d"), t.disc ?? 1)).font(.headline).foregroundStyle(.secondary)
+                    .padding(.horizontal, MusicMetrics.pad).padding(.top, i == 0 ? 0 : 18).padding(.bottom, 4)
+            }
+            TrackRow(track: t, number: t.track ?? i + 1, showArtist: t.artist != nil && t.artist != d.artist) {
+                mp.play(d.trackList, at: i, model: model)
+            }
+            if i < d.trackList.count - 1 { Divider().padding(.leading, MusicMetrics.pad + 38) }
+        }
+        Text(trackSummary(d.trackList.count, d.duration ?? d.trackList.compactMap(\.duration).reduce(0, +)))
+            .font(.footnote).foregroundStyle(.secondary)
+            .padding(.horizontal, MusicMetrics.pad).padding(.top, 16)
+    }
+
+    private func play(shuffle: Bool) {
+        guard let d = detail, !d.trackList.isEmpty else { return }
+        mp.play(d.trackList, at: shuffle ? Int.random(in: 0..<d.trackList.count) : 0, model: model, shuffle: shuffle)
+    }
+
+    private func load() async {
+        failed = false
+        do { detail = try await model.get("/api/music/albums/\(album.id)") }
+        catch { if !isCancellation(error) && detail == nil { failed = true } }
     }
 }
 
-/// Minispelare som visas ovanför flikarna när musik spelas.
+/// Minispelare ovanför flikarna när musik spelas: omslag, låt, Spela/Paus och Nästa, och en tunn linje för hur långt
+/// låten kommit. Tryck (eller dra uppåt): Nu spelas i helskärm. Håll inne: Stäng spelaren.
 struct MiniPlayer: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var mp = MusicPlayer.shared
-    @State private var lyrics = false
+    @State private var full = false
     var body: some View {
         if let t = mp.current {
-            HStack(spacing: 12) {
-                coverView(model, albumId: t.albumId, has: t.cover, size: 44)
-                VStack(alignment: .leading) {
-                    Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    // En låt som inte gick att spela: felet i stället för artisten (MusicPlayer.failed)
-                    if let e = mp.error { Text(e).font(.caption).foregroundStyle(.orange).lineLimit(2) }
-                    else { Text(t.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            HStack(spacing: 10) {
+                Button { full = true } label: {
+                    HStack(spacing: 12) {
+                        coverView(model, albumId: t.albumId, has: t.cover, size: 44)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            // En låt som inte gick att spela: felet i stället för artisten (MusicPlayer.failed)
+                            if let e = mp.error { Text(e).font(.caption).foregroundStyle(.orange).lineLimit(2) }
+                            else { Text(t.artist ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
                 }
-                Spacer()
-                Button { mp.previous() } label: { Image(systemName: "backward.fill") }
-                Button { mp.toggle() } label: { Image(systemName: mp.playing ? "pause.fill" : "play.fill").font(.title2) }
-                Button { mp.next() } label: { Image(systemName: "forward.fill") }
-                Button { lyrics = true } label: { Image(systemName: "quote.bubble") }.accessibilityLabel(Text("Låttext"))
-                Button { SleepTimer.shared.cycle() } label: { SleepLabel() }
-                Button { mp.stop() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel(Text(t.title))
+                .accessibilityHint(Text("Öppnar Nu spelas"))
+                .accessibilityIdentifier("minispelare")
+                Button { mp.toggle() } label: {
+                    Image(systemName: mp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(Text(mp.playing ? L("Pausa") : L("Spela")))
+                Button { mp.next() } label: { Image(systemName: "forward.fill").font(.title3).frame(width: 40, height: 44) }
+                    .accessibilityLabel(Text("Nästa"))
+                #if os(tvOS)
+                Button { mp.stop() } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Stäng spelaren"))
+                #endif
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 6)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(alignment: .bottom) { MusicProgressLine().padding(.horizontal, 14) }
+            .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
             .padding(.horizontal, 10)
-            .sheet(isPresented: $lyrics) { LyricsView().environmentObject(model) }
+            #if os(iOS)
+            .gesture(DragGesture(minimumDistance: 20).onEnded { if $0.translation.height < -30 { full = true } })
+            #endif
+            .contextMenu {
+                Button(role: .destructive) { mp.stop() } label: { Label("Stäng spelaren", systemImage: "xmark") }
+            }
+            .fullScreenCover(isPresented: $full) { NowPlayingView().environmentObject(model).environment(\.noMiniPlayer, true) }
         }
+    }
+}
+
+/// Tunn linje för hur långt låten kommit (minispelaren)
+struct MusicProgressLine: View {
+    @ObservedObject private var mp = MusicPlayer.shared
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            GeometryReader { g in
+                Capsule().fill(accent)
+                    .frame(width: g.size.width * NowPlayingCore.fraction(mp.position, duration: mp.duration), height: 2)
+            }
+            .frame(height: 2)
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Plats för minispelarna längst ned, så att de inte täcker innehållet (läggs på varje fliks NavigationStack)
+struct MiniPlayerInset: ViewModifier {
+    @ObservedObject private var mp = MusicPlayer.shared
+    @ObservedObject private var sp = SpokenPlayer.shared
+    @Environment(\.noMiniPlayer) private var noMiniPlayer
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            // I blad (kön och sidorna från Nu spelas) syns inga minispelare: ingen tom yta längst ned
+            let n = noMiniPlayer ? 0 : (mp.current != nil ? 1 : 0) + (sp.track != nil ? 1 : 0)
+            Color.clear.frame(height: n == 0 ? 0 : CGFloat(n) * 62 + 6).allowsHitTesting(false)
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    func miniPlayerInset() -> some View { modifier(MiniPlayerInset()) }
+}
+
+private struct NoMiniPlayerKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// Vyn ligger i ett blad ovanpå minispelarna (MiniPlayerInset lämnar då ingen plats)
+    var noMiniPlayer: Bool {
+        get { self[NoMiniPlayerKey.self] }
+        set { self[NoMiniPlayerKey.self] = newValue }
+    }
+}
+
+#if os(iOS)
+/// AirPlay: systemets knapp för att välja högtalare och Apple TV
+struct MusicAirPlayButton: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let v = AVRoutePickerView()
+        v.tintColor = .white
+        v.activeTintColor = UIColor(accent)
+        v.prioritizesVideoDevices = false
+        return v
+    }
+    func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+#endif
+
+/// Medelfärgen i en bild (r, g, b i 0…1), för bakgrunden i Nu spelas
+func averageColor(_ img: UIImage) -> (Double, Double, Double)? {
+    guard let ci = img.cgImage.map({ CIImage(cgImage: $0) }) ?? CIImage(image: img),
+          let f = CIFilter(name: "CIAreaAverage", parameters: [kCIInputImageKey: ci, kCIInputExtentKey: CIVector(cgRect: ci.extent)]),
+          let out = f.outputImage else { return nil }
+    var px = [UInt8](repeating: 0, count: 4)
+    CIContext(options: [.workingColorSpace: NSNull()]).render(out, toBitmap: &px, rowBytes: 4, bounds: CGRect(x: 0, y: 0, width: 1, height: 1), format: .RGBA8, colorSpace: nil)
+    return (Double(px[0]) / 255, Double(px[1]) / 255, Double(px[2]) / 255)
+}
+
+/// Bakgrundsfärgen ur ett omslag (NowPlayingCore.tint), nil = ingen bild
+func tintColor(_ url: URL?) async -> Color? {
+    guard let url, let img = await ArtCache.shared.image(url) else { return nil }
+    let avg = await Task.detached(priority: .utility) { averageColor(img) }.value
+    guard let (r, g, b) = avg else { return nil }
+    let t = NowPlayingCore.tint(r: r, g: g, b: b)
+    return Color(red: t.r, green: t.g, blue: t.b)
+}
+
+/// Nu spelas i helskärm: stort omslag, bakgrund i omslagets färg, spolning, blanda och upprepa, kön, låttexten, AirPlay
+/// och sovtimern. Liggande: omslaget till vänster och knapparna till höger.
+struct NowPlayingView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var mp = MusicPlayer.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var tint = Color(white: 0.22)
+    @State private var lyrics = false
+    @State private var queueOpen = false
+    @State private var sheet: MusicRoute?
+    @State private var scrub: Double?
+    @State private var favs: [Int: Bool] = [:]
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [tint, tint.opacity(0.55), .black], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .animation(.easeInOut(duration: 0.6), value: tint)
+            if let t = mp.current {
+                GeometryReader { g in
+                    if g.size.width > g.size.height * 1.1 {
+                        HStack(spacing: 36) {
+                            cover(t).frame(width: min(g.size.height - 40, g.size.width * 0.42))
+                            VStack(spacing: 18) { topBar; Spacer(minLength: 0); details(t) }
+                        }
+                        .padding(.horizontal, 28).padding(.vertical, 12)
+                    } else {
+                        VStack(spacing: 0) {
+                            topBar
+                            Spacer(minLength: 12)
+                            cover(t).frame(width: min(g.size.width - 48, g.size.height * 0.46))
+                            Spacer(minLength: 12)
+                            details(t)
+                        }
+                        .padding(.horizontal, 24).padding(.bottom, 8)
+                    }
+                }
+            } else {
+                VStack(spacing: 16) {
+                    Text("Inget spelas just nu.").foregroundStyle(.secondary)
+                    Button("Stäng") { dismiss() }
+                }
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .task(id: mp.current?.albumId) {
+            guard let t = mp.current else { return }
+            if let c = await tintColor(coverURL(model, albumId: t.albumId, has: t.cover, w: 600)) { tint = c }
+            else { tint = Color(white: 0.22) }
+        }
+        .sheet(isPresented: $lyrics) { LyricsView().environmentObject(model) }
+        .sheet(isPresented: $queueOpen) { QueueView().environmentObject(model).environment(\.noMiniPlayer, true) }
+        .sheet(item: $sheet) { r in
+            NavigationStack {
+                MusicRouteView(route: r)
+                    .musicRoutes()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { sheet = nil } } }
+            }
+            .environmentObject(model)
+            .environment(\.noMiniPlayer, true)
+        }
+    }
+
+    private var topBar: some View {
+        HStack {
+            Button { dismiss() } label: {
+                Image(systemName: "chevron.down").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Text("Stäng"))
+            .accessibilityIdentifier("nu-spelas-stang")
+            Spacer()
+            if let a = mp.current?.album, !a.isEmpty {
+                Text(a).font(.footnote.weight(.semibold)).lineLimit(1).opacity(0.8)
+            }
+            Spacer()
+            moreMenu
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder private var moreMenu: some View {
+        #if os(iOS)
+        Menu {
+            if let t = mp.current {
+                Button { toggleFavorite(t) } label: {
+                    Label(isFavorite(t) ? L("Ta bort från favoriter") : L("Lägg till i favoriter"), systemImage: isFavorite(t) ? "heart.slash" : "heart")
+                }
+                if let a = t.albumId {
+                    Button { sheet = .album(MAlbum(id: a, title: t.album ?? "", year: nil, cover: t.cover, artist: t.artist, artistId: t.artistId, tracks: nil)) } label: {
+                        Label("Visa albumet", systemImage: "square.stack")
+                    }
+                }
+                if let ar = t.artistId {
+                    Button { sheet = .artist(id: ar, name: t.artist ?? "") } label: { Label("Visa artisten", systemImage: "music.mic") }
+                }
+            }
+            Button(role: .destructive) { mp.stop(); dismiss() } label: { Label("Stäng spelaren", systemImage: "xmark") }
+        } label: {
+            Image(systemName: "ellipsis").font(.title3.weight(.semibold)).frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(Text("Fler val"))
+        .accessibilityIdentifier("nu-spelas-meny")
+        #else
+        Button(role: .destructive) { mp.stop(); dismiss() } label: { Image(systemName: "xmark") }
+            .accessibilityLabel(Text("Stäng spelaren"))
+        #endif
+    }
+
+    private func cover(_ t: MTrack) -> some View {
+        coverArt(model, albumId: t.albumId, has: t.cover, w: 1200, corner: 14)
+            .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+            .scaleEffect(mp.playing ? 1 : 0.86)
+            .animation(.spring(response: 0.45, dampingFraction: 0.75), value: mp.playing)
+            .accessibilityHidden(true)
+    }
+
+    private func details(_ t: MTrack) -> some View {
+        VStack(spacing: 18) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(t.title).font(.title2.bold()).lineLimit(2).minimumScaleFactor(0.8)
+                    if let e = mp.error { Text(e).font(.subheadline).foregroundStyle(.orange).lineLimit(2) }
+                    else { Text(t.artist ?? "").font(.title3).opacity(0.7).lineLimit(1) }
+                }
+                Spacer(minLength: 8)
+                Button { toggleFavorite(t) } label: {
+                    Image(systemName: isFavorite(t) ? "heart.fill" : "heart").font(.title2)
+                        .foregroundStyle(isFavorite(t) ? accent : .white.opacity(0.85)).frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(isFavorite(t) ? L("Ta bort från favoriter") : L("Lägg till i favoriter")))
+            }
+            scrubber
+            controls
+            bottomRow
+        }
+        .frame(maxWidth: 560)
+    }
+
+    private var scrubber: some View {
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+            let d = mp.duration
+            let pos = scrub ?? mp.position
+            VStack(spacing: 4) {
+                #if os(iOS)
+                Slider(value: Binding(get: { min(pos, max(d, 1)) }, set: { scrub = $0 }), in: 0...max(d, 1), onEditingChanged: { editing in
+                    if !editing, let s = scrub { mp.seek(to: NowPlayingCore.seekTarget(s, duration: d)); scrub = nil }
+                })
+                .tint(.white)
+                .accessibilityLabel(Text("Spola"))
+                #else
+                ProgressView(value: NowPlayingCore.fraction(pos, duration: d)).tint(.white)
+                #endif
+                HStack {
+                    Text(NowPlayingCore.elapsed(pos))
+                    Spacer()
+                    Text(NowPlayingCore.remaining(pos, duration: d))
+                }
+                .font(.caption.monospacedDigit()).opacity(0.7)
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack {
+            Button { mp.toggleShuffle() } label: {
+                Image(systemName: "shuffle").font(.title3).foregroundStyle(mp.shuffled ? accent : .white.opacity(0.75)).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Text("Blanda"))
+            .accessibilityAddTraits(mp.shuffled ? .isSelected : [])
+            Spacer()
+            Button { mp.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)).frame(width: 60, height: 60) }
+                .accessibilityLabel(Text("Föregående"))
+            Spacer()
+            Button { mp.toggle() } label: {
+                Image(systemName: mp.playing ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 72)).frame(width: 84, height: 84)
+            }
+            .accessibilityLabel(Text(mp.playing ? L("Pausa") : L("Spela")))
+            Spacer()
+            Button { mp.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)).frame(width: 60, height: 60) }
+                .accessibilityLabel(Text("Nästa"))
+            Spacer()
+            Button { mp.cycleRepeat() } label: {
+                Image(systemName: mp.repeatMode == .one ? "repeat.1" : "repeat").font(.title3)
+                    .foregroundStyle(mp.repeatMode == .off ? .white.opacity(0.75) : accent).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(Text(mp.repeatMode == .one ? L("Upprepa låten") : mp.repeatMode == .all ? L("Upprepa alla") : L("Upprepa av")))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var bottomRow: some View {
+        HStack {
+            Button { lyrics = true } label: { Image(systemName: "quote.bubble").font(.title3).frame(width: 44, height: 44) }
+                .accessibilityLabel(Text("Låttext"))
+            Spacer()
+            #if os(iOS)
+            MusicAirPlayButton().frame(width: 44, height: 44).accessibilityLabel(Text("AirPlay"))
+            Spacer()
+            SleepMenu(endText: L("När låten tar slut")).font(.title3).frame(minWidth: 44, minHeight: 44)
+            #else
+            Button { SleepTimer.shared.cycle() } label: { SleepLabel() }
+            #endif
+            Spacer()
+            Button { queueOpen = true } label: { Image(systemName: "list.bullet").font(.title3).frame(width: 44, height: 44) }
+                .accessibilityLabel(Text("Kö"))
+                .accessibilityIdentifier("nu-spelas-ko")
+        }
+        .buttonStyle(.plain)
+        .opacity(0.9)
+    }
+
+    private func isFavorite(_ t: MTrack) -> Bool { favs[t.id] ?? t.favorite ?? false }
+
+    /// Favorit (POST /api/music/tracks/:tid/favorite): syns direkt och går tillbaka om servern inte svarar
+    private func toggleFavorite(_ t: MTrack) {
+        let on = !isFavorite(t)
+        favs[t.id] = on
+        Task {
+            do { _ = try await model.post("/api/music/tracks/\(t.id)/favorite", ["on": on]) }
+            catch { favs[t.id] = !on }
+        }
+    }
+}
+
+extension MusicRoute: Identifiable {
+    var id: Self { self }
+}
+
+/// Kön: låten som spelas och de som kommer sedan. Tryck på en låt för att spela den; dra för att ordna om och svep för
+/// att ta bort (iPhone/iPad).
+struct QueueView: View {
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var mp = MusicPlayer.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if let t = mp.current {
+                    Section("Spelas nu") { row(t, on: true) }
+                }
+                Section {
+                    ForEach(Array(mp.upcoming.enumerated()), id: \.offset) { i, t in
+                        Button { mp.jump(to: mp.index + 1 + i) } label: { row(t, on: false) }
+                            .buttonStyle(.plain)
+                    }
+                    #if os(iOS)
+                    .onMove { mp.moveUpcoming(from: $0, to: $1) }
+                    .onDelete { mp.removeUpcoming(at: $0) }
+                    #endif
+                } header: {
+                    HStack {
+                        Text("Nästa")
+                        Spacer()
+                        Button { mp.toggleShuffle() } label: { Image(systemName: "shuffle").foregroundStyle(mp.shuffled ? accent : .secondary) }
+                            .accessibilityLabel(Text("Blanda"))
+                        Button { mp.cycleRepeat() } label: {
+                            Image(systemName: mp.repeatMode == .one ? "repeat.1" : "repeat").foregroundStyle(mp.repeatMode == .off ? .secondary : accent)
+                        }
+                        .accessibilityLabel(Text("Upprepa"))
+                    }
+                    .buttonStyle(.plain)
+                } footer: {
+                    if mp.upcoming.isEmpty { Text("Inget mer i kön.") }
+                }
+            }
+            .navigationTitle("Kö")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Klar") { dismiss() } }
+                ToolbarItem(placement: .navigationBarLeading) { EditButton() }
+            }
+            #endif
+        }
+    }
+
+    private func row(_ t: MTrack, on: Bool) -> some View {
+        HStack(spacing: 12) {
+            coverView(model, albumId: t.albumId, has: t.cover, size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t.title).foregroundStyle(on ? accent : .primary).lineLimit(1)
+                Text(t.artist ?? "").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            Text(formatTime(t.duration ?? 0)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .contentShape(Rectangle())
     }
 }
 

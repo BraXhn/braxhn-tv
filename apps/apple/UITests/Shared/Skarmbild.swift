@@ -7,7 +7,7 @@ import XCTest
 struct Demo {
     let env = ProcessInfo.processInfo.environment
     var url: String { env["DEMO_URL"] ?? "http://127.0.0.1:8420" }
-    var user: String { env["DEMO_USER"] ?? "familjen" }
+    var user: String { env["DEMO_USER"].flatMap { $0.isEmpty ? nil : $0 } ?? "familjen" }
     var password: String { env["DEMO_PASSWORD"] ?? "" }
     var lang: String { env["DEMO_LANG"] ?? "sv" }
     var sv: Bool { lang == "sv" }

@@ -5,18 +5,40 @@ enum Route: Hashable {
     case library(Library)
     case watchlist
     case photos(PhotoLib)
+    /// Hela listan bakom "Visa alla" på en hylla (Browse.swift ItemListView)
+    case items(String, [MediaItem])
+    /// Personsidan: skådespelare, regi (Browse.swift PersonView)
+    case person(Int, String)
 }
 
 extension View {
     func withRoutes() -> some View {
+        // Sidor som öppnas i en flik får också plats ovanför minispelarna (miniPlayerInset på fliken når inte dit)
         navigationDestination(for: Route.self) { r in
+            Group {
             switch r {
             case .item(let id): ItemDetailView(id: id).feedbackPage("Titelsidan")
-            case .library(let l): LibraryView(library: l).feedbackPage("Bibliotek")
-            case .watchlist: WatchlistView().feedbackPage("Min lista")
+            case .library(let l): LibraryView(library: l).listPageBar().feedbackPage("Bibliotek")
+            case .watchlist: WatchlistView().listPageBar().feedbackPage("Min lista")
             case .photos(let l): PhotoLibraryView(lib: l).feedbackPage("Foton")
+            case .items(let t, let list): ItemListView(title: t, items: list).listPageBar().feedbackPage("Bibliotek")
+            case .person(let id, let name): PersonView(id: id, name: name).feedbackPage("Titelsidan")
             }
+            }
+            .miniPlayerInset()
         }
+    }
+
+    /// Listsidor efter startsidan (som döljer navigeringsraden): visa raden uttryckligen, annars kan den stora
+    /// rubriken hamna ovanpå rutnätet
+    @ViewBuilder func listPageBar() -> some View {
+        #if os(iOS)
+        // Liten rubrik i raden: den stora lade sig ovanpå första raden i rutnätet på iPad (flikraden överst)
+        toolbar(.visible, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+        #else
+        self
+        #endif
     }
 
     @ViewBuilder func cardButton() -> some View {
@@ -28,7 +50,8 @@ extension View {
     }
 }
 
-let accent = Color(red: 1.0, green: 0.42, blue: 0.29)
+/// Accentfärgen (designsystemet: DS.accent i Design.swift)
+let accent = DS.accent
 
 // MARK: - Rot
 
@@ -73,25 +96,53 @@ struct MainTabs: View {
     }
     private var tabs: some View {
         TabView {
-            NavigationStack { HomeView().withRoutes().feedbackPage("Hem") }
+            NavigationStack { HomeView().withRoutes().feedbackPage("Hem") }.miniPlayerInset()
                 .tabItem { Label("Hem", systemImage: "house") }
-            NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }
+            NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }.miniPlayerInset()
                 .tabItem { Label("Sök", systemImage: "magnifyingglass") }
-            NavigationStack { LiveView().feedbackPage("Live-TV") }
-                .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
-            NavigationStack { MusicView().feedbackPage("Musik") }
-                .tabItem { Label("Musik", systemImage: "music.note") }
-            NavigationStack { ListenView().feedbackPage("Lyssna") }
-                .tabItem { Label("Lyssna", systemImage: "headphones") }
             #if os(iOS)
-            NavigationStack { DownloadsView().feedbackPage("Nedladdat") }
-                .tabItem { Label("Nedladdat", systemImage: "arrow.down.circle") }
-            #endif
-            NavigationStack { SettingsView() }
+            // iPhone och iPad: fem flikar. Systemets Mer-lista (fler än fem flikar på iPhone) lade sin navigeringsrad
+            // ovanpå flikens egen, med två tillbakaknappar, och iPadens flikrad överst rymde inte Inställningar;
+            // appens egen Mer har Live-TV, Nedladdat och Inställningar
+            NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
+                .tabItem { Label("Musik", systemImage: "music.note") }
+            NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
+                .tabItem { Label("Lyssna", systemImage: "headphones") }
+            NavigationStack { MoreView() }.miniPlayerInset()
+                .tabItem { Label("Mer", systemImage: "ellipsis") }
+            #else
+            NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
+                .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
+            NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
+                .tabItem { Label("Musik", systemImage: "music.note") }
+            NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
+                .tabItem { Label("Lyssna", systemImage: "headphones") }
+            NavigationStack { SettingsView() }.miniPlayerInset()
                 .tabItem { Label("Inställningar", systemImage: "gearshape") }
+            #endif
         }
     }
 }
+
+#if os(iOS)
+/// iPhone och iPad: fliken Mer med Live-TV, Nedladdat och Inställningar (sidorna öppnas i flikens egen navigering)
+struct MoreView: View {
+    var body: some View {
+        List {
+            NavigationLink { LiveView().feedbackPage("Live-TV") } label: {
+                Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right")
+            }
+            NavigationLink { DownloadsView().feedbackPage("Nedladdat") } label: {
+                Label("Nedladdat", systemImage: "arrow.down.circle")
+            }
+            NavigationLink { SettingsView() } label: {
+                Label("Inställningar", systemImage: "gearshape")
+            }
+        }
+        .navigationTitle("Mer")
+    }
+}
+#endif
 
 // MARK: - Inloggning
 
@@ -107,8 +158,26 @@ struct LoginView: View {
     @State private var showCode = false
     /// Enkel inloggning (bara iPhone/iPad, Sso.swift): knapparna för adressen som skrivits
     @State private var ssoList: [SsoProvider] = []
+    /// Nästa-knappen på tangentbordet flyttar till nästa fält, Gå på lösenordet loggar in
+    private enum Field { case server, name, password }
+    @FocusState private var field: Field?
 
     var body: some View {
+        #if os(iOS)
+        // Rullbar och centrerad: på liggande iPhone och med stor text ryms inte allt (logotypen hamnade under
+        // statusraden och fälten under tangentbordet)
+        GeometryReader { geo in
+            ScrollView {
+                form.frame(maxWidth: .infinity, minHeight: geo.size.height)
+            }
+            .scrollDismissesKeyboard(.interactively)
+        }
+        #else
+        form
+        #endif
+    }
+
+    private var form: some View {
         VStack(spacing: 18) {
             Image(systemName: "play.rectangle.fill").font(.system(size: 64)).foregroundStyle(accent)
             Text("BraXhn TV").font(.largeTitle.bold())
@@ -117,10 +186,19 @@ struct LoginView: View {
             Group {
                 TextField("Serveradress", text: $server)
                     .textContentType(.URL)
+                    .focused($field, equals: .server)
+                    .submitLabel(.next)
+                    .onSubmit { field = .name }
                 TextField("Användarnamn", text: $name)
                     .textContentType(.username)
+                    .focused($field, equals: .name)
+                    .submitLabel(.next)
+                    .onSubmit { field = .password }
                 SecureField("Lösenord", text: $password)
                     .textContentType(.password)
+                    .focused($field, equals: .password)
+                    .submitLabel(.go)
+                    .onSubmit { if !busy && !server.isEmpty && !name.isEmpty { signIn() } }
                 if needCode {
                     TextField("Kod från autentiseringsappen", text: $code)
                         .textContentType(.oneTimeCode)
@@ -149,17 +227,7 @@ struct LoginView: View {
             #endif
             if let e = error { Text(e).foregroundStyle(.red).font(.footnote) }
             Button {
-                Task {
-                    busy = true; error = nil
-                    do { try await model.login(server: server, name: name, password: password, code: needCode ? code : nil) }
-                    catch let e as APIError where e.need2fa {
-                        // Servern kräver tvåstegskod – visa fältet (felmeddelande bara om en kod redan skickats)
-                        if needCode { self.error = e.message }
-                        needCode = true
-                    }
-                    catch { if !isCancellation(error) { self.error = error.localizedDescription } }
-                    busy = false
-                }
+                signIn()
             } label: {
                 HStack { if busy { ProgressView() }; Text("Logga in") }.frame(maxWidth: .infinity)
             }
@@ -190,6 +258,20 @@ struct LoginView: View {
         #endif
     }
 
+    private func signIn() {
+        Task {
+            busy = true; error = nil
+            do { try await model.login(server: server, name: name, password: password, code: needCode ? code : nil) }
+            catch let e as APIError where e.need2fa {
+                // Servern kräver tvåstegskod – visa fältet (felmeddelande bara om en kod redan skickats)
+                if needCode { self.error = e.message }
+                needCode = true
+            }
+            catch { if !isCancellation(error) { self.error = error.localizedDescription } }
+            busy = false
+        }
+    }
+
     #if os(iOS)
     /// Inloggning hos leverantören i systemets inloggningsflik; koden löses in med nyckeln som bara appen har
     @MainActor private func sso(_ p: SsoProvider) async {
@@ -210,99 +292,10 @@ struct LoginView: View {
     #endif
 }
 
-// MARK: - Kort och hyllor
-
-struct PosterCard: View {
-    @EnvironmentObject var model: AppModel
-    let item: MediaItem
-    var landscape = false
-
-    private var width: CGFloat {
-        #if os(tvOS)
-        return landscape ? 420 : 240
-        #else
-        return landscape ? 250 : 130
-        #endif
-    }
-    private var height: CGFloat { landscape ? width * 9 / 16 : width * 1.5 }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            ZStack(alignment: .bottomLeading) {
-                AsyncImage(url: model.imageURL(item, landscape: landscape)) { phase in
-                    if let img = phase.image { img.resizable().scaledToFill() }
-                    else if phase.error != nil {
-                        // Bilden gick inte att ladda: kanske bildtoken som inte gäller längre (AppModel.imageFailed)
-                        placeholder.onAppear { model.imageFailed(model.imageURL(item, landscape: landscape)) }
-                    } else { placeholder }
-                }
-                .frame(width: width, height: height)
-                .clipped()
-                if item.progress > 0 && item.watched != true {
-                    Rectangle().fill(Color.black.opacity(0.5)).frame(width: width, height: 5)
-                    Rectangle().fill(accent).frame(width: width * item.progress, height: 5)
-                }
-            }
-            .overlay(alignment: .topTrailing) { badge.padding(6) }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            Text(landscape && item.isEpisode ? (item.showTitle ?? item.title) : item.title)
-                .font(.subheadline.weight(.semibold)).lineLimit(1)
-            Text(landscape && item.isEpisode ? "\(item.sxe) · \(item.title)" : item.subtitleLine)
-                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-        }
-        .frame(width: width)
-    }
-
-    private var placeholder: some View {
-        ZStack {
-            LinearGradient(colors: [Color(hue: hueFor(item.title), saturation: 0.5, brightness: 0.4),
-                                    Color(hue: hueFor(item.title), saturation: 0.6, brightness: 0.18)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            Text(item.showTitle ?? item.title).font(.headline).multilineTextAlignment(.center).padding(8)
-        }
-    }
-
-    @ViewBuilder private var badge: some View {
-        if item.watched == true {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, .green).font(.title3)
-        } else if item.isShow, let n = item.episodes, let w = item.watchedEpisodes, w > 0, n - w > 0 {
-            Text("\(n - w)").font(.caption.bold()).padding(.horizontal, 7).padding(.vertical, 3)
-                .background(accent, in: Capsule()).foregroundStyle(.black)
-        }
-    }
-}
-
-func hueFor(_ s: String) -> Double {
-    var h = 0
-    for c in s.unicodeScalars { h = (h * 31 + Int(c.value)) % 360 }
-    return Double(h) / 360
-}
-
-struct Shelf: View {
-    let title: String
-    let items: [MediaItem]
-    var landscape = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.title3.bold()).padding(.horizontal)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(items) { it in
-                        NavigationLink(value: Route.item(it.id)) { PosterCard(item: it, landscape: landscape) }
-                            .cardButton()
-                    }
-                }
-                .padding(.horizontal)
-                #if os(tvOS)
-                .padding(.vertical, 30)
-                #endif
-            }
-        }
-    }
-}
-
 // MARK: - Hem
 
+/// Startsidan: stor hjälte med de nyaste titlarna, flikar till biblioteken och hyllorna i användarens ordning
+/// (Home.swift). Korten, rutnätet, biblioteket och sökningen finns i Browse.swift, utseendet i Design.swift.
 struct HomeView: View {
     @EnvironmentObject var model: AppModel
     /// Fortsätt lyssna: efter ett val i menyn eller Ångra (ListenMenu.swift) laddas startsidan om
@@ -310,45 +303,119 @@ struct HomeView: View {
     @State private var home: HomeResponse?
     @State private var libs: [Library] = []
     @State private var error: String?
+    @State private var play: PlayRequest?
+    /// Sidan har rullats förbi hjälten: statusraden får en mjuk bakgrund
+    @State private var scrolled = false
 
     var body: some View {
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 28) {
-                if let e = error { Text(e).foregroundStyle(.secondary).padding() }
-                if !libs.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 12) {
-                            NavigationLink(value: Route.watchlist) {
-                                Label("Min lista", systemImage: "bookmark")
-                                    .padding(.horizontal, 16).padding(.vertical, 10)
-                            }
-                            .buttonStyle(.bordered)
-                            ForEach(libs) { l in
-                                NavigationLink(value: Route.library(l)) {
-                                    Label(l.name, systemImage: l.type == "show" ? "tv" : "film")
-                                        .padding(.horizontal, 16).padding(.vertical, 10)
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                            // Fotobiblioteken (Photos.swift) – bara de profilen får se
-                            PhotosEntry()
+        GeometryReader { geo in
+            let heroH = HomeHero.height(geo.size, top: geo.safeAreaInsets.top)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: DS.shelfGap) {
+                    if let h = home {
+                        let picks = heroItems(h)
+                        if picks.isEmpty {
+                            Color.clear.frame(height: geo.safeAreaInsets.top + DS.Space.s)
+                        } else {
+                            HomeHero(items: picks, size: CGSize(width: geo.size.width, height: heroH), play: $play)
                         }
-                        .padding(.horizontal)
+                        libraryTabs
+                        if h.continueWatching.isEmpty && h.rows.allSatisfy({ $0.items.isEmpty }) && (h.forYou ?? []).isEmpty {
+                            EmptyState(symbol: "film.stack", title: L("Här är det tomt än så länge"),
+                                       message: L("När filmer och serier har lagts till på servern visas de här."))
+                        }
+                        // Hyllorna i användarens ordning (Home.swift); äldre servrar ger bara Nytt för dig, Fortsätt titta och biblioteken
+                        HomeShelves(home: h)
+                    } else if let e = error {
+                        Color.clear.frame(height: geo.safeAreaInsets.top + 40)
+                        ErrorState(message: e) { Task { await load() } }
+                    } else {
+                        SkeletonBlock(height: heroH, radius: 0)
+                        SkeletonShelf(landscape: true)
+                        SkeletonShelf()
+                        SkeletonShelf()
                     }
                 }
-                if let h = home {
-                    // Hyllorna i användarens ordning (Home.swift); äldre servrar ger bara Nytt för dig, Fortsätt titta och biblioteken
-                    HomeShelves(home: h)
-                } else if error == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(60)
+                .padding(.bottom, 100)
+                .background(GeometryReader { g in
+                    Color.clear.preference(key: HomeScrollKey.self, value: g.frame(in: .named("home")).minY)
+                })
+            }
+            .coordinateSpace(name: "home")
+            #if os(tvOS)
+            .background(alignment: .top) {
+                if let h = home, let it = heroItems(h).first {
+                    TVBackdrop(url: model.backdropURL(it) ?? model.imageURL(it, landscape: true),
+                               placeholder: placeholderColor(it.phBackdrop, title: it.title),
+                               height: heroH + geo.safeAreaInsets.top + 40, dimmed: scrolled)
                 }
             }
-            .padding(.vertical)
+            #endif
+            .onPreferenceChange(HomeScrollKey.self) { y in
+                #if os(tvOS)
+                let s = y < -(heroH - geo.safeAreaInsets.top - 60)
+                #else
+                // Statusraden får bakgrund innan hjältens titel och knappar når den (annars hamnar klockan på titeln)
+                let s = y < -max(40, heroH - geo.safeAreaInsets.top - 320)
+                #endif
+                if s != scrolled { withAnimation(.easeInOut(duration: 0.2)) { scrolled = s } }
+            }
+            .ignoresSafeArea(edges: .top)
+            #if os(iOS)
+            .overlay(alignment: .top) {
+                // Alltid en mörk toning bakom statusraden (som Netflix och Plex): klockan hamnade annars ovanpå
+                // hyllornas rubriker. Över hjälten syns den som bildens egen toning; när sidan rullats blir den tät
+                LinearGradient(stops: [.init(color: DS.background.opacity(scrolled ? 0.96 : 0.8), location: 0),
+                                       .init(color: DS.background.opacity(scrolled ? 0.92 : 0.6), location: 0.7),
+                                       .init(color: DS.background.opacity(0), location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: geo.safeAreaInsets.top + 18)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
+            #endif
         }
+        #if os(iOS)
+        // Titeln syns inte (raden är dold) men blir tillbakaknappens text på sidorna efter startsidan
         .navigationTitle("BraXhn TV")
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
         .onAppear { Task { await model.refreshImageToken(); await load() } }
         .refreshable { await load() }
         .onChange(of: listenGen.generation) { _ in Task { await load() } }
+        .fullScreenCover(item: $play, onDismiss: { Task { await load() } }) { req in
+            PlayerScreen(request: req).environmentObject(model)
+        }
+    }
+
+    /// Flikarna till biblioteken (Filmer, Serier …), Min lista och fotona – i stället för stora knappar
+    @ViewBuilder private var libraryTabs: some View {
+        if !libs.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: DS.Space.s) {
+                    ForEach(libs) { l in
+                        NavigationLink(value: Route.library(l)) {
+                            LibraryChip(title: l.name, symbol: l.type == "show" ? "tv" : "film")
+                        }
+                        .chipButton()
+                    }
+                    NavigationLink(value: Route.watchlist) { LibraryChip(title: L("Min lista"), symbol: "bookmark") }
+                        .chipButton()
+                    // Fotobiblioteken (Photos.swift) – bara de profilen får se
+                    PhotosEntry()
+                }
+                .dsPageMargin()
+                #if os(tvOS)
+                .padding(.vertical, 20)
+                #endif
+            }
+        }
+    }
+
+    /// Hjältens titlar: de nyaste i varje bibliotek turvis, sedan rekommenderat – bara med bakgrundsbild
+    private func heroItems(_ h: HomeResponse) -> [MediaItem] {
+        let lists = h.rows.map(\.items) + [h.recommended ?? [], h.topRated ?? []]
+        return BrowseCore.heroPicks(lists, id: { $0.id }, ok: { $0.backdrop && !$0.isEpisode }, max: 6)
     }
 
     @MainActor func load() async {
@@ -360,92 +427,183 @@ struct HomeView: View {
             // Musik och ljudböcker har egna vyer – i rutnätet för film/serier blir de tomma
             libs = ll.filter { $0.type == "movie" || $0.type == "show" }
             error = nil
-        } catch { if !isCancellation(error) { self.error = error.localizedDescription } }
+        } catch { if !isCancellation(error) && home == nil { self.error = error.localizedDescription } }
     }
 }
 
-// MARK: - Bibliotek och sök
+private struct HomeScrollKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
 
-struct ItemGrid: View {
+/// Hjälten överst på startsidan: bakgrundsbild med mjuk toning, logotyp eller titel, kort beskrivning och knapparna
+/// Spela/Fortsätt och Mer info. iPhone/iPad: bläddra i sidled (byter själv var 9:e sekund). Apple TV: den första.
+struct HomeHero: View {
+    @EnvironmentObject var model: AppModel
     let items: [MediaItem]
-    var landscape = false
-    private var columns: [GridItem] {
+    let size: CGSize
+    @Binding var play: PlayRequest?
+    @State private var index = 0
+    /// Titelsidornas uppgifter (logotyp, nästa avsnitt) för hjältens titlar
+    @State private var details: [Int: MediaItem] = [:]
+
+    /// Hjältens höjd: hög på stående telefon, lägre på liggande och iPad
+    static func height(_ s: CGSize, top: CGFloat) -> CGFloat {
         #if os(tvOS)
-        return [GridItem(.adaptive(minimum: landscape ? 420 : 240), spacing: 40)]
+        return s.height * 0.78
         #else
-        return [GridItem(.adaptive(minimum: landscape ? 250 : 130), spacing: 14)]
+        if s.width < s.height { return min(max(s.width * 1.22, 420), 640) + top * 0.3 }
+        return max(min(s.height * 0.78, s.width * 0.5), 300)
         #endif
     }
+
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: 24) {
-            ForEach(items) { it in
-                NavigationLink(value: Route.item(it.id)) { PosterCard(item: it, landscape: landscape) }.cardButton()
+        Group {
+            #if os(tvOS)
+            page(items[0])
+            #else
+            TabView(selection: $index) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { i, it in page(it).tag(i) }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .overlay(alignment: .bottom) { if items.count > 1 { dots.padding(.bottom, 2) } }
+            #endif
+        }
+        .frame(width: size.width, height: size.height)
+        .task(id: index) {
+            // Bläddra vidare av sig själv (inte när man valt läget Minska rörelse)
+            guard items.count > 1, !UIAccessibility.isReduceMotionEnabled else { return }
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            if !Task.isCancelled { withAnimation(.easeInOut(duration: 0.6)) { index = (index + 1) % items.count } }
+        }
+        .task(id: items.map(\.id)) { await loadDetails() }
+    }
+
+    private var dots: some View {
+        HStack(spacing: 6) {
+            ForEach(items.indices, id: \.self) { i in
+                Capsule().fill(i == index ? Color.primary : Color.primary.opacity(0.3))
+                    .frame(width: i == index ? 16 : 6, height: 6)
             }
         }
-        .padding()
+        .animation(.easeInOut(duration: 0.2), value: index)
+        .accessibilityHidden(true)
     }
-}
 
-struct LibraryView: View {
-    @EnvironmentObject var model: AppModel
-    let library: Library
-    @State private var items: [MediaItem] = []
-    @State private var sort = "title"
-    @State private var loading = true
-    @State private var error: String?
-    private let sorts: [(key: String, name: String)] = [("title", "Titel"), ("added", "Senast tillagda"), ("year", "År")]
+    @ViewBuilder private func page(_ it: MediaItem) -> some View {
+        HeroPage(item: it, detail: details[it.id], size: size, onPlay: { Task { await start(it) } })
+    }
 
-    var body: some View {
-        ScrollView {
-            HStack {
-                ForEach(sorts, id: \.key) { o in
-                    Button(L(o.name)) { sort = o.key; Task { await load() } }
-                        .buttonStyle(.bordered)
-                        .tint(sort == o.key ? accent : Color.secondary)
+    @MainActor private func loadDetails() async {
+        // Bakgrunderna i förväg, så att bläddringen inte visar tomma ytor
+        ImageStore.shared.prefetch(items.compactMap { model.backdropURL($0) }.map { ImageStore.sized($0, pixels: size.width * 3) })
+        await withTaskGroup(of: (Int, MediaItem?).self) { g in
+            for it in items where details[it.id] == nil {
+                g.addTask { @MainActor in
+                    let d: MediaItem? = try? await model.get("/api/items/\(it.id)")
+                    return (it.id, d)
                 }
-                Spacer()
             }
-            .padding(.horizontal)
-            if loading { ProgressView().padding(40) }
-            if let e = error { Text(e).foregroundStyle(.secondary).padding() }
-            ItemGrid(items: items)
+            for await (id, d) in g { if let d { details[id] = d } }
         }
-        .navigationTitle(library.name)
-        .task { await load() }
     }
 
-    @MainActor func load() async {
-        loading = true
-        do {
-            let r: LibraryItems = try await model.get("/api/libraries/\(library.id)/items", [URLQueryItem(name: "sort", value: sort)])
-            items = r.items
-            error = nil
-        } catch { if !isCancellation(error) { self.error = error.localizedDescription } }
-        loading = false
+    /// Spela: filmen (från där man slutade) eller seriens nästa avsnitt
+    @MainActor private func start(_ it: MediaItem) async {
+        var d = details[it.id]
+        if d == nil { d = try? await model.get("/api/items/\(it.id)") }
+        if it.isShow {
+            guard let n = d?.next else { return }
+            play = PlayRequest(itemId: n.id, start: n.position ?? 0, audio: nil, subtitle: nil)
+        } else {
+            let p = d?.position ?? it.position ?? 0
+            play = PlayRequest(itemId: it.id, start: p > 30 ? p : 0, audio: nil, subtitle: nil)
+        }
     }
 }
 
-struct SearchView: View {
+private struct HeroPage: View {
     @EnvironmentObject var model: AppModel
-    @State private var query = ""
-    @State private var results: [MediaItem] = []
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    let item: MediaItem
+    let detail: MediaItem?
+    let size: CGSize
+    let onPlay: () -> Void
+
+    private var resume: Bool { !item.isShow && (detail?.position ?? item.position ?? 0) > 30 }
+    private var showResume: Bool { item.isShow && (detail?.next?.position ?? 0) > 0 }
+
+    private var meta: String {
+        var p: [String] = []
+        p.append(item.isShow ? L("Serie") : L("Film"))
+        if let y = item.year { p.append(String(y)) }
+        if let g = item.genres, !g.isEmpty { p.append(g.prefix(2).joined(separator: ", ")) }
+        return p.joined(separator: " · ")
+    }
 
     var body: some View {
-        ScrollView {
-            if results.isEmpty && query.count >= 2 { Text("Inga träffar").foregroundStyle(.secondary).padding(40) }
-            ItemGrid(items: results.filter { !$0.isEpisode })
-            let eps = results.filter { $0.isEpisode }
-            if !eps.isEmpty {
-                Text("Avsnitt").font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
-                ItemGrid(items: eps, landscape: true)
+        ZStack(alignment: .bottom) {
+            #if os(tvOS)
+            // Apple TV: bilden ligger bakom hela startsidan (TVBackdrop i HomeView), ut till skärmens kanter
+            Color.clear
+            #else
+            RemoteImage(url: model.backdropURL(item) ?? model.imageURL(item, landscape: true),
+                        placeholder: placeholderColor(item.phBackdrop, title: item.title))
+                .dsBackdropFade(from: 0.38, mid: 0.72, midOpacity: 0.75)
+            // Statusraden syns på ljusa bilder, och bilden tonar ut i sidans bakgrund
+            LinearGradient(colors: [Color.black.opacity(0.45), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.22))
+            #endif
+            VStack(spacing: DS.Space.m) {
+                titleView
+                Text(meta).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: DS.Space.m) {
+                    Button(action: onPlay) {
+                        Label(resume || showResume ? L("Fortsätt") : L("Spela"), systemImage: "play.fill")
+                            .frame(maxWidth: compact ? .infinity : nil)
+                    }
+                    .dsPrimaryButton()
+                    NavigationLink(value: Route.item(item.id)) {
+                        Label("Mer info", systemImage: "info.circle")
+                            .frame(maxWidth: compact ? .infinity : nil)
+                    }
+                    .dsSecondaryButton()
+                }
+                .frame(maxWidth: compact ? 420 : nil)
             }
+            .frame(maxWidth: compact ? .infinity : size.width * 0.5, alignment: compact ? .center : .leading)
+            .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
+            .dsPageMargin()
+            .padding(.bottom, 24)
         }
-        .navigationTitle("Sök")
-        .searchable(text: $query, prompt: "Filmer och serier")
-        .task(id: query) {
-            guard query.count >= 2 else { results = []; return }
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            if let r: [MediaItem] = try? await model.get("/api/search", [URLQueryItem(name: "q", value: query)]) { results = r }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .contentShape(Rectangle())
+    }
+
+    private var compact: Bool {
+        #if os(tvOS)
+        return false
+        #else
+        return sizeClass != .regular
+        #endif
+    }
+
+    /// Logotypen (genomskinlig PNG) i mörkt läge när den finns, annars titeln
+    @ViewBuilder private var titleView: some View {
+        if detail?.logo == true, scheme == .dark, let tok = model.imageToken,
+           let u = model.url("/api/image/\(item.id)/logo", [URLQueryItem(name: "t", value: tok)]) {
+            RemoteImage(url: u, placeholder: .clear, contentMode: .fit)
+                .frame(maxWidth: min(size.width * 0.7, 420), maxHeight: compact ? 96 : 130)
+                .frame(height: compact ? 96 : 130)
+                .accessibilityLabel(Text(item.title))
+        } else {
+            Text(item.title)
+                .font(compact ? .system(size: 34, weight: .heavy) : DS.Font.hero)
+                .multilineTextAlignment(compact ? .center : .leading)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+                .shadow(color: .black.opacity(scheme == .dark ? 0.5 : 0), radius: 8)
         }
     }
 }
@@ -479,17 +637,17 @@ struct SettingsView: View {
             }
             Section("Kvalitet") {
                 ForEach(qualities, id: \.key) { o in
-                    Button { model.quality = o.key } label: { HStack { Text(L(o.name)); Spacer(); if model.quality == o.key { Image(systemName: "checkmark") } } }
+                    Button { model.quality = o.key } label: { HStack { Text(L(o.name)).settingsRowText(); Spacer(); if model.quality == o.key { Image(systemName: "checkmark").settingsRowText(accent: true) } } }
                 }
             }
             Section("Undertexter som standard") {
                 ForEach(langs, id: \.key) { o in
-                    Button { model.subtitleLang = o.key } label: { HStack { Text(L(o.name)); Spacer(); if model.subtitleLang == o.key { Image(systemName: "checkmark") } } }
+                    Button { model.subtitleLang = o.key } label: { HStack { Text(L(o.name)).settingsRowText(); Spacer(); if model.subtitleLang == o.key { Image(systemName: "checkmark").settingsRowText(accent: true) } } }
                 }
             }
             Section {
-                Button { nightMode.toggle() } label: { HStack { Text("Nattläge"); Spacer(); Text(nightMode ? "På" : "Av").foregroundStyle(.secondary) } }
-                Button { clearDialog.toggle() } label: { HStack { Text("Tydligare dialog"); Spacer(); Text(clearDialog ? "På" : "Av").foregroundStyle(.secondary) } }
+                Button { nightMode.toggle() } label: { HStack { Text("Nattläge").settingsRowText(); Spacer(); Text(nightMode ? "På" : "Av").foregroundStyle(.secondary) } }
+                Button { clearDialog.toggle() } label: { HStack { Text("Tydligare dialog").settingsRowText(); Spacer(); Text(clearDialog ? "På" : "Av").foregroundStyle(.secondary) } }
             } header: {
                 Text("Ljud i filmer och serier")
             } footer: {
@@ -523,6 +681,19 @@ struct SettingsView: View {
             #endif
         }
         .navigationTitle("Inställningar")
+    }
+}
+
+extension View {
+    /// Inställningarnas rader på iPhone/iPad: vit text och bock i accentfärgen (inte hela raden i accentfärgen, som
+    /// knappar i en lista annars får). Apple TV: knappens egen färg, så att raden med fokus går att läsa.
+    @ViewBuilder func settingsRowText(accent on: Bool = false) -> some View {
+        #if os(iOS)
+        // Color.primary, inte .primary: den hierarkiska stilen följer knappens färg (accentfärgen)
+        foregroundStyle(on ? accent : Color.primary)
+        #else
+        self
+        #endif
     }
 }
 

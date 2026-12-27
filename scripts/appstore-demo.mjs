@@ -3,7 +3,10 @@
 // NFO-filer, affischer och bakgrunder, och startar två servrar i bakgrunden: en med svenska texter och en med engelska.
 // Inga TMDB-anrop och inga nycklar. Kräver ffmpeg, ffprobe, curl och unzip.
 //
-//   node scripts/appstore-demo.mjs --work <mapp>
+//   node scripts/appstore-demo.mjs --work <mapp> [--serier]
+//
+// --serier lägger till ett seriebibliotek (en serie med två säsonger, avsnitten klipps ur samma filmer) för granskningen
+// av säsongsväljaren och avsnittslistan (.github/workflows/ios-granskning.yml). App Store-bilderna tas utan.
 //
 // Skriver <mapp>/demo.env (SV_URL, EN_URL, DEMO_USER_<ENHET>, DEMO_PASSWORD) och <mapp>/pids (serverprocesserna).
 import fs from 'node:fs';
@@ -18,6 +21,7 @@ const BLENDER = 'https://download.blender.org';
 const ADMIN = 'admin', ADMIN_PW = 'Huvudkonto-Bild-2026!';
 // Ett konto per enhet: det som en enhet gör (musikkö, framsteg) syns inte i nästa enhets bilder
 const USERS = { IPHONE: 'familjen', IPAD: 'familjen-ipad', TV: 'familjen-tv' }, USER_PW = 'Skarmbild-2026!';
+const SERIES = process.argv.includes('--serier');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const log = (...a) => console.log('[demo]', ...a);
 
@@ -59,6 +63,31 @@ const ALBUMS = [
     tracks: ['01 40 years later', '02 The dome', '03 The battle', '04 End credits']
       .map(f => ({ url: `${BLENDER}/demo/movies/ToS/Tears-Of-Steel-OST/${encodeURIComponent(f)}.mp3`, title: f.slice(3).replace(/^./, c => c.toUpperCase()) })) }
 ];
+
+/** Serien: avsnitten är delar av filmklippen ovan (inga fler nedladdningar). from = filmens titel, at/len i sekunder */
+const SHOW = {
+  title: { sv: 'Öppna filmer', en: 'Open Movies' }, year: 2006, folder: 'Open Movies (2006)', poster: { from: 'Sintel', at: 20 },
+  fanart: { from: 'Tears of Steel', at: 211 },
+  genres: { sv: ['Animerat', 'Dokumentär'], en: ['Animation', 'Documentary'] },
+  plot: { sv: 'Blender Foundations öppna kortfilmer, del för del: drömmar, drakar, kaniner och robotar – fria att se och dela.',
+    en: 'The Blender Foundation open short films, part by part: dreams, dragons, rabbits and robots – free to watch and share.' },
+  seasons: [
+    [{ from: 'Elephants Dream', at: 0, len: 100, title: { sv: 'Maskinen', en: 'The Machine' },
+      plot: { sv: 'Proog visar Emo vägen genom den mekaniska världen.', en: 'Proog shows Emo the way through the mechanical world.' } },
+     { from: 'Big Buck Bunny', at: 0, len: 40, title: { sv: 'En solig morgon', en: 'A Sunny Morning' },
+      plot: { sv: 'Kaninen vaknar och möter tre busiga gnagare.', en: 'The rabbit wakes up and meets three mischievous rodents.' } },
+     { from: 'Elephants Dream', at: 100, len: 100, title: { sv: 'Emo tvivlar', en: 'Emo Has Doubts' },
+      plot: { sv: 'Emo börjar undra om maskinerna verkligen finns.', en: 'Emo starts to wonder whether the machines are real.' } }],
+    [{ from: 'Sintel', at: 0, len: 50, title: { sv: 'Draken', en: 'The Dragon' },
+      plot: { sv: 'Sintel ger sig ut för att hitta sin drake.', en: 'Sintel sets out to find her dragon.' } },
+     { from: 'Tears of Steel', at: 0, len: 100, title: { sv: 'Amsterdam', en: 'Amsterdam' },
+      plot: { sv: 'Forskarna samlas i ett framtida Amsterdam.', en: 'The scientists gather in a future Amsterdam.' } },
+     { from: 'Tears of Steel', at: 100, len: 100, title: { sv: 'Det brustna hjärtat', en: 'The Broken Heart' },
+      plot: { sv: 'Ett gammalt gräl kan rädda världen.', en: 'An old quarrel might save the world.' } },
+     { from: 'Caminandes: Gran Dillama', at: 0, len: 60, title: { sv: 'Stängslet', en: 'The Fence' },
+      plot: { sv: 'Koro vill bara komma åt gräset på andra sidan.', en: 'Koro just wants the grass on the other side.' } }]
+  ]
+};
 
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 64 << 20 }).toString();
 const ff = (args) => run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args]);
@@ -144,8 +173,49 @@ ${f.genres[lang].map(g => `  <genre>${esc(g)}</genre>`).join('\n')}
 `;
 }
 
+/** Seriens avsnitt (klippta utan omkodning) och bilder i cache/serie/; avsnitt vars film saknas hoppas över */
+function prepareShow(cache, films) {
+  const dir = path.join(cache, 'serie');
+  fs.mkdirSync(dir, { recursive: true });
+  const film = (t) => films.find(x => x.f.title === t)?.p;
+  const frame = (t, at, out, vf) => { const p = film(t); if (p && !fs.existsSync(out)) ff(['-ss', String(at), '-i', p.out, '-frames:v', '1', '-vf', vf, '-q:v', '2', out]); return fs.existsSync(out) ? out : null; };
+  const seasons = SHOW.seasons.map((eps, si) => eps.map((e, ei) => {
+    const p = film(e.from);
+    if (!p) return null;
+    const out = path.join(dir, `s${si + 1}e${ei + 1}.mp4`);
+    if (!fs.existsSync(out)) ff(['-ss', String(e.at), '-i', p.out, '-t', String(e.len), '-map', '0:v:0', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', out]);
+    const thumb = frame(e.from, e.at + Math.min(12, e.len / 3), path.join(dir, `s${si + 1}e${ei + 1}-thumb.jpg`), 'scale=960:-2');
+    return { ...e, season: si + 1, episode: ei + 1, out, thumb };
+  }).filter(Boolean));
+  if (!seasons.some(s => s.length)) return null;
+  const poster = frame(SHOW.poster.from, SHOW.poster.at, path.join(dir, 'poster.jpg'), 'scale=-2:1500,crop=1000:1500');
+  const fanart = frame(SHOW.fanart.from, SHOW.fanart.at, path.join(dir, 'fanart.jpg'), "crop='min(iw,ih*16/9)':'min(ih,iw*9/16)',scale=1920:1080");
+  return { seasons, poster, fanart };
+}
+
+const showNfo = (lang) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<tvshow>
+  <title>${esc(SHOW.title[lang])}</title>
+  <year>${SHOW.year}</year>
+  <premiered>${SHOW.year}-03-24</premiered>
+  <plot>${esc(SHOW.plot[lang])}</plot>
+${SHOW.genres[lang].map(g => `  <genre>${esc(g)}</genre>`).join('\n')}
+  <studio>Blender Foundation</studio>
+  <mpaa>${lang === 'sv' ? 'Btl' : 'TV-G'}</mpaa>
+</tvshow>
+`;
+const episodeNfo = (e, lang) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<episodedetails>
+  <title>${esc(e.title[lang])}</title>
+  <season>${e.season}</season>
+  <episode>${e.episode}</episode>
+  <plot>${esc(e.plot[lang])}</plot>
+  <aired>${SHOW.year + e.season - 1}-0${e.season}-${String(e.episode * 7).padStart(2, '0')}</aired>
+</episodedetails>
+`;
+
 /** Mediamappen för ett språk: filerna länkas från cachen (inga kopior) */
-function buildMedia(lang, films, music) {
+function buildMedia(lang, films, music, show) {
   const media = path.join(WORK, lang, 'media');
   fs.rmSync(media, { recursive: true, force: true });
   const link = (from, to) => { fs.mkdirSync(path.dirname(to), { recursive: true }); try { fs.linkSync(from, to); } catch { fs.copyFileSync(from, to); } };
@@ -158,8 +228,29 @@ function buildMedia(lang, films, music) {
     if (p.srt) link(p.srt, path.join(d, `${name}.en.srt`));
     fs.writeFileSync(path.join(d, 'movie.nfo'), nfo(f, lang));
   }
+  if (show) {
+    const d = path.join(media, 'Serier', SHOW.folder);
+    if (show.poster) link(show.poster, path.join(d, 'poster.jpg'));
+    if (show.fanart) link(show.fanart, path.join(d, 'fanart.jpg'));
+    fs.writeFileSync(path.join(d, 'tvshow.nfo'), showNfo(lang));
+    for (const eps of show.seasons) for (const e of eps) {
+      const s2 = String(e.season).padStart(2, '0'), base = `Open Movies - S${s2}E${String(e.episode).padStart(2, '0')}`;
+      const sd = path.join(d, `Season ${s2}`);
+      link(e.out, path.join(sd, base + '.mp4'));
+      if (e.thumb) link(e.thumb, path.join(sd, base + '-thumb.jpg'));
+      fs.writeFileSync(path.join(sd, base + '.nfo'), episodeNfo(e, lang));
+    }
+  }
   for (const a of music) for (const t of a.files) link(t, path.join(media, 'Musik', a.artist, a.album, path.basename(t)));
   for (const a of music) if (a.coverFile) link(a.coverFile, path.join(media, 'Musik', a.artist, a.album, 'cover.jpg'));
+  // En ljudbok för granskningsbilderna av Lyssna och bokens spelare (UITests/iOS/VisaMusikIOS.swift): Elephants
+  // Dream-musiken som en bok med ett kapitel per fil
+  const ed = music.find(a => a.album === 'Elephants Dream');
+  if (ed) {
+    const d = path.join(media, 'Ljudbocker', 'Jan Morgenstern', lang === 'sv' ? 'Elefanternas dröm' : 'Dream of the Elephants');
+    for (const t of ed.files) link(t, path.join(d, path.basename(t)));
+    if (ed.coverFile) link(ed.coverFile, path.join(d, 'cover.jpg'));
+  }
   return media;
 }
 
@@ -217,7 +308,9 @@ async function startServer(lang, port, media) {
   await req('/api/setup', 'POST', { name: ADMIN, password: ADMIN_PW });
   await req('/api/settings', 'PUT', { language: lang === 'sv' ? 'sv-SE' : 'en-US' }).catch(e => log('språket:', e.message));
   await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Filmer' : 'Movies', type: 'movie', path: path.join(media, 'Filmer') });
+  if (fs.existsSync(path.join(media, 'Serier'))) await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Serier' : 'TV Shows', type: 'show', path: path.join(media, 'Serier') });
   if (fs.existsSync(path.join(media, 'Musik'))) await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Musik' : 'Music', type: 'music', path: path.join(media, 'Musik') });
+  if (fs.existsSync(path.join(media, 'Ljudbocker'))) await req('/api/libraries', 'POST', { name: lang === 'sv' ? 'Ljudböcker' : 'Audiobooks', type: 'audiobook', path: path.join(media, 'Ljudbocker') });
   for (let i = 0; i < 900; i++) {
     await sleep(1000);
     const s = await req('/api/scan');
@@ -253,9 +346,11 @@ async function main() {
   }
   if (films.length < 3) throw new Error(`bara ${films.length} filmer gick att hämta från ${BLENDER}`);
   const music = prepareMusic(cache, films);
+  let show = null;
+  if (SERIES) { try { show = prepareShow(cache, films); } catch (e) { log('ingen serie:', String(e.stderr || e.message).split('\n')[0]); } }
   const servers = {};
   for (const [lang, port] of [['sv', 8420], ['en', 8421]]) {
-    const media = buildMedia(lang, films, music);
+    const media = buildMedia(lang, films, music, show);
     servers[lang] = await startServer(lang, port, media);
   }
   fs.writeFileSync(path.join(WORK, 'demo.env'),

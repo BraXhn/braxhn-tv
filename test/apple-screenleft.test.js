@@ -104,7 +104,7 @@ test('texterna: samma ord som webben på svenska och engelska, och när de syns'
   for (const m of core.matchAll(/tr\(compact \? "([^"]+)" : "([^"]+)"\)/g)) for (const k of [m[1], m[2]]) assert.ok(strings.includes(`"${k}" = `), k);
   // iPhone/iPad: i spelarens överkant (kort text på en smal skärm). Apple TV: när filmen är pausad. Varningen syns
   // hela tiden de sista fem minuterna, och inte när spelaren stoppats eller visar ett fel
-  assert.match(player, /if let l = ctrl\.screenLeft, ctrl\.stopNotice == nil \{\s*leftPill\(ScreenLeftCore\.texts\(l, compact: sizeClass == \.compact, tr: L\)\.pill, low: l\.warn\)/);
+  assert.match(read('apps', 'apple', 'Shared', 'PlayerControls.swift'), /if let l = ctrl\.screenLeft, ctrl\.stopNotice == nil \{\s*leftPill\(ScreenLeftCore\.texts\(l, compact: sizeClass == \.compact, tr: L\)\.pill, low: l\.warn\)/);
   assert.match(player, /#if os\(tvOS\)[\s\S]{0,120}if let l = ctrl\.screenLeft, ctrl\.paused, ctrl\.error == nil, ctrl\.stopNotice == nil, ctrl\.nextIn == nil \{/);
   assert.match(player, /if let l = ctrl\.screenLeft, l\.warn, ctrl\.error == nil, ctrl\.stopNotice == nil \{\s*VStack \{\s*Text\(ScreenLeftCore\.texts\(l, compact: false, tr: L\)\.warn\)/);
   assert.match(player, /let paused = p\.timeControlStatus == \.paused/);

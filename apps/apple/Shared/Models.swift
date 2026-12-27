@@ -107,6 +107,26 @@ struct MediaItem: Decodable, Identifiable, Hashable {
     let inWatchlist: Bool?
     /// Förhandsbilder vid spolning finns (/api/items/:id/trickplay, TrickCore.swift; saknas hos äldre servrar)
     let trickplay: Bool?
+    // Titelsidan och korten (Design.swift, DetailView.swift). Alla valfria: äldre servrar saknar dem.
+    /// Genrer och åldersgräns (cert = landets märkning, t.ex. "15"; age = åldern som tal)
+    let genres: [String]?
+    let cert: String?
+    let age: Int?
+    /// Platshållarfärg ("#rrggbb") medan affischen, bakgrunden eller stillbilden laddas
+    let ph: String?
+    let phBackdrop: String?
+    let phThumb: String?
+    /// Bara i /api/items/:id: tagline, logotyp (/api/image/:id/logo) och originaltitel
+    let tagline: String?
+    let logo: Bool?
+    let originalTitle: String?
+    let studio: String?
+    /// Liknande titlar (film och serie, bara i /api/items/:id)
+    let similar: [MediaItem]?
+    /// Filens bild och ljud (film och avsnitt, bara i /api/items/:id)
+    let width: Int?
+    let vcodec: String?
+    let acodec: String?
 
     static func == (a: MediaItem, b: MediaItem) -> Bool { a.id == b.id && a.position == b.position && a.watched == b.watched }
     func hash(into h: inout Hasher) { h.combine(id) }
@@ -136,6 +156,8 @@ struct CastMember: Decodable, Hashable {
     let name: String
     let role: String?
     let character: String?
+    /// Personen har en bild (/api/people/:pid/image; saknas hos äldre servrar)
+    let image: Bool?
 }
 
 /// Rollistan som en textrad, t.ex. "Regi: X · Medverkande: A, B, C" (nil om den saknas)
@@ -210,6 +232,8 @@ struct HomeResponse: Decodable {
 struct LibraryItems: Decodable {
     let library: Library
     let items: [MediaItem]
+    /// Antalet titlar med filtret (när limit/offset eller filter används; Browse.swift LibraryView hämtar sidor)
+    let total: Int?
 }
 
 struct PlaybackSubtitle: Decodable, Hashable {
@@ -217,6 +241,19 @@ struct PlaybackSubtitle: Decodable, Hashable {
     let label: String
     let lang: String?
     let url: String
+    /// Tillägg (saknas hos äldre servrar): tvingad, var filen kommer ifrån (embedded/external/downloaded), automatiskt
+    /// hämtad från OpenSubtitles ({ exact, sync }: spelaren märker den "kanske inte synkad", PlayerCore.maybeUnsynced) och
+    /// key = "<källa>:<filnamn>" (id kan flyttas när en fil tillkommer)
+    let forced: Bool?
+    let source: String?
+    let fetched: SubFetched?
+    let key: String?
+}
+
+/// fetched i undertextlistan: exakt träff mot filen, och serverns synk (queued, running, done, unsure, error)
+struct SubFetched: Decodable, Hashable {
+    let exact: Bool?
+    let sync: String?
 }
 
 struct Playback: Decodable {
@@ -244,6 +281,12 @@ struct Playback: Decodable {
     /// utanför bufferten startar om strömmen vid målet (SeekCore.GopWatch). gopIdr: andra nyckelbilden (före den IDR)
     let gop: String?
     let gopIdr: Double?
+    /// Tillägg (saknas hos äldre servrar): profilens förvalda undertext (ett id i subtitles), språken som servern hämtar
+    /// undertext för just nu (spelaren frågar /subfetch tills den finns) och filen som spelas när titeln har flera
+    /// versioner (Sök undertext… gäller den filen)
+    let defaultSub: String?
+    let subsFetching: [String]?
+    let version: Int?
 }
 
 struct Chapter: Decodable, Hashable, Identifiable {

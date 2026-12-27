@@ -526,34 +526,58 @@ final class AudioDownloads: ObservableObject {
 // MARK: - Vyer (iPhone/iPad)
 
 #if os(iOS)
-/// Knappen på ljudbokens sida, i poddavsnittets meny och på albumsidan: Ladda ner, förloppet eller Ta bort nedladdningen
+/// Knappen på ljudbokens sida och albumsidan, som en rund ikon (bryts aldrig, oavsett textstorlek): Ladda ner, en
+/// ring med förloppet medan den laddas ner (tryck: avbryt) och en bock när den är nedladdad (tryck: ta bort, efter en fråga)
 struct AudioDownloadButton: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var dl = AudioDownloads.shared
     let kind: String
     let id: Int
     let episode: Episode?
+    @State private var confirmRemove = false
 
     var body: some View {
         let key = AudioKey.of(kind, id)
-        if let r = dl.records.first(where: { $0.key == key }) {
-            Button(role: .destructive) { dl.remove(r) } label: { Label("Ta bort nedladdning", systemImage: "trash") }.buttonStyle(.bordered)
-        } else if let p = dl.active[key] {
-            HStack {
-                ProgressView(value: p).frame(width: 140)
-                Text("Laddar ner…").font(.caption)
-                Button { dl.cancel(key) } label: { Image(systemName: "xmark.circle") }.buttonStyle(.plain)
-                    .accessibilityLabel(Text("Avbryt"))
+        Group {
+            if let r = dl.records.first(where: { $0.key == key }) {
+                Button { confirmRemove = true } label: {
+                    Image(systemName: "checkmark.circle.fill").font(.title2).foregroundStyle(accent)
+                }
+                .accessibilityLabel(Text("Nedladdad"))
+                .accessibilityHint(Text("Ta bort nedladdning"))
+                .confirmationDialog(Text(r.title), isPresented: $confirmRemove, titleVisibility: .visible) {
+                    Button(role: .destructive) { dl.remove(r) } label: { Label("Ta bort nedladdning", systemImage: "trash") }
+                }
+            } else if let p = dl.active[key] {
+                Button { dl.cancel(key) } label: {
+                    ZStack {
+                        Circle().stroke(Color.secondary.opacity(0.3), lineWidth: 3)
+                        Circle().trim(from: 0, to: max(0.02, p)).stroke(accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(.linear(duration: 0.3), value: p)
+                        Image(systemName: "stop.fill").font(.system(size: 9)).foregroundStyle(accent)
+                    }
+                    .frame(width: 24, height: 24)
+                }
+                .accessibilityLabel(Text("Laddar ner…"))
+                .accessibilityValue(Text("\(Int(p * 100)) %"))
+                .accessibilityHint(Text("Avbryt"))
+            } else {
+                Button {
+                    if kind == AudioKind.album { dl.downloadAlbum(id, model: model) }
+                    else if let e = episode { dl.downloadEpisode(e, model: model) } else { dl.downloadBook(id, model: model) }
+                } label: {
+                    if kind == AudioKind.album { Label("Ladda ner albumet", systemImage: "arrow.down.circle") }
+                    else { Label("Ladda ner", systemImage: "arrow.down.circle") }
+                }
+                .labelStyle(.iconOnly)
+                .font(.title2)
             }
-        } else {
-            Button {
-                if kind == AudioKind.album { dl.downloadAlbum(id, model: model) }
-                else if let e = episode { dl.downloadEpisode(e, model: model) } else { dl.downloadBook(id, model: model) }
-            } label: {
-                if kind == AudioKind.album { Label("Ladda ner albumet", systemImage: "arrow.down.circle") }
-                else { Label("Ladda ner", systemImage: "arrow.down.circle") }
-            }.buttonStyle(.bordered)
         }
+        .buttonStyle(.plain)
+        .foregroundStyle(accent)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
     }
 }
 
@@ -579,3 +603,11 @@ struct AudioDownloadRow: View {
     }
 }
 #endif
+
+extension AudioDownloads {
+    /// Böcker och avsnitt som laddas ner nu, med förloppet (Pågår i Nedladdat; albumen visas under Musik)
+    var activeSpoken: [AudioRecord] {
+        guard let sc = scope else { return [] }
+        return pending.values.filter { $0.scope == sc && !$0.record.isAlbum }.map(\.record).sorted { $0.title < $1.title }
+    }
+}
