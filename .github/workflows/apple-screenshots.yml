@@ -17,7 +17,7 @@ permissions:
   contents: read
 jobs:
   skarmbilder:
-    runs-on: ${{ inputs.avbild || 'macos-15' }}
+    runs-on: ${{ inputs.avbild || 'xcode-27' }} # TILLFÄLLIGT xcode-27 vid push
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,6 +90,11 @@ jobs:
           kor APP_APPLE_TV Skarmbilder-tvOS "Apple TV 4K (3rd generation) (at 1080p)" "Apple TV 4K (3rd generation)" "Apple TV"
           # Apple TV i App Store: 1920×1080 (simulatorn kan ge 3840×2160)
           for f in "$UT"/*/APP_APPLE_TV/*.png; do [ -f "$f" ] && sips -z 1080 1920 "$f" > /dev/null; done
+          # iPad liggande: simulatorns skärmbild är stående med innehållet vridet – vrid tillbaka (90° moturs)
+          for f in "$UT"/*/APP_IPAD_PRO_3GEN_129/*.png; do
+            [ -f "$f" ] || continue
+            [ "$(sips -g pixelHeight "$f" | awk '/pixelHeight/{print $2}')" -gt "$(sips -g pixelWidth "$f" | awk '/pixelWidth/{print $2}')" ] && sips -r 270 "$f" > /dev/null
+          done
           # Måtten som App Store Connect godtar per enhetstyp (stående eller liggande)
           while read -r f; do
             m=$(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixelWidth/{w=$2} /pixelHeight/{h=$2} END{print w"x"h}')
