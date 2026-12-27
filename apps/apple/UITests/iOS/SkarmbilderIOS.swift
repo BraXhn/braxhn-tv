@@ -20,7 +20,7 @@ final class SkarmbilderIOS: XCTestCase {
         XCTAssertTrue(film.wait(60), "Startsidan visade inga filmer")
         vila(4)
         stangFragor(app)
-        demo.shot("01-start", in: self)
+        bild(app, "01-start")
 
         // 2. Filmens sida
         tryck(film)
@@ -28,7 +28,7 @@ final class SkarmbilderIOS: XCTestCase {
         XCTAssertTrue(spela.wait(), "Filmens sida visade ingen Spela-knapp")
         vila(3)
         stangFragor(app)
-        demo.shot("02-film", in: self)
+        bild(app, "02-film")
 
         // 3. Spelaren: Fortsätt titta (Elephants Dream mitt i filmen); kontrollerna visas med ett tryck på bilden
         app.navigationBars.buttons.firstMatch.tap()
@@ -38,9 +38,10 @@ final class SkarmbilderIOS: XCTestCase {
             let knapp = app.buttons.starting([demo.t("Fortsätt från", "Resume from"), demo.t("Spela", "Play")])
             if knapp.wait() { tryck(knapp) } else { XCTFail("Ingen Fortsätt-knapp") }
             vila(8)
+            stangFragor(app)
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
             vila(1.5)
-            demo.shot("03-spelare", in: self)
+            bild(app, "03-spelare")
         } else {
             XCTFail("Fortsätt titta syns inte")
         }
@@ -56,7 +57,7 @@ final class SkarmbilderIOS: XCTestCase {
             tryck(bibliotek)
             XCTAssertTrue(app.buttons.starting(["Sintel"]).wait(), "Biblioteket visade inga filmer")
             vila(4)
-            demo.shot("04-bibliotek", in: self)
+            bild(app, "04-bibliotek")
         } else {
             XCTFail("Knappen för filmbiblioteket syns inte på startsidan")
         }
@@ -66,14 +67,20 @@ final class SkarmbilderIOS: XCTestCase {
         let album = app.buttons.starting(["Elephants Dream"])
         XCTAssertTrue(album.wait(30), "Musiken visade inga album")
         vila(4)
-        demo.shot("05-musik", in: self)
+        bild(app, "05-musik")
 
         // 6. Ett album som spelas (minispelaren syns nederst)
         tryck(album)
         let spelaAlbum = app.buttons.starting([demo.t("Spela", "Play")])
         if spelaAlbum.wait() { tryck(spelaAlbum) }
         vila(5)
-        demo.shot("06-album", in: self)
+        bild(app, "06-album")
+    }
+
+    /// Skärmbilden, efter att systemets frågor stängts (frågan om lösenordet kan komma långt efter inloggningen)
+    private func bild(_ app: XCUIApplication, _ namn: String) {
+        if stangFragor(app) { vila(1.5) }
+        demo.shot(namn, in: self)
     }
 
     /// Tryck på elementet; ligger det delvis utanför skärmen trycks mitten av det som syns
@@ -90,15 +97,16 @@ final class SkarmbilderIOS: XCTestCase {
     }
 
     /// Systemets fråga om att spara lösenordet (lösenordshanteringen) stängs med Inte nu
-    private func stangFragor(_ app: XCUIApplication, sekunder: Int = 0) {
+    @discardableResult private func stangFragor(_ app: XCUIApplication, sekunder: Int = 0) -> Bool {
         let sb = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for i in 0...sekunder {
             for q in [app.buttons, sb.buttons] {
                 let inteNu = q.starting(["Not Now", "Inte nu"])
-                if inteNu.exists { inteNu.tap(); vila(1); return }
+                if inteNu.exists { inteNu.tap(); vila(1); return true }
             }
             if i < sekunder { vila(1) }
         }
+        return false
     }
 
     /// Skriver i ett fält: tryck tills fältet har tangentbordets fokus (första trycket kan komma för tidigt)
