@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.2 – 2026-12-28
 - **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad
   undertext som inte är synkad synkar appen den mot ljudet (om Synka automatiskt är på under Mitt konto →
   Uppspelning) och visar förloppet i en liten rad. Under Ljud och undertexter står hur undertexten flyttats, med
