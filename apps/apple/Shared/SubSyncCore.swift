@@ -53,11 +53,12 @@ enum SubSyncCore {
             self.fps = fps
         }
 
+        /// Inget objekt = inget resultat (job.result avkodas med try?); fälten tolerant
         init(from decoder: Decoder) throws {
-            let c = try? decoder.container(keyedBy: Keys.self)
-            offset = (try? c?.decodeIfPresent(Double.self, forKey: .offset)) ?? 0
-            ratio = (try? c?.decodeIfPresent(Double.self, forKey: .ratio)) ?? 1
-            fps = (try? c?.decodeIfPresent(Fps.self, forKey: .fps)) ?? nil
+            let c = try decoder.container(keyedBy: Keys.self)
+            offset = (try? c.decodeIfPresent(Double.self, forKey: .offset)) ?? 0
+            ratio = (try? c.decodeIfPresent(Double.self, forKey: .ratio)) ?? 1
+            fps = (try? c.decodeIfPresent(Fps.self, forKey: .fps)) ?? nil
         }
 
         private enum Keys: String, CodingKey { case offset, ratio, fps }
