@@ -774,8 +774,38 @@ struct TracksPanel: View {
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)
+                if ctrl.canSync { sync }
             }
         }
+    }
+
+    /// Synka mot ljudet (undertextfiler, SubSyncCore): resultatet eller förloppet, Synka automatiskt, Ångra och Spara.
+    /// Barnprofiler ser bara raden (servern låter dem inte ändra synken).
+    private var sync: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let line = ctrl.syncLine {
+                Text(verbatim: line).font(.caption).foregroundStyle(.white.opacity(0.7))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+            if ctrl.syncEditable {
+                HStack(spacing: 10) {
+                    Button(L("Synka automatiskt")) { ctrl.syncNow() }
+                    if ctrl.syncUndo != nil { Button(L("Ångra")) { ctrl.syncRevert() } }
+                }
+                if let save = ctrl.syncSaveTitle {
+                    Button(save) { ctrl.syncSave() }
+                    Text("Sparar justeringen för den här undertexten – gäller alla som tittar.")
+                        .font(.caption).foregroundStyle(.white.opacity(0.6))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.subheadline)
+        .buttonStyle(.bordered)
+        .tint(.white)
+        .disabled(ctrl.syncBusy)
+        .padding(.top, 10)
     }
 
     private var offsetText: String {

@@ -618,3 +618,23 @@
 "Flytta ned %@" = "Move %@ down";
 "Servern kan inte spara hur startsidan ser ut. Uppdatera BraXhn TV på servern och försök igen." = "The server can't save how the home page looks. Update BraXhn TV on the server and try again.";
 "Ändringen kunde inte sparas. Kontrollera anslutningen och försök igen." = "The change could not be saved. Check the connection and try again.";
+/* Synka undertext mot ljudet (SubSyncCore.swift, Player.swift, PlayerControls.swift) */
+"Synka automatiskt" = "Sync automatically";
+"Synka undertext" = "Sync subtitle";
+"Spara %@" = "Save %@";
+"Sparar justeringen för den här undertexten – gäller alla som tittar." = "Saves the adjustment for this subtitle – applies to everyone who watches.";
+"Synkar mot ljudet …" = "Syncing to the audio …";
+"Väntar på tur …" = "Waiting for its turn …";
+"Synkar mot ljudet … %d %%" = "Syncing to the audio … %d %%";
+"Klar – %@" = "Done – %@";
+"Undertexten synkad – %@" = "Subtitle synced – %@";
+"Hittade ingen säker förskjutning – justera med − och +" = "No reliable offset found – adjust with − and +";
+"Synkningen misslyckades. Försök igen, eller justera med − och +." = "Syncing failed. Try again, or adjust with − and +.";
+"Synkningen gick inte att starta. Försök igen om en stund." = "Syncing could not be started. Try again in a moment.";
+"Barnprofiler kan inte ändra undertextsynken. Be en vuxen att synka den." = "Kids profiles can't change the subtitle sync. Ask an adult to sync it.";
+"Sparad – %@" = "Saved – %@";
+"Återställd" = "Reset";
+"Synkad: %@" = "Synced: %@";
+"flyttad %@" = "moved %@";
+"takt %@ → %@ bilder/s" = "rate %@ → %@ frames/s";
+"takt × %@" = "rate × %@";

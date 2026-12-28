@@ -118,6 +118,7 @@ targets:
       - path: Shared/HomeLayoutCore.swift
       - path: Shared/SupportNotifyCore.swift
       - path: Shared/PushCore.swift
+      - path: Shared/SubSyncCore.swift
       - path: Tests
     settings:
       base:

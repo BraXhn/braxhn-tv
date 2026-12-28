@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad
+  undertext som inte är synkad synkar appen den mot ljudet (om Synka automatiskt är på under Mitt konto →
+  Uppspelning) och visar förloppet i en liten rad. Under Ljud och undertexter står hur undertexten flyttats, med
+  knapparna Synka automatiskt och Ångra, och på iPhone och iPad Spara för tidsjusteringen, som då gäller alla som
+  tittar. Barnprofiler kan inte ändra synken.
 - TestFlight-bygget slår nu på push-notiser för appen av sig självt (i 1.7.1 stoppades det av ett fel i anropet till Apple).
 
 ## 1.7.1 – 2026-12-27

@@ -514,7 +514,7 @@ const CASES = {
   'GET /api/screentime': async () => [{}, { token: await screenKid() }],
   // Skärmtid utan nät (Android lämnar in den i efterhand): huvudkontot (screenTime null) och barnprofilen med regler
   'POST /api/screentime/offline': async () => [{}, { token: await screenKid() }],
-  // Android: betyg, temamusik, extramaterial, repliksökning och undertextsynk
+  // Android: betyg, temamusik, extramaterial och repliksökning; undertextsynken även iOS/tvOS
   'PUT /api/items/:id/rating': () => [{ p: { id: S.film } }],
   'GET /api/items/:id/theme': () => [{ p: { id: S.show } }],
   // Förhandsbilderna: beskrivningen och arket (med bildtoken i adressen, som apparna hämtar bilder)
@@ -529,6 +529,8 @@ const CASES = {
   'GET /api/search/lines': () => [{}],
   'POST /api/items/:id/subs/:sid/sync': (app) => syncCases(app),
   'GET /api/items/:id/subs/:sid/sync': (app) => syncCases(app),
+  // iOS/tvOS: Spara och Ångra (en nollställd justering, så att filen inte flyttas för andra prov)
+  'PUT /api/items/:id/subs/:sid/sync': (app) => syncCases(app),
   // Android: IPTV-guiden, favoriter, snabbt kanalbyte, filmer och serier
   'GET /api/iptv/channels': () => [{}],
   'GET /api/iptv/epg': () => [{}],

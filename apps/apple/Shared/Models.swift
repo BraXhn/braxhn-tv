@@ -248,6 +248,11 @@ struct PlaybackSubtitle: Decodable, Hashable {
     let source: String?
     let fetched: SubFetched?
     let key: String?
+    /// Tillägg (saknas hos äldre servrar): undertextfilen kan synkas mot ljudet, och synken som servern redan lägger på i
+    /// url ({ offset, ratio }, saknas = ingen). sync ändras i spelaren efter Synka automatiskt, Spara och Ångra
+    /// (SubSyncCore.swift); Adjust avkodas tolerant, så fel form ger ingen synk i stället för ett fel.
+    let syncable: Bool?
+    var sync: SubSyncCore.Adjust?
 }
 
 /// fetched i undertextlistan: exakt träff mot filen, och serverns synk (queued, running, done, unsure, error)
@@ -287,6 +292,9 @@ struct Playback: Decodable {
     let defaultSub: String?
     let subsFetching: [String]?
     let version: Int?
+    /// Profilens val att synka nedladdade undertexter mot ljudet av sig själv (Mitt konto → Uppspelning; saknas hos
+    /// äldre servrar = av; SubSyncCore.wantsAuto)
+    let subAutoSync: Bool?
 }
 
 struct Chapter: Decodable, Hashable, Identifiable {

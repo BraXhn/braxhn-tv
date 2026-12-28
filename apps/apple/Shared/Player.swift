@@ -174,6 +174,21 @@ final class PlayerController: ObservableObject {
     private var scrubWant: Double?
     private var subFetchTask: Task<Void, Never>?
     private var subNoteTask: Task<Void, Never>?
+    // Synka undertext mot ljudet (SubSyncCore, som webben): raden i panelen Ljud och undertexter för vald undertextfil.
+    /// Panelens text (förloppet, resultatet eller felet); tom = spårets sparade synk visas (syncLine)
+    @Published private(set) var syncText = ""
+    /// Servern synkar (eller sparar) just nu: knapparna är inte tryckbara
+    @Published private(set) var syncBusy = false
+    /// Justeringen som Ångra lägger tillbaka efter en synk eller Spara; nil = ingen Ångra
+    @Published private(set) var syncUndo: SubSyncCore.Adjust?
+    /// Spåret som raden gäller ("<fil>:<key>"), anropet som pågår, förloppet som visas på bilden, spåren som redan
+    /// synkats av sig själva i den här spelaren och undertextens version efter en ny synk (sv= i adressen: servern
+    /// låter spåret cachas i tio minuter, och synken läggs på av servern)
+    private var syncFor: String?
+    private var syncTask: Task<Void, Never>?
+    private var syncNote: String?
+    private var syncTried: Set<String> = []
+    private var subVersion: [String: Int] = [:]
     private var appObservers: [NSObjectProtocol] = []
     #if os(iOS)
     // Bild-i-bild (AVPictureInPictureController på spelarens AVPlayerLayer), Nu spelas och låsskärmen
@@ -505,6 +520,8 @@ final class PlayerController: ObservableObject {
         if play { player.play() } else { preparing = false; slowStart = false }
         installObservers()
         if let s = subtitle { await loadCues(for: s, gen: gen) }
+        // Undertextfil som kan synkas: följ en synk som pågår, eller synka av sig själv (SubSyncCore.wantsAuto)
+        syncCheck(gen: gen)
     }
 
     // MARK: - bio-läge (trailers före filmen)
@@ -654,6 +671,7 @@ final class PlayerController: ObservableObject {
         subFetchTask?.cancel()
         subFetchTask = nil
         subNote = nil
+        syncClear()
     }
 
     private func metadata(_ it: MediaItem) -> [AVMetadataItem] {
@@ -707,6 +725,7 @@ final class PlayerController: ObservableObject {
         cues = []
         subtitleText = ""
         if let s { let gen = generation; Task { await loadCues(for: s, gen: gen) } }
+        syncCheck(gen: generation)
     }
 
     func seek(to chapter: Chapter) {
@@ -730,9 +749,11 @@ final class PlayerController: ObservableObject {
         guard s.bitmap != true else { return }
         var data: Data?
         if let ps = textSubs.first(where: { $0.id == s.id }) {
-            // Adressen från /playback har strömmens token; de från /subfetch har den inte och hämtas med inloggningen
-            if ps.url.contains("t="), let url = model.absolute(ps.url) { data = try? await URLSession.shared.data(from: url).0 }
-            else { data = try? await model.data(ps.url) }
+            // Adressen från /playback har strömmens token; de från /subfetch har den inte och hämtas med inloggningen.
+            // sv= efter en ny synk (SubSyncCore.versioned): servern lägger på synken, och en cachad kopia saknar den.
+            let path = SubSyncCore.versioned(ps.url, subVersion[ps.key ?? ps.id] ?? 0)
+            if ps.url.contains("t="), let url = model.absolute(path) { data = try? await URLSession.shared.data(from: url).0 }
+            else { data = try? await model.data(path) }
         } else if isLocal, let id = currentId {
             data = try? await model.data("/api/stream/\(id)/subs/\(s.id).vtt")
         }
@@ -896,6 +917,8 @@ final class PlayerController: ObservableObject {
         subFetchTask = nil
         subNoteTask?.cancel()
         subNoteTask = nil
+        syncTask?.cancel()
+        syncTask = nil
         for o in appObservers { NotificationCenter.default.removeObserver(o) }
         appObservers = []
         closeExtras()
@@ -963,6 +986,23 @@ struct PlayerVC: UIViewControllerRepresentable {
             menus.append(UIMenu(title: L("Undertexter"), image: UIImage(systemName: "captions.bubble"), options: .singleSelection, children: [none] + ctrl.subtitleTracks.map { s in
                 UIAction(title: s.label, state: s.id == ctrl.selectedSubtitle ? .on : .off) { _ in ctrl.selectSubtitle(s.id) }
             }))
+        }
+        // Synka undertexten mot ljudet (SubSyncCore): raden med resultatet eller förloppet, Synka automatiskt och Ångra.
+        // Barnprofiler ser bara raden. (Apple TV har ingen egen tidsjustering, så Spara finns bara på iPhone och iPad.)
+        if ctrl.canSync {
+            let busy: UIMenuElement.Attributes = ctrl.syncBusy ? .disabled : []
+            var items: [UIMenuElement] = []
+            if ctrl.syncEditable {
+                items.append(UIAction(title: L("Synka automatiskt"), subtitle: ctrl.syncLine, image: UIImage(systemName: "waveform"), attributes: busy) { _ in ctrl.syncNow() })
+                if ctrl.syncUndo != nil {
+                    items.append(UIAction(title: L("Ångra"), image: UIImage(systemName: "arrow.uturn.backward"), attributes: busy) { _ in ctrl.syncRevert() })
+                }
+            } else if let line = ctrl.syncLine {
+                items.append(UIAction(title: line, attributes: .disabled) { _ in })
+            }
+            if !items.isEmpty {
+                menus.append(UIMenu(title: L("Synka undertext"), image: UIImage(systemName: "waveform"), children: items))
+            }
         }
         if ctrl.canComfort {
             menus.append(UIMenu(title: L("Ljudläge"), image: UIImage(systemName: "moon"), children: [
@@ -2490,6 +2530,7 @@ extension PlayerController {
                     guard self.isLive(gen) else { return }
                     let s = self.textSubs.first { ($0.key ?? $0.id) == k }
                     if s == nil || !PlayerCore.syncing(exact: s?.fetched?.exact, sync: s?.fetched?.sync) {
+                        if let s { self.subVersion[s.key ?? s.id] = Self.newVersion() }
                         if let s, s.id == self.selectedSubtitle, let t = self.subtitle { await self.loadCues(for: t, gen: gen) }
                         self.subFetchTask = nil
                         return
@@ -2529,6 +2570,202 @@ extension PlayerController {
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             guard !Task.isCancelled, let self, self.subNote == text else { return }
             self.subNote = nil
+        }
+    }
+
+    // MARK: Synka undertext mot ljudet (SubSyncCore, som webben)
+
+    /// Vald textundertext med adress (nil = ingen, en bildundertext eller en nedladdad titel)
+    private var selectedText: PlaybackSubtitle? { textSubs.first { $0.id == selectedSubtitle } }
+    private var decimal: String { appLocale.decimalSeparator ?? "," }
+    /// Ny version av en undertext (millisekunder): unik även mot en kopia som cachats i en tidigare uppspelning
+    fileprivate static func newVersion() -> Int { Int(Date().timeIntervalSince1970 * 1000) }
+
+    /// Panelen visar synkraden: vald undertext är en fil som kan synkas och titeln spelas från servern
+    var canSync: Bool { selectedText?.syncable == true && subSearchId != nil }
+    /// Knapparna Synka automatiskt, Ångra och Spara: inte för barnprofiler (servern svarar 403)
+    var syncEditable: Bool { model.user?.kid != true }
+    /// Raden i panelen: förloppet, resultatet eller felet, annars spårets sparade synk ("Synkad: flyttad +1,8 s")
+    var syncLine: String? { syncText.isEmpty ? SubSyncCore.syncedText(selectedText?.sync, sep: decimal, tr: L) : syncText }
+    /// Knappen "Spara +1,5 s": spelarens egen tidsjustering för alla som tittar (nil = ingen justering att spara)
+    var syncSaveTitle: String? {
+        SubSyncCore.canSave(extra: subtitleOffset) ? String(format: L("Spara %@"), SubSyncCore.sec(subtitleOffset, sep: decimal)) : nil
+    }
+
+    private func syncPath(_ s: PlaybackSubtitle) -> String? {
+        guard let id = subSearchId, let sid = s.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return nil }
+        return "/api/items/\(id)/subs/\(sid)/sync"
+    }
+
+    /// Raden börjar om (annat spår, ny uppspelning eller stängd spelare)
+    private func syncClear() {
+        syncTask?.cancel()
+        syncTask = nil
+        syncFor = nil
+        syncBusy = false
+        syncText = ""
+        syncUndo = nil
+        if let n = syncNote, subNote == n { subNote = nil }
+        syncNote = nil
+    }
+
+    /// Förloppet i panelen och som en diskret rad på bilden
+    private func syncProgress(_ text: String) {
+        syncText = text
+        subNoteTask?.cancel()
+        subNoteTask = nil
+        subNote = text
+        syncNote = text
+    }
+
+    /// Beskedet på bilden när synken är klar (ersätter förloppet)
+    private func syncDone(_ note: String?) {
+        let wasShown = syncNote != nil && subNote == syncNote
+        syncNote = nil
+        if let note { showSubNote(note) } else if wasShown { subNote = nil }
+    }
+
+    /// Ett spår har slagits på (eller spelaren startade med det): visa synkraden, följ en synk som redan pågår (startad
+    /// vid nedladdningen eller av den automatiska hämtningen) och synka av sig själv enligt SubSyncCore.wantsAuto –
+    /// högst en gång per spår och uppspelning
+    private func syncCheck(gen: Int) {
+        guard isLive(gen), let s = selectedText, s.syncable == true, let path = syncPath(s), let id = subSearchId else { syncClear(); return }
+        let key = "\(id):\(s.key ?? s.id)"
+        guard key != syncFor else { return }
+        syncClear()
+        syncFor = key
+        let auto = SubSyncCore.wantsAuto(source: s.source, syncable: s.syncable, synced: s.sync != nil, autoOn: pb?.subAutoSync,
+                                         kid: model.user?.kid == true, tried: syncTried.contains(key))
+        syncTask = Task { [weak self] in
+            guard let self else { return }
+            let st: SubSyncCore.Status? = try? await self.model.get(path)
+            guard self.isLive(gen), self.syncFor == key else { return }
+            switch SubSyncCore.next(st, wantAuto: auto) {
+            case .follow: if let st { self.syncFollow(st, path: path, key: key, gen: gen) }
+            case .start:
+                self.syncTried.insert(key)
+                self.syncStart(force: false)
+            case .nothing: break
+            }
+        }
+    }
+
+    /// Synka automatiskt (knappen): räknar om även när spåret redan är synkat
+    func syncNow() {
+        noteActivity()
+        syncStart(force: selectedText?.sync != nil)
+    }
+
+    /// Servern startar synken mot det valda ljudspåret; förloppet följs sedan med GET
+    private func syncStart(force: Bool) {
+        guard let s = selectedText, let path = syncPath(s), let key = syncFor, !syncBusy else { return }
+        let gen = generation
+        syncBusy = true
+        syncProgress(L("Synkar mot ljudet …"))
+        let body: [String: Any] = ["audio": (selectedAudio ?? audio).map { $0 as Any } ?? NSNull(), "force": force]
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            do {
+                guard let data = try await self?.model.post(path, body) else { return }
+                guard let self, self.isLive(gen), self.syncFor == key else { return }
+                let st = (try? JSONDecoder().decode(SubSyncCore.Status.self, from: data)) ?? SubSyncCore.Status()
+                self.syncFollow(st, path: path, key: key, gen: gen)
+            } catch {
+                guard let self, self.isLive(gen), self.syncFor == key, !isCancellation(error) else { return }
+                self.syncFail(error)
+            }
+        }
+    }
+
+    /// Följer jobbet tills det är klart: förloppet varje sekund, sedan resultatet och spåret hämtas igen
+    private func syncFollow(_ st: SubSyncCore.Status, path: String, key: String, gen: Int) {
+        guard isLive(gen), syncFor == key else { return }
+        if let j = st.job, j.active {
+            syncBusy = true
+            syncProgress(SubSyncCore.progressText(j, tr: L))
+            syncTask = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: UInt64(SubSyncCore.pollEvery * 1_000_000_000))
+                guard !Task.isCancelled, let self, self.isLive(gen), self.syncFor == key else { return }
+                do {
+                    let next: SubSyncCore.Status = try await self.model.get(path)
+                    self.syncFollow(next, path: path, key: key, gen: gen)
+                } catch {
+                    // Servern svarade inte just nu: fråga igen om en stund
+                    guard !isCancellation(error) else { return }
+                    try? await Task.sleep(nanoseconds: UInt64(SubSyncCore.pollRetry * 1_000_000_000))
+                    guard !Task.isCancelled, self.isLive(gen), self.syncFor == key else { return }
+                    self.syncFollow(st, path: path, key: key, gen: gen)
+                }
+            }
+            return
+        }
+        syncBusy = false
+        let o = SubSyncCore.outcome(st.job)
+        syncText = SubSyncCore.outcomeText(o, sep: decimal, tr: L) ?? ""
+        if case .done(let r, let undo) = o {
+            syncUndo = undo
+            syncApply(st)
+            syncDone(String(format: L("Undertexten synkad – %@"), SubSyncCore.describe(r, sep: decimal, tr: L)))
+        } else {
+            syncDone(o == .nothing ? nil : syncText)
+        }
+    }
+
+    /// Ny sparad synk: spelarens egen tidsjustering nollas och spåret hämtas igen (servern lägger på synken)
+    private func syncApply(_ st: SubSyncCore.Status) {
+        guard let i = textSubs.firstIndex(where: { $0.id == selectedSubtitle }) else { return }
+        textSubs[i].sync = st.sync
+        subVersion[textSubs[i].key ?? textSubs[i].id] = Self.newVersion()
+        subtitleOffset = 0
+        if let t = subtitle { let gen = generation; Task { [weak self] in await self?.loadCues(for: t, gen: gen) } }
+    }
+
+    private func syncFail(_ error: Error) {
+        syncBusy = false
+        let e = error as? APIError
+        syncText = SubSyncCore.failText(status: e?.status ?? 0, message: e?.message ?? friendly(error), tr: L)
+        syncDone(syncText)
+    }
+
+    /// Spara: spårets synk plus spelarens tidsjustering sparas för alla som tittar
+    func syncSave() {
+        noteActivity()
+        guard let s = selectedText, SubSyncCore.canSave(extra: subtitleOffset) else { return }
+        let was = s.sync ?? .zero
+        let body = SubSyncCore.saveBody(saved: s.sync, extra: subtitleOffset)
+        syncPut(body) { [weak self] in
+            guard let self else { return }
+            self.syncUndo = was
+            self.syncText = String(format: L("Sparad – %@"), SubSyncCore.describe(body, sep: self.decimal, tr: L))
+        }
+    }
+
+    /// Ångra: justeringen före synken eller Spara läggs tillbaka
+    func syncRevert() {
+        noteActivity()
+        guard let prev = syncUndo else { return }
+        syncPut(prev) { [weak self] in
+            self?.syncUndo = nil
+            self?.syncText = L("Återställd")
+        }
+    }
+
+    private func syncPut(_ a: SubSyncCore.Adjust, done: @escaping @MainActor () -> Void) {
+        guard let s = selectedText, let path = syncPath(s), let key = syncFor, !syncBusy else { return }
+        let gen = generation
+        syncBusy = true
+        syncTask?.cancel()
+        syncTask = Task { [weak self] in
+            do {
+                guard let data = try await self?.model.put(path, ["offset": a.offset, "ratio": a.ratio]) else { return }
+                guard let self, self.isLive(gen), self.syncFor == key else { return }
+                self.syncBusy = false
+                self.syncApply((try? JSONDecoder().decode(SubSyncCore.Status.self, from: data)) ?? SubSyncCore.Status(adjust: a))
+                done()
+            } catch {
+                guard let self, self.isLive(gen), self.syncFor == key, !isCancellation(error) else { return }
+                self.syncFail(error)
+            }
         }
     }
 

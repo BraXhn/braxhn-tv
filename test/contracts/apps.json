@@ -96,7 +96,8 @@
     "PlaybackSubtitle.ios": { "källa": "apps/apple/Shared/Models.swift:213",
       "required": { "id": "string", "label": "string", "url": "string:path" },
       "optional": { "lang": "string", "syncable": "boolean", "source": "string", "forced": "boolean", "key": "string",
-        "fetched": { "optional": { "exact": "boolean", "sync": "string" } } } },
+        "fetched": { "optional": { "exact": "boolean", "sync": "string" } },
+        "sync": { "optional": { "offset": "number", "ratio": "number" } } } },
     "NextEpisode.ios": { "källa": "apps/apple/Shared/NextCore.swift:43 (varje fält med try?: fel typ ger nil; NextCore.number och imagePath)",
       "optional": { "id": "integer", "title": "string", "season": "integer", "episode": "integer", "image": "string:path" } },
     "Playback.ios": { "källa": "apps/apple/Shared/Models.swift:220 (autoNext: NextCore.swift, stillWatching och stillWatchingMinutes: NextCore.stillWatchingDue; autoSkip: SkipCore.swift; gop: SeekCore.gopWatch)",
@@ -105,7 +106,8 @@
         "remote": "boolean", "tonemap": "boolean", "chapters": ["@Chapter.ios"], "audio": ["@AudioStream.ios"], "audioSelected": "string",
         "preroll": [{ "required": { "url": "string:path" }, "optional": { "kind": "string", "itemId": "integer", "title": "string", "mime": "string", "duration": "number" } }],
         "autoNext": { "optional": { "enabled": "boolean", "countdown": "number", "stillWatching": "number", "stillWatchingMinutes": "number" } }, "autoSkip": "@AutoSkip.ios",
-        "gop": "string", "gopIdr": "number", "defaultSub": "string", "subsFetching": ["string"], "version": "integer" } },
+        "gop": "string", "gopIdr": "number", "defaultSub": "string", "subsFetching": ["string"], "version": "integer",
+        "subAutoSync": "boolean" } },
     "AutoSkip.ios": { "källa": "apps/apple/Shared/SkipCore.swift:17 (fel typ räknas som av; knappen och nedräkningen: SkipCore.plan, Player.swift tick/startSkipCountdown)",
       "optional": { "intro": "boolean", "recap": "boolean", "credits": "boolean" } },
     "Chapter.ios": { "källa": "apps/apple/Shared/Models.swift:247",
@@ -457,6 +459,13 @@
       "required": { "state": "string" },
       "optional": { "progress": "number", "error": "string",
         "result": { "optional": { "offset": "number", "ratio": "number", "confident": "boolean" } } } },
+    "SubSyncJob.ios": { "källa": "apps/apple/Shared/SubSyncCore.swift:67 (allt avkodas tolerant: fel typ ger standardvärdet; förloppet SubSyncCore.progressText, utfallet SubSyncCore.outcome)",
+      "optional": { "state": "string", "progress": "number", "error": "string",
+        "result": { "optional": { "offset": "number", "ratio": "number", "fps": { "required": { "from": "number", "to": "number" } } } },
+        "previous": { "optional": { "offset": "number", "ratio": "number" } } } },
+    "SubSyncStatus.ios": { "källa": "apps/apple/Shared/SubSyncCore.swift:98 (allt avkodas tolerant: fel typ ger standardvärdet; auto = servern har ett resultat, SubSyncCore.next)",
+      "optional": { "syncable": "boolean", "offset": "number", "ratio": "number",
+        "auto": { "optional": { "offset": "number", "ratio": "number" } }, "job": "@SubSyncJob.ios" } },
     "SubSyncStatus.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:76",
       "optional": { "syncable": "boolean", "job": "@SubSyncJob.android" } },
     "SubLine.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:78",
@@ -987,9 +996,13 @@
     "GET /api/search/lines": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:243", "query": { "q": "$replik", "limit": "40" }, "svar": "@LinesResult.android" } },
     "POST /api/items/:id/subs/:sid/sync": {
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2669 (syncStart: av sig själv när en nedladdad undertext utan synk slås på och subAutoSync är på, eller Synka automatiskt i panelen; barnprofiler får 403)", "body": { "audio": 1, "force": false }, "svar": "@SubSyncStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:110 (Synka automatiskt i undertextmenyn, PlayerScreen.kt)", "body": { "audio": 1 }, "svar": "@SubSyncStatus.android" } },
     "GET /api/items/:id/subs/:sid/sync": {
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2641 (syncCheck när en undertextfil slås på: följ en synk som pågår; syncFollow :2690 frågar om förloppet varje sekund)", "svar": "@SubSyncStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:115 (väntar tills jobbet är klart)", "svar": "@SubSyncStatus.android" } },
+    "PUT /api/items/:id/subs/:sid/sync": {
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2760 (syncPut: Spara justeringen och Ångra i panelen Ljud och undertexter; barnprofiler får 403)", "body": { "offset": 0, "ratio": 1 }, "svar": "@SubSyncStatus.ios" } },
     "GET /api/iptv/channels": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Guide.kt:100", "svar": "@IptvChannels.android" } },
     "GET /api/iptv/epg": {
