@@ -228,6 +228,8 @@ struct LibraryView: View {
     @State private var loadingMore = false
     @State private var error: String?
     @State private var generation = 0
+    /// Hämtat en gång: när man backar från en titel ligger listan kvar (och platsen i den) i stället för att hämtas om
+    @State private var loadedOnce = false
     /// Filmer i samma samling som ett kort (ett val per bibliotek, på från början som i webben)
     @AppStorage private var collectionsOn: Bool
     /// Kortet som har fokus: Apple TV flyttar dit när man väljer en bokstav
@@ -291,7 +293,11 @@ struct LibraryView: View {
             }
         }
         #endif
-        .task { await reload() }
+        // Första gången: hämta. Tillbaka från en titel: uppdatera det som redan visas på samma plats (sedd, förlopp),
+        // utan att listan byts ut – annars hamnade man överst tills man rörde fjärrkontrollen.
+        .task {
+            if loadedOnce { await refreshInPlace() } else { loadedOnce = true; await reload() }
+        }
         .task { facets = try? await model.get("/api/libraries/\(library.id)/facets") }
         .refreshable { await reload() }
     }
@@ -480,6 +486,17 @@ struct LibraryView: View {
             if gen == generation && !isCancellation(error) { self.error = error.localizedDescription }
         }
         if gen == generation { loading = false }
+    }
+
+    /// Samma titlar som redan visas, hämtade på nytt: byts bara ut när ordningen är densamma, så att platsen står kvar
+    @MainActor func refreshInPlace() async {
+        guard !entries.isEmpty, !loading else { return }
+        let gen = generation
+        guard let r: LibraryItems = try? await model.get("/api/libraries/\(library.id)/items",
+                                                         BrowseCore.libraryQuery(filter, limit: entries.count, offset: 0, collections: collections)),
+              gen == generation, r.items.map(\.id) == entries.map(\.id) else { return }
+        entries = r.items
+        total = r.total
     }
 
     @MainActor func loadMore() async {
@@ -786,7 +803,7 @@ struct SearchView: View {
             VStack(alignment: .leading, spacing: DS.shelfGap) {
                 #if os(tvOS)
                 // Önska ligger i Sök på Apple TV (och kvar under Inställningar): knappen överst till sidan Önskningar
-                if canRequest { RequestsShortcut() }
+                if canRequest { RequestsShortcut(query: query.trimmingCharacters(in: .whitespaces)) }
                 #endif
                 if query.trimmingCharacters(in: .whitespaces).count < 2 {
                     recentList

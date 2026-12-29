@@ -1,6 +1,10 @@
 # Ändringar
 
 ## Ej utgiven
+- **Platsen står kvar i biblioteket** (Apple TV, iPhone och iPad): backar man från en film eller serie hamnar man där
+  man var, i stället för överst tills man rörde fjärrkontrollen.
+- **Önska poddar och musik på sidan Önskningar** (Apple TV, iPhone och iPad): välj Poddar eller Musik bredvid Filmer
+  och Serier och sök. Det du skrev i Sök följer med när du går från Sök till Önskningar, så att förslagen syns direkt.
 
 ## 1.7.7 – 2026-12-29
 - **Rätt tid kvar på titelsidan.** För vissa äldre filer var längden i biblioteket fel (Shrek 2 stod som 46 min fast

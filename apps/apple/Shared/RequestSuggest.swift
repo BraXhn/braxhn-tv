@@ -24,10 +24,11 @@ extension AppModel {
     }
 }
 
-/// Knappen överst i Sök på Apple TV: hela sidan Önskningar
+/// Knappen överst i Sök på Apple TV: hela sidan Önskningar, med det som skrivits i sökrutan
 struct RequestsShortcut: View {
+    var query: String = ""
     var body: some View {
-        NavigationLink { RequestsView().feedbackPage("Önskningar") } label: {
+        NavigationLink { RequestsView(initialQuery: query).feedbackPage("Önskningar") } label: {
             Label("Önska film, serie, podd eller musik", systemImage: "hand.raised")
         }
         .dsSecondaryButton()
@@ -40,6 +41,10 @@ struct RequestsShortcut: View {
 struct RequestSuggestions: View {
     @EnvironmentObject var model: AppModel
     let query: String
+    /// Bara en sorts förslag (Poddar eller Musik på sidan Önskningar); nil = alla
+    var only: RequestSuggestCore.Section? = nil
+    /// Raden "Saknas det du letar efter?" längst ner (i Sök, inte på sidan Önskningar)
+    var showPrompt = true
 
     @State private var reply: RequestSuggestCore.Reply?
     @State private var loading = false
@@ -61,7 +66,12 @@ struct RequestSuggestions: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DS.shelfGap) {
             if let r = reply {
-                ForEach(RequestSuggestCore.sections(r), id: \.self) { s in section(s, r) }
+                let list = RequestSuggestCore.sections(r).filter { only == nil || $0 == only }
+                ForEach(list, id: \.self) { s in section(s, r) }
+                if list.isEmpty && only != nil {
+                    EmptyState(symbol: "magnifyingglass", title: L("Inga träffar"), message: L("Prova en annan stavning eller ett annat namn."))
+                        .tvFocusable()
+                }
             } else if loading {
                 HStack(spacing: DS.Space.s) {
                     ProgressView()
@@ -69,7 +79,7 @@ struct RequestSuggestions: View {
                 }
                 .dsPageMargin()
             }
-            RequestsPrompt(query: query)
+            if showPrompt { RequestsPrompt(query: query) }
         }
         .task(id: query) { await load() }
         .task { autoApprove = (try? await model.requestsOverview())?.autoApprove ?? false }
