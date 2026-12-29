@@ -2,19 +2,7 @@
 
 ## Ej utgiven
 
-## 1.7.5 – 2026-12-29
-- **Apple TV frågar Vem tittar? varje gång appen öppnas**, om hushållet har flera profiler, så att barn inte av
-  misstag hamnar i en vuxen profil. En profil med PIN kräver alltid PIN, även om den var vald förra gången – ge därför
-  de vuxna profilerna en PIN under Profiler i webben.
-- **Minispelaren på Apple TV** har knappar i tv-storlek som går att välja med fjärrkontrollen (de låg ihoptryckta
-  ovanpå varandra), och listorna slutar ovanför den. Samma rättelse för ljudböcker och poddar. Nu spelas har inte
-  längre texterna under knapparna.
-- **Biblioteket på Apple TV.** Bibliotekets namn ligger inte längre kvar ovanpå affischerna utan står i en rad överst
-  med Sök i biblioteket och Sortera och filtrera (nås med uppåt från första raden), bokstäverna A–Ö längst till höger
-  hoppar till vald bokstav, och filmer i samma samling (t.ex. Dumma mej 1–4) visas som ett kort som öppnar samlingen i
-  utgivningsordning. Samlingarna och sökningen finns även på iPhone och iPad.
-- **Önska direkt från Sök, även poddar och musik.** På Apple TV finns knappen Önska överst i Sök (och kvar under Inställningar). Hittar sökningen inte det du letar efter visas förslag att önska under träffarna, i appen på Apple TV, iPhone och iPad: filmer, serier, poddar och musik. En podd läggs till hela, med avsnitten. Söker du på en låt önskas albumet den finns på, och finns låten bara som singel eller EP önskas den i stället. En serie som redan finns hos Sonarr men inte bevakas får nu alla säsonger bevakade.
-
+## 1.7.6 – 2026-12-29
 - **Uppspelningen i iPhone-, iPad- och Apple TV-appen tål nätavbrott.** Försvinner nätet mitt i en film står det
   *Anslutningen bröts* och filmen fortsätter själv där den var när nätet är tillbaka (appen försöker i upp till fem
   minuter innan felet visas), som i Plex.
@@ -27,6 +15,19 @@
   att servern kodar om dem. Apple TV HD får 4K-filer omkodade till 1080p direkt, i stället för att filmen först ger fel.
 - **Välj undertextens storlek** (Liten, Normal, Stor, Störst) i spelaren på Apple TV (svep nedåt → Textstorlek) och på
   iPhone och iPad (Ljud och undertexter). Valet sparas på enheten.
+
+## 1.7.5 – 2026-12-29
+- **Apple TV frågar Vem tittar? varje gång appen öppnas**, om hushållet har flera profiler, så att barn inte av
+  misstag hamnar i en vuxen profil. En profil med PIN kräver alltid PIN, även om den var vald förra gången – ge därför
+  de vuxna profilerna en PIN under Profiler i webben.
+- **Minispelaren på Apple TV** har knappar i tv-storlek som går att välja med fjärrkontrollen (de låg ihoptryckta
+  ovanpå varandra), och listorna slutar ovanför den. Samma rättelse för ljudböcker och poddar. Nu spelas har inte
+  längre texterna under knapparna.
+- **Biblioteket på Apple TV.** Bibliotekets namn ligger inte längre kvar ovanpå affischerna utan står i en rad överst
+  med Sök i biblioteket och Sortera och filtrera (nås med uppåt från första raden), bokstäverna A–Ö längst till höger
+  hoppar till vald bokstav, och filmer i samma samling (t.ex. Dumma mej 1–4) visas som ett kort som öppnar samlingen i
+  utgivningsordning. Samlingarna och sökningen finns även på iPhone och iPad.
+- **Önska direkt från Sök, även poddar och musik.** På Apple TV finns knappen Önska överst i Sök (och kvar under Inställningar). Hittar sökningen inte det du letar efter visas förslag att önska under träffarna, i appen på Apple TV, iPhone och iPad: filmer, serier, poddar och musik. En podd läggs till hela, med avsnitten. Söker du på en låt önskas albumet den finns på, och finns låten bara som singel eller EP önskas den i stället. En serie som redan finns hos Sonarr men inte bevakas får nu alla säsonger bevakade.
 
 ## 1.7.4 – 2026-12-29
 - **Apple TV somnar inte mitt i musiken.** Medan musik, en ljudbok eller en podd spelar och Nu spelas eller låttexten
