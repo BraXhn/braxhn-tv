@@ -109,7 +109,8 @@ export async function adminInvites(L, S) {
     const copy = () => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera – markera länken och kopiera den själv')))); return false; };
     const d = openDialog({ title: t('Inbjudan skapad'),
       body: `<p>${t('Skicka länken till mottagaren. Den visas bara nu och fungerar en gång, till {v}.', { v: esc(new Date(res.expires * 1000).toLocaleDateString(locale)) })}</p>
-        <input readonly id="invurl" value="${esc(url)}" style="width:100%;font-family:ui-monospace,monospace">`,
+        <input readonly id="invurl" value="${esc(url)}" style="width:100%;font-family:ui-monospace,monospace">
+        <p class="muted small" style="margin-top:8px">${t('Öppnar mottagaren länken på en iPhone eller iPad kan hen gå vidare i BraXhn TV-appen. Då kopplas appen till servern av sig själv.')}</p>`,
       actions: [{ label: t('Kopiera länken'), kind: 'primary', onClick: copy }, { label: t('Stäng') }] });
     const i = d.$('#invurl'); i.onfocus = () => i.select();
     await d.closed;

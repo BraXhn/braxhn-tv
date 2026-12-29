@@ -1,6 +1,7 @@
 # Ändringar
 
 ## Ej utgiven
+- **Inbjudan öppnas i iPhone- och iPad-appen.** På inbjudningssidan finns knappen *Öppna i BraXhn TV-appen*: appen fyller i serverns adress själv och visar *Skapa ditt konto* (namn och lösenord två gånger). Är appen redan inloggad frågar den först. Dialogen där administratören skapar inbjudan berättar det.
 
 ## 1.7.2 – 2026-12-28
 - **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad

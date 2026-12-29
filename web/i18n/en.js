@@ -1403,6 +1403,7 @@ self.BX_I18N = {
   "Kunde inte kopiera – markera länken och kopiera den själv": "Could not copy – select the link and copy it yourself",
   "Inbjudan skapad": "Invitation created",
   "Skicka länken till mottagaren. Den visas bara nu och fungerar en gång, till {v}.": "Send the link to the recipient. It is only shown now and works once, until {v}.",
+  "Öppnar mottagaren länken på en iPhone eller iPad kan hen gå vidare i BraXhn TV-appen. Då kopplas appen till servern av sig själv.": "If the recipient opens the link on an iPhone or iPad, they can continue in the BraXhn TV app. The app then connects to the server by itself.",
   "Kopiera länken": "Copy the link",
   // views/admin.js
   "Mappar": "Folders",
@@ -2546,6 +2547,8 @@ self.BX_I18N = {
   "Be den som skickade länken om en ny.": "Ask the person who sent the link for a new one.",
   "Till inloggningen": "To the sign-in",
   "Du har bjudits in till {v}. Välj ett namn och ett lösenord för ditt konto.": "You have been invited to {v}. Choose a name and a password for your account.",
+  "Öppna i BraXhn TV-appen": "Open in the BraXhn TV app",
+  "Har du appen på telefonen fyller den i serverns adress själv. Annars kan du fortsätta här i webbläsaren.": "If you have the app on your phone, it fills in the server address by itself. Otherwise you can continue here in the browser.",
   "Du är inloggad som {name}. Skapar du ett konto loggas du in på det i stället.": "You are signed in as {name}. If you create an account, you are signed in to it instead.",
   "<p class=\"err\">Den här inbjudan gäller bara hemnätverket – öppna länken hemma.</p>": "<p class=\"err\">This invitation only applies to the home network – open the link at home.</p>",
   "Minst 10 tecken med blandade tecken, eller minst 14 tecken.": "At least 10 characters with mixed characters, or at least 14 characters.",

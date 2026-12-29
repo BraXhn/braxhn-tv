@@ -638,3 +638,27 @@
 "flyttad %@" = "moved %@";
 "takt %@ → %@ bilder/s" = "rate %@ → %@ frames/s";
 "takt × %@" = "rate × %@";
+/* Inbjudan och anslut-länkar som öppnar appen (Invite.swift, InviteLinkCore.swift) */
+"Länken går inte att öppna" = "The link can't be opened";
+"Länken är trasig eller inte gjord för BraXhn TV. Be den som skickade den om en ny länk." = "The link is broken or not made for BraXhn TV. Ask the person who sent it for a new link.";
+"Redan ansluten" = "Already connected";
+"Appen är redan ansluten till %@." = "The app is already connected to %@.";
+"Skapa ett nytt konto?" = "Create a new account?";
+"Du är inloggad som %@. Vill du logga ut och skapa ett nytt konto med inbjudan?" = "You are signed in as %@. Do you want to sign out and create a new account with the invitation?";
+"Byta server?" = "Switch server?";
+"Appen är ansluten till %@. Vill du logga ut därifrån och ansluta till %@?" = "The app is connected to %@. Do you want to sign out there and connect to %@?";
+"Logga ut och fortsätt" = "Sign out and continue";
+"Skapa ditt konto" = "Create your account";
+"Du är inbjuden till BraXhn TV på %@. Välj ett namn och ett lösenord för ditt konto." = "You are invited to BraXhn TV at %@. Choose a name and a password for your account.";
+"Inbjudan gäller till %@ och fungerar en gång." = "The invitation is valid until %@ and works once.";
+"Den här inbjudan gäller bara hemma. Anslut telefonen till hemmets wifi och försök igen." = "This invitation only works at home. Connect the phone to your home Wi-Fi and try again.";
+"Lösenordet igen" = "Password again";
+"Minst 10 tecken med blandade tecken, eller minst 14 tecken." = "At least 10 characters with mixed characters, or at least 14 characters.";
+"Skapa konto" = "Create account";
+"Kollar inbjudan …" = "Checking the invitation …";
+"Inbjudan är ogiltig, redan använd eller har gått ut. Be den som bjöd in dig om en ny länk." = "The invitation is invalid, already used or has expired. Ask the person who invited you for a new link.";
+"Namnet är upptaget. Välj ett annat namn." = "The name is taken. Choose another name.";
+"Skriv ett namn för ditt konto." = "Enter a name for your account.";
+"Namnet får vara högst 64 tecken." = "The name can be at most 64 characters.";
+"Välj ett lösenord." = "Choose a password.";
+"Lösenorden är inte lika. Skriv samma lösenord två gånger." = "The passwords don't match. Enter the same password twice.";

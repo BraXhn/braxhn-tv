@@ -106,6 +106,8 @@ label{display:block;font-size:.8125rem;color:var(--dim);margin:12px 0 5px}
 .auth .brand .logo-full{height:72px;margin:0 auto}
 .auth p{text-align:center;color:var(--dim);margin:0 0 12px}
 .auth button{width:100%;justify-content:center;margin-top:18px}
+/* Inbjudan på iPhone/iPad: öppna i appen (views/login.js) */
+.auth .app-open{display:flex;justify-content:center;margin:16px 0 10px}.auth .app-or{border-bottom:1px solid var(--line);padding-bottom:14px;margin-bottom:16px}
 
 /* Hyllor och rutnät: en rad per hylla som skrollar i sidled (‹ › från ui/shelves.js), kortbredd från reglaget (--cw) */
 .section{margin-bottom:26px;position:relative}

@@ -381,6 +381,9 @@ const CASES = {
     ok(await srv.req('/api/quickconnect/approve', { method: 'POST', body: { code: approved.code, confirm: true } }), 'godkänn kod');
     return [{ p: { secret: pending.secret }, auth: false }, { p: { secret: approved.secret }, auth: false }];
   },
+  // Inbjudningslänken (iOS: braxhntv://invite): en ny inbjudan från administratören, utan inloggning. POST förbrukar den
+  'GET /api/invite/:token': async () => [{ p: { token: ok(await srv.req('/api/invites', { method: 'POST', body: { note: 'Kontrakt' } }), 'inbjudan').token }, auth: false }],
+  'POST /api/invite/:token': async () => [{ p: { token: ok(await srv.req('/api/invites', { method: 'POST', body: { note: 'Kontrakt' } }), 'inbjudan').token }, auth: false }],
   'GET /api/home': () => [{}],
   'GET /api/libraries': () => [{}],
   'GET /api/libraries/:id/items': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
