@@ -238,3 +238,16 @@ export async function fastKeyframes(file, duration, { low = false } = {}) {
   } catch { return null; }
   finally { await r?.fh.close().catch(() => {}); }
 }
+
+/**
+ * Är en redan sparad lista komplett (varje nyckelbild i stickproven finns i den)? Samma stickprov som fastKeyframes,
+ * i bakgrunden. För listor sparade före 1.7.7, där det inte antecknades (H.264 i fMP4 kräver en komplett lista).
+ * → true/false, eller null om filen inte gick att läsa.
+ */
+export async function keyframesComplete(file, kf, duration) {
+  try {
+    if (!Array.isArray(kf) || kf.length < 2) return false;
+    const c = await check(file, kf, duration || kf[kf.length - 1], true);
+    return c.ok && c.complete;
+  } catch { return null; }
+}

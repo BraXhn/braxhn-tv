@@ -501,6 +501,42 @@ Bara tillägg – en klient utan `tc` får H.264 i MPEG-TS vid omkodning precis 
 - Administratören väljer i `PUT /api/settings` med `transcodeVcodec`: `auto` (grafikkortet, standard), `cpu` (även processorn)
   eller `h264` (alltid H.264). `GET /api/settings` har `transcodeVcodec` och `transcode` (ffmpeg-version, kodare, tonmappning).
 
+## H.264-remux i fMP4: `fmp4=1`
+
+Bara tillägg – en klient utan `fmp4` får H.264-remux i MPEG-TS precis som förut.
+
+- `GET /api/items/:id/playback?…&fmp4=1` (skickas av iOS/tvOS-appen från 1.7.7, tillsammans med `avp=1`): Apples
+  spelare klarar att H.264 remuxas till **fMP4** (`fmt=fmp4&tag=avc1` i strömmens adress, `#EXT-X-MAP` + `seg-N.m4s`, ett
+  segment per GOP som för HEVC). Servern väljer det bara när TS skulle bli sämre:
+  - Dolby Digital, Dolby Digital Plus och Atmos (`ac3`/`eac3`), eller surround som blir E-AC-3, på iPhone/iPad
+    (`nhls=1`): ljudet följer med orört i stället för att bli AAC stereo. Apple TV spelar Dolby i TS och får TS som förut.
+  - Filer med öppen GOP (`gop` `tc`/`ra`): remux från nyckelbilden före startpositionen även vid Fortsätt titta, i stället
+    för omkodning. Svaret har då inget `gop`-fält – spolning sker med spelarens egen seek, utan omstart.
+- Kräver att filens nyckelbildslista är komplett (filens index hade varje nyckelbild, eller hela filen lästes). Listor
+  sparade före 1.7.7 kontrolleras i bakgrunden första gången; till dess TS.
+- Serveradministratören stänger av med `APPLE_FMP4=0` (allt), eller `APPLE_OPENGOP_FMP4=0` (bara öppen GOP – omkodas
+  vid Fortsätt titta som förut).
+
+## Förhandsbilder i Apples tidslinje: I-frame-spellista
+
+Bara tillägg. För Apples spelare (`avp=1`, eller `nhls=1` utan `exo=1`) får strömmens adress `ifr=1`, och mastern listar
+förhandsbilderna för spolning som en I-frame-spellista när de finns:
+
+```
+#EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=…,AVERAGE-BANDWIDTH=…,RESOLUTION=240x136,CODECS="avc1.4d….",URI="iframes.m3u8?v=…&t=…"
+```
+
+- `GET /api/stream/:id/hls/iframes.m3u8` (samma mediatoken som strömmen): `#EXT-X-I-FRAMES-ONLY`, version 7,
+  `#EXT-X-MAP` med `BYTERANGE` för initsegmentet och en post per bild (`#EXTINF` = tid till nästa bild, ungefär 10 s,
+  `#EXT-X-BYTERANGE:<längd>@<start>`) i `iframes.mp4`. 404 när filen inte finns eller är avstängd.
+- `GET|HEAD /api/stream/:id/hls/iframes.mp4`: fMP4 med en H.264-nyckelbild (Main, 8 bitar, förhandsbildernas storlek)
+  per fragment (`moof`+`mdat`). Stödjer `Range` (206).
+- Bilderna görs ur förhandsbilderna för spolning (`/api/items/:id/trickplay`) i bakgrunden första gången en Apple-spelare
+  spelar filen, och listas först när filen är kontrollerad (varje fragment en nyckelbild på rätt tid; `BANDWIDTH` =
+  högsta bildens bithastighet + 10 %). Nästa uppspelning får dem. Saknas förhandsbilderna listas ingen I-frame-spellista.
+- Inte i HDR-mastrar (`VIDEO-RANGE=PQ/HLG`) som standard. `IFRAME_PLAYLIST=0` stänger av, `IFRAME_PLAYLIST=hdr` lägger
+  till den även där. Andra spelare (webbspelaren, Android, Chromecast) får ingen.
+
 ## Kö på Chromecast: `queue=1`
 
 `/api/items/:id/playback?cast=1&queue=1` ger samma svar som vanligt (med en egen mediatoken för titeln) men räknas
