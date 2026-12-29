@@ -7,6 +7,7 @@ import { msg } from './i18n.js';
 import { librariesWithRoots } from './libpaths.js';
 import { itemStatus, isSearching } from './arrqueue.js';
 import { notifyUser } from './follows.js';
+import { pushLater } from './push.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, user_name TEXT,
   kind TEXT NOT NULL CHECK(kind IN('movie','show')), tmdb_id INTEGER NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, overview TEXT,
@@ -14,6 +15,8 @@ db.exec(`CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, user_id INT
 CREATE UNIQUE INDEX IF NOT EXISTS requests_tmdb ON requests(kind, tmdb_id);`);
 // arr_id: filmens/seriens id i Radarr/Sonarr (sparas när önskan skickas, annars slås det upp första gången statusen hämtas)
 if (!all('PRAGMA table_info(requests)').some(c => c.name === 'arr_id')) db.exec('ALTER TABLE requests ADD COLUMN arr_id INTEGER');
+// pushed: de steg den som önskade redan fått push om (kommaseparerat: approved, declined, downloading, available)
+if (!all('PRAGMA table_info(requests)').some(c => c.name === 'pushed')) db.exec('ALTER TABLE requests ADD COLUMN pushed TEXT');
 
 // ---------- webhook ----------
 export function webhookKey() {
@@ -177,6 +180,36 @@ export function create(user, { kind, tmdbId, title, year, poster, overview }) {
 export const setStatus = (id, status, note = null) => run('UPDATE requests SET status=?, note=?, updated=? WHERE id=?', status, note, now(), id);
 export const setArrId = (id, arrId) => { if (+arrId > 0) run('UPDATE requests SET arr_id=? WHERE id=?', +arrId, id); };
 
+// ---------- push till den som önskade ----------
+// Appen får en notis när önskan godkänns (eller avböjs), när nedladdningen har börjat och när filmen/serien finns att
+// titta på. Varje steg skickas högst en gång per önskan (kolumnen pushed). Ingen push när den som önskade själv
+// godkände (administratör eller betrodd – actor). Bara titeln skickas, aldrig något annat om önskan.
+const PUSH = {
+  approved: (t) => ({ title: msg('Din önskan är godkänd'), body: msg('{title} ska laddas ner. Du får en notis när den finns att titta på.', { title: t }) }),
+  declined: (t) => ({ title: msg('Din önskan blev inte av'), body: msg('{title} läggs inte till just nu. Öppna Önska för att se varför.', { title: t }) }),
+  downloading: (t) => ({ title: msg('Nedladdningen har börjat'), body: msg('{title} har hittats och laddas ner nu.', { title: t }) }),
+  available: (t) => ({ title: msg('Finns nu att titta på'), body: msg('{title} som du önskade finns nu i biblioteket.', { title: t }) }),
+};
+/** Ett push-meddelande för ett steg (null = okänt steg). Ren funktion, testas i test/request-push.test.js. */
+export function requestPushMessage(r, step) {
+  const f = PUSH[step]; if (!f || !r) return null;
+  const title = `${r.title}${r.year ? ` (${r.year})` : ''}`;
+  return { ...f(title), data: { kind: 'request', id: r.id }, collapseId: `request-${r.id}-${step}`, threadId: 'requests' };
+}
+/** Skicka steget till den som önskade, en gång. Returnerar true om det skickades (eller köades). */
+export function pushRequester(r, step, { actor = null } = {}) {
+  if (!r?.user_id || (actor != null && actor === r.user_id)) return false;
+  const row = get('SELECT pushed FROM requests WHERE id=?', r.id);
+  const done = new Set(String(row?.pushed || '').split(',').filter(Boolean));
+  if (!row || done.has(step)) return false;
+  // Ett senare steg ersätter ett tidigare som inte hunnit skickas (godkänd → laddas ner → finns)
+  done.add(step);
+  run('UPDATE requests SET pushed=? WHERE id=?', [...done].join(','), r.id);
+  const m = requestPushMessage(r, step);
+  if (m) try { pushLater(r.user_id, m); } catch (e) { console.warn('[arr] push:', e.message); }
+  return true;
+}
+
 /** Efter skanning: markera önskemål som finns i biblioteket */
 export function markAvailable() {
   for (const r of all("SELECT * FROM requests WHERE status IN ('pending','approved','sent')")) {
@@ -187,6 +220,7 @@ export function markAvailable() {
       notify('request', msg('Finns nu att titta på'), msg('{title} som {name} önskade finns nu i biblioteket.', { title, name: r.user_name || msg('någon') }));
       // Den som önskade får en egen notis (ntfy/webhook under Mitt konto), om hen har en notisadress
       if (r.user_id) notifyUser(r.user_id, msg('Finns nu att titta på'), msg('{title} som du önskade finns nu i biblioteket.', { title }));
+      pushRequester(r, 'available');
     }
   }
 }
@@ -282,6 +316,8 @@ export async function watchOnce(onFile) {
   let n = 0;
   for (const r of rows) {
     const d = dl.get(r.id);
+    // Hittad och laddas ner (eller redan klar och importeras): en push till den som önskade
+    if (d && ['downloading', 'importing'].includes(d.state) && !d.libraryId) pushRequester(r, 'downloading');
     if (!d || d.libraryId || !(d.have > 0) || (scanned.get(r.id) || 0) > Date.now()) continue;
     scanned.set(r.id, Date.now() + 600e3);
     n++;

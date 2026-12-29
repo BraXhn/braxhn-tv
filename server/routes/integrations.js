@@ -130,12 +130,13 @@ route('POST', '/api/requests', user, async (c) => {
 });
 route('POST', '/api/requests/:rid/approve', admin, async (c) => {
   const row = get('SELECT * FROM requests WHERE id=?', +c.p.rid); if (!row) return fail(c.res, 404, 'Finns inte');
-  try { await sendRequest(row); audit('request_approved', { ...ctx(c), detail: row.title }); send(c.res, 200, reqShape(get('SELECT * FROM requests WHERE id=?', row.id))); }
+  try { await sendRequest(row); arr.pushRequester(row, 'approved', { actor: c.user.id }); audit('request_approved', { ...ctx(c), detail: row.title }); send(c.res, 200, reqShape(get('SELECT * FROM requests WHERE id=?', row.id))); }
   catch (e) { fail(c.res, 502, e.message); }
 });
 route('POST', '/api/requests/:rid/decline', admin, async (c) => {
   const { note } = await readJson(c.req);
   arr.setStatus(+c.p.rid, 'declined', String(note || '').slice(0, 200) || null);
+  const row = get('SELECT * FROM requests WHERE id=?', +c.p.rid); if (row) arr.pushRequester(row, 'declined', { actor: c.user.id });
   send(c.res, 200, { ok: true });
 });
 route('DELETE', '/api/requests/:rid', user, (c) => {

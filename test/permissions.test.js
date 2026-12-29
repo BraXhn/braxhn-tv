@@ -397,12 +397,20 @@ t('betrodda användare får sina önskemål godkända direkt', async () => {
   const önska = (tok, tmdbId) => req('/api/requests', { method: 'POST', tok, body: { kind: 'movie', tmdbId, title: 'Önskad ' + tmdbId, year: 2020 } });
   assert.equal((await req('/api/requests', { tok: betrodd.tok })).data.autoApprove, false);
   assert.equal((await önska(vanlig.tok, 9001)).data.status, 'pending');
+  // Push till den som önskade (arr.pushRequester): godkänd en gång, inte när man godkänt själv
+  const pend = (await req('/api/requests')).data.items.find(r => r.tmdbId === 9001);
+  assert.equal((await req(`/api/requests/${pend.id}/approve`, { method: 'POST' })).status, 200);
+  const pushed = (id) => { const d = new DatabaseSync(path.join(CONFIG, 'braxhn-tv.db')); d.exec('PRAGMA busy_timeout=5000'); try { return d.prepare('SELECT pushed FROM requests WHERE id=?').get(id)?.pushed ?? null; } finally { d.close(); } };
+  assert.equal(pushed(pend.id), 'approved');
+  assert.equal((await req(`/api/requests/${pend.id}/approve`, { method: 'POST' })).status, 200);
+  assert.equal(pushed(pend.id), 'approved', 'samma steg skickas bara en gång');
   // Administratören sätter betrodd (PUT), syns i listan
   assert.equal((await req(`/api/users/${betrodd.id}`, { method: 'PUT', body: { trusted: true } })).status, 200);
   assert.equal((await req('/api/users')).data.find(u => u.id === betrodd.id).trusted, true);
   assert.equal((await req('/api/users')).data.find(u => u.id === vanlig.id).trusted, false);
   assert.equal((await req('/api/requests', { tok: betrodd.tok })).data.autoApprove, true);
   assert.equal((await önska(betrodd.tok, 9002)).data.status, 'approved');
+  assert.equal(pushed((await req('/api/requests')).data.items.find(r => r.tmdbId === 9002).id), null, 'ingen push när önskan godkändes direkt');
   assert.equal((await önska(vanlig.tok, 9003)).data.status, 'pending', 'andra påverkas inte');
   // Tillbaka till vanlig
   assert.equal((await req(`/api/users/${betrodd.id}`, { method: 'PUT', body: { trusted: false } })).status, 200);
