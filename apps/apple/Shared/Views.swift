@@ -85,6 +85,10 @@ struct RootView: View {
 
 struct MainTabs: View {
     @EnvironmentObject var model: AppModel
+    /// Vald flik, och hur många gånger varje flik valts igen: väljer man fliken man redan står i (t.ex. Hem inne på en
+    /// film) börjar fliken om från sin första sida, som i Apples egna appar och Plex
+    @State private var tab = 0
+    @State private var restarts: [Int: Int] = [:]
     /// Profilbyte bygger om alla flikar (ingen vy från förra profilen ligger kvar)
     @ObservedObject private var profiles = ProfileEvents.shared
     private var miniPlayerPadding: CGFloat {
@@ -106,32 +110,46 @@ struct MainTabs: View {
         }
     }
     private var tabs: some View {
-        TabView {
-            NavigationStack { HomeView().withRoutes().feedbackPage("Hem") }.miniPlayerInset()
-                .tabItem { Label("Hem", systemImage: "house") }
-            NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }.miniPlayerInset()
-                .tabItem { Label("Sök", systemImage: "magnifyingglass") }
+        TabView(selection: Binding(get: { tab }, set: { v in if v == tab { restart(v, tvOS: false) }; tab = v })) {
+            NavigationStack { HomeView().withRoutes().feedbackPage("Hem") }.id(restarts[0, default: 0]).miniPlayerInset()
+                .tabItem { Label("Hem", systemImage: "house") }.tag(0)
+            NavigationStack { SearchView().withRoutes().feedbackPage("Sök") }.id(restarts[1, default: 0]).miniPlayerInset()
+                .tabItem { Label("Sök", systemImage: "magnifyingglass") }.tag(1)
             #if os(iOS)
             // iPhone och iPad: fem flikar. Systemets Mer-lista (fler än fem flikar på iPhone) lade sin navigeringsrad
             // ovanpå flikens egen, med två tillbakaknappar, och iPadens flikrad överst rymde inte Inställningar;
             // appens egen Mer har Live-TV, Nedladdat och Inställningar
-            NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
-                .tabItem { Label("Musik", systemImage: "music.note") }
-            NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
-                .tabItem { Label("Lyssna", systemImage: "headphones") }
-            NavigationStack { MoreView() }.miniPlayerInset()
-                .tabItem { Label("Mer", systemImage: "ellipsis") }.supportBadge() // olästa feedbackärenden (SupportWatch.swift)
+            NavigationStack { MusicView().feedbackPage("Musik") }.id(restarts[2, default: 0]).miniPlayerInset()
+                .tabItem { Label("Musik", systemImage: "music.note") }.tag(2)
+            NavigationStack { ListenView().feedbackPage("Lyssna") }.id(restarts[3, default: 0]).miniPlayerInset()
+                .tabItem { Label("Lyssna", systemImage: "headphones") }.tag(3)
+            NavigationStack { MoreView() }.id(restarts[4, default: 0]).miniPlayerInset()
+                .tabItem { Label("Mer", systemImage: "ellipsis") }.tag(4).supportBadge() // olästa feedbackärenden (SupportWatch.swift)
             #else
-            NavigationStack { LiveView().feedbackPage("Live-TV") }.miniPlayerInset()
-                .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }
-            NavigationStack { MusicView().feedbackPage("Musik") }.miniPlayerInset()
-                .tabItem { Label("Musik", systemImage: "music.note") }
-            NavigationStack { ListenView().feedbackPage("Lyssna") }.miniPlayerInset()
-                .tabItem { Label("Lyssna", systemImage: "headphones") }
-            NavigationStack { SettingsView() }.miniPlayerInset()
-                .tabItem { Label("Inställningar", systemImage: "gearshape") }
+            NavigationStack { LiveView().feedbackPage("Live-TV") }.id(restarts[2, default: 0]).miniPlayerInset()
+                .tabItem { Label("Live-TV", systemImage: "antenna.radiowaves.left.and.right") }.tag(2)
+            NavigationStack { MusicView().feedbackPage("Musik") }.id(restarts[3, default: 0]).miniPlayerInset()
+                .tabItem { Label("Musik", systemImage: "music.note") }.tag(3)
+            NavigationStack { ListenView().feedbackPage("Lyssna") }.id(restarts[4, default: 0]).miniPlayerInset()
+                .tabItem { Label("Lyssna", systemImage: "headphones") }.tag(4)
+            NavigationStack { SettingsView() }.id(restarts[5, default: 0]).miniPlayerInset()
+                .tabItem { Label("Inställningar", systemImage: "gearshape") }.tag(5)
             #endif
         }
+        #if os(tvOS)
+        // Apple TV väljer flik med fokus, så att välja samma flik igen syns inte i valet: ett klick på fliken som redan
+        // är vald (TabReselect.swift) börjar om fliken i stället
+        .background(TabReselectHook { restart(tab, tvOS: true) })
+        #endif
+    }
+
+    /// Fliken börjar om från sin första sida. På Apple TV bara via klicket (ett nytt val av samma flik kan där komma
+    /// bara av att fokus går upp till flikraden, och då ska man inte tappa platsen).
+    private func restart(_ t: Int, tvOS: Bool) {
+        #if os(tvOS)
+        guard tvOS else { return }
+        #endif
+        restarts[t, default: 0] += 1
     }
 }
 
