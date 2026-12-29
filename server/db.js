@@ -1008,6 +1008,10 @@ CREATE TABLE IF NOT EXISTS iptv_episodes(id INTEGER PRIMARY KEY, vod_id INTEGER 
 CREATE TABLE IF NOT EXISTS iptv_vod_progress(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK(kind IN('movie','episode')), ref_id INTEGER NOT NULL, position REAL NOT NULL DEFAULT 0, duration REAL,
   watched INTEGER NOT NULL DEFAULT 0, updated INTEGER NOT NULL, PRIMARY KEY(user_id, kind, ref_id));`);
+// Färdiga källor (iptv/presets.js): hide_adult = vuxenkanaler tas inte med, list_epg = listans egen guide (url-tvg) används, preset = id:t
+addCol('iptv_sources', 'hide_adult', 'INTEGER NOT NULL DEFAULT 0');
+addCol('iptv_sources', 'list_epg', 'INTEGER NOT NULL DEFAULT 1');
+addCol('iptv_sources', 'preset', 'TEXT');
 
 // ---- söknycklar (searchkey.js) ----
 // skey = normaliserad titel/namn med ord, skey2 = ev. andra sökbara fält (originaltitel, författare …), skeyc = båda i

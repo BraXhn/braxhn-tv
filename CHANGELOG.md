@@ -12,6 +12,11 @@
   Laddas ner 45 %, Finns – titta, På Netflix). Ett tryck på en affisch visar bakgrundsbild, beskrivning och en stor
   Önska-knapp. Mina önskemål är kort med affisch, statusfärg och förlopp, i grupperna Pågår, Väntar på svar, Klara och
   Nekade (administratören har det som väntar först). På iPhone känns det i handen när en önskan gått iväg.
+- **Färdiga TV-källor och antennguide:** under Live-TV i administrationen finns *Lägg till färdig källa* med *Free-TV
+  (Sverige)* (bara kanaler som är gratis, t.ex. SVT och Kunskapskanalen) och *iptv-org (Sverige)* (fler öppna strömmar,
+  med en varning om att rättigheterna kan variera). Källan läggs till som en vanlig lista med TV-guide, uppdateras varje
+  dygn och visar inga vuxenkanaler. *Antenn-TV med HDHomeRun* förklarar hur du ser SVT:s kanaler gratis via antenn och
+  lägger till HDHomeRun. Kanalnamn från guider med [taggar] kopplas nu också ihop med rätt kanal.
 
 ## 1.7.3 – 2026-12-29
 - **Önska filmer och serier i iPhone-, iPad- och Apple TV-appen**, som i webben. Hittar Sök inte det du letar efter

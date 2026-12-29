@@ -13,12 +13,14 @@ import * as CH from '../iptv/channels.js';
 import * as VOD from '../iptv/vod.js';
 import * as SRC from '../iptv/sources.js';
 import * as ADM from '../iptv/admin.js';
+import * as PRESETS from '../iptv/presets.js';
 import * as PB from '../iptv/playback.js';
 import { catchupUrl, catchupWindow } from '../iptv/catchup.js';
 import { cleanHeaders } from '../iptv/net.js';
 import { screenBlock, ctx, allowUnrated, otherProfile } from '../http/context.js';
 import { route, user, img, admin } from '../http/router.js';
 import { sendPersonal, PERSONAL_KINDS, userLang } from '../notify.js';
+import { reqLang, tr } from '../i18n.js';
 
 const json = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 // Barnprofiler: bara om någon kanal finns inom åldersgränsen (kanalens/gruppens) – annars som förut
@@ -217,6 +219,21 @@ route('POST', '/api/iptv/sources', admin, async (c) => {
     audit('settings_changed', { ...ctx(c), detail: 'IPTV-källa' });
     send(c.res, 200, { id });
   } catch (e) { fail(c.res, 400, e.message); }
+});
+// Färdiga källor (iptv/presets.js): bara id:t tas emot – adresserna finns bara på servern
+route('GET', '/api/iptv/presets', admin, (c) => {
+  const added = new Set(SRC.adminSources().map(s => s.preset).filter(Boolean));
+  const L = reqLang(c.req);
+  send(c.res, 200, { presets: PRESETS.publicPresets().map(p => ({ ...p, about: tr(L, p.about), warning: p.warning && tr(L, p.warning), added: added.has(p.id) })) });
+});
+route('POST', '/api/iptv/presets/:id', admin, async (c) => {
+  const b = await readJson(c.req);
+  try {
+    const id = await SRC.addPreset(c.p.id, { accept: b.accept === true });
+    (await import('../dvr.js')).applyRules?.();
+    audit('settings_changed', { ...ctx(c), detail: 'IPTV-källa: ' + c.p.id });
+    send(c.res, 200, { id });
+  } catch (e) { fail(c.res, e.status || 400, e.message); }
 });
 route('PUT', '/api/iptv/sources/:id', admin, async (c) => {
   const b = await readJson(c.req);

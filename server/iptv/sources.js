@@ -8,6 +8,7 @@ import { all, get, run, tx, now, getSetting } from '../db.js';
 import { readText, policyOf, cleanHeaders, maskUrl, isLocal, sourceUrlOk, sourceUrlText, guideUrlText } from './net.js';
 import { parseM3U, isAdultName } from './m3u.js';
 import * as xt from './xtream.js';
+import { presetById } from './presets.js';
 
 const live = () => import('../livetv.js');
 const json = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
@@ -18,7 +19,7 @@ export const altKey = (epg, name) => epg ? 'e:' + String(epg).toLowerCase() : no
 export function sourceRow(tunerId) {
   const t = get('SELECT * FROM tuners WHERE id=?', tunerId);
   if (!t || t.kind !== 'm3u') return null;
-  const s = get('SELECT * FROM iptv_sources WHERE tuner_id=?', tunerId) || { tuner_id: tunerId, type: 'm3u', allow_lan: 1, refresh_hours: 24, vod: 1, priority: 0 };
+  const s = get('SELECT * FROM iptv_sources WHERE tuner_id=?', tunerId) || { tuner_id: tunerId, type: 'm3u', allow_lan: 1, refresh_hours: 24, vod: 1, priority: 0, hide_adult: 0, list_epg: 1 };
   return { t, s };
 }
 /** Det som behövs för att hämta från källan: policy (betrodda värdar), rubriker, Xtream-inloggning */
@@ -47,7 +48,8 @@ export async function loadChannels(t) {
   const { header, entries, skipped } = parseM3U(text);
   run('UPDATE iptv_sources SET m3u_epg=? WHERE tuner_id=?', header.epg.length ? JSON.stringify(header.epg) : null, t.id);
   if (skipped) console.log(`[iptv] ${t.name}: ${skipped} rader i listan hoppades över (DRM, okänt protokoll eller för långa)`);
-  return entries;
+  // "Dölj vuxenkanaler": det som listan märkt som vuxeninnehåll (censored/parent-code/gruppnamn) och namn som isAdultName känner igen
+  return r.s.hide_adult ? entries.filter(e => !e.adult && !isAdultName(e.name)) : entries;
 }
 
 const OVR = 'name_o IS NOT NULL OR number_o IS NOT NULL OR group_o IS NOT NULL OR logo_o IS NOT NULL';
@@ -119,8 +121,9 @@ function headersOf(b) {
 }
 
 /** Ny källa: { type: 'm3u'|'xtream', name, url | server+username+password, epgUrl, epgUrls, userAgent, referer,
- *  connections, refreshHours, allowLan, vod }. Xtream-inloggningen prövas innan något sparas. */
-export async function addSource(b) {
+ *  connections, refreshHours, allowLan, vod, hideAdult, listGuide }. Xtream-inloggningen prövas innan något sparas.
+ *  preset (id ur presets.js) sätts bara av addPreset, aldrig från klientens kropp. */
+export async function addSource(b, { preset = null } = {}) {
   const type = b.type === 'xtream' ? 'xtream' : 'm3u';
   const headers = headersOf(b), lan = bool(b.allowLan, 1), extra = epgList(b.epgUrls);
   const epgUrl = String(b.epgUrl || '').trim() || null;
@@ -140,8 +143,9 @@ export async function addSource(b) {
     conns ??= 2;
   }
   const id = Number(run('INSERT INTO tuners(kind,name,url,epg_url,tuner_count) VALUES(?,?,?,?,?)', 'm3u', name, url, epgUrl, conns).lastInsertRowid);
-  run(`INSERT INTO iptv_sources(tuner_id,type,xt_user,xt_pass,headers,epg_urls,refresh_hours,allow_lan,vod,priority,account) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
-    id, type, user, pass, headers, extra.length ? JSON.stringify(extra) : null, clampInt(b.refreshHours, 1, 168, 24), lan, bool(b.vod, 1), clampInt(b.priority, -100, 100, 0), acct ? JSON.stringify(acct) : null);
+  run(`INSERT INTO iptv_sources(tuner_id,type,xt_user,xt_pass,headers,epg_urls,refresh_hours,allow_lan,vod,priority,account,hide_adult,list_epg,preset) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    id, type, user, pass, headers, extra.length ? JSON.stringify(extra) : null, clampInt(b.refreshHours, 1, 168, 24), lan, bool(b.vod, 1), clampInt(b.priority, -100, 100, 0), acct ? JSON.stringify(acct) : null,
+    bool(b.hideAdult, 0), bool(b.listGuide, 1), preset);
   try { await (await live()).refreshTuner(id); }
   catch (e) { run('DELETE FROM tuners WHERE id=?', id); throw e; }
   if (type === 'xtream' && bool(b.vod, 1)) vodSync(id).catch(() => {});
@@ -169,6 +173,8 @@ export function updateSource(id, b) {
   if (b.allowLan != null) run('UPDATE iptv_sources SET allow_lan=? WHERE tuner_id=?', b.allowLan ? 1 : 0, id);
   if (b.vod != null) run('UPDATE iptv_sources SET vod=? WHERE tuner_id=?', b.vod ? 1 : 0, id);
   if (b.priority != null) run('UPDATE iptv_sources SET priority=? WHERE tuner_id=?', clampInt(b.priority, -100, 100, 0), id);
+  if (b.hideAdult != null) run('UPDATE iptv_sources SET hide_adult=? WHERE tuner_id=?', b.hideAdult ? 1 : 0, id);
+  if (b.listGuide != null) run('UPDATE iptv_sources SET list_epg=? WHERE tuner_id=?', b.listGuide ? 1 : 0, id);
   if (s.type === 'xtream') {
     if (typeof b.username === 'string' && b.username.trim()) run('UPDATE iptv_sources SET xt_user=? WHERE tuner_id=?', b.username.trim(), id);
     if (typeof b.password === 'string' && b.password) run('UPDATE iptv_sources SET xt_pass=? WHERE tuner_id=?', b.password, id);
@@ -177,7 +183,7 @@ export function updateSource(id, b) {
 /** Källorna för administrationen – utan lösenord, adresser maskerade */
 export function adminSources() {
   return all(`SELECT t.id, t.name, t.url, t.epg_url, t.tuner_count, t.enabled, t.last_refresh, t.error, s.type, s.headers, s.epg_urls, s.m3u_epg, s.refresh_hours,
-      s.allow_lan, s.vod, s.priority, s.account, s.vod_refresh, s.vod_error, s.xt_user,
+      s.allow_lan, s.vod, s.priority, s.account, s.vod_refresh, s.vod_error, s.xt_user, s.hide_adult, s.list_epg, s.preset,
       (SELECT COUNT(*) FROM channels WHERE tuner_id=t.id) AS channels, (SELECT COUNT(*) FROM channels WHERE tuner_id=t.id AND hidden=1) AS hidden,
       (SELECT COUNT(*) FROM channels c JOIN channel_ext e ON e.channel_id=c.id WHERE c.tuner_id=t.id AND e.catchup IS NOT NULL) AS catchup,
       (SELECT COUNT(*) FROM iptv_vod WHERE tuner_id=t.id AND kind='movie') AS movies, (SELECT COUNT(*) FROM iptv_vod WHERE tuner_id=t.id AND kind='series') AS series
@@ -188,8 +194,20 @@ export function adminSources() {
       refreshHours: r.refresh_hours ?? 24, allowLan: r.allow_lan == null ? true : !!r.allow_lan, vod: r.vod == null ? true : !!r.vod, priority: r.priority || 0,
       username: r.type === 'xtream' ? r.xt_user : undefined, hasPassword: r.type === 'xtream' ? true : undefined,
       account: a ? { status: a.status, exp: a.exp, maxConnections: a.maxConnections, activeCons: a.activeCons, trial: a.trial, tz: a.tz } : null,
+      hideAdult: !!r.hide_adult, listGuide: r.list_epg == null ? true : !!r.list_epg, preset: r.preset || null,
       channels: r.channels, hidden: r.hidden, catchup: r.catchup, movies: r.movies, series: r.series, vodRefresh: r.vod_refresh, vodError: r.vod_error };
   });
+}
+
+/** Färdig källa ur presets.js: bara id:t kommer från klienten. accept = administratören har läst varningen. */
+export async function addPreset(id, { accept = false } = {}) {
+  const p = presetById(id);
+  if (!p) throw Object.assign(new Error('Den färdiga källan finns inte'), { status: 404 });
+  if (p.warning && accept !== true) throw Object.assign(new Error('Läs varningen och bekräfta att du vill lägga till listan'), { status: 400 });
+  if (get("SELECT 1 FROM tuners t LEFT JOIN iptv_sources s ON s.tuner_id=t.id WHERE t.kind='m3u' AND (t.url=? OR s.preset=?)", p.url, p.id))
+    throw Object.assign(new Error('Den här källan finns redan – du hittar den i listan över källor'), { status: 409 });
+  return addSource({ type: 'm3u', name: p.name, url: p.url, epgUrl: p.epgUrl || '', refreshHours: 24, connections: 4,
+    allowLan: false, hideAdult: true, listGuide: p.listGuide !== false }, { preset: p.id });
 }
 
 // ---------- VOD ----------

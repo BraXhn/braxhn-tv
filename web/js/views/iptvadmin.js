@@ -8,6 +8,7 @@ import { openDialog, confirmDialog, fieldHtml } from '../ui/dialog.js';
 import { emptyState } from '../ui/states.js';
 import { tabsHtml } from '../ui/tabs.js';
 import { chLogo } from '../ui/cards.js';
+import { presetDialog, antennaGuide } from './iptvpresets.js';
 
 const TABS = [['sources', t('Källor')], ['guides', t('TV-guider')], ['channels', t('Kanaler')], ['groups', t('Grupper')], ['settings', t('Inställningar')]];
 const AGES = [['', t('Ingen (som oklassat)')], ['0', t('Alla åldrar')], ['7', t('7 år')], ['11', t('11 år')], ['15', t('15 år')], ['18', t('18 år')]];
@@ -42,10 +43,12 @@ function sources(pane, D) {
       <div class="row"><button class="ghost small" data-srf="${s.id}">${t('Uppdatera')}</button><button class="ghost small" data-sed="${s.id}">${t('Ändra…')}</button>
         <button class="ghost small" data-son="${s.id}">${s.enabled ? t('Stäng av') : t('Slå på')}</button><button class="danger small" data-sdel="${s.id}">${t('Ta bort')}</button></div></div>`).join('')}</div>`
     : emptyState({ icon: '📡', title: t('Ingen IPTV-källa ännu'), compact: true })}
-    <div class="row" style="margin-top:12px"><button class="primary" id="sadd-m3u">${t('+ M3U-lista')}</button><button class="primary" id="sadd-xt">${t('+ Xtream Codes-konto')}</button><button class="ghost" id="sguide">${t('Uppdatera TV-guiden nu')}</button></div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="sadd-m3u">${t('+ M3U-lista')}</button><button class="primary" id="sadd-xt">${t('+ Xtream Codes-konto')}</button><button class="ghost" id="spreset">${t('Lägg till färdig källa')}</button><button class="ghost" id="santenna">${t('Antenn-TV med HDHomeRun')}</button><button class="ghost" id="sguide">${t('Uppdatera TV-guiden nu')}</button></div>
     ${D.guide.error ? `<p class="err small">${t('TV-guiden: {error}', { error: esc(D.guide.error) })}</p>` : ''}${D.guide.last ? `<p class="muted small">${t('Guiden uppdaterades senast {last}.', { last: fmtDate(D.guide.last) })}</p>` : ''}</div>`;
   $('#sadd-m3u', pane).onclick = () => sourceDialog({ type: 'm3u' });
   $('#sadd-xt', pane).onclick = () => sourceDialog({ type: 'xtream' });
+  $('#spreset', pane).onclick = act(presetDialog);
+  $('#santenna', pane).onclick = () => antennaGuide();
   $('#sguide', pane).onclick = act(async () => { toast(t('Uppdaterar TV-guiden…')); await api('/live/guide/refresh', { method: 'POST', bg: true }); toast(t('TV-guiden är uppdaterad')); route(); });
   for (const b of $$('[data-srf]', pane)) b.onclick = act(async () => {
     b.disabled = true; toast(t('Uppdaterar källan – det kan ta en stund…'));
@@ -76,11 +79,12 @@ function sourceDialog(s) {
     + f({ name: 'referer', label: t('Referer (valfri)'), value: s.referer || '' })
     + `<label class="switch"><input type="checkbox" name="allowLan" ${s.allowLan !== false ? 'checked' : ''}> ${t('Strömmar och guider får ligga på hemnätet')}</label>
        <p class="hint">${t('Av: adresser i listan får bara gå till internet (skydd om listan kommer från någon annan). Adressen du skriver in här är alltid tillåten.')}</p>
-       ${xt ? `<label class="switch"><input type="checkbox" name="vod" ${s.vod !== false ? 'checked' : ''}> ${t('Hämta filmer och serier')}</label>` : ''}`;
+       ${xt ? `<label class="switch"><input type="checkbox" name="vod" ${s.vod !== false ? 'checked' : ''}> ${t('Hämta filmer och serier')}</label>` : `<label class="switch"><input type="checkbox" name="hideAdult" ${s.hideAdult ? 'checked' : ''}> ${t('Ta inte med vuxenkanaler')}</label>
+       <label class="switch"><input type="checkbox" name="listGuide" ${s.listGuide !== false ? 'checked' : ''}> ${t('Använd listans egen TV-guide')}</label>`}`;
   openDialog({ title: isNew ? (xt ? t('Lägg till Xtream Codes-konto') : t('Lägg till M3U-lista')) : t('Ändra {name}', { name: s.name }), form: true, size: 'wide', body,
     actions: [{ label: t('Avbryt') }, { label: isNew ? t('Lägg till') : t('Spara'), kind: 'primary', submit: true, onClick: async (h) => {
       const v = Object.fromEntries([...h.el.querySelectorAll('[name]')].map(i => [i.name, i.type === 'checkbox' ? i.checked : i.value.trim()]));
-      const body = { type: s.type, name: v.name, userAgent: v.userAgent, referer: v.referer, allowLan: v.allowLan, vod: v.vod,
+      const body = { type: s.type, name: v.name, userAgent: v.userAgent, referer: v.referer, allowLan: v.allowLan, vod: v.vod, hideAdult: v.hideAdult, listGuide: v.listGuide,
         connections: v.connections === '' ? undefined : +v.connections, refreshHours: +v.refreshHours || 24 };
       if (v.epgUrl || isNew) body.epgUrl = v.epgUrl;
       if (v.epgUrls) body.epgUrls = v.epgUrls.split('\n').map(x => x.trim()).filter(Boolean);
