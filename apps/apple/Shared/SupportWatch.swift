@@ -208,6 +208,8 @@ final class SupportNotificationReceiver: NSObject, UNUserNotificationCenterDeleg
         var id = info["supportTicket"] as? Int
         if id == nil, case .supportTicket(let p) = PushCore.target(info) { id = p }
         if let id { Task { @MainActor in SupportWatch.shared.show(ticket: id) } }
+        // Push om en egen önskan (kind: request, id): Önskningar med raden markerad
+        if case .request(let rid) = PushCore.target(info) { Task { @MainActor in RequestsWatch.shared.show(request: rid) } }
         completionHandler()
     }
 }

@@ -8,6 +8,8 @@ struct BraXhnTVApp: App {
     @StateObject private var model = AppModel()
     /// Notiser och siffran för egna feedbackärenden (SupportWatch.swift)
     @StateObject private var supportWatch = SupportWatch.shared
+    /// Ett tryck på en push om en egen önskan (Requests.swift)
+    @StateObject private var requestsWatch = RequestsWatch.shared
     @Environment(\.scenePhase) private var phase
     #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -40,6 +42,15 @@ struct BraXhnTVApp: App {
                     NavigationStack {
                         TicketsView()
                             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { model.openSupportTicket = nil } } }
+                    }
+                    .environmentObject(model)
+                }
+                // Push om en egen önskan (godkänd, nekad, laddas ner, finns): Önskningar med raden markerad
+                .sheet(item: Binding(get: { model.isLoggedIn ? requestsWatch.opening : nil }, set: { requestsWatch.opening = $0 })) { o in
+                    NavigationStack {
+                        RequestsView(focus: o.id)
+                            .withRoutes()
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { requestsWatch.opening = nil } } }
                     }
                     .environmentObject(model)
                 }

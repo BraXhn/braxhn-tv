@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **Önska filmer och serier i iPhone-, iPad- och Apple TV-appen**, som i webben. Hittar Sök inte det du letar efter
+  kan du önska det direkt; sidan Önskningar finns också under Mer (iPhone och iPad) och Inställningar (Apple TV). Där
+  syns om titeln redan finns, redan är önskad eller finns på en tjänst ni har, och under Mina önskemål hur det går,
+  med nedladdningens förlopp. En väntande önskan går att ta bort, och administratören kan godkänna eller neka. En
+  notis om en egen önskan öppnar sidan, och för betrodda profiler står det *Godkänns direkt*.
 
 ## 1.7.2 – 2026-12-28
 - **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad

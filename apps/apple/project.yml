@@ -119,6 +119,7 @@ targets:
       - path: Shared/SupportNotifyCore.swift
       - path: Shared/PushCore.swift
       - path: Shared/SubSyncCore.swift
+      - path: Shared/RequestsCore.swift
       - path: Tests
     settings:
       base:

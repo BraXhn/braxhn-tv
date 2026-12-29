@@ -404,7 +404,7 @@ Som Plex Pass-webhooks, gratis: `media.play`, `media.pause`, `media.resume`, `me
 
 ### Sonarr/Radarr
 
-Webhook gör att nya avsnitt dyker upp direkt efter nedladdning. Önskningar: alla i hushållet kan önska filmer/serier, som skickas till Radarr/Sonarr när de godkänts. Visar om titeln redan finns på en av era tjänster.
+Webhook gör att nya avsnitt dyker upp direkt efter nedladdning. Önskningar: alla i hushållet kan önska filmer/serier, som skickas till Radarr/Sonarr när de godkänts. Visar om titeln redan finns på en av era tjänster. I iPhone-, iPad- och Apple TV-appen finns samma önskningar (från Sök när titeln saknas, under Mer och på Apple TV under Inställningar), med nedladdningens förlopp, och administratören kan godkänna och neka där.
 
 ### Trakt
 

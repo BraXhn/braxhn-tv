@@ -77,7 +77,8 @@ test('appen: token till /api/push/register med rätt miljö, registreras vid sta
   assert.match(model, /func logout\(\) \{[\s\S]*?PushRegistration\.shared\.loggedOut\(\)[\s\S]*?\n    \}/);
   assert.match(code(shared('Feedback.swift')), /PushRegistration\.shared\.ask\(self\)/);
   assert.match(push, /case \.supportTicket\(let id\) = PushCore\.target\(info\)/);
-  assert.match(core, /\(info\["kind"\] as\? String\) == "support"/);
+  // kind support öppnar ärendet, kind request (önskningar, test/apple-requests.test.js) Önskningar
+  assert.match(core, /let kind = info\["kind"\] as\? String\n\s+guard kind == "support" \|\| kind == "request"/);
   // Samma kontrakt som servern
   const contract = JSON.parse(read('test', 'contracts', 'apps.json'));
   for (const k of ['POST /api/push/register', 'DELETE /api/push/register']) assert.ok(contract.endpoints[k]?.ios, k);

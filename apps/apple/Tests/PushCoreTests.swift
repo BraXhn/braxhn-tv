@@ -42,5 +42,10 @@ final class PushCoreTests: XCTestCase {
         XCTAssertEqual(PushCore.target(["kind": "support"]), .none)
         XCTAssertEqual(PushCore.target(["kind": "test", "id": 3]), .none)
         XCTAssertEqual(PushCore.target(["aps": ["alert": ["title": "x"]]]), .none)
+        // Önskningar (servern: kind request, threadId requests): godkänd, nekad, nedladdningen börjar, finns att titta på
+        XCTAssertEqual(PushCore.target(["kind": "request", "id": 4]), .request(4))
+        XCTAssertEqual(PushCore.target(["kind": "request", "id": "9", "aps": ["thread-id": "requests"]]), .request(9))
+        XCTAssertEqual(PushCore.target(["kind": "request", "id": -1]), .none)
+        XCTAssertEqual(PushCore.target(["kind": "request"]), .none)
     }
 }

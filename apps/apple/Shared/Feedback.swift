@@ -159,7 +159,7 @@ enum FeedbackCore {
     /// det man gjorde innan man öppnade Feedback.
     static let pageAreas: [String: String] = [
         "Hem": "appen", "Sök": "appen", "Nedladdat": "appen", "Bibliotek": "film", "Min lista": "film", "Titelsidan": "film",
-        "Spelaren": "uppspelning", "Live-TV": "livetv", "Musik": "musik", "Lyssna": "ljud", "Foton": "appen",
+        "Spelaren": "uppspelning", "Live-TV": "livetv", "Musik": "musik", "Lyssna": "ljud", "Foton": "appen", "Önskningar": "appen",
     ]
     static func area(ofPage page: String) -> String? { pageAreas[page] }
 

@@ -486,6 +486,8 @@ struct SearchView: View {
     @State private var people: [PersonHit] = []
     @State private var searching = false
     @AppStorage("recentSearches") private var recentRaw = ""
+    /// Önska det som saknas (Requests.swift) bara när profilen får önska
+    @State private var canRequest = false
 
     private var recent: [String] { recentRaw.split(separator: "\n").map(String.init) }
 
@@ -513,6 +515,8 @@ struct SearchView: View {
                             ItemGrid(items: eps, landscape: true)
                         }
                     }
+                    // Saknas det man letar efter: önska det (sökningen följer med)
+                    if canRequest { RequestsPrompt(query: query.trimmingCharacters(in: .whitespaces)) }
                 } else {
                     SkeletonGrid()
                 }
@@ -523,6 +527,7 @@ struct SearchView: View {
         .navigationTitle("Sök")
         .searchable(text: $query, prompt: "Filmer, serier och personer")
         .onSubmit(of: .search) { remember(query) }
+        .task(id: model.user?.id ?? 0) { canRequest = await model.canRequest() }
         .task(id: query) {
             let q = query.trimmingCharacters(in: .whitespaces)
             guard q.count >= 2 else { results = nil; people = []; return }

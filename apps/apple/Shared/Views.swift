@@ -127,6 +127,9 @@ struct MainTabs: View {
 #if os(iOS)
 /// iPhone och iPad: fliken Mer med Live-TV, Nedladdat och Inställningar (sidorna öppnas i flikens egen navigering)
 struct MoreView: View {
+    @EnvironmentObject var model: AppModel
+    /// Önska film eller serie (Requests.swift) bara när profilen får önska
+    @State private var canRequest = false
     var body: some View {
         List {
             NavigationLink { LiveView().feedbackPage("Live-TV") } label: {
@@ -135,11 +138,13 @@ struct MoreView: View {
             NavigationLink { DownloadsView().feedbackPage("Nedladdat") } label: {
                 Label("Nedladdat", systemImage: "arrow.down.circle")
             }
+            if canRequest { RequestsRow() }
             NavigationLink { SettingsView() } label: {
                 Label("Inställningar", systemImage: "gearshape")
             }
         }
         .navigationTitle("Mer")
+        .task(id: model.user?.id ?? 0) { canRequest = await model.canRequest() }
     }
 }
 #endif
@@ -659,6 +664,8 @@ struct SettingsView: View {
     @AppStorage("nightMode") private var nightMode = false
     @AppStorage("clearDialog") private var clearDialog = false
     @State private var askLogout = false
+    /// Apple TV: Önska film eller serie (Requests.swift) bara när profilen får önska
+    @State private var canRequest = false
     private let qualities: [(key: String, name: String)] = [("auto", "Automatisk"), ("orig", "Original"), ("1080", "1080p"), ("720", "720p"), ("480", "480p"), ("360", "360p")]
     private let langs: [(key: String, name: String)] = [("", "Inga"), ("sv", "Svenska"), ("en", "Engelska"), ("no", "Norska"), ("da", "Danska"), ("fi", "Finska")]
 
@@ -698,6 +705,18 @@ struct SettingsView: View {
                 Text("Nattläge jämnar ut ljudnivån så att explosioner inte väcker grannarna, tydligare dialog lyfter rösterna. Servern filtrerar ljudet (stereo). Kan också ändras i spelaren.")
             }
             ListenSettingsSection()
+            #if os(tvOS)
+            // Önskningar (iPhone och iPad: fliken Mer)
+            if canRequest {
+                Section {
+                    RequestsRow()
+                } header: {
+                    Text("Önskemål")
+                } footer: {
+                    Text("Sök efter en film eller serie som saknas och önska den till biblioteket.")
+                }
+            }
+            #endif
             // Feedback och Mina ärenden (FeedbackViews.swift)
             FeedbackSection()
             Section {
@@ -725,6 +744,9 @@ struct SettingsView: View {
             #endif
         }
         .navigationTitle("Inställningar")
+        #if os(tvOS)
+        .task(id: model.user?.id ?? 0) { canRequest = await model.canRequest() }
+        #endif
     }
 }
 

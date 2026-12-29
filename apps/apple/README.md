@@ -75,6 +75,13 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   spelaren. Reglerna: `Shared/PhotoCore.swift`, testade i `Tests/PhotoCoreTests.swift` (fallen i
   `test/fixtures/photos.json`, samma som Expo- och Android-appen) och statiskt i `test/expo-photos.test.js`
 - byt profil (Inställningar → Byt profil) med PIN
+- önska filmer och serier som saknas (`/api/requests`, som webbens Önskningar): från Sök när titeln inte finns, under
+  Mer (iPhone/iPad) och Inställningar (Apple TV), bara när profilen får önska (`canRequest`). Träffarna visar *Finns
+  redan – titta*, statusen eller nedladdningen för en önskad titel, tjänster ni har där den redan finns, eller *Önska*.
+  Mina önskemål visar status och förlopp från Radarr/Sonarr (var 20:e sekund medan sidan är öppen) och *Ta bort* för en
+  egen väntande; administratören hemma ser allas och kan godkänna, skicka igen och neka. En push om en egen önskan
+  (`kind: request`) öppnar sidan med raden markerad. Reglerna: `Shared/RequestsCore.swift`, testade i
+  `Tests/RequestsCoreTests.swift` och `test/apple-requests.test.js`
 - Min lista: knapp på titelsidan, hylla på startsidan och egen sida
 - startsidans hyllor i din ordning från *Anpassa startsidan* i webben (egna samlingar, Kommer snart, Eftersom du såg …, Topprankat, Dagens genre, Fortsätt lyssna med mera – de hyllor servern har)
 - bio-läge: trailers före filmen med *Hoppa över* och *Hoppa över alla* (slås på under Mitt konto i webben)

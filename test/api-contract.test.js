@@ -185,12 +185,20 @@ before(async () => {
         <programme start="${xt(T0 - 600)}" stop="${xt(T0 + 1800)}" channel="k1"><title>Nyheterna</title><sub-title>Kväll</sub-title></programme>
         <programme start="${xt(T0 + 1800)}" stop="${xt(T0 + 3600)}" channel="k1"><title>Filmen</title></programme>
         <programme start="${xt(T0 + 600)}" stop="${xt(T0 + 2400)}" channel="k2"><title>Sporten</title></programme></tv>`);
+    } else if (q.url.startsWith('/tmdb/3/search/')) {
+      // Önskningarnas sökning (GET /api/requests/search): en film och serien i biblioteket (tmdb_id 990001 nedan)
+      r.writeHead(200, { 'Content-Type': 'application/json' });
+      r.end(JSON.stringify({ results: q.url.startsWith('/tmdb/3/search/tv')
+        ? [{ id: 990001, name: 'Serien', original_name: 'Serien', first_air_date: '2020-01-01', overview: 'Om serien', poster_path: '/s.jpg' }, { id: 990002, name: 'Serien igen', first_air_date: '' }]
+        : [{ id: 603, title: 'The Matrix', original_title: 'The Matrix', release_date: '1999-03-31', overview: 'Neo', poster_path: '/m.jpg' }] }));
     } else { r.writeHead(404); r.end(); }
   }).listen(0, '127.0.0.1');
   await new Promise(r => feed.once('listening', r));
   feedBase = `http://127.0.0.1:${feed.address().port}`;
 
-  srv = await startServer({ root: ROOT, media: MEDIA, env: { PODCAST_ALLOW_PRIVATE: '1', DVR_DIR: path.join(ROOT, 'dvr'), TMDB_API_KEY: '' } });
+  srv = await startServer({ root: ROOT, media: MEDIA, env: { PODCAST_ALLOW_PRIVATE: '1', DVR_DIR: path.join(ROOT, 'dvr'), TMDB_API_KEY: '',
+    // TMDB i testet är den lokala servern ovan (bara sökningen, för önskningarna); nyckeln sätts först där
+    TMDB_API_URL: feedBase + '/tmdb/3' } });
   // Administratör (webbkaka, hemnätet) skapar bibliotek, källor och väntar in skanningen
   ok(await srv.req('/api/setup', { method: 'POST', body: { name: 'admin', password: PW } }), 'setup');
   for (const [name, type, p] of [['Filmer', 'movie', 'Filmer'], ['Serier', 'show', 'Serier'], ['Musik', 'music', 'Musik'], ['Ljudböcker', 'audiobook', 'Ljudböcker'], ['Foton', 'photo', 'Foton']]) {
@@ -329,6 +337,10 @@ const playbackQ = (app, i = 0) => new URLSearchParams([C.endpoints['GET /api/ite
 const json = async (app, p) => ok(await call(app, 'GET', p), p);
 /** Ljudformaten appen anger (a=) för musik och ljudböcker – Expo: iPhones (audioCaps i apps/expo/src/api.ts) */
 const CAPS = { ios: 'mp3,aac,flac,alac', expo: 'mp3,aac,flac' };
+/** En önskan (iOS: Önskningar) – id:t. Administratören hemma: den godkänns direkt (Radarr/Sonarr saknas i testet) */
+async function newRequest(app, tmdbId, title) {
+  return ok(await call(app, 'POST', '/api/requests', { body: { kind: 'movie', tmdbId, title, year: 2001, overview: 'Kontrakt', poster: 'https://image.tmdb.org/t/p/w154/k.jpg' } }), 'önskan').id;
+}
 /** Ett eget ärende där teamet (API-nyckel med behörigheten support) bett om mer information – id:t */
 async function needInfoTicket(app) {
   const id = ok(await call(app, 'POST', '/api/support', { body: { kind: 'idea', area: 'annat', text: 'Kontrakt: svar på en fråga' } }), 'ärende').id;
@@ -556,6 +568,19 @@ const CASES = {
   'DELETE /api/push/register': () => [{}],
   // Expo: Ta bort en nedladdning medan servern förbereder filen (stoppar omkodningen; en kvalitet som inget annat använder)
   'DELETE /api/items/:id/offline': () => [{ p: { id: S.remux } }],
+  // Önskningar (iOS/tvOS): sökningen behöver en TMDB-nyckel (TMDB är den lokala servern) och en önskan att visa som
+  // önskad; godkänn, neka och ta bort får varsin ny önskan
+  'GET /api/requests/search': async (app) => {
+    ok(await srv.req('/api/settings', { method: 'PUT', body: { tmdbKey: 'kontrakt' } }), 'TMDB-nyckel');
+    await newRequest(app, 603, 'The Matrix');
+    return [{}];
+  },
+  'POST /api/requests': () => [{}],
+  'GET /api/requests': async (app) => { await newRequest(app, 700001, 'Önskad film'); return [{}]; },
+  'GET /api/requests/progress': async (app) => [{ url: `/api/requests/progress?ids=${await newRequest(app, 700002, 'Följd film')},99999` }],
+  'POST /api/requests/:rid/approve': async (app) => [{ p: { rid: await newRequest(app, 700003, 'Godkänd film') } }],
+  'POST /api/requests/:rid/decline': async (app) => [{ p: { rid: await newRequest(app, 700004, 'Nekad film') } }],
+  'DELETE /api/requests/:rid': async (app) => [{ p: { rid: await newRequest(app, 700005, 'Borttagen film') } }],
   // Utloggning med en egen inloggning, så att apparnas token gäller för resten av testet
   'POST /api/logout': async (app) => [{ token: ok(await srv.req('/api/login', { method: 'POST', body: { name: 'admin', password: PW, app: true }, auth: false }), 'inloggning').token }]
 };

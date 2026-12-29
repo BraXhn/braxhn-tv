@@ -93,6 +93,8 @@ final class PushRegistration {
 
     /// Ett tryck på en notis (AppDelegate): öppna det den gäller
     func open(_ info: [AnyHashable: Any]) {
+        // En egen önskan: Önskningar med raden markerad (BraXhnTVApp.swift visar sidan när någon är inloggad)
+        if case .request(let rid) = PushCore.target(info) { RequestsWatch.shared.show(request: rid); return }
         guard case .supportTicket(let id) = PushCore.target(info) else { return }
         if let m = model { m.openSupportTicket = id } else { pendingTicket = id }
         NotificationCenter.default.post(name: .bxOpenSupportTicket, object: nil, userInfo: ["id": id])
