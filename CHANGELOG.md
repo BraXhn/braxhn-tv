@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+- **Hem tar dig hem** (Apple TV, iPhone och iPad): klickar du på fliken du redan står i, till exempel Hem inne på en
+  film, kommer du tillbaka till flikens första sida.
 - **Platsen står kvar i biblioteket** (Apple TV, iPhone och iPad): backar man från en film eller serie hamnar man där
   man var, i stället för överst tills man rörde fjärrkontrollen.
 - **Önska poddar och musik på sidan Önskningar** (Apple TV, iPhone och iPad): välj Poddar eller Musik bredvid Filmer

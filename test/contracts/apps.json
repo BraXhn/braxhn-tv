@@ -677,7 +677,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:238-241", "body": { "name": "$namn", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.android" },
       "expo": { "källa": "apps/expo/src/screens/Login.tsx:30", "body": { "name": "$namn", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.expo" } },
     "POST /api/quickconnect": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:287-299 (vy: Views.swift:493)", "body": { "app": true, "name": "Apple TV", "device": "tvOS" }, "svar": "@QuickConnectStart.ios" },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:287-299 (vy: Views.swift:894)", "body": { "app": true, "name": "Apple TV", "device": "tvOS" }, "svar": "@QuickConnectStart.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:301-314 (vy: MainActivity.kt:681)", "body": { "app": true, "name": "Pixel", "device": "Google TV" }, "svar": "@QuickConnectStart.android" } },
     "GET /api/quickconnect/:secret": {
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:302-312", "svar": "@QuickConnectPoll.ios" },
@@ -691,11 +691,11 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:286 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.android" },
       "expo": { "källa": "apps/expo/src/api.ts:218", "svar": "@TokenResponse.expo" } },
     "GET /api/home": {
-      "ios": { "källa": "apps/apple/Shared/Views.swift:353", "svar": "@HomeResponse.ios" },
+      "ios": { "källa": "apps/apple/Shared/Views.swift:489", "svar": "@HomeResponse.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:303-305 (HomeResponse och HomeExtras ur samma svar)", "svar": "@HomeResponse.android" },
       "expo": { "källa": "apps/expo/src/screens/Main.tsx:77", "svar": "@HomeResponse.expo" } },
     "GET /api/libraries": {
-      "ios": { "källa": "apps/apple/Shared/Views.swift:354, Listen.swift:652, Music.swift:743", "svar": ["@Library.ios"] },
+      "ios": { "källa": "apps/apple/Shared/Views.swift:490, Listen.swift:652, Music.swift:743", "svar": ["@Library.ios"] },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:301, MusicService.kt:384", "svar": ["@Library.android"] },
       "expo": { "källa": "apps/expo/src/screens/Main.tsx:34 och screens/Music.tsx:39", "svar": ["@Library.expo"] } },
     "GET /api/libraries/:id/items": {
