@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.5 – 2026-12-29
 - **Apple TV frågar Vem tittar? varje gång appen öppnas**, om hushållet har flera profiler, så att barn inte av
   misstag hamnar i en vuxen profil. En profil med PIN kräver alltid PIN, även om den var vald förra gången – ge därför
   de vuxna profilerna en PIN under Profiler i webben.
