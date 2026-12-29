@@ -1,6 +1,10 @@
 # Ändringar
 
 ## Ej utgiven
+- **Omdömen som familjen ser och svarar på.** På film- och seriesidan (webben, iPhone, iPad och Apple TV) kan du
+  skriva ett omdöme med 1–5 stjärnor (halva går bra) och en kort text. Alla som får se titeln ser snittet och omdömena
+  och kan svara i en tråd som en chatt; den som skrev och de som svarat får en notis. Barnprofiler läser men skriver
+  inte. De egna betygen är fortfarande privata.
 
 ## 1.7.2 – 2026-12-28
 - **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad

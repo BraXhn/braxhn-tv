@@ -143,7 +143,7 @@ En översikt. Allt i detalj, med hur det fungerar, finns i [docs/funktioner.md](
 **Familjen**
 - Profiler med PIN, barnprofiler med åldersgräns som kontrolleras på servern, skärmtid och en föräldraöversikt.
 - Kvällsvalet (hushållet röstar fram kvällens film), Titta tillsammans och ett familjefilter som tystar svordomar.
-- *Det här har hänt* (en sammanfattning ur förra säsongen), *Ögonblick* (klipp att dela inom hushållet) och språkinlärning med två undertexter.
+- *Det här har hänt* (en sammanfattning ur förra säsongen), *Ögonblick* (klipp att dela inom hushållet), *Omdömen* med stjärnor och svar i en tråd, och språkinlärning med två undertexter.
 
 **Musik, ljudböcker och poddar**
 - Musikspelare med glapplös uppspelning, låttexter, musikvideor, ljudanalys och låtradio.

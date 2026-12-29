@@ -638,3 +638,35 @@
 "flyttad %@" = "moved %@";
 "takt %@ → %@ bilder/s" = "rate %@ → %@ frames/s";
 "takt × %@" = "rate × %@";
+
+/* Omdömen (Reviews.swift, ReviewsCore.swift) */
+"Omdömen" = "Reviews";
+"Skriv ett omdöme" = "Write a review";
+"Barnprofiler kan läsa omdömen men inte skriva egna." = "Kids' profiles can read reviews but not write their own.";
+"Ta bort omdömet?" = "Delete the review?";
+"Svaren i tråden försvinner också." = "The replies in the thread are deleted too.";
+"Redigera" = "Edit";
+"Ta bort omdömet" = "Delete the review";
+"Visa alla %d svar" = "Show all %d replies";
+"Ta bort svaret" = "Delete the reply";
+"Svara i tråden" = "Reply in the thread";
+"Svara %@" = "Reply to %@";
+"Dina stjärnor" = "Your stars";
+"Tryck på samma stjärna igen för en halv." = "Tap the same star again for a half.";
+"Vad tyckte du? (valfritt)" = "What did you think? (optional)";
+"Alla som får se titeln kan läsa omdömet och svara." = "Everyone who can see the title can read the review and reply.";
+"Publicera omdömet" = "Publish the review";
+"Spara ändringen" = "Save the change";
+"Ta bort ditt omdöme" = "Delete your review";
+"Ditt omdöme" = "Your review";
+"Publicera" = "Publish";
+"Spara" = "Save";
+"Ta bort ditt omdöme?" = "Delete your review?";
+"Välj 1–5 stjärnor (halva stjärnor går bra)" = "Choose 1–5 stars (half stars are fine)";
+"1 omdöme" = "1 review";
+"%d omdömen" = "%d reviews";
+"Inga omdömen än" = "No reviews yet";
+"%@ av 5" = "%@ out of 5";
+"ändrat" = "edited";
+"%@ av 5 stjärnor" = "%@ out of 5 stars";
+"Inga stjärnor valda" = "No stars chosen";

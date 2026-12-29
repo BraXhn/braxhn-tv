@@ -1023,6 +1023,28 @@ Används inte av apparna än.
   utgång; förfalskad eller okänd = 404, utgången, återkallad eller borttaget ögonblick = 410. Länken fungerar inte som
   inloggning (Bearer, `?t=` eller kaka) någon annanstans.
 
+## Omdömen: `/api/items/:id/reviews` och `/api/reviews/*`
+
+Stjärnor och text om en film eller serie som alla på servern som får se titeln kan läsa, med svar i en tråd
+(`server/reviews.js`, `server/routes/reviews.js`; webben `web/js/ui/reviews.js`, appen `apps/apple/Shared/Reviews.swift`).
+Vanlig inloggning. Titeln måste vara tillåten för profilen (åldersgräns, bibliotek), annars 404 – även för ett omdöme
+eller svar med id. Filmversioner hör till huvudraden, avsnitt ger 400 (omdömen skrivs om hela serien). Barnprofiler
+läser men får 403 när de skriver eller svarar. Profiler med familjefiltret på får svordomar maskerade. De privata
+betygen (`/api/items/:id/rating`) är skilda från omdömena: ett omdöme sätter det privata betyget bara när profilen inte
+har något. Varje svar nedan är hela listan `Reviews` för titeln.
+
+- `GET /api/items/:id/reviews` → `{ itemId, count, average (stjärnor med en decimal, null utan omdömen), canWrite,
+  maxText, maxReply, reviews: [{ id, stars, text, created, updated, by: { id, name }, mine, canDelete,
+  replies: [{ id, text, created, by, mine, canDelete }] }] }` – det egna omdömet först, sedan senast aktiva tråden.
+- `PUT /api/items/:id/reviews` `{ stars: 1–5 i halva steg, text? (högst 1000 tecken) }` – ett omdöme per profil och
+  titel; samma anrop igen ändrar det. `DELETE /api/items/:id/reviews` tar bort det egna (404 om inget finns).
+- `DELETE /api/reviews/:rid` – det egna omdömet, eller vilket som helst för en administratör (annars 403). Tråden går med.
+- `POST /api/reviews/:rid/replies` `{ text }` (högst 500 tecken, högst 200 svar per tråd) och
+  `DELETE /api/reviews/:rid/replies/:cid` (eget svar, administratören alla). Ett nytt svar ger en notis (personlig notis
+  och push med `data: { kind: "review", id: <titelns id>, review }`) till den som skrev omdömet och alla som svarat
+  tidigare, inte till den som skrev svaret och bara till dem som får se titeln. Pushen säger inte vad svaret innehåller.
+- Gränser per profil och timme: 30 sparade omdömen och 60 svar (fler → 429).
+
 ## "Det här har hänt": `/api/items/:id/recap` och `/api/recaps/*`
 
 Sammanfattningen inför en serie eller ett avsnitt (`server/recap.js`, `server/routes/recap.js`; webben

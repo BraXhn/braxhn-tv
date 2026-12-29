@@ -1,4 +1,4 @@
-// Vyer: film-, avsnitts- och seriesidor med trailers, extramaterial, eget betyg, temamusik, metadataverktyg, undertextsökning och följ-knapp
+// Vyer: film-, avsnitts- och seriesidor med trailers, extramaterial, eget betyg, omdömen (ui/reviews.js), temamusik, metadataverktyg, undertextsökning och följ-knapp
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, esc, tmdbImg, fmtDur, fmtRating, fmtSize, fmtTime, heroUrl, imgSrc, main, me, onLeave, resLabel, resumeAt, store, sxe, toast, toastErr, views, t, tn, lenOf, leftOf, endClock } from '../core.js';
 import { capsQuery } from '../player/caps.js';
@@ -9,6 +9,7 @@ import { art, card, castShelf, fmtTaken, shelf } from '../ui/cards.js';
 import { addToCollection } from '../ui/collections.js';
 import { openDialog } from '../ui/dialog.js';
 import { bindStars, keyValue, saveRating, starsHtml } from '../ui/rating.js';
+import { fillReviews, reviewsHtml } from '../ui/reviews.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { bindTabs, tabsHtml } from '../ui/tabs.js';
 import { audioLabel, subLabel } from '../ui/tracklabel.js';
@@ -120,8 +121,9 @@ views.item = async (id, season) => {
   bindCollections(it);
   bindTrailers(it);
   bindRating(it);
-  main.insertAdjacentHTML('beforeend', castShelf(it) + extrasShelf(it));
+  main.insertAdjacentHTML('beforeend', castShelf(it) + extrasShelf(it) + reviewsHtml(it));
   bindExtras(it);
+  fillReviews();
   if (it.collectionInfo && it.collectionInfo.items.length > 1) main.insertAdjacentHTML('beforeend', shelf(t('Del av {name}', { name: it.collectionInfo.name }), it.collectionInfo.items, false, `${t('<a href="#/collection/{id}">Visa samlingen</a>', { id: it.collectionInfo.id })}`));
   main.insertAdjacentHTML('beforeend', shelf(t('Liknande'), it.similar));
   if ($('#markers')) $('#markers').onclick = () => editMarkers(it);
@@ -189,8 +191,9 @@ function showView(it, season) {
   bindCollections(it);
   bindTrailers(it);
   bindRating(it);
-  main.insertAdjacentHTML('beforeend', castShelf(it) + extrasShelf(it));
+  main.insertAdjacentHTML('beforeend', castShelf(it) + extrasShelf(it) + reviewsHtml(it));
   bindExtras(it);
+  fillReviews();
   bindFollow(it);
   main.insertAdjacentHTML('beforeend', shelf(t('Liknande serier'), it.similar));
   bindTabs($('#tabs'), (key, tab) => { cur = +key; store.set('season.' + it.id, cur); $('#eps').setAttribute('aria-label', tab.textContent); renderEps(); });
