@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+- **Apple TV somnar inte mitt i musiken.** Medan musik, en ljudbok eller en podd spelar och Nu spelas eller låttexten
+  visas startar varken skärmsläckaren eller viloläget. När du pausar eller stänger gäller de vanliga tiderna igen.
 
 ## 1.7.3 – 2026-12-29
 - **Önska filmer och serier i iPhone-, iPad- och Apple TV-appen**, som i webben. Hittar Sök inte det du letar efter

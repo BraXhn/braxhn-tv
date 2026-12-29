@@ -1130,6 +1130,8 @@ struct SpokenNowPlayingView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+        // Apple TV: ingen skärmsläckare medan boken eller podden spelar och Nu spelas visas (KeepAwake.swift)
+        .keepAwake(while: sp.playing)
         .task(id: sp.track?.id) {
             guard let t = sp.track else { return }
             if let c = await tintColor(t.artFile ?? artURL(model, path: t.artPath, w: 600)) { tint = c }

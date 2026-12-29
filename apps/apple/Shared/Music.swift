@@ -1400,6 +1400,8 @@ struct NowPlayingView: View {
         }
         .foregroundStyle(.white)
         .environment(\.colorScheme, .dark)
+        // Apple TV: ingen skärmsläckare medan musiken spelar och omslaget visas (KeepAwake.swift)
+        .keepAwake(while: mp.playing)
         .task(id: mp.current?.albumId) {
             guard let t = mp.current else { return }
             if let c = await tintColor(coverURL(model, albumId: t.albumId, has: t.cover, w: 600)) { tint = c }
@@ -1670,6 +1672,8 @@ struct LyricsView: View {
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { dismiss() } } }
         }
         .task(id: "\(mp.current?.id ?? 0)-\(attempt)") { await load() }
+        // Apple TV: ingen skärmsläckare medan låten spelar och texten visas (KeepAwake.swift)
+        .keepAwake(while: mp.playing)
         .onReceive(clock) { _ in pos = mp.position }
     }
 
