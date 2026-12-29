@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.3 – 2026-12-29
 - **Önska filmer och serier i iPhone-, iPad- och Apple TV-appen**, som i webben. Hittar Sök inte det du letar efter
   kan du önska det direkt; sidan Önskningar finns också under Mer (iPhone och iPad) och Inställningar (Apple TV). Där
   syns om titeln redan finns, redan är önskad eller finns på en tjänst ni har, och under Mina önskemål hur det går,
