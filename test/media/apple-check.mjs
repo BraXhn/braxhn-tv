@@ -263,6 +263,12 @@ try {
     fs.writeFileSync(path.join(dir, 'playback.json'), JSON.stringify(r.data, null, 2));
     const v = parseMaster(master).variants[0];
     if (v) fs.writeFileSync(path.join(dir, 'variant.m3u8'), (await srv.req(new URL(v.uri, url).href, { auth: false, raw: true })).data);
+    // Snabbspolningsfallen: stoppa omkodningen som hämtningarna ovan startade (95 s film), så att den inte tar
+    // processorn från fallen före (tonmappningen hann inte spola, -12889). AVPlayer startar den igen med samma pid.
+    if (c.iframes != null) {
+      const pid = new URL(r.data.url, srv.base).searchParams.get('pid');
+      await srv.req(`/api/stream/${id}/stop?pid=${pid}`, { method: 'POST', auth: false, headers: { authorization: 'Bearer ' + token } }).catch(() => {});
+    }
     const to = c.hdrOnly && !machine.hdr ? late : cases;
     to.push({ name: c.name, url: proxy.base + r.data.url, required, mode: r.data.mode, reasons: r.data.reasons, ...(c.iframes != null ? { iframes: c.iframes } : {}), ...(c.audio ? { audio: c.audio } : {}) });
     console.log(`[fall] ${c.name}: ${r.data.mode} – ${r.data.reasons.join(', ')}`);
@@ -294,6 +300,14 @@ try {
 
   // ---- AVFoundation (AVPlayer) ----
   const av = arg('--avplayer');
+  // Bakgrundsjobben efter genomsökningen (förhandsbilder, nyckelbilder, hälsokontroll) tar processorn från omkodningen
+  // i de första fallen: vänta tills de är klara (högst 2 min)
+  for (let i = 0; av && i < 240; i++) {
+    const j = await srv.req('/api/jobs').catch(() => null);
+    if (!j?.data?.jobs?.length) break;
+    if (i === 0) console.log(`[jobb] väntar på ${j.data.jobs.map(x => x.kind).join(', ')}`);
+    await new Promise(r => setTimeout(r, 500));
+  }
   if (av) {
     const res = path.join(OUT, 'avplayer.json');
     const r = await sh(av, [path.join(OUT, 'fall.json'), res], { timeout: 40 * 60e3 });
