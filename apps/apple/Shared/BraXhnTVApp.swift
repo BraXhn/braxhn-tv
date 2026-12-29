@@ -10,6 +10,7 @@ struct BraXhnTVApp: App {
     @StateObject private var supportWatch = SupportWatch.shared
     /// Ett tryck på en push om en egen önskan (Requests.swift)
     @StateObject private var requestsWatch = RequestsWatch.shared
+    @StateObject private var reviewsWatch = ReviewsWatch.shared
     @Environment(\.scenePhase) private var phase
     #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
@@ -57,6 +58,15 @@ struct BraXhnTVApp: App {
                         RequestsView(focus: o.id)
                             .withRoutes()
                             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { requestsWatch.opening = nil } } }
+                    }
+                    .environmentObject(model)
+                }
+                // Push om ett nytt svar på ett omdöme: titelsidan (omdömena står längst ned)
+                .sheet(item: Binding(get: { model.isLoggedIn ? reviewsWatch.opening : nil }, set: { reviewsWatch.opening = $0 })) { o in
+                    NavigationStack {
+                        ItemDetailView(id: o.id)
+                            .withRoutes()
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Stäng") { reviewsWatch.opening = nil } } }
                     }
                     .environmentObject(model)
                 }

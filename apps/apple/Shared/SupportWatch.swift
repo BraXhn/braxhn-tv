@@ -246,6 +246,8 @@ final class SupportNotificationReceiver: NSObject, UNUserNotificationCenterDeleg
         if let id { Task { @MainActor in SupportWatch.shared.show(ticket: id) } }
         // Push om en egen önskan (kind: request, id): Önskningar med raden markerad
         if case .request(let rid) = PushCore.target(info) { Task { @MainActor in RequestsWatch.shared.show(request: rid) } }
+        // Push om ett nytt svar på ett omdöme (kind: review, id = titeln): titelsidan
+        if case .reviewItem(let iid) = PushCore.target(info) { Task { @MainActor in ReviewsWatch.shared.show(item: iid) } }
         completionHandler()
     }
 }

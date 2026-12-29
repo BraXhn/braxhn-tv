@@ -39,19 +39,21 @@ enum PushCore {
         /// En egen önskan (kind: request): godkänd, nekad, nedladdningen har börjat eller den finns att titta på –
         /// Önskningar öppnas med raden markerad (RequestsWatch i Requests.swift)
         case request(Int)
+        /// Nytt svar på ett omdöme (kind: review, id = titeln): titelsidan öppnas, omdömena står längst ned (ReviewsWatch)
+        case reviewItem(Int)
         case none
     }
 
     /// Notisens data (userInfo från APNs eller en lokal notis) → vad som ska öppnas. id kan komma som tal eller text.
     static func target(_ info: [AnyHashable: Any]) -> Target {
         let kind = info["kind"] as? String
-        guard kind == "support" || kind == "request" else { return .none }
+        guard kind == "support" || kind == "request" || kind == "review" else { return .none }
         let raw = info["id"]
         let id: Int?
         if let n = raw as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { id = n.intValue }
         else if let s = raw as? String { id = Int(s) }
         else { id = nil }
         guard let i = id, i > 0 else { return .none }
-        return kind == "request" ? .request(i) : .supportTicket(i)
+        return kind == "request" ? .request(i) : kind == "review" ? .reviewItem(i) : .supportTicket(i)
     }
 }

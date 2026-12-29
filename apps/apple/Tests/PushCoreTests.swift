@@ -47,5 +47,8 @@ final class PushCoreTests: XCTestCase {
         XCTAssertEqual(PushCore.target(["kind": "request", "id": "9", "aps": ["thread-id": "requests"]]), .request(9))
         XCTAssertEqual(PushCore.target(["kind": "request", "id": -1]), .none)
         XCTAssertEqual(PushCore.target(["kind": "request"]), .none)
+        // Nytt svar på ett omdöme (servern: kind review, id = titeln, review = omdömet): titelsidan
+        XCTAssertEqual(PushCore.target(["kind": "review", "id": 12, "review": 3]), .reviewItem(12))
+        XCTAssertEqual(PushCore.target(["kind": "review", "id": 0]), .none)
     }
 }

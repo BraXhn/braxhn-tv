@@ -62,6 +62,15 @@ final class RequestsWatch: ObservableObject {
     func show(request id: Int) { opening = RequestOpen(id: id) }
 }
 
+/// Ett tryck på en notis om ett nytt svar på ett omdöme: titeln som ska öppnas (BraXhnTVApp.swift)
+@MainActor
+final class ReviewsWatch: ObservableObject {
+    static let shared = ReviewsWatch()
+    @Published var opening: RequestOpen?
+
+    func show(item id: Int) { opening = RequestOpen(id: id) }
+}
+
 private func requestTone(_ t: RequestsCore.Tone) -> Color {
     switch t {
     case .ok: return Color(red: 0.30, green: 0.76, blue: 0.54)
