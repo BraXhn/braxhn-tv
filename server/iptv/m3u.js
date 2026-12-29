@@ -11,6 +11,7 @@ import { cleanHeaders } from './net.js';
 
 const SCHEME = /^(https?|rtp|udp|rtsp):\/\//i;
 const MAX_LINE = 32 << 10;
+const MARKS = /\s*[\u24b6-\u24e9]/g;
 const CTRL = /[\u0000-\u001f\u007f\u2028\u2029]/g;
 export const clip = (s, n) => String(s ?? '').replace(CTRL, ' ').trim().slice(0, n);
 
@@ -124,7 +125,8 @@ export function parseM3U(text, { max = 50000 } = {}) {
       const cdays = days(a['catchup-days'] || a['tvg-rec'] || a.timeshift) ?? H.catchupDays;
       const src = a['catchup-source'] ? clip(a['catchup-source'], 2000) : H.catchupSource;
       const group = clip(a['group-title'] || grp || '', 120) || null;
-      const name = clip(cur.name || a['tvg-name'] || 'Kanal', 120) || 'Kanal';
+      // Free-TV märker kanalnamn med inringade bokstäver (Ⓖ = bara i landet, Ⓢ = inte dygnet runt, Ⓨ = YouTube) – tas bort
+      const name = clip(String(cur.name || a['tvg-name'] || 'Kanal').replace(MARKS, ''), 120) || 'Kanal';
       out.push({
         name, url,
         epg: clip(a['tvg-id'] || '', 200) || null,

@@ -7,6 +7,12 @@ miljövariabler står i [README](../README.md); hela funktionslistan i [funktion
 
 1. **HDHomeRun:** Administration → *Live-TV och inspelning* → ange enhetens IP-adress (eller *Sök efter HDHomeRun*, vilket kräver att containern kör med host-nätverk). Guiden hämtas automatiskt från HDHomeRun.
 2. **IPTV:** se [IPTV](#iptv) nedan.
+
+**Antenn-TV utan kostnad:** SVT1 HD, SVT2 HD, SVT Barn/SVT24 och Kunskapskanalen sänds gratis och okrypterat i
+marknätet (DVB-T2). Det behövs en antenn och en HDHomeRun för DVB-T2 – den som säljs för Europa är HDHomeRun FLEX
+QUATRO (HDFX-4DT); modellerna för USA (FLEX 4K, FLEX DUO) tar inte emot svensk TV. Kör kanalsökningen för antenn i
+HDHomeRun-appen och tryck sedan *Antenn-TV med HDHomeRun* under *Live-TV och inspelning* (eller i IPTV → Källor): rutan
+förklarar stegen, söker efter enheten på hemnätet och lägger till den. Krypterade kanaler (betal-TV) tas inte med.
 3. Lägg till sökvägen **/recordings** i Unraid-mallen (t.ex. `/mnt/user/media/Inspelningar`). Inspelningar sparas som MP4, och mappen kan även läggas till som ett vanligt bibliotek.
 
 **Serieinspelningar:** *Spela in serien* i TV-guiden (eller *Ny serieinspelning* under Inspelningar) öppnar regeln: kanal, veckodagar, tidsfönster (t.ex. bara sändningar som börjar 18–23), *Bara nya avsnitt*, *Hoppa över avsnitt som redan finns i biblioteket*, *Behåll senaste* (äldre tas bort – inte de du markerat *Behåll alltid*), prioritet, marginaler och format. Rutan visar direkt vilka sändningar som skulle spelas in och varför de andra hoppas över.
@@ -24,6 +30,16 @@ Antenn-TV (MPEG-2, flätad bild) kodas om till H.264 när du tittar live; IPTV i
 *Administration → Live-TV → IPTV* (eller **Hantera** i TV-guiden) har fem flikar:
 
 - **Källor:** *+ M3U-lista* (adress eller fil under `/config`) eller *+ Xtream Codes-konto* (server, användarnamn och lösenord från leverantören – inloggningen prövas innan något sparas, lösenordet visas aldrig igen). Flera källor går bra samtidigt. Per källa: samtidiga anslutningar (Xtream: kontots gräns), hur ofta listan uppdateras (standard var 24:e timme), egen User-Agent/Referer om leverantören kräver det, och om strömmar och guider i listan får ligga på hemnätet. Xtream-källor hämtar även **filmer och serier** (en gång per dygn) – de syns under *Live-TV → Filmer & serier*.
+  *Ta inte med vuxenkanaler* tar bort kanaler som listan märkt som vuxeninnehåll; *Använd listans egen TV-guide* styr om
+  listans `url-tvg`/`x-tvg-url` hämtas.
+- **Lägg till färdig källa** (under Källor och under *Live-TV och inspelning*): två offentliga listor med gratiskanaler som
+  läggs till med ett klick, som vanliga M3U-källor (uppdateras var 24:e timme, vuxenkanaler borttagna, strömmar bara till
+  internet). *Free-TV (Sverige)* är [Free-TV/IPTV](https://github.com/Free-TV/IPTV):s lista för Sverige, bara kanaler
+  som officiellt är gratis (SVT, Kunskapskanalen, lokal-TV – flera fungerar bara i Sverige). *iptv-org (Sverige)* är
+  [iptv-org](https://github.com/iptv-org/iptv):s större lista med öppna strömmar; den visar först en varning, eftersom
+  rättigheterna kan variera mellan kanalerna och strömmar kan sluta fungera. Båda får TV-guiden från
+  [epgshare01](https://epgshare01.online) (svenska kanaler, kopplas på kanalnamnet); Free-TV:s egen rubrik pekar på ett
+  hundratal guider och används därför inte.
 - **TV-guider:** guider som gäller alla källor. En kanal tar programmen från den första guide som har dem: källans egen guide, Xtream-serverns guide, listans `url-tvg` och sist de gemensamma. Kopplingen sker på `tvg-id`, annars på kanalnamnet. Tidsförskjutning per guide (timmar) om guiden har fel tidszon; `tvg-shift` i listan gäller per kanal.
 - **Kanaler:** byt namn, nummer (styr ordningen), grupp, logotyp och guide-id, dölj eller sätt åldersgräns. Ändringarna finns kvar när listan uppdateras; *Återställ allt* tar tillbaka listans värden.
 - **Grupper:** dölj hela grupper (syns då inte heller i apparna), ordning och åldersgräns. Grupper och kategorier med vuxeninnehåll i namnet (*Adult*, *XXX*, *18+* …) och kanaler märkta `censored`/`parent-code` får 18 år automatiskt.

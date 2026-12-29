@@ -932,12 +932,17 @@ barnprofiler helt utan `allow_unrated`). `/api/status` → `user.iptvVod` (filme
   annars en HLS-session som catch-up. `POST /api/iptv/progress` `{ kind: movie|episode, id, position, duration }`.
 - **Administration** (admin, betrott nät): `GET /api/iptv/admin`, `POST /api/iptv/sources` (`type: m3u|xtream`, `url` |
   `server`+`username`+`password`, `epgUrl`, `epgUrls`, `userAgent`, `referer`, `connections`, `refreshHours`,
-  `allowLan`, `vod`), `PUT /api/iptv/sources/:id`, `POST /api/iptv/sources/:id/refresh[?vod=0]` (borttagning:
+  `allowLan`, `vod`, `hideAdult`, `listGuide`), `PUT /api/iptv/sources/:id`, `POST /api/iptv/sources/:id/refresh[?vod=0]` (borttagning:
   `DELETE /api/live/tuners/:id`), `GET /api/iptv/admin/channels`, `PUT /api/iptv/admin/channels/:cid` (`name`,
   `number`, `group`, `logo`, `hidden`, `age`, `epgId`, `sort`; tomt/`null` = listans värde), `PUT
   /api/iptv/admin/channels/order`, `PUT /api/iptv/admin/groups` (`kind`, `name`, `hidden`, `age`, `sort` eller `order`),
   `POST|PUT|DELETE /api/iptv/guides[/:id]`, `PUT /api/iptv/settings`. Xtream-lösenordet lämnas aldrig ut; adresser
-  visas maskerade.
+  visas maskerade. Källorna i `GET /api/iptv/admin` har även `hideAdult`, `listGuide` och `preset` (id eller `null`).
+- **Färdiga källor** (admin, betrott nät): `GET /api/iptv/presets` → `{ presets: [{ id, name, site, url, guide, about,
+  warning, added }] }` (texterna på profilens språk) och `POST /api/iptv/presets/:id` `{ accept }` → `{ id }`. Bara
+  id:t tas emot – adresserna finns i `server/iptv/presets.js`, och andra fält i kroppen används inte. Ett preset med
+  `warning` kräver `accept: true` (annars 400); okänt id 404, redan tillagt 409. Källan blir en vanlig M3U-källa
+  (24 h, `hideAdult`, `allowLan: false`).
 
 ## Kvällsvalet: `/api/tonight*`
 

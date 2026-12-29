@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **Färdiga TV-källor och antennguide:** under Live-TV i administrationen finns *Lägg till färdig källa* med *Free-TV
+  (Sverige)* (bara kanaler som är gratis, t.ex. SVT och Kunskapskanalen) och *iptv-org (Sverige)* (fler öppna strömmar,
+  med en varning om att rättigheterna kan variera). Källan läggs till som en vanlig lista med TV-guide, uppdateras varje
+  dygn och visar inga vuxenkanaler. *Antenn-TV med HDHomeRun* förklarar hur du ser SVT:s kanaler gratis via antenn och
+  lägger till HDHomeRun. Kanalnamn från guider med [taggar] kopplas nu också ihop med rätt kanal.
 
 ## 1.7.3 – 2026-12-29
 - **Önska filmer och serier i iPhone-, iPad- och Apple TV-appen**, som i webben. Hittar Sök inte det du letar efter

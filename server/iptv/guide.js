@@ -19,7 +19,8 @@ import { DEFAULT_DAYS } from './catchup.js';
 
 const KEEP_BACK = 3 * 3600, HORIZON = 14 * 86400, CHUNK = 5000, MAX_BACK = 30 * 86400;
 const json = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
-const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\b(hd|sd|fhd|uhd|4k|se|sverige)\b/g, '').replace(/[^a-z0-9]/g, '');
+// Namn jämförs utan [taggar] ("[SVT1HD] SVT1 HD", "SVT1 HD [Geo-blocked]") och upplösning ("(1080p)")
+const norm = (s) => String(s || '').replace(/\[[^\]]{0,40}\]|\(\d{3,4}[pi]\)/g, ' ').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\b(hd|sd|fhd|uhd|4k|se|sverige)\b/g, '').replace(/[^a-z0-9]/g, '');
 const yieldLoop = () => new Promise(setImmediate);
 function inTx(fn) { db.exec('BEGIN'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } }
 const progSig = (p) => crypto.createHash('sha1').update(JSON.stringify([p.stop, String(p.title).slice(0, 300), p.subtitle?.slice(0, 300) || null, p.description?.slice(0, 3000) || null,
@@ -45,7 +46,8 @@ export function jobsFor(tuners, { globals = true } = {}) {
     const list = [t.epg_url, ...json(r.s.epg_urls, [])];
     if (r.s.type === 'xtream') list.push(xt.xmltvUrl(ctx));
     // url-tvg i listan är leverantörens innehåll: dess värd är inte betrodd (policyn gäller som för strömmarna)
-    const fromList = json(r.s.m3u_epg, []);
+    // list_epg av (t.ex. Free-TV, vars rubrik pekar på ett hundratal guider): listans guide hoppas över
+    const fromList = r.s.list_epg === 0 ? [] : json(r.s.m3u_epg, []);
     list.forEach((u, i) => add(u, i === 0 && u === t.epg_url ? t.name : `${t.name} (guide ${i + 1})`, i, ctx, chans));
     fromList.forEach((u, i) => add(u, `${t.name} (listans guide${fromList.length > 1 ? ' ' + (i + 1) : ''})`, list.length + i, ctx, chans));
   }
