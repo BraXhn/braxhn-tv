@@ -14,6 +14,7 @@ import * as act from '../activity.js';
 import * as offline from '../offline.js';
 import * as trakt from '../trakt.js';
 import * as ver from '../versions.js';
+import * as stacks from '../stacks.js';
 import { route, user, media, admin } from '../http/router.js';
 import { allowedFor, mediaItem, fileGone, screenBlock, chaptersOf, ageFilter, genreProfile, insideMedia, canDownload, permsOf, remoteMax } from '../http/context.js';
 import { minQuality } from '../perms.js';
@@ -173,10 +174,11 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // Användarens kvalitetstak utanför hemmet gäller även när klienten valt kvalitet själv (strömmarna kontrollerar det också)
   else if (remote && pm.remoteQuality) o.q = minQuality(o.q, pm.remoteQuality);
   o.maxBitrate = st.QUALITIES[o.q]?.br || null;
-  // Flera versioner: klientens val (version=<id>) eller den som passar klienten bäst
+  // Flera versioner: klientens val (version=<id>), profilens sparade val (PUT /api/items/:id/version) eller den som
+  // passar klienten bäst – bland versionerna som troligen är hela filmen (filmens längd från TMDB, versions.js)
   const versions = ver.versionsOf(main);
-  const asked = versions.find(v => v.id === (+c.q.get('version') || (row.version_of ? row.id : 0)));
-  const it = asked || ver.chooseVersion(versions, o, st.decide, st.QUALITIES[o.q]?.h || null);
+  const asked = versions.find(v => v.id === (+c.q.get('version') || (row.version_of ? row.id : 0))) || ver.pickedVersion(c.user.id, main, versions);
+  const it = asked || ver.chooseVersion(versions, o, st.decide, st.QUALITIES[o.q]?.h || null, main.tmdb_runtime);
   if (versions.length > 1) { const gone = await fileGone(it); if (gone) return fail(c.res, 404, gone); }
   // Spårval utan angiven version kan komma från huvudfilens spårlista (appar) – översätt till den valda filen
   if (!asked) o = ver.mapTracks(o, main, it, st.streamsOf, st.subtitlesOf);
@@ -270,6 +272,8 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
     } else if (!hp) prestart.wake(it);
     return send(c.res, 200, { warm: ok, mode: d.mode });
   }
+  // Framsteget räknas mot den här filens längd (POST /api/items/:id/progress)
+  if (!info) ver.notePlayed(c.user.id, main.id, it.id);
   if (it.duration && !info) trakt.scrobble(c.user.id, main, 'start', startAt / it.duration * 100).catch(() => {});
   // Diagnos i loggen: vad som valdes och hur lång tid beslutet tog (långsam start felsöks härifrån)
   if (!info) console.log(`[uppspelning] ${main.title}: ${d.mode}${d.q && d.q !== 'orig' ? ' ' + d.q + 'p' : ''}${remote ? ' (utanför hemmet)' : ''} – ${d.reasons.join(', ') || 'direkt'} – beslut på ${((Date.now() - t0) / 1000).toFixed(1)} s`);
@@ -317,7 +321,9 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
     // Familjefiltret (tillägg, bara när det är på): mute = [[start, slut]] att tysta, skip = scener att hoppa över,
     // server = strömmen är redan tystad av servern
     ...(fmode !== 'off' ? { filter: family.planFor(it, c.user.id, { mute: fmute, serverMute: !!d.ff }) } : {}),
-    ...(versions.length > 1 ? { version: it.id, versions: ver.versionList(versions, lang) } : {}),
+    ...(versions.length > 1 ? { version: it.id, versions: ver.versionList(versions, lang, main.tmdb_runtime) } : {}),
+    // Tillägg: filmen är delad i flera filer som spelas i följd (antal delar)
+    ...(stacks.isStack(it) ? { parts: it.parts.length } : {}),
     mime: d.mode === 'direct' ? (MIME[path.extname(it.path).toLowerCase()] || 'video/mp4') : 'application/vnd.apple.mpegurl'
   });
 });
@@ -413,6 +419,12 @@ route('HEAD', '/api/stream/:id/direct', media, (c) => { const it = mediaItem(c);
 route('GET', '/api/stream/:id/download', user, (c) => {
   const it = mediaItem(c); if (!it || familyBlock(c, it)) return;
   if (screen.rulesFor(c.user.id)) return fail(c.res, 403, 'Profilen har skärmtid, och tiden räknas inte för en nedladdad fil. Använd Spara offline i appen eller webbläsaren i stället.');
+  // Film i flera delar: en del i taget (part=1, 2 …; utan part del 1). Spara offline ger hela filmen i en fil.
+  if (stacks.isStack(it)) {
+    const k = Math.max(1, parseInt(c.q.get('part')) || 1), p = stacks.partRow(it, k);
+    if (!p) return fail(c.res, 404, `Filmen har bara ${it.parts.length} delar`);
+    return st.serveDownload(c.req, c.res, p);
+  }
   st.serveDownload(c.req, c.res, it);
 });
 route('GET', '/api/stream/:id/hls/master.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.serveMaster(c.res, it, c.q); });

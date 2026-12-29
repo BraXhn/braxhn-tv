@@ -13,6 +13,7 @@ import { fillReviews, reviewsHtml } from '../ui/reviews.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { bindTabs, tabsHtml } from '../ui/tabs.js';
 import { audioLabel, subLabel } from '../ui/tracklabel.js';
+import { versionText } from '../ui/versionlabel.js';
 import { playTheme } from '../ui/thememusic.js';
 import { missingBox } from './calendar.js';
 import { downloadEpisodes, downloadItem, stateOf, supported as offlineOk } from '../offline.js';
@@ -73,11 +74,14 @@ function heroHtml(it, extra = '') {
 }
 
 views.item = async (id, season) => {
-  // Flera versioner (t.ex. 4K och 1080p): valet sparas per film i webbläsaren, annars väljer servern
-  const chosen = store.get('version.' + id, '');
-  const it = await api('/items/' + id + (chosen ? '?version=' + encodeURIComponent(chosen) : ''));
+  // Flera versioner (t.ex. 4K och 1080p, eller en hel fil och en film i två delar): profilens val sparas på servern
+  // (PUT /items/:id/version, gäller alla enheter); ett äldre val i webbläsaren används tills profilen valt
+  const local = store.get('version.' + id, '');
+  const it = await api('/items/' + id + (local ? '?version=' + encodeURIComponent(local) : ''));
   loadPlayer().catch(() => {}); // titelsidan finns för att spela: spelaren laddas medan sidan ritas
   if (it.kind === 'show') return showView(it, season);
+  const chosen = it.versionPick != null ? String(it.versionPick) : local;
+  if (it.versionPick != null && local !== chosen) store.set('version.' + id, chosen);
   const verSel = it.versions ? (it.versions.some(v => String(v.id) === String(chosen)) ? String(chosen) : '') : '';
   const resume = resumeAt(it.position, it.duration) > 0;
   const actions = `<div class="row">
@@ -87,11 +91,14 @@ views.item = async (id, season) => {
     <button class="ghost" id="seen">${it.watched ? t('Markera som osedd') : t('Markera som sedd')}</button>
     <button class="ghost" id="wl">${it.inWatchlist ? t('✓ I Min lista') : t('+ Min lista')}</button>${it.kind === 'movie' ? t('<button class="ghost" id="addcol" aria-haspopup="dialog">+ Samling</button>') : ''}${trailerBtns(it)}
     ${me.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="dloff" title="${t('Spara i webbläsaren och titta utan nät')}">${stateOf(it.kind, it.id) === 'done' ? t('✓ Sparad offline') : stateOf(it.kind, it.id) ? t('⤓ Sparas offline…') : t('⤓ Spara offline')}</button>`}
-    ${me.canDownload === false || me.canDownloadFile === false ? '' : `${t('<a class="btn ghost" href="/api/stream/{v}/download" download>Ladda ner</a>', { v: it.version || it.id })}`}
+    ${me.canDownload === false || me.canDownloadFile === false ? '' : it.parts > 1
+      ? Array.from({ length: it.parts }, (_, k) => `<a class="btn ghost" href="/api/stream/${+(it.version || it.id)}/download?part=${k + 1}" download>${t('Ladda ner del {n}', { n: k + 1 })}</a>`).join('')
+      : `${t('<a class="btn ghost" href="/api/stream/{v}/download" download>Ladda ner</a>', { v: it.version || it.id })}`}
     ${me.curateHere || me.adminHere ? `<button class="ghost" id="refresh">${t('Uppdatera metadata')}</button>${it.taken ? '' : t('<button class="ghost" id="match">Fel titel?</button>')}<button class="ghost" id="edit">${t('Redigera')}</button>` : me.curateBlocked ? `<button class="ghost" id="curatehelp">${t('Uppdatera metadata')}</button>` : ''}</div>`;
   const back = it.kind === 'episode' ? `<p><a class="muted" href="#/item/${it.show}">← ${esc(it.showTitle)}</a> · ${sxe(it)}</p>` : '';
-  const versions = it.versions ? `<div class="row" style="margin-top:10px"><label class="muted small" for="ver">Version</label>
-    <select id="ver"><option value="">${t('Automatiskt')}</option>${it.versions.map(v => `<option value="${v.id}">${esc(v.label)}${v.size ? ' · ' + fmtSize(v.size) : ''}</option>`).join('')}</select></div>` : '';
+  const versions = it.versions ? `<div class="row verpick" style="margin-top:10px"><label class="muted small" for="ver">Version</label>
+    <select id="ver" aria-describedby="verhelp"><option value="">${t('Automatiskt')}</option>${it.versions.map(v => `<option value="${v.id}">${esc(versionText(v))}</option>`).join('')}</select>
+    <span class="muted small" id="verhelp">${t('Välj vilken fil som spelas. Valet sparas för din profil.')}</span></div>` : '';
   main.innerHTML = heroHtml(it, back + actions + ratingHtml(it) + versions) + `<div class="tech">
     <span>${t('Fil')}</span><b>${esc(it.file)}</b><span>${t('Storlek')}</span><b>${fmtSize(it.size)}</b>
     <span>Video</span><b>${esc(it.vcodec || '–')} ${it.width ? it.width + '×' + it.height : ''}</b>
@@ -106,14 +113,20 @@ views.item = async (id, season) => {
     ${me.is_admin && it.kind === 'episode' ? t('<button class="ghost small" id="markers">Justera intro/eftertexter</button>') : ''}</div>`;
   if ($('#ver')) {
     $('#ver').value = verSel;
-    $('#ver').onchange = (e) => { store.set('version.' + it.id, e.target.value); route(); };
+    $('#ver').onchange = async (e) => {
+      const v = e.target.value;
+      try { await api(`/items/${it.id}/version`, { method: 'PUT', body: { version: v ? +v : null } }); }
+      catch (err) { toastErr(err); }
+      store.set('version.' + it.id, v);
+      route();
+    };
   }
   api(`/items/${it.id}/playback?${capsQuery(verSel ? { version: verSel } : {})}&info=1`).then(p => {
     const m = { direct: t('Direktuppspelning'), remux: 'Remux', transcode: t('Omkodning') }[p.mode];
     if ($('#pbinfo')) $('#pbinfo').textContent = m + (p.reasons.length ? ' (' + p.reasons.join(', ') + ')' : '');
     // Visa vilken version servern valde automatiskt
     const auto = !verSel && p.versions && p.versions.find(v => v.id === p.version);
-    if (auto && $('#ver')) $('#ver').options[0].textContent = t('Automatiskt (') + auto.label + ')';
+    if (auto && $('#ver')) $('#ver').options[0].textContent = t('Automatiskt (') + versionText(auto) + ')';
   }).catch(() => {});
   $('#subsearch').onclick = () => subSearch(it);
   if ($('#dloff')) $('#dloff').onclick = () => downloadItem(verSel ? { ...it, version: +verSel } : it);

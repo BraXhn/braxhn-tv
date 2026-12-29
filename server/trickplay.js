@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { all, run, CACHE, getSetting } from './db.js';
 import { keyframesReady } from './stream.js';
 import { lowPriority } from './util.js';
+import { isStack, inputArgs, withParts } from './stacks.js';
 import * as jobs from './jobs.js';
 
 const pexec0 = promisify(execFile);
@@ -48,7 +49,8 @@ export async function generate(it) {
   const dir = dirOf(it);
   fs.mkdirSync(dir, { recursive: true });
   for (const f of fs.readdirSync(dir)) if (/^sprite_\d+\.jpg$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
-  const kf = keyframesReady(it);
+  // Film i flera delar (stacks.js): delarna i följd, och bara den långsamma vägen (nyckelbilderna gäller en fil)
+  const kf = isStack(it) ? null : keyframesReady(it);
   let count = Math.ceil((it.duration || 0) / INTERVAL);
   const list = kf?.length > 1 ? seekList(it, kf) : null;
   if (list?.count) {
@@ -63,7 +65,7 @@ export async function generate(it) {
     } finally { fs.rmSync(lf, { force: true }); }
   } else {
     // Endast nyckelbilder avkodas, fps-filtret väljer en bild per intervall
-    await pexec('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-protocol_whitelist', 'file,pipe', '-skip_frame', 'nokey', '-i', it.path,
+    await pexec('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...inputArgs(it, dir, ['-skip_frame', 'nokey']),
       '-an', '-sn', '-dn', '-map', '0:v:0', '-vf', `fps=1/${INTERVAL},scale=${w}:${h}:flags=fast_bilinear,tile=${COLS}x${ROWS}`,
       '-fps_mode', 'vfr', '-q:v', '6', path.join(dir, 'sprite_%03d.jpg')], { timeout: 60 * 60e3 });
   }
@@ -77,7 +79,7 @@ export async function generate(it) {
 
 export async function generateLibrary(lib, status) {
   if (getSetting('trickplay', process.env.TRICKPLAY || '1') !== '1') return;
-  const todo = all(`SELECT id, path, mtime, duration, streams FROM items WHERE library_id=? AND kind IN ('movie','episode') AND trickplay=0 AND vcodec IS NOT NULL AND duration > 60`, lib.id);
+  const todo = all(`SELECT id, kind, part, path, mtime, size, duration, part_dur, streams FROM items WHERE library_id=? AND kind IN ('movie','episode') AND trickplay=0 AND vcodec IS NOT NULL AND duration > 60 AND stack_of IS NULL`, lib.id).map(withParts);
   if (status) { status.phase = 'Skapar förhandsbilder för spolning'; status.done = 0; status.total = todo.length; }
   // Två filmer åt gången (de ligger ofta på olika diskar i Unraid-arrayen)
   let next = 0;

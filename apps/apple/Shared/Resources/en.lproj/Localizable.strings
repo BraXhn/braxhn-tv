@@ -853,3 +853,10 @@
 "Hela albumet önskas, inte bara en låt." = "The whole album is requested, not just one song.";
 "En administratör tittar på önskan." = "An administrator will look at the request.";
 "Det finns inte i biblioteket än. Längre ner finns förslag att önska." = "It is not in the library yet. Further down there are suggestions to request.";
+"Version: %@" = "Version: %@";
+"%d delar" = "%d parts";
+"bara del %d" = "only part %d";
+"kortare än filmen" = "shorter than the movie";
+"Välj vilken fil som spelas. Valet sparas för din profil." = "Choose which file is played. The choice is saved for your profile.";
+"Valet kunde inte sparas. Försök igen." = "The choice could not be saved. Try again.";
+"Automatiskt" = "Automatic";

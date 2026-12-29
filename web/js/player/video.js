@@ -826,7 +826,7 @@ function sendProgress(final = false, wait = false) {
   const cur = P, v = $('#vid', cur.el); if (!v || !v.duration || v.currentTime < 1) return;
   cur.lastSent = Date.now();
   // uid, 409 och 401: postProgress i core.js (en annan flik bytte profil → omladdning, utloggad → inloggningen)
-  return postProgress(`/api/items/${cur.it.id}/progress`, { position: v.currentTime, duration: cur.it.duration || v.duration, ...(cur.shuffle ? { shuffle: true } : {}) }, { beacon: final && !wait, keepalive: wait })
+  return postProgress(`/api/items/${cur.it.id}/progress`, { position: v.currentTime, duration: cur.it.duration || v.duration, ...(cur.shuffle ? { shuffle: true } : {}), ...(cur.pb?.version ? { version: cur.pb.version } : {}) }, { beacon: final && !wait, keepalive: wait })
     .then(d => {
       if (!d) return;
       if (d.screenTime) { screenBadge(d.screenTime); if (P === cur) showScreenLeft(cur.el, d.screenTime); }

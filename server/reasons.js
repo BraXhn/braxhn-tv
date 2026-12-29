@@ -30,6 +30,7 @@ export const REASONS = {
   dialog: 'tydligare dialog',
   family: 'familjefiltret tystar svordomar',
   remote: 'ljudet blir stereo för mobil uppkoppling',
+  parts: 'filmen är delad i flera filer som spelas i följd',
 };
 /** Skälet som färdig svensk text: reason('scale', { q: 720 }) → "sänkt kvalitet till 720p" */
 export const reason = (id, v = {}) => REASONS[id].replace(/\{(\w+)\}/g, (m, k) => k in v ? String(v[k]) : m);

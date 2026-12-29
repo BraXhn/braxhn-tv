@@ -359,6 +359,30 @@ Två nya, valfria parametrar till `/api/items/:id/playback` (utan dem är beslut
 - `hdrt=hdr10,hlg,dovi,hdr10plus`: HDR-typer som skärmen visar (gäller bara med `hdr=1`). En källa vars typ saknas
   tonmappas; Dolby Vision räcker med `hdr10` (baslagret) utom profil 5, som fortfarande kräver `dv=1`.
 
+## Versioner och filmer i flera delar: `versions`, `versionPick`, `parts`, `PUT /api/items/:id/version`
+
+En film kan finnas i flera filer: versioner (4K och 1080p, en hel fil och samma film i två delar) och filmer delade i
+flera filer (`Film.CD01.avi` + `Film.CD02.avi`, `disc 1`, `part 2`, `del 1`). Delarna i samma mapp med samma namn utom
+delens nummer blir **en** film (`server/partname.js`, `server/stacks.js`): `duration` och `size` är delarnas summa och
+uppspelningen går alltid som HLS-omkodning med delarna i följd (spolning, Fortsätt titta och positionen gäller hela
+filmen). Bara tillägg:
+
+- `versions[]` i `/api/items/:id` och `/playback` har nu också `duration` (sekunder), `file` (filnamnet), `folder`
+  (mappen), `complete` (bool: `false` = troligen inte hela filmen – en ensam del eller mycket kortare än filmens
+  längd), `parts` (antal delar, bara när versionen är delad i flera filer) och `part` (bara när filen är en ensam del).
+- `/api/items/:id`: `version` är versionen som visas – profilens val, annars den som troligast är hela filmen (hel fil
+  eller alla delar, närmast TMDB:s längd, sedan högst upplösning och störst fil). `duration` och `runtime` är den
+  versionens längd. `versionPick` = profilens sparade val (`null` = automatiskt). `parts` (antal) när filmen är delad.
+- `/api/items/:id/playback`: utan `version=` används profilens val; annars väljs bland versionerna som är hela filmen
+  den som passar enheten. `parts` (antal) när filmen spelas från flera filer; `mode` är då `transcode`.
+- `PUT /api/items/:id/version` med `{ version: <id> }` sparar profilens val (gäller alla enheter); `{ version: null }`
+  = automatiskt igen. 400 när versionen inte hör till filmen. Svar `{ ok, versionPick }`.
+- `POST /api/items/:id/progress` tar `version` (valfritt): filen som spelades. Sedd och förloppet räknas mot dess längd.
+  Utan `version` gäller filen som `/playback` senast gav profilen för filmen.
+- `GET /api/stream/:id/download?part=2`: en del av en delad film (utan `part` del 1). Spara offline ger hela filmen.
+- Undertextfiler bredvid delarna (`Film.CD01.sv.srt`, `Film.CD02.sv.srt`) blir en undertext med del 2 förskjuten.
+  Inbäddade undertexter och bildundertexter i delarna används inte.
+
 ## Synkade undertexter: `/api/items/:id/subs/:sid/sync`
 
 Externa och nedladdade undertextfiler kan synkas mot ljudet (`server/subsync.js`). Servern lägger själv på sparad

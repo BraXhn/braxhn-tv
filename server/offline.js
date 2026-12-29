@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import { CACHE, getSetting } from './db.js';
 import { streamsOf, subtitlesOf, subtitleVtt, shiftVtt, hdrToSdr } from './stream.js';
 import { fail, streamFile, MIME } from './util.js';
+import { isStack, inputArgs } from './stacks.js';
 import * as family from './familyfilter.js';
 import * as playprefs from './playprefs.js';
 import * as subsync from './subsync.js';
@@ -62,6 +63,7 @@ export function planOf(it, q, uid = null) {
 
 /** Kan originalfilen laddas ner som den är? (MP4 med H.264 8-bit/HEVC + AAC) */
 function originalOk(it) {
+  if (isStack(it)) return false;
   const s = streamsOf(it), v = s.find(x => x.type === 'video'), a = s.find(x => x.type === 'audio');
   return /\.(mp4|m4v|mov)$/i.test(it.path) && v && ['h264', 'hevc'].includes(v.codec) && !/10/.test(v.pix || '') && (!a || a.codec === 'aac');
 }
@@ -70,7 +72,7 @@ function originalOk(it) {
 const GONE = () => ({ status: 'missing', error: 'Filen finns inte längre' });
 // q = 'src' (webbappen): källfilen som den är, oavsett format – webbappen väljer det bara när webbläsaren kan spela
 // filen direkt (uppspelningsbeslutet). Apparna skickar aldrig 'src'; för dem gäller orig/1080/720/480 som förut.
-const srcStatus = (it) => { try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(); } };
+const srcStatus = (it) => { if (isStack(it)) return { status: 'missing', error: 'Filmen är delad i flera filer – välj en kvalitet' }; try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(); } };
 export function status(it, q = '720', uid = null) {
   if (q === 'src') return srcStatus(it);
   if (!Q[q]) q = '720';
@@ -198,7 +200,8 @@ function run(it, q, key, job, until = 99) {
     const vf = `${scale ? `scale=-2:${Qq.h},` : ''}${tm}format=yuv420p`;
     // Unikt tillfälligt namn per jobb (ett avbrutet jobb får inte krocka med ett nytt för samma titel)
     const tmp = `${fileOf(key)}.${crypto.randomBytes(4).toString('hex')}.part`;
-    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-progress', 'pipe:1', '-protocol_whitelist', 'file,pipe', '-i', it.path,
+    // Film i flera delar (stacks.js): delarna i följd blir en fil
+    const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-progress', 'pipe:1', ...inputArgs(it, path.join(CACHE, 'delar')),
       '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn',
       ...(copyV ? ['-c:v', 'copy'] : ['-vf', vf, '-c:v', 'libx264', '-preset', process.env.X264_PRESET || 'veryfast', ...(Qq.br ? ['-b:v', Qq.br + 'k', '-maxrate', Qq.br + 'k', '-bufsize', Qq.br * 2 + 'k'] : ['-crf', '21']), '-profile:v', 'high']),
       '-c:a', 'aac', '-b:a', '160k', '-ac', '2', '-movflags', '+faststart', '-f', 'mp4', tmp];

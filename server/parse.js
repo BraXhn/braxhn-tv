@@ -9,6 +9,7 @@
 //          specialmappar (Specials/Extra/Säsong 0), säsongspaket ("Show.S01.1080p-GRP/…") och kategorimappar ("Barn/Bluey/…").
 import path from 'node:path';
 import { stripTrailingQuality } from './match.js';
+import { splitPart } from './partname.js';
 
 // ---------- felkodade tecken, release-grupper och snygga titlar ----------
 // UTF-8 som lästs som Latin-1/Windows-1252 ("BrÃ¶derna Fluff") och DOS-teckentabell 850 som lästs som Windows-1252
@@ -153,18 +154,24 @@ export function parseMovie(file) {
   if (root) { const n = discName(root); return withIds(tryName(n) || { title: clean(preMovie(n).replace(JUNK, '')) || n, year: null }); }
   let base = path.basename(file, path.extname(file));
   const folder = path.basename(path.dirname(file));
+  // Delmarkeringen i filens eget namn, även när mappens namn används nedan. Står ett årtal efter markeringen är den
+  // en del av titeln ("Harry Potter och dödsrelikerna del 1 (2010)" är en egen film)
+  const partIn = (b) => { const x = splitPart(b); return x && !/(?:19|20)\d\d/.test(x.after) ? x : null; };
+  const own = partIn(base);
   if ((GENERIC.test(base) || poorName(base, folder)) && folder && folder !== '.' && folder !== path.sep) base = folder;
   // Film delad på flera filer ("Film (2020) cd1.avi", "cd2.avi"): delarna är inte versioner av varandra
-  const part = base.match(/[\s._-](?:cd|part|pt)[\s._-]*(\d)$/i);
-  if (part) {
-    const p = parseMovie(path.join(path.dirname(file), base.slice(0, part.index) + path.extname(file)));
-    return { ...p, title: +part[1] > 1 ? `${p.title} (del ${part[1]})` : p.title, part: +part[1] };
+  // Delmarkeringen (cd1, CD02, disc 1, part 2, del 1 …) står i partname.js; stacks.js slår ihop delarna till en film
+  const part = partIn(base);
+  if (part && (part.before || part.after)) {
+    const p = parseMovie(path.join(path.dirname(file), [part.before, part.after].filter(Boolean).join(' ') + path.extname(file)));
+    return { ...p, title: part.part > 1 ? `${p.title} (del ${part.part})` : p.title, part: part.part };
   }
   // Utan årtal: ta bort brus, och utgåvetillägg ("Extended", "Proper") bara om något av titeln blir kvar
   const b = preMovie(base);
   const t1 = stripNoise(b);
   const p = tryName(base) || (!MOVIE_CATEGORY.test(tidy(folder)) && tryName(folder)) || { title: clean(t1.replace(JUNK, '')) || t1 || base, year: null };
-  return withIds({ ...p, title: pretty(p.title) });
+  const res = withIds({ ...p, title: pretty(p.title) });
+  return own ? { ...res, title: own.part > 1 ? `${res.title} (del ${own.part})` : res.title, part: own.part } : res;
 }
 /** Mappens namn som extra ledtråd till en film (inte kategorimappar som "Barnfilmer"), eller null */
 export function movieFolderTitle(file) {
