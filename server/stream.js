@@ -1129,16 +1129,17 @@ export function serveMaster(res, it, query) {
   const fr = frameRate(v);
   m += `#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${w}x${h}${fr}${vr}${subs.attr}\nindex.m3u8?${params}\n`;
   if (alt) m += `#EXT-X-STREAM-INF:BANDWIDTH=${alt.bw},RESOLUTION=${alt.w}x${alt.h}${fr},VIDEO-RANGE=SDR${subs.attr}\nindex.m3u8?${alt.params}\n`;
-  m += iframeLine(it, query, d, !!vr);
+  m += iframeLine(it, query, d, !!vr || d.fmt === 'fmp4');
   send(res, 200, m, { 'Content-Type': 'application/vnd.apple.mpegurl' });
 }
 /**
  * Förhandsbilderna i Apples egen tidslinje (AVPlayerViewController på Apple TV) och vid snabbspolning:
  * #EXT-X-I-FRAME-STREAM-INF när I-frame-filen är färdig och kontrollerad (iframes.js) – annars görs den i bakgrunden
- * och nästa uppspelning får den. Bara för Apples spelare (ifr=1) och inte i HDR-mastrar (IFRAME_PLAYLIST=hdr: även där).
+ * och nästa uppspelning får den. Bara för Apples spelare (ifr=1) och TS-strömmar: med fMP4 (H.264 till Apple-appen,
+ * HEVC, HDR) stannade AVPlayers snabbspolning vid första bilden i provet (IFRAME_PLAYLIST=alla: även där).
  */
-function iframeLine(it, query, d, hdr) {
-  if (!d.ifr || !iframes.wanted(hdr)) return '';
+function iframeLine(it, query, d, special) {
+  if (!d.ifr || !iframes.wanted(special)) return '';
   const idx = iframes.ready(it);
   if (!idx) { iframes.ensure(it); return ''; }
   return iframes.masterLine(idx, `iframes.m3u8?${withT(new URLSearchParams({ v: String(it.mtime | 0) }), query)}`);

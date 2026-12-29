@@ -390,7 +390,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `ACME_DOMAIN` / `ACME_EMAIL` | – | Domain and email for Let's Encrypt (can also be set in the web UI) |
 | `WATCH_FILES` | 1 | 0 = turn off file watching |
 | `TRICKPLAY` | 1 | 0 = don't create seek preview images |
-| `IFRAME_PLAYLIST` | 1 | Preview images in the Apple TV's own timeline (I-frame playlist for Apple's player). 0 = off, hdr = also for HDR films (untested on an HDR display) |
+| `IFRAME_PLAYLIST` | 1 | Preview images in the Apple TV's own timeline (I-frame playlist for Apple's player). 0 = off, alla = also when the film plays as fMP4 (HEVC, HDR, Dolby to iPhone/iPad), untested |
 | `APPLE_FMP4` / `APPLE_OPENGOP_FMP4` | 1 / 1 | H.264 remux in fMP4 for the Apple app (Dolby untouched on iPhone/iPad, open GOP without transcoding). 0 = TS as before / only open GOP transcoded as before |
 | `SUBINDEX` | 1 | 0 = don't index subtitles for line search |
 | `HEALTH` | 1 | 0 = no library health check (can also be turned off in the view) |

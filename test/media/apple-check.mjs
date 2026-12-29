@@ -68,7 +68,9 @@ const ALL = [
   { name: 'H.264 med öppen GOP och AC-3 orört i fMP4-remux (tvOS-appen)', src: 'h264-mkv-opengop', q: TV_APP, want: 'remux', fmt: 'fmp4', audio: 'ac-3', required: false },
   { name: 'H.264 TS-remux med AC-3 orört, stängd GOP (tvOS-appen)', src: 'h264-ac3-lang', q: TV_APP, want: 'remux', fmt: 'ts', iframes: true },
   // Förhandsbilder i tidslinjen: mastern har I-frame-spellistan (iframes.js) – AVPlayer ska kunna snabbspola (rate 8)
-  { name: 'I-frame-spellista: H.264 fMP4-remux med AC-3 (iOS-appen), snabbspolning', src: 'h264-ac3-lang', q: IOS_APP, want: 'remux', fmt: 'fmp4', iframes: true },
+  // fMP4-ström: ingen I-frame-spellista som standard – med den snabbspolade AVPlayer bara till första bilden (10 s) och
+  // stannade (december 2026). Fallet visar att mastern utelämnar den och att snabbspolningen inte fastnar.
+  { name: 'Ingen I-frame-spellista med H.264 fMP4-remux och AC-3 (iOS-appen)', src: 'h264-ac3-lang', q: IOS_APP, want: 'remux', fmt: 'fmp4', iframes: false },
   { name: 'I-frame-spellista: omkodning (iOS-appen), snabbspolning', src: 'h264-ac3-lang', q: IOS_APP + '&force=transcode&q=480', want: 'transcode', iframes: true },
   { name: 'Underlag: utan I-frame-spellista (inte AVPlayer) – snabbspolning', src: 'h264-ac3-lang', q: NOT_APPLE + '&force=hls', want: 'remux', iframes: false, required: false },
   { name: 'DTS 5.1 → AAC i TS', src: 'scope-dts', q: SAFARI + '&hdr=0', want: 'remux' },
@@ -253,7 +255,7 @@ try {
       master = (await srv.req(url, { auth: false, raw: true })).data.toString();
     }
     if (c.iframes === true && !master.includes('#EXT-X-I-FRAME-STREAM-INF')) wrong.push('mastern fick ingen I-frame-spellista');
-    if (c.iframes === false && master.includes('#EXT-X-I-FRAME-STREAM-INF')) wrong.push('I-frame-spellista till en spelare som inte är AVPlayer');
+    if (c.iframes === false && master.includes('#EXT-X-I-FRAME-STREAM-INF')) wrong.push('mastern fick en I-frame-spellista fast fallet väntar sig ingen');
     if (wrong.length && !results.some(x => x.name === c.name)) results.push({ tool: 'server', name: c.name, ok: false, required, detail: wrong.join(', ') });
     fs.writeFileSync(path.join(dir, 'master.m3u8'), master);
     const ifu = /#EXT-X-I-FRAME-STREAM-INF:.*URI="([^"]+)"/.exec(master)?.[1];

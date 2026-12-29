@@ -37,14 +37,16 @@ const B = `http://127.0.0.1:${srv.address().port}`;
 after(() => { st.purgeIdle(-1); srv.close(); fs.rmSync(ROOT, { recursive: true, force: true }); });
 const t = (name, fn) => test(name, { skip: !hasFfmpeg && 'ffmpeg saknas' }, fn);
 
-test('inställningen: på som standard utom i HDR-mastrar, 0 = av, hdr = även HDR', () => {
+test('inställningen: på som standard för TS-strömmar, 0 = av, alla (eller hdr) = även fMP4 och HDR', () => {
   assert.equal(ifr.setting({}), '1');
   assert.equal(ifr.setting({ IFRAME_PLAYLIST: '0' }), '0');
-  assert.equal(ifr.setting({ IFRAME_PLAYLIST: 'HDR' }), 'hdr');
+  assert.equal(ifr.setting({ IFRAME_PLAYLIST: 'HDR' }), 'alla');
+  assert.equal(ifr.setting({ IFRAME_PLAYLIST: 'alla' }), 'alla');
   assert.equal(ifr.setting({ IFRAME_PLAYLIST: 'ja' }), '1');
   assert.equal(ifr.wanted(false, {}), true);
   assert.equal(ifr.wanted(true, {}), false);
   assert.equal(ifr.wanted(true, { IFRAME_PLAYLIST: 'hdr' }), true);
+  assert.equal(ifr.wanted(true, { IFRAME_PLAYLIST: 'alla' }), true);
   assert.equal(ifr.wanted(false, { IFRAME_PLAYLIST: '0' }), false);
 });
 
@@ -176,12 +178,20 @@ t('Apple-appen: mastern får I-frame-spellistan när förhandsbilderna är gjord
   assert.equal((await fetch(bare)).status, 401);
 });
 
-t('HDR-master: ingen I-frame-variant som standard, med IFRAME_PLAYLIST=hdr', async () => {
-  const q = new URLSearchParams({ mode: 'remux', q: 'orig', audio: '', am: 'copy', fmt: 'fmp4', tag: 'hvc1', vr: 'PQ', ifr: '1', t: 'x' });
-  const master = () => { let body = ''; const res = { headersSent: false, req: { headers: {} }, setHeader() {}, writeHead() { return res; }, end(b) { body = String(b ?? ''); } }; st.serveMaster(res, it, q); return body; };
-  assert.equal(iframeInf(master()), null);
-  process.env.IFRAME_PLAYLIST = 'hdr';
-  try { assert.ok(iframeInf(master())); } finally { delete process.env.IFRAME_PLAYLIST; }
+t('fMP4- och HDR-mastrar: ingen I-frame-variant som standard, med IFRAME_PLAYLIST=alla (eller hdr)', async () => {
+  const master = (extra) => {
+    const q = new URLSearchParams({ mode: 'remux', q: 'orig', audio: '', am: 'copy', fmt: 'fmp4', ifr: '1', t: 'x', ...extra });
+    let body = ''; const res = { headersSent: false, req: { headers: {} }, setHeader() {}, writeHead() { return res; }, end(b) { body = String(b ?? ''); } };
+    st.serveMaster(res, it, q); return body;
+  };
+  const hdr = { tag: 'hvc1', vr: 'PQ' }, avc = { tag: 'avc1' };
+  // H.264 i fMP4 (Apple-appen): AVPlayer snabbspolade bara till första bilden i provet på macOS
+  assert.equal(iframeInf(master(avc)), null);
+  assert.equal(iframeInf(master(hdr)), null);
+  for (const v of ['alla', 'hdr']) {
+    process.env.IFRAME_PLAYLIST = v;
+    try { assert.ok(iframeInf(master(avc)), v); assert.ok(iframeInf(master(hdr)), v); } finally { delete process.env.IFRAME_PLAYLIST; }
+  }
 });
 
 t('en trasig eller ändrad I-frame-fil listas inte, och nya förhandsbilder tar bort den', async () => {

@@ -8,8 +8,9 @@
 //
 // Mastern får I-frame-varianten först när filen är färdig och kontrollerad: varje fragment är en nyckelbild på rätt tid
 // (vår egen genomgång av fMP4-filen och ffprobe), och BANDWIDTH/CODECS räknas ur filen. AVPlayer kan annars vägra spela.
-// IFRAME_PLAYLIST=0 stänger av; standard (1) lägger inte till varianten i HDR-mastrar (bilderna är SDR, oprövat på en
-// HDR-skärm) – hdr = även där.
+// IFRAME_PLAYLIST=0 stänger av. Standard (1): bara när huvudströmmen är MPEG-TS (H.264-remux och omkodning). Med en
+// fMP4-ström (H.264 till Apple-appen, HEVC, HDR) snabbspolade AVPlayer i provet på macOS bara till första bilden och
+// stannade (testsamlingen, december 2026), och HDR är oprövat på en HDR-skärm – alla (eller hdr) = även där.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -22,13 +23,13 @@ const fileOf = (it) => path.join(dirOf(it), 'iframes.mp4');
 const indexOf = (it) => path.join(dirOf(it), 'iframes.json');
 const failOf = (it) => path.join(dirOf(it), 'iframes.fail');
 
-/** '1' (standard), '0' (av) eller 'hdr' (även HDR-mastrar) */
+/** '1' (standard: bara TS-strömmar), '0' (av) eller 'alla' (även fMP4 och HDR; 'hdr' betyder detsamma) */
 export function setting(env = process.env) {
   const v = String(env.IFRAME_PLAYLIST ?? '1').trim().toLowerCase();
-  return v === '0' || v === 'hdr' ? v : '1';
+  return v === '0' ? '0' : v === 'alla' || v === 'hdr' ? 'alla' : '1';
 }
-/** Ska mastern ha I-frame-varianten? hdr = mastern har VIDEO-RANGE PQ/HLG */
-export const wanted = (hdr, env = process.env) => setting(env) !== '0' && (!hdr || setting(env) === 'hdr');
+/** Ska mastern ha I-frame-varianten? special = huvudströmmen är fMP4 eller HDR (VIDEO-RANGE PQ/HLG) */
+export const wanted = (special, env = process.env) => setting(env) !== '0' && (!special || setting(env) === 'alla');
 
 // ---------------- fMP4 ----------------
 function* boxes(b, start = 0, end = b.length) {

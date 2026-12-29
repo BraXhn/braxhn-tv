@@ -4248,6 +4248,7 @@ self.BX_I18N = {
   "För många samtidiga strömmar": "Too many simultaneous streams",
   "Initsegmentet blev inte klart": "The init segment was not ready in time",
   "Segmentet försvann – försök igen": "The segment disappeared – try again",
+  "Inga förhandsbilder för spolning": "No preview images for seeking",
   "Segment finns inte": "The segment does not exist",
   "Alla anslutningar till källan används just nu": "All connections to the source are in use right now",
   "Ange en giltig domän, t.ex. tv.dindomän.se": "Enter a valid domain, e.g. tv.yourdomain.com",

@@ -534,8 +534,10 @@ förhandsbilderna för spolning som en I-frame-spellista när de finns:
 - Bilderna görs ur förhandsbilderna för spolning (`/api/items/:id/trickplay`) i bakgrunden första gången en Apple-spelare
   spelar filen, och listas först när filen är kontrollerad (varje fragment en nyckelbild på rätt tid; `BANDWIDTH` =
   högsta bildens bithastighet + 10 %). Nästa uppspelning får dem. Saknas förhandsbilderna listas ingen I-frame-spellista.
-- Inte i HDR-mastrar (`VIDEO-RANGE=PQ/HLG`) som standard. `IFRAME_PLAYLIST=0` stänger av, `IFRAME_PLAYLIST=hdr` lägger
-  till den även där. Andra spelare (webbspelaren, Android, Chromecast) får ingen.
+- Som standard bara när huvudströmmen är MPEG-TS (H.264-remux och omkodning), inte med fMP4 (`fmt=fmp4`: H.264 till
+  Apple-appen, HEVC, HDR): där snabbspolade AVPlayer i testsamlingen bara till första bilden. `IFRAME_PLAYLIST=0` stänger
+  av, `IFRAME_PLAYLIST=alla` (eller `hdr`) lägger till den även för fMP4 och HDR. Andra spelare (webbspelaren, Android,
+  Chromecast) får ingen.
 
 ## Kö på Chromecast: `queue=1`
 
