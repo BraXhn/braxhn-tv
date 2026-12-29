@@ -402,6 +402,9 @@ t('betrodda användare får sina önskemål godkända direkt', async () => {
   assert.equal((await req(`/api/requests/${pend.id}/approve`, { method: 'POST' })).status, 200);
   const pushed = (id) => { const d = new DatabaseSync(path.join(CONFIG, 'braxhn-tv.db')); d.exec('PRAGMA busy_timeout=5000'); try { return d.prepare('SELECT pushed FROM requests WHERE id=?').get(id)?.pushed ?? null; } finally { d.close(); } };
   assert.equal(pushed(pend.id), 'approved');
+  // Reserven i appen: stegen som hänt och de som nått fram med push (inga enheter här, så inget har nått fram)
+  const mine = (await req('/api/requests', { tok: vanlig.tok })).data.items.find(r => r.id === pend.id);
+  assert.deepEqual(mine.steps, ['approved']); assert.deepEqual(mine.pushed, []);
   assert.equal((await req(`/api/requests/${pend.id}/approve`, { method: 'POST' })).status, 200);
   assert.equal(pushed(pend.id), 'approved', 'samma steg skickas bara en gång');
   // Administratören sätter betrodd (PUT), syns i listan

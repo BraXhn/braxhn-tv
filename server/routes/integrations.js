@@ -59,7 +59,7 @@ route('POST', '/api/webhook/arr', pub, async (c) => {
 });
 const canRequest = arr.canRequest;
 const reqShape = (r) => ({ id: r.id, kind: r.kind, tmdbId: r.tmdb_id, title: r.title, year: r.year, poster: r.poster, overview: r.overview, status: r.status, note: r.note,
-  user: r.user_name, userId: r.user_id, created: r.created });
+  user: r.user_name, userId: r.user_id, created: r.created, ...arr.stepsOf(r) });
 route('GET', '/api/requests/search', user, async (c) => {
   if (!canRequest(c.user)) return fail(c.res, 403, 'Önskemål är inte tillgängliga');
   if (!hasTmdb()) return fail(c.res, 400, 'Kräver en TMDB-nyckel (Administration → Inställningar)');

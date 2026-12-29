@@ -7,7 +7,7 @@ import { msg } from './i18n.js';
 import { librariesWithRoots } from './libpaths.js';
 import { itemStatus, isSearching } from './arrqueue.js';
 import { notifyUser } from './follows.js';
-import { pushLater } from './push.js';
+import { pushToUser } from './push.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, user_name TEXT,
   kind TEXT NOT NULL CHECK(kind IN('movie','show')), tmdb_id INTEGER NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, overview TEXT,
@@ -15,8 +15,10 @@ db.exec(`CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, user_id INT
 CREATE UNIQUE INDEX IF NOT EXISTS requests_tmdb ON requests(kind, tmdb_id);`);
 // arr_id: filmens/seriens id i Radarr/Sonarr (sparas när önskan skickas, annars slås det upp första gången statusen hämtas)
 if (!all('PRAGMA table_info(requests)').some(c => c.name === 'arr_id')) db.exec('ALTER TABLE requests ADD COLUMN arr_id INTEGER');
-// pushed: de steg den som önskade redan fått push om (kommaseparerat: approved, declined, downloading, available)
+// pushed: stegen som hänt för den som önskade (kommaseparerat: approved, declined, downloading, available).
+// delivered: de steg som en push faktiskt nådde fram med. Appen visar själv en lokal notis för resten (reserven).
 if (!all('PRAGMA table_info(requests)').some(c => c.name === 'pushed')) db.exec('ALTER TABLE requests ADD COLUMN pushed TEXT');
+if (!all('PRAGMA table_info(requests)').some(c => c.name === 'delivered')) db.exec('ALTER TABLE requests ADD COLUMN delivered TEXT');
 
 // ---------- webhook ----------
 export function webhookKey() {
@@ -206,9 +208,18 @@ export function pushRequester(r, step, { actor = null } = {}) {
   done.add(step);
   run('UPDATE requests SET pushed=? WHERE id=?', [...done].join(','), r.id);
   const m = requestPushMessage(r, step);
-  if (m) try { pushLater(r.user_id, m); } catch (e) { console.warn('[arr] push:', e.message); }
+  if (m && get('SELECT 1 AS x FROM push_devices WHERE user_id=? LIMIT 1', r.user_id)) {
+    pushToUser(r.user_id, m).then((res) => { if (res?.sent > 0) markDelivered(r.id, step); }).catch((e) => console.warn('[arr] push:', e.message));
+  }
   return true;
 }
+function markDelivered(id, step) {
+  const s = new Set(String(get('SELECT delivered FROM requests WHERE id=?', id)?.delivered || '').split(',').filter(Boolean));
+  s.add(step); run('UPDATE requests SET delivered=? WHERE id=?', [...s].join(','), id);
+}
+const list = (s) => String(s || '').split(',').filter(Boolean);
+/** För appen: stegen som hänt (steps) och de som redan nått fram med push (pushed). Appen notifierar resten själv. */
+export const stepsOf = (r) => ({ steps: list(r.pushed), pushed: list(r.delivered) });
 
 /** Efter skanning: markera önskemål som finns i biblioteket */
 export function markAvailable() {
