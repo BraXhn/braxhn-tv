@@ -264,4 +264,52 @@ enum PlayerCore {
         if scale < 0.92 { return false }
         return was
     }
+
+    // MARK: Vad enheten spelar (frågan till /playback)
+
+    /// Videoformaten (v=): H.264 och HEVC alltid, AV1 när enheten avkodar det i hårdvara (iPhone 15 Pro och senare,
+    /// iPad och Mac med M-chip). Utan AV1 i listan kodade servern om AV1-filer som enheten kunde spela som de är.
+    static func videoCodecs(av1: Bool) -> String { av1 ? "h264,hevc,av1" : "h264,hevc" }
+
+    /// Högsta höjd per videoformat (vmax=) för modellen (hw.machine): Apple TV HD (AppleTV5,x) spelar högst 1080p. Med
+    /// gränsen kodar servern om 4K till 1080p direkt i stället för att filen först ger fel och prövas igen. Apple TV 4K,
+    /// iPhone och iPad har ingen gräns (nil).
+    static func vmax(machine: String) -> String? { machine.hasPrefix("AppleTV5,") ? "h264:1080,hevc:1080" : nil }
+
+    // MARK: Undertextens storlek
+
+    /// Storlekarna som går att välja (gånger den vanliga), sparas på enheten
+    static let subSizes: [Double] = [0.8, 1, 1.25, 1.5]
+
+    /// Det sparade valet, eller den vanliga storleken (1) när inget giltigt är sparat
+    static func subSize(_ stored: Double) -> Double { subSizes.contains(stored) ? stored : 1 }
+
+    /// Namnet i menyn (nyckeln i Localizable.strings)
+    static func subSizeName(_ s: Double) -> String {
+        switch s {
+        case ..<0.9: return "Liten"
+        case ..<1.1: return "Normal"
+        case ..<1.4: return "Stor"
+        default: return "Störst"
+        }
+    }
+
+    // MARK: Nätet försvann under uppspelningen
+
+    /// Fel där appen väntar på nätet och fortsätter själv där filmen var (som Plex), i stället för att visa felet direkt
+    static func reconnects(_ p: Problem) -> Bool { p == .offline || p == .timeout || p == .server }
+
+    /// Under en återanslutning: ett fel från servern där appen fortsätter vänta – inget svar alls (status 0, nätet är
+    /// borta) eller att servern inte svarar just nu (502–504, t.ex. via reläet). Andra svar (nekad, finns inte) visas.
+    static func keepWaiting(status: Int) -> Bool { status == 0 || (502...504).contains(status) }
+
+    /// Väntan i sekunder före återanslutning nummer n (1, 2, …): 2, 4, 8 och 15 s, sedan var 30:e sekund. nil när fem
+    /// minuter gått sammanlagt – då visas felet med Försök igen. Kommer nätet tillbaka försöker spelaren direkt.
+    static func reconnectDelay(attempt n: Int) -> Double? {
+        guard n >= 1 else { return nil }
+        let first: [Double] = [2, 4, 8, 15]
+        func delay(_ i: Int) -> Double { i <= first.count ? first[i - 1] : 30 }
+        let total = (1...n).reduce(0) { $0 + delay($1) }
+        return total <= 300 ? delay(n) : nil
+    }
 }

@@ -775,6 +775,10 @@ struct TracksPanel: View {
                 .buttonStyle(.bordered)
                 .tint(.white)
                 if ctrl.canSync { sync }
+                PlayerPanelHeader(text: L("Textstorlek")).padding(.top, 16)
+                ForEach(PlayerCore.subSizes, id: \.self) { z in
+                    PlayerChoiceRow(title: L(PlayerCore.subSizeName(z)), on: z == ctrl.subScale) { ctrl.setSubScale(z) }
+                }
             }
         }
     }

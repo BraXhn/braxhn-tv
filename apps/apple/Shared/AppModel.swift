@@ -215,7 +215,7 @@ final class AppModel: ObservableObject {
     func capabilities(audio: Int?, subtitle: SubtitleTrack?) -> [URLQueryItem] {
         var q: [URLQueryItem] = [
             .init(name: "c", value: "mp4"),
-            .init(name: "v", value: "h264,hevc"),
+            .init(name: "v", value: PlayerCore.videoCodecs(av1: DeviceCaps.av1Hardware)),
             .init(name: "a", value: "aac,ac3,eac3,mp3,flac,alac"),
             .init(name: "hdr", value: AVPlayer.eligibleForHDRPlayback ? "1" : "0"),
             // Dolby Vision (t.ex. Apple TV 4K kopplad till en Dolby Vision-TV) – då kan även profil 5 spelas orört
@@ -223,7 +223,7 @@ final class AppModel: ObservableObject {
             // AVPlayer visar ingen bild från en nyckelbild i öppen GOP (TS-remux) förrän många sekunder senare –
             // servern kodar då om Fortsätt titta i sådana filer (stream.js decide)
             .init(name: "avp", value: "1")
-        ]
+        ] + DeviceCaps.vmaxQuery // Apple TV HD: högst 1080p (DeviceCaps.swift)
         #if os(iOS)
         // iPhone/iPad: AVPlayer klarar inte Dolby Digital i MPEG-TS-segment (samma HLS-spelare som Safari,
         // som redan skickar nhls=1) – filmen startar aldrig. Servern ger då AAC i TS; fMP4 behåller Dolby.

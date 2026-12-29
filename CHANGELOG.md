@@ -13,6 +13,19 @@
   utgivningsordning. Samlingarna och sökningen finns även på iPhone och iPad.
 - **Önska direkt från Sök, även poddar och musik.** På Apple TV finns knappen Önska överst i Sök (och kvar under Inställningar). Hittar sökningen inte det du letar efter visas förslag att önska under träffarna, i appen på Apple TV, iPhone och iPad: filmer, serier, poddar och musik. En podd läggs till hela, med avsnitten. Söker du på en låt önskas albumet den finns på, och finns låten bara som singel eller EP önskas den i stället. En serie som redan finns hos Sonarr men inte bevakas får nu alla säsonger bevakade.
 
+- **Uppspelningen i iPhone-, iPad- och Apple TV-appen tål nätavbrott.** Försvinner nätet mitt i en film står det
+  *Anslutningen bröts* och filmen fortsätter själv där den var när nätet är tillbaka (appen försöker i upp till fem
+  minuter innan felet visas), som i Plex.
+- **Apple TV byter till filmens bildfrekvens även när filmen inte spelas direkt** (MKV och omkodning), om *Anpassa
+  innehåll → Bildfrekvens* är på i Apple TV:s inställningar. Förut stod skärmen kvar på 60 Hz, och film i 24 bilder per
+  sekund rycker då lite hela tiden.
+- HEVC-filer i MP4 som Apple inte spelar direkt (märkta *hev1*) spelas nu utan omkodning och utan att filmen först ger
+  fel. Gäller filer som läses in eller ändras efter uppdateringen.
+- iPhone och iPad med AV1 i hårdvara (iPhone 15 Pro och senare, iPad med M-chip) spelar AV1-filer direkt i stället för
+  att servern kodar om dem. Apple TV HD får 4K-filer omkodade till 1080p direkt, i stället för att filmen först ger fel.
+- **Välj undertextens storlek** (Liten, Normal, Stor, Störst) i spelaren på Apple TV (svep nedåt → Textstorlek) och på
+  iPhone och iPad (Ljud och undertexter). Valet sparas på enheten.
+
 ## 1.7.4 – 2026-12-29
 - **Apple TV somnar inte mitt i musiken.** Medan musik, en ljudbok eller en podd spelar och Nu spelas eller låttexten
   visas startar varken skärmsläckaren eller viloläget. När du pausar eller stänger gäller de vanliga tiderna igen.

@@ -129,6 +129,12 @@
 "Kunde inte spela" = "Couldn't play";
 "Strömmen kunde inte spelas." = "The stream couldn't be played.";
 "Servern förbereder strömmen – det kan ta några sekunder…" = "The server is preparing the stream – it can take a few seconds…";
+"Anslutningen bröts. Filmen fortsätter när nätet är tillbaka…" = "The connection was lost. Playback continues when the network is back…";
+"Textstorlek" = "Text size";
+"Liten" = "Small";
+"Normal" = "Normal";
+"Stor" = "Large";
+"Störst" = "Largest";
 "Servern kunde inte skapa filen" = "The server couldn't create the file";
 "Ingen nedladdningslänk" = "No download link";
 "Nedladdningen misslyckades (%d)" = "The download failed (%d)";
