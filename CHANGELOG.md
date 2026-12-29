@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.4 – 2026-12-29
 - **Apple TV somnar inte mitt i musiken.** Medan musik, en ljudbok eller en podd spelar och Nu spelas eller låttexten
   visas startar varken skärmsläckaren eller viloläget. När du pausar eller stänger gäller de vanliga tiderna igen.
 - **Blanda på Apple TV och i webben.** På Apple TV finns Blanda nu också i minispelaren, knapparna i Nu spelas syns
