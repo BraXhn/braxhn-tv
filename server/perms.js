@@ -67,3 +67,12 @@ export function libFilter(uid, col) {
 export const canDownload = (uid) => permsOf(uid).download;
 /** Kvalitetstaket utanför hemmet: serverns inställning sänkt till användarens tak */
 export const remoteMax = (uid) => minQuality(getSetting('remote_quality', process.env.REMOTE_QUALITY || '1080'), permsOf(uid).remoteQuality) || '1080';
+
+/** Godkänns användarens önskemål direkt? Administratör, inställningen "godkänn alla" (requests_auto) eller en betrodd
+ *  användare (users.trusted). En profil är betrodd om den själv eller kontot är det; barnprofiler kan inte önska alls. */
+export function trustedRequests(u) {
+  if (!u) return false;
+  if (u.is_admin || getSetting('requests_auto', '0') === '1') return true;
+  const r = get('SELECT u.trusted, p.trusted AS p_trusted FROM users u LEFT JOIN users p ON p.id=u.parent_id WHERE u.id=?', u.id);
+  return !!(r && (r.trusted || r.p_trusted));
+}

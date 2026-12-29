@@ -86,15 +86,16 @@ route('POST', '/api/acme/obtain', admin, (c) => {
 // Profiler (parent) visas också: de ärver kontots bibliotek om de inte har en egen lista.
 const parseLibs = (s) => { if (s == null) return null; try { const a = JSON.parse(s); return Array.isArray(a) ? a : []; } catch { return []; } };
 route('GET', '/api/users', admin, (c) => send(c.res, 200, all(`SELECT id,name,is_admin,created,totp_enabled,remote_allowed,pw_changed,parent_id,max_age,
-  libraries,can_download,remote_quality,max_streams,
+  libraries,can_download,remote_quality,max_streams,trusted,
   (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id=users.id AND s.kind IN ('web','app')) AS last_seen FROM users ORDER BY name`)
-  .map(({ libraries, can_download, remote_quality, max_streams, ...u }) => ({ ...u, libraries: parseLibs(libraries), canDownload: !!can_download,
+  .map(({ libraries, can_download, remote_quality, max_streams, trusted, ...u }) => ({ ...u, libraries: parseLibs(libraries), canDownload: !!can_download, trusted: !!trusted,
     remoteQuality: remote_quality || null, maxStreams: max_streams || null }))));
 /** Rättigheterna i kroppen (bara de fält som skickas). Kastar Error med status 400 vid ogiltiga värden. */
 function permsBody(b) {
   const out = {};
   if (b.libraries !== undefined) out.libraries = normLibs(b.libraries);
   if (b.canDownload !== undefined) out.canDownload = !!b.canDownload;
+  if (b.trusted !== undefined) out.trusted = !!b.trusted;
   if (b.remoteQuality !== undefined) out.remoteQuality = normQuality(b.remoteQuality);
   if (b.maxStreams !== undefined) out.maxStreams = normStreams(b.maxStreams);
   return out;
@@ -102,6 +103,7 @@ function permsBody(b) {
 function savePerms(uid, p) {
   if ('libraries' in p) run('UPDATE users SET libraries=? WHERE id=?', p.libraries == null ? null : JSON.stringify(p.libraries), uid);
   if ('canDownload' in p) run('UPDATE users SET can_download=? WHERE id=?', p.canDownload ? 1 : 0, uid);
+  if ('trusted' in p) run('UPDATE users SET trusted=? WHERE id=?', p.trusted ? 1 : 0, uid);
   if ('remoteQuality' in p) run('UPDATE users SET remote_quality=? WHERE id=?', p.remoteQuality, uid);
   if ('maxStreams' in p) run('UPDATE users SET max_streams=? WHERE id=?', p.maxStreams, uid);
   // Korta cacher per användare (smarta listor) räknas om direkt – titlar och strömmar kontrolleras alltid på nytt
@@ -111,6 +113,7 @@ function savePerms(uid, p) {
 }
 const permsText = (p) => [p.libraries !== undefined && (p.libraries == null ? 'alla bibliotek' : `bibliotek ${p.libraries.join(',') || 'inga'}`),
   p.canDownload !== undefined && (p.canDownload ? 'nedladdning på' : 'nedladdning av'),
+  p.trusted !== undefined && (p.trusted ? 'betrodd' : 'inte betrodd'),
   p.remoteQuality !== undefined && `tak utanför hemmet ${p.remoteQuality ? p.remoteQuality + 'p' : 'som servern'}`,
   p.maxStreams !== undefined && `samtidiga strömmar ${p.maxStreams || 'obegränsat'}`].filter(Boolean);
 route('POST', '/api/users', admin, async (c) => {
