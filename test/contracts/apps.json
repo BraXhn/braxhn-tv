@@ -873,7 +873,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:151", "svar": null },
       "expo": { "källa": "apps/expo/src/music.ts:337", "svar": null } },
     "GET /api/music/tracks/:tid/lyrics": {
-      "ios": { "källa": "apps/apple/Shared/Music.swift:1776 (låttexten i Nu spelas)", "svar": "@MLyrics.ios" },
+      "ios": { "källa": "apps/apple/Shared/Music.swift:1780 (låttexten i Nu spelas)", "svar": "@MLyrics.ios" },
       "expo": { "källa": "apps/expo/src/screens/NowPlaying.tsx:145", "svar": "@MLyrics.expo" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Lyrics.kt:56 (sidan Låttext, läses med LyricsCore.parse)", "svar": "@MLyrics.android" } },
     "PUT /api/me/queue": {
