@@ -656,3 +656,32 @@ extension AppModel {
         await refreshUser()
     }
 }
+
+// MARK: - Inbjudningslänk (InviteLinkCore.swift, Invite.swift)
+
+// (sist i filen så att radhänvisningarna i test/contracts/apps.json står kvar; private-medlemmar nås från samma fil)
+extension AppModel {
+    /// Kollar inbjudan på servern i länken, utan inloggning. Adressen används men sparas först när kontot är skapat.
+    func inviteInfo(server s: String, token t: String) async throws -> (server: String, info: InviteInfo) {
+        let base = try await resolveServer(s)
+        server = base
+        let data = try await request("/api/invite/\(t)")
+        guard let info = try? JSONDecoder().decode(InviteInfo.self, from: data), info.valid else {
+            throw APIError(message: L("Inbjudan är ogiltig, redan använd eller har gått ut. Be den som bjöd in dig om en ny länk."), status: 404)
+        }
+        return (base, info)
+    }
+
+    /// Skapar kontot med inbjudan och loggar in på det. Token sparas som vid vanlig inloggning.
+    func acceptInvite(server base: String, token t: String, name: String, password: String) async throws {
+        if server != base { server = base }
+        let data = try await request("/api/invite/\(t)", method: "POST", body: ["name": name, "password": password, "app": true])
+        let r = try JSONDecoder().decode(LoginResponse.self, from: data)
+        UserDefaults.standard.set(base, forKey: "server")
+        Keychain.save("token", r.token)
+        token = r.token
+        user = r.user
+        await refreshImageToken()
+        await refreshUser()
+    }
+}

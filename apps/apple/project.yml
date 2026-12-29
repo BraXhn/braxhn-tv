@@ -44,6 +44,10 @@ targets:
         # fetch: bakgrundskontrollen av egna feedbackärenden (BGAppRefreshTask, SupportWatch.swift) – id:t nedan
         UIBackgroundModes: [audio, fetch]
         BGTaskSchedulerPermittedIdentifiers: [net.braxhn.tv.support]
+        # Länkar som öppnar appen: braxhntv://invite och braxhntv://connect från webbens inbjudningssida (Invite.swift)
+        CFBundleURLTypes:
+          - CFBundleURLName: net.braxhn.tv.link
+            CFBundleURLSchemes: [braxhntv]
         NSLocalNetworkUsageDescription: BraXhn TV ansluter till din mediaserver på hemnätverket.
         # Bara vanlig https (Apples egen) – ingen egen kryptering, så App Store Connect behöver inga exportpapper
         ITSAppUsesNonExemptEncryption: false
@@ -120,6 +124,7 @@ targets:
       - path: Shared/PushCore.swift
       - path: Shared/SubSyncCore.swift
       - path: Shared/RequestsCore.swift
+      - path: Shared/InviteLinkCore.swift
       - path: Tests
     settings:
       base:

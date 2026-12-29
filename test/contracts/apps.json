@@ -33,6 +33,8 @@
     "QuickConnectPoll.ios": { "källa": "apps/apple/Shared/Models.swift:279",
       "required": { "status": "string" },
       "optional": { "token": "string", "user": "@UserInfo.ios" } },
+    "InviteInfo.ios": { "källa": "apps/apple/Shared/InviteLinkCore.swift:24 (inbjudningslänken braxhntv://invite, Invite.swift)",
+      "required": { "valid": "boolean" }, "optional": { "expires": "number", "homeOnly": "boolean", "atHome": "boolean" } },
     "Library.ios": { "källa": "apps/apple/Shared/Models.swift:28",
       "required": { "id": "integer", "name": "string", "type": "string" },
       "optional": { "count": "integer" } },
@@ -658,6 +660,10 @@
     "GET /api/quickconnect/:secret": {
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:302-312", "svar": "@QuickConnectPoll.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:317-326", "svar": "@QuickConnectPoll.android" } },
+    "GET /api/invite/:token": {
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:668 (utan inloggning, från länken braxhntv://invite; vy: Invite.swift)", "svar": "@InviteInfo.ios" } },
+    "POST /api/invite/:token": {
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:678 (utan inloggning; vy: Invite.swift)", "body": { "name": "Inbjuden iOS", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.ios" } },
     "POST /api/media-token": {
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:522 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:286 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.android" },

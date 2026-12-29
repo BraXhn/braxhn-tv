@@ -12,6 +12,7 @@
 - **Notiser om önskemål:** den som önskat en film eller serie får en push-notis i appen när önskan godkänns (eller
   avböjs), när den har hittats och nedladdningen börjat, och när den finns att titta på. Når pushen inte fram (till exempel när
   push inte är inställt) visar appen samma notis själv när den tittar efter nyheter i bakgrunden.
+- **Inbjudan öppnas i iPhone- och iPad-appen.** På inbjudningssidan finns knappen *Öppna i BraXhn TV-appen*: appen fyller i serverns adress själv och visar *Skapa ditt konto* (namn och lösenord två gånger). Är appen redan inloggad frågar den först. Dialogen där administratören skapar inbjudan berättar det.
 
 ## 1.7.2 – 2026-12-28
 - **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad

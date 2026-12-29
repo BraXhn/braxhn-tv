@@ -217,6 +217,9 @@ function backToApp(url) {
 
 // ---------- Inbjudan (#/invite/<token>): mottagaren skapar ett eget konto ----------
 // Rättigheterna (bibliotek, nedladdning …) har administratören valt i inbjudan; servern kontrollerar allt (server/invites.js).
+// På iPhone och iPad: knappen Öppna i BraXhn TV-appen ger appen serverns adress och inbjudan (apps/apple/Shared/InviteLinkCore.swift)
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const appInviteLink = (origin, token) => `braxhntv://invite?server=${encodeURIComponent(origin)}&token=${token}`;
 views.invite = async (token) => {
   $('#top').hidden = true;
   const tm = /^[a-f0-9]{64}$/.test(token || '') ? token : '';
@@ -230,6 +233,8 @@ views.invite = async (token) => {
   }
   main.innerHTML = `<form class="auth" id="f">
     <div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
+    ${isIOS() ? `<div class="app-or"><a class="btn primary app-open" href="${esc(appInviteLink(location.origin, tm))}">${t('Öppna i BraXhn TV-appen')}</a>
+      <p class="muted small">${t('Har du appen på telefonen fyller den i serverns adress själv. Annars kan du fortsätta här i webbläsaren.')}</p></div>` : ''}
     <p>${t('Du har bjudits in till {v}. Välj ett namn och ett lösenord för ditt konto.', { v: esc(d.name || 'BraXhn TV') })}</p>
     ${me ? `<p class="muted small">${t('Du är inloggad som {name}. Skapar du ett konto loggas du in på det i stället.', { name: esc(me.name) })}</p>` : ''}
     ${d.homeOnly && !d.atHome ? t('<p class="err">Den här inbjudan gäller bara hemnätverket – öppna länken hemma.</p>') : ''}

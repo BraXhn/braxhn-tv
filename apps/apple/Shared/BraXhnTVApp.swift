@@ -13,10 +13,16 @@ struct BraXhnTVApp: App {
     @Environment(\.scenePhase) private var phase
     #if os(iOS)
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+    /// Inbjudan och anslut-länkar (Invite.swift)
+    @StateObject private var links = AppLinks.shared
     #endif
     var body: some Scene {
         WindowGroup {
             RootView()
+                #if os(iOS)
+                // En länk fyllde i serverns adress: inloggningssidan byggs om och visar den (Invite.swift)
+                .id(links.generation)
+                #endif
                 .environmentObject(model)
                 .preferredColorScheme(.dark)
                 // Nedladdningarna (iPhone/iPad) och köade positioner gäller profilen som är inloggad (Offline.swift);
@@ -69,6 +75,10 @@ struct BraXhnTVApp: App {
                     }
                     .environmentObject(model)
                 }
+                #if os(iOS)
+                // braxhntv://invite och braxhntv://connect från webbens inbjudningssida (Invite.swift)
+                .modifier(AppLinkHandling(model: model))
+                #endif
         }
     }
 }
