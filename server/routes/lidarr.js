@@ -1,6 +1,7 @@
 // Lidarr: inställningar, webhook (direkt skanning av musikbiblioteket), önskningar av album/artister och deras
 // nedladdningsstatus. Logiken finns i server/lidarr.js. API-nyckeln lämnas aldrig ut (bara keySet).
 import { get, all, run, getSetting, setSetting } from '../db.js';
+import { trustedRequests } from '../perms.js';
 import { fail, send, readJson, clientIp } from '../util.js';
 import { audit } from '../auth.js';
 import { scan } from '../scanner.js';
@@ -61,7 +62,7 @@ const shape = (r, st) => ({ id: r.id, kind: r.kind, mbid: r.mbid, title: r.title
   status: r.status, note: r.note, user: r.user_name, userId: r.user_id, created: r.created, ...(st ? { progress: st } : {}) });
 const visibleLib = (uid) => (libId) => libOk(uid, libId);
 route('GET', '/api/music-requests', user, (c) => send(c.res, 200, {
-  canRequest: lidarr.canRequest(c.user), lidarr: lidarr.configured(), autoApprove: getSetting('requests_auto', '0') === '1',
+  canRequest: lidarr.canRequest(c.user), lidarr: lidarr.configured(), autoApprove: trustedRequests(c.user),
   // Var och en ser sina egna önskningar, administratören alla (som filmer och serier)
   items: c.user.max_age != null ? [] : (adminHere(c) ? all('SELECT * FROM music_requests ORDER BY created DESC LIMIT 300')
     : all('SELECT * FROM music_requests WHERE user_id=? ORDER BY created DESC LIMIT 300', c.user.id)).map(r => shape(r))
@@ -115,7 +116,7 @@ route('POST', '/api/music-requests', user, async (c) => {
   audit('request_created', { ...ctx(c), detail: `${label} (${kind})` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind, title: row.title, artist: row.artist, year: row.year, mbid: row.mbid, status: row.status || 'pending' } }, { userId: c.user.id });
   if (lidarr.inLibrary(row)) lidarr.setStatus(row.id, 'available');
-  else if (c.user.is_admin || getSetting('requests_auto', '0') === '1') { try { await sendRequest(row); } catch (e) { return fail(c.res, 502, e.message); } }
+  else if (trustedRequests(c.user)) { try { await sendRequest(row); } catch (e) { return fail(c.res, 502, e.message); } }
   else notifier.notify('request', msg('Ny önskan'), msg(kind === 'artist' ? '{name} önskar artisten {title}.' : '{name} önskar albumet {title}.', { name: c.user.name, title: label }));
   send(c.res, 200, shape(get('SELECT * FROM music_requests WHERE id=?', row.id)));
 });

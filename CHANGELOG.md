@@ -1,6 +1,9 @@
 # Ändringar
 
 ## Ej utgiven
+- **Betrodda användare:** under Administration → Användare → Rättigheter (och i inbjudningar) kan du markera en
+  användare som betrodd. Hens önskemål om filmer, serier, musik och böcker skickas då vidare direkt utan att du behöver
+  godkänna dem, och det gäller även kontots profiler.
 
 ## 1.7.2 – 2026-12-28
 - **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad

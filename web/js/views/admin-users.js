@@ -15,6 +15,7 @@ export function permsSummary(u, L) {
   if (u.libraries == null) parts.push(u.parent_id ? t('Bibliotek som kontot') : t('Alla bibliotek'));
   else parts.push(t('{v} av {LN} bibliotek', { v: u.libraries.filter(id => L.some(l => l.id === id)).length, LN: L.length }));
   if (!u.canDownload) parts.push(t('ingen nedladdning'));
+  if (u.trusted) parts.push(t('betrodd'));
   if (u.remoteQuality) parts.push(t('högst {remoteQuality}p ute', { remoteQuality: u.remoteQuality }));
   if (u.maxStreams) parts.push(t('högst {maxStreams} {v}', { maxStreams: u.maxStreams, v: u.maxStreams === 1 ? t('ström') : t('strömmar') }));
   return parts.join(' · ');
@@ -33,6 +34,8 @@ function permsFields(id, p, L, { profile = false, serverQuality = '1080' } = {})
         || t('<p class="muted small">Inga bibliotek ännu.</p>')}</div>
       ${profile ? t('<p class="muted small">En profil får aldrig se mer än kontot.</p>') : ''}</fieldset>
     <label class="switch"><input type="checkbox" id="${id}dl" ${p.canDownload !== false ? 'checked' : ''}> ${t('Får ladda ner (originalfilen, offline i apparna och nedladdning i musikappar)')}</label>
+    <label class="switch"><input type="checkbox" id="${id}tr" ${p.trusted ? 'checked' : ''}> ${t('Betrodd: önskemål godkänns direkt')}</label>
+    <p class="muted small">${profile ? t('En profil är också betrodd när kontot är det.') : t('Det betrodda kontot och dess profiler kan önska filmer, serier, musik och böcker som skickas vidare utan att du behöver godkänna dem.')}</p>
     <p class="muted small">${t('Profiler med skärmtid kan inte ladda ner originalfilen, bara spara offline i apparna och webbläsaren. Där räknas tiden när enheten får kontakt igen.')}</p>
     ${profile ? '' : `<div class="row">
       <div style="flex:1;min-width:160px"><label for="${id}rq">${t('Högsta kvalitet utanför hemmet')}</label><select id="${id}rq">${QUALITIES.map(([v, t]) => `<option value="${v}" ${(p.remoteQuality || '') === v ? 'selected' : ''}>${esc(v ? t : `${t} (${serverQuality === 'orig' ? 'original' : serverQuality + 'p'})`)}</option>`).join('')}</select></div>
@@ -46,7 +49,7 @@ function bindPermsFields(root, id) {
 function readPerms(root, id, { profile = false } = {}) {
   const some = root.querySelector(`[name="${id}m"]:checked`)?.value === 'some';
   const out = { libraries: some ? [...root.querySelectorAll(`#${id}libs [data-lib]`)].filter(b => b.checked).map(b => +b.dataset.lib) : null,
-    canDownload: root.querySelector(`#${id}dl`).checked };
+    canDownload: root.querySelector(`#${id}dl`).checked, trusted: root.querySelector(`#${id}tr`).checked };
   if (!profile) { out.remoteQuality = root.querySelector(`#${id}rq`).value || null; out.maxStreams = root.querySelector(`#${id}ms`).value || null; }
   return out;
 }

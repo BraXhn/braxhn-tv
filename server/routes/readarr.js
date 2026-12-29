@@ -2,6 +2,7 @@
 // Logiken: server/readarr.js. Samma regler som filmernas och seriernas önskningar (routes/integrations.js): barnprofiler
 // kan inte önska, en administratör (eller automatiskt godkännande) skickar vidare, högst 20 obesvarade per person.
 import { get, all, run, getSetting, setSetting } from '../db.js';
+import { trustedRequests } from '../perms.js';
 import { fail, send, readJson, clientIp } from '../util.js';
 import { audit } from '../auth.js';
 import { scan } from '../scanner.js';
@@ -36,7 +37,7 @@ route('GET', '/api/book-requests', user, async (c) => {
     : all('SELECT * FROM book_requests WHERE user_id=? ORDER BY created DESC LIMIT 300', c.user.id);
   // Statusen ur Readarrs kö (söker, laddas ner %, importeras, fel) – kön svarar inte: utan status
   const prog = await readarr.progressFor(rows).catch(() => new Map());
-  send(c.res, 200, { canRequest: canRequest(c.user), formats: formatsFor(c.user), autoApprove: getSetting('requests_auto', '0') === '1',
+  send(c.res, 200, { canRequest: canRequest(c.user), formats: formatsFor(c.user), autoApprove: trustedRequests(c.user),
     items: rows.map(r => readarr.shape(r, prog.get(r.id))) });
 });
 route('GET', '/api/book-requests/search', user, async (c) => {
@@ -78,7 +79,7 @@ route('POST', '/api/book-requests', user, async (c) => {
   if (existing) return send(c.res, 200, mineOnly(c, readarr.shape(row)));
   audit('request_created', { ...ctx(c), detail: `${row.title} (${format})` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind: format, title: row.title, author: row.author, year: row.year, status: 'pending' } }, { userId: c.user.id });
-  if (c.user.is_admin || getSetting('requests_auto', '0') === '1') { try { await readarr.sendAndMark(row); } catch (e) { return fail(c.res, 502, e.message); } }
+  if (trustedRequests(c.user)) { try { await readarr.sendAndMark(row); } catch (e) { return fail(c.res, 502, e.message); } }
   else notifier.notify('request', msg('Ny önskan'), msg(format === 'ebook' ? '{name} önskar e-boken {title}.' : '{name} önskar ljudboken {title}.', { name: c.user.name, title: `${row.title}${row.author ? ` – ${row.author}` : ''}` }));
   send(c.res, 200, readarr.shape(readarr.reqRow(row.id)));
 });

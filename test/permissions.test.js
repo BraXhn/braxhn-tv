@@ -388,3 +388,36 @@ t('inbjudan: giltig, använd, utgången och gissning', async () => {
   const csrf = await req(`/api/invite/${r4.token}`, { method: 'POST', body: { name: 'x', password: PW }, tok: '', headers: { origin: 'https://ond.example' } });
   assert.equal(csrf.status, 403);
 });
+
+// Betrodda (users.trusted, perms.trustedRequests): önskemålen godkänns direkt, för kontot och dess profiler. Utan
+// Radarr/Sonarr blir en godkänd önskan "approved" (lägg till manuellt), en vanlig väntar på administratören ("pending").
+t('betrodda användare får sina önskemål godkända direkt', async () => {
+  const mk = async (name) => { const r = await req('/api/users', { method: 'POST', body: { name, password: PW } }); assert.equal(r.status, 200); return { id: r.data.id, tok: await login(name, PW) }; };
+  const vanlig = await mk('vanlig'), betrodd = await mk('betrodd');
+  const önska = (tok, tmdbId) => req('/api/requests', { method: 'POST', tok, body: { kind: 'movie', tmdbId, title: 'Önskad ' + tmdbId, year: 2020 } });
+  assert.equal((await req('/api/requests', { tok: betrodd.tok })).data.autoApprove, false);
+  assert.equal((await önska(vanlig.tok, 9001)).data.status, 'pending');
+  // Administratören sätter betrodd (PUT), syns i listan
+  assert.equal((await req(`/api/users/${betrodd.id}`, { method: 'PUT', body: { trusted: true } })).status, 200);
+  assert.equal((await req('/api/users')).data.find(u => u.id === betrodd.id).trusted, true);
+  assert.equal((await req('/api/users')).data.find(u => u.id === vanlig.id).trusted, false);
+  assert.equal((await req('/api/requests', { tok: betrodd.tok })).data.autoApprove, true);
+  assert.equal((await önska(betrodd.tok, 9002)).data.status, 'approved');
+  assert.equal((await önska(vanlig.tok, 9003)).data.status, 'pending', 'andra påverkas inte');
+  // Tillbaka till vanlig
+  assert.equal((await req(`/api/users/${betrodd.id}`, { method: 'PUT', body: { trusted: false } })).status, 200);
+  assert.equal((await önska(betrodd.tok, 9004)).data.status, 'pending');
+  // Inbjudan med betrodd
+  // Tidigare test lämnar öppna inbjudningar (högst ett visst antal): ta bort dem först
+  for (const i of (await req('/api/invites')).data.invites.filter(i => !i.used)) await req(`/api/invites/${i.id}`, { method: 'DELETE' });
+  const inv = (await req('/api/invites', { method: 'POST', body: { trusted: true } })).data;
+  assert.equal((await req(`/api/invite/${inv.token}`, { method: 'POST', body: { name: 'gäst', password: PW }, tok: '' })).status, 200);
+  assert.equal((await req('/api/users')).data.find(u => u.name === 'gäst').trusted, true);
+  // En profil under ett betrott konto är också betrodd
+  assert.equal((await req(`/api/users/${betrodd.id}`, { method: 'PUT', body: { trusted: true } })).status, 200);
+  const prof = await req('/api/profiles', { method: 'POST', tok: betrodd.tok, body: { name: 'Lillasyster' } });
+  assert.equal(prof.status, 200);
+  const sw = await req('/api/profiles/switch', { method: 'POST', tok: betrodd.tok, body: { id: (await req('/api/users')).data.find(u => u.name === 'Lillasyster').id } });
+  assert.equal(sw.status, 200); assert.ok(sw.data.token);
+  assert.equal((await önska(sw.data.token, 9005)).data.status, 'approved');
+});

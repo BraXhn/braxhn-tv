@@ -324,6 +324,8 @@ addCol('users', 'libraries', 'TEXT');
 addCol('users', 'can_download', 'INTEGER NOT NULL DEFAULT 1');
 addCol('users', 'remote_quality', 'TEXT');
 addCol('users', 'max_streams', 'INTEGER');
+// trusted = betrodd: önskemål (filmer, serier, musik, böcker) godkänns direkt. Profiler ärver kontots (server/perms.js trustedRequests).
+addCol('users', 'trusted', 'INTEGER NOT NULL DEFAULT 0');
 // Inbjudningslänkar (server/invites.js): token lagras bara som SHA-256, perms = förvalda rättigheter (JSON), engångs
 db.exec(`CREATE TABLE IF NOT EXISTS invites(id INTEGER PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
   created INTEGER NOT NULL, expires INTEGER NOT NULL, perms TEXT NOT NULL, note TEXT, used_at INTEGER, used_by INTEGER REFERENCES users(id) ON DELETE SET NULL, used_name TEXT);`);

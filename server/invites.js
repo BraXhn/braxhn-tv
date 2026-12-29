@@ -19,7 +19,7 @@ export function normPerms(b = {}) {
   return {
     libraries: normLibs(b.libraries ?? null), canDownload: b.canDownload !== false, remoteAllowed: b.remoteAllowed !== false,
     maxAge: b.maxAge === '' || b.maxAge == null ? null : Math.max(0, Math.min(18, parseInt(b.maxAge) || 0)),
-    remoteQuality: normQuality(b.remoteQuality), maxStreams: normStreams(b.maxStreams)
+    remoteQuality: normQuality(b.remoteQuality), maxStreams: normStreams(b.maxStreams), trusted: b.trusted === true
   };
 }
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
@@ -55,9 +55,9 @@ export function accept(token, name, hash) {
     if (!r) throw Object.assign(new Error('Inbjudan är ogiltig eller har gått ut'), { status: 410 });
     const p = normPerms(parse(r.perms) || {});
     if (get('SELECT 1 FROM users WHERE name=? COLLATE NOCASE', name)) throw Object.assign(new Error('Namnet är upptaget'), { status: 409 });
-    const uid = Number(run(`INSERT INTO users(name,pass,is_admin,created,pw_changed,remote_allowed,max_age,libraries,can_download,remote_quality,max_streams)
-      VALUES(?,?,0,?,?,?,?,?,?,?,?)`, name, hash, now(), now(), p.remoteAllowed ? 1 : 0, p.maxAge, p.libraries == null ? null : JSON.stringify(p.libraries),
-      p.canDownload ? 1 : 0, p.remoteQuality, p.maxStreams).lastInsertRowid);
+    const uid = Number(run(`INSERT INTO users(name,pass,is_admin,created,pw_changed,remote_allowed,max_age,libraries,can_download,remote_quality,max_streams,trusted)
+      VALUES(?,?,0,?,?,?,?,?,?,?,?,?)`, name, hash, now(), now(), p.remoteAllowed ? 1 : 0, p.maxAge, p.libraries == null ? null : JSON.stringify(p.libraries),
+      p.canDownload ? 1 : 0, p.remoteQuality, p.maxStreams, p.trusted ? 1 : 0).lastInsertRowid);
     // Engångs: bara den som hinner först förbrukar den (två samtidiga försök – det andra rullas tillbaka)
     if (run('UPDATE invites SET used_at=?, used_by=?, used_name=? WHERE id=? AND used_at IS NULL', now(), uid, name, r.id).changes !== 1)
       throw Object.assign(new Error('Inbjudan är ogiltig eller har gått ut'), { status: 410 });

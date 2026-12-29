@@ -1,5 +1,6 @@
 // Streamingtjänster ("var kan jag se den?"), Sonarr/Radarr och önskemål, Trakt, scrobbling (ListenBrainz/Last.fm) och notiser.
 import { get, setSetting, getSetting, all, run } from '../db.js';
+import { trustedRequests } from '../perms.js';
 import { fail, send, readJson, clientIp } from '../util.js';
 import { audit, auditHooks } from '../auth.js';
 import { hasTmdb, scan, tmdbSearch, tvdbOf } from '../scanner.js';
@@ -92,7 +93,7 @@ const visibleRequests = (c, where = '1', p = []) => { const u = c.user; return u
   : adminHere(c) ? all(`SELECT * FROM requests WHERE ${where} ORDER BY created DESC LIMIT 300`, ...p)
   : all(`SELECT * FROM requests WHERE user_id=? AND ${where} ORDER BY created DESC LIMIT 300`, u.id, ...p); };
 route('GET', '/api/requests', user, (c) => send(c.res, 200, {
-  canRequest: canRequest(c.user), radarr: arr.configured('movie'), sonarr: arr.configured('show'), autoApprove: getSetting('requests_auto', '0') === '1',
+  canRequest: canRequest(c.user), radarr: arr.configured('movie'), sonarr: arr.configured('show'), autoApprove: trustedRequests(c.user),
   all: adminHere(c), items: visibleRequests(c).map(reqShape)
 }));
 // Nedladdningsstatus från Radarr/Sonarr (kön, filmen/serien) för de önskningar man ser. ?ids=1,2 eller ?kind=&tmdbId=
@@ -123,7 +124,7 @@ route('POST', '/api/requests', user, async (c) => {
   if (existing) return send(c.res, 200, mineOnly(c, reqShape(row)));
   audit('request_created', { ...ctx(c), detail: `${title} (${kind})` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind, title, year: +year || null, tmdbId: +tmdbId, status: row.status || 'pending' } }, { userId: c.user.id });
-  if (c.user.is_admin || getSetting('requests_auto', '0') === '1') { try { await sendRequest(row); } catch (e) { return fail(c.res, 502, e.message); } }
+  if (trustedRequests(c.user)) { try { await sendRequest(row); } catch (e) { return fail(c.res, 502, e.message); } }
   else notifier.notify('request', msg('Ny önskan'), msg(kind === 'movie' ? '{name} önskar filmen {title}.' : '{name} önskar serien {title}.', { name: c.user.name, title: `${title}${year ? ` (${year})` : ''}` }));
   send(c.res, 200, reqShape(get('SELECT * FROM requests WHERE id=?', row.id)));
 });
