@@ -1,6 +1,10 @@
 # Ändringar
 
 ## Ej utgiven
+- **Blanda på Apple TV och i webben.** På Apple TV finns Blanda nu också i minispelaren, knapparna i Nu spelas syns
+  tydligt när de är markerade och det står under knapparna om låtarna blandas och upprepas. Blanda och upprepa går även
+  att välja i Apple TV:s egen Nu spelas. Webbens musikspelare har fått en Blanda-knapp; tryck igen för att få tillbaka
+  den vanliga ordningen.
 
 ## 1.7.3 – 2026-12-29
 - **Önska filmer och serier i iPhone-, iPad- och Apple TV-appen**, som i webben. Hittar Sök inte det du letar efter

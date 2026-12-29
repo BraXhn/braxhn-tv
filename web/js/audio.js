@@ -23,7 +23,7 @@ provide('audio', self); // fasaderna i lazy.js når modulen härifrån
 // ---------- musikspelare (följer med mellan sidor) ----------
 // resume: kön är återställd efter omladdning men inte startad ({ pos }) – Spela startar låten där.
 // starting: en ny låt väntar på sin buffert (positionen den ska börja på); elementet har kvar förra låtens position då.
-export const M = { queue: [], idx: -1, cur: null, audio: null, el: null, repeat: false, seekSeq: 0, loadSeq: 0, resume: null, starting: null };
+export const M = { queue: [], idx: -1, cur: null, audio: null, el: null, repeat: false, shuffled: false, unshuffled: null, seekSeq: 0, loadSeq: 0, resume: null, starting: null };
 // Fasaden M.audio: motorn när den spelar en buffert, annars elementet (och den återställda kön innan den startats)
 const FACADE = {
   get paused() { return M.resume ? true : AE.on() ? AE.paused() : M.el.paused; },
@@ -45,7 +45,7 @@ export function stopAudio() {
   if (!M.audio) return;
   // platsen sparas (byte av profil, utloggning) – sedan skrivs inget mer från den här kön
   const saved = Promise.all([M.spoken ? spokenSave() : null, queueStop()]);
-  M.spoken = null; M.cur = null; M.queue = []; M.idx = -1; M.sfile = null; M.seekSeq++; M.loadSeq++; M.radio = null; M.resume = null; M.starting = null;
+  M.spoken = null; M.cur = null; M.queue = []; M.idx = -1; M.shuffled = false; M.unshuffled = null; M.sfile = null; M.seekSeq++; M.loadSeq++; M.radio = null; M.resume = null; M.starting = null;
   setSleep(0); showLyrics(false); clearWait();
   AE.stop(); AE.only(null); AE.E.elT = null;
   stopVideo(M.el);
@@ -224,7 +224,7 @@ function ensureBar() {
   bar.innerHTML = `<audio id="maudio" preload="auto"></audio>
     <div class="mleft"><div id="mcov"></div><div class="mtxt"><b id="mtitle"></b><a id="martist" class="muted small"></a></div></div>
     <div class="mmid"><div class="row mctl"><button class="ghost small mic" id="mprev" aria-label="${t('Föregående')}" title="${t('Föregående')}">${ICON.prev}</button><button class="primary" id="mplay" aria-label="${t('Pausa')}" title="${t('Pausa')}">${ICON.pause}</button><button class="ghost small mic" id="mnext" aria-label="${t('Nästa')}" title="${t('Nästa')}">${ICON.next}</button>
-      <button class="ghost small mic" id="mrep" title="${t('Upprepa')}" aria-label="${t('Upprepa')}" aria-pressed="false">${ICON.repeat}</button><button class="ghost small mic" id="mset" title="${t('Ljudinställningar')}" aria-label="${t('Ljudinställningar')}" aria-haspopup="menu">${ICON.gear}</button><button class="ghost small mic" id="msleep" title="${t('Sovtimer')}" aria-label="${t('Sovtimer')}" aria-haspopup="dialog">${ICON.moon}</button><button class="ghost small mic" id="mlyr" title="${t('Låttext')}" aria-label="${t('Låttext')}" aria-pressed="false">${ICON.lyrics}</button><button class="ghost small mic castbtn" id="mcast" title="${t('Casta till Chromecast')}" aria-label="${t('Casta till Chromecast')}" ${castReady ? '' : 'hidden'}>${ICON.cast}</button><button class="ghost small mic" id="mradio" title="${t('Starta låtradio från låten')}" aria-label="${t('Starta låtradio från låten')}" aria-pressed="false">${ICON.radio}</button></div>
+      <button class="ghost small mic" id="mshuf" title="${t('Blanda')}" aria-label="${t('Blanda')}" aria-pressed="false">${ICON.shuffle}</button><button class="ghost small mic" id="mrep" title="${t('Upprepa')}" aria-label="${t('Upprepa')}" aria-pressed="false">${ICON.repeat}</button><button class="ghost small mic" id="mset" title="${t('Ljudinställningar')}" aria-label="${t('Ljudinställningar')}" aria-haspopup="menu">${ICON.gear}</button><button class="ghost small mic" id="msleep" title="${t('Sovtimer')}" aria-label="${t('Sovtimer')}" aria-haspopup="dialog">${ICON.moon}</button><button class="ghost small mic" id="mlyr" title="${t('Låttext')}" aria-label="${t('Låttext')}" aria-pressed="false">${ICON.lyrics}</button><button class="ghost small mic castbtn" id="mcast" title="${t('Casta till Chromecast')}" aria-label="${t('Casta till Chromecast')}" ${castReady ? '' : 'hidden'}>${ICON.cast}</button><button class="ghost small mic" id="mradio" title="${t('Starta låtradio från låten')}" aria-label="${t('Starta låtradio från låten')}" aria-pressed="false">${ICON.radio}</button></div>
       <div class="mseek"><span id="mcurt" class="small muted">0:00</span><div class="track" id="mtrack" role="slider" tabindex="0" aria-label="${t('Tidslinje')}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0" aria-valuetext="0:00"><i id="mfill"></i></div><span id="mdur" class="small muted">0:00</span></div></div>
     <div class="mright"><select id="mspeed" title="${t('Hastighet')}" aria-label="${t('Uppspelningshastighet')}" hidden>${[0.75, 1, 1.1, 1.25, 1.5, 1.75, 2].map(v => `<option value="${v}">${String(v).replace('.', ',')}×</option>`).join('')}</select><input type="range" id="mvol" aria-label="${t('Volym')}" min="0" max="1" step="0.05" value="${store.get('mvol', 1)}"><button class="ghost small" id="mq" aria-haspopup="dialog">${t('Kö')}</button><button class="ghost small mic" id="mexp" aria-expanded="false" aria-label="${t('Visa alla knappar')}" title="${t('Visa alla knappar')}">${CHEVRON}</button><button class="ghost small mic" id="mx" title="${t('Stäng spelaren')}" aria-label="${t('Stäng spelaren')}">${ICON.close}</button></div>`;
   document.body.append(bar);
@@ -245,6 +245,7 @@ function ensureBar() {
   $('#mnext').onclick = () => M.spoken ? spokenSeek(spokenPos() + LPREFS.skipForward) : nextTrack(false);
   $('#mprev').onclick = () => { if (M.spoken) return spokenSeek(spokenPos() - LPREFS.skipBack); if (curPos() > 3) seekTo(0); else if (M.idx > 0) loadTrack(M.idx - 1); };
   $('#mrep').onclick = () => { M.repeat = !M.repeat; setRepeatState(); queueTouch(); };
+  $('#mshuf').onclick = () => { toggleShuffle(); queueTouch(); };
   $('#mset').onclick = (e) => soundMenu(e.currentTarget);
   $('#mvol').oninput = (e) => { store.set('mvol', +e.target.value); applyVolume(); };
   $('#msleep').onclick = sleepDialog;
@@ -420,7 +421,7 @@ export function playQueue(tracks, i, opts = {}) {
   closeAllPlayers();
   ensureEngine(tracks[i]); // i användarens klick – annars får ljudsammanhanget inte starta
   loadListenPrefs();
-  M.queue = tracks; Q.owner = me?.id || 0; loadTrack(i);
+  M.queue = tracks; Q.owner = me?.id || 0; resetShuffle(); loadTrack(i);
 }
 /** Startar låt i i kön: som buffert (glapplöst/övertoning) om den hinner avkodas inom GRACE, annars i elementet. */
 async function loadTrack(i, pos = 0) {
@@ -576,6 +577,31 @@ const QUEUE_EVERY = 15000, QUEUE_MAX = 1000;
 const Q = { owner: 0, dirty: false, timer: 0, saved: 0 };
 /** Positionen i låten som spelas (eller ska spelas) – inte elementets gamla position medan en ny låt laddas */
 const curPos = () => M.resume ? M.resume.pos : M.starting != null ? M.starting : M.audio ? M.audio.currentTime + (M.offset || 0) : 0;
+// Blanda (som i apparna): låten som spelas först och resten av kön i slumpad ordning. Av igen ger den ursprungliga
+// ordningen tillbaka, med låten som spelas kvar och låtar som lagts till under tiden (låtradion) sist.
+// En ny kö (playQueue), en återställd kö och en stängd spelare börjar alltid oblandad.
+export function shuffledQueue(queue, idx, rnd = Math.random) {
+  const cur = queue[idx], rest = queue.filter((_, i) => i !== idx);
+  for (let i = rest.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [rest[i], rest[j]] = [rest[j], rest[i]]; }
+  return cur ? [cur, ...rest] : rest;
+}
+export function unshuffledQueue(original, queue, curId) {
+  const ids = new Set(queue.map(t => t.id)), seen = new Set(original.map(t => t.id));
+  const q = [...original.filter(t => ids.has(t.id)), ...queue.filter(t => !seen.has(t.id))];
+  return { queue: q, idx: Math.max(0, q.findIndex(t => t.id === curId)) };
+}
+function toggleShuffle() {
+  if (M.spoken || !M.queue.length || M.idx < 0) return;
+  if (M.shuffled && M.unshuffled) {
+    const r = unshuffledQueue(M.unshuffled, M.queue, M.queue[M.idx]?.id);
+    M.queue = r.queue; M.idx = r.idx; M.unshuffled = null; M.shuffled = false;
+  } else {
+    M.unshuffled = M.queue; M.queue = shuffledQueue(M.queue, M.idx); M.idx = 0; M.shuffled = true;
+  }
+  setShuffleState();
+}
+const resetShuffle = () => { M.shuffled = false; M.unshuffled = null; setShuffleState(); };
+const setShuffleState = () => { const b = $('#mshuf'); if (!b) return; b.classList.toggle('on', M.shuffled); b.setAttribute('aria-pressed', String(M.shuffled)); };
 const setRepeatState = () => { const b = $('#mrep'); if (!b) return; b.classList.toggle('on', M.repeat); b.setAttribute('aria-pressed', String(M.repeat)); };
 function saveQueue(final = false) {
   clearTimeout(Q.timer); Q.timer = 0;
@@ -626,7 +652,7 @@ export function restoreQueue(q, uid) {
   if (M.cur || M.spoken || P || LP || RP || !q?.tracks?.length || !me || me.id !== uid) return false;
   const i = Math.max(0, Math.min(q.idx | 0, q.tracks.length - 1));
   ensureBar(); setBarMode(false);
-  M.queue = q.tracks; M.repeat = !!q.repeat; setRepeatState();
+  M.queue = q.tracks; M.repeat = !!q.repeat; setRepeatState(); resetShuffle();
   M.radio = q.radio?.seed ? { seed: q.radio.seed, name: q.radio.name || '', loading: false } : null; setRadioState();
   M.resume = { pos: Math.max(0, +q.pos || 0) };
   Q.owner = uid; Q.dirty = false; Q.saved = Date.now();
