@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.7 – 2026-12-29
 - **Rätt tid kvar på titelsidan.** För vissa äldre filer var längden i biblioteket fel (Shrek 2 stod som 46 min fast
   den är 92 min), så titelsidan visade för lite tid kvar och filmen kunde räknas som sedd för tidigt. Längden rättas nu
   av sig själv med spelarens längd första gången filmen spelas.
