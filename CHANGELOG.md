@@ -11,6 +11,7 @@
   med Sök i biblioteket och Sortera och filtrera (nås med uppåt från första raden), bokstäverna A–Ö längst till höger
   hoppar till vald bokstav, och filmer i samma samling (t.ex. Dumma mej 1–4) visas som ett kort som öppnar samlingen i
   utgivningsordning. Samlingarna och sökningen finns även på iPhone och iPad.
+- **Önska direkt från Sök, även poddar och musik.** På Apple TV finns knappen Önska överst i Sök (och kvar under Inställningar). Hittar sökningen inte det du letar efter visas förslag att önska under träffarna, i appen på Apple TV, iPhone och iPad: filmer, serier, poddar och musik. En podd läggs till hela, med avsnitten. Söker du på en låt önskas albumet den finns på, och finns låten bara som singel eller EP önskas den i stället. En serie som redan finns hos Sonarr men inte bevakas får nu alla säsonger bevakade.
 
 ## 1.7.4 – 2026-12-29
 - **Apple TV somnar inte mitt i musiken.** Medan musik, en ljudbok eller en podd spelar och Nu spelas eller låttexten

@@ -98,14 +98,31 @@ export async function send(reqRow, tvdbOf) {
   const found = await arr('show', `/series/lookup?term=${encodeURIComponent('tvdb:' + tvdb)}`);
   const s = found[0];
   if (!s) throw new Error('Sonarr hittade inte serien');
-  if (s.id) return { already: true, id: s.id };
+  if (s.id) {
+    // Serien finns redan i Sonarr men ingen säsong bevakas (t.ex. tillagd utan bevakning): bevaka alla säsonger och sök,
+    // så att önskan ger hela säsonger och inte bara enstaka avsnitt
+    const cur = await arr('show', `/series/${+s.id}`).catch(() => s);
+    if (!needsSeasons(cur)) return { already: true, id: s.id };
+    await arr('show', `/series/${+s.id}`, { method: 'PUT', body: { ...cur, monitored: true, seasons: seasonPlan(cur.seasons) } });
+    await arr('show', '/command', { method: 'POST', body: { name: 'SeriesSearch', seriesId: +s.id } });
+    return { added: true, id: s.id, searched: true };
+  }
   const profile = c.profile || (await arr('show', '/qualityprofile'))[0]?.id;
   const root = c.root || (await arr('show', '/rootfolder'))[0]?.path;
   if (!profile || !root) throw new Error('Välj kvalitetsprofil och rotmapp för Sonarr');
   const made = await arr('show', '/series', { method: 'POST', body: { ...s, qualityProfileId: profile, languageProfileId: 1, rootFolderPath: root, monitored: true, seasonFolder: true,
-    seasons: (s.seasons || []).map(x => ({ ...x, monitored: x.seasonNumber > 0 })), addOptions: { monitor: 'all', searchForMissingEpisodes: true } } });
+    seasons: seasonPlan(s.seasons), addOptions: { monitor: 'all', searchForMissingEpisodes: true } } });
   return { added: true, id: +made?.id || null };
 }
+/** Säsongerna som bevakas när en serie önskas: alla vanliga säsonger (inte specialavsnitten, säsong 0) – alltid hela
+ *  säsonger, aldrig enstaka avsnitt. Har serien bara specialavsnitt bevakas de. */
+export function seasonPlan(seasons) {
+  const list = Array.isArray(seasons) ? seasons : [];
+  const regular = list.some(x => x.seasonNumber > 0);
+  return list.map(x => ({ ...x, monitored: regular ? x.seasonNumber > 0 : true }));
+}
+/** Behöver en serie som redan finns i Sonarr bevakas för att önskan ska ge något? (serien eller alla säsonger obevakade) */
+export const needsSeasons = (series) => !series?.monitored || !(Array.isArray(series.seasons) ? series.seasons : []).some(x => x.monitored && (x.seasonNumber > 0 || !series.seasons.some(y => y.seasonNumber > 0)));
 
 // ---------- kalender och saknade avsnitt (server/calendar.js) ----------
 /** Sonarrs kalender för perioden (YYYY-MM-DD), med serieinformation */

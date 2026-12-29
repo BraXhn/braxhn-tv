@@ -82,7 +82,7 @@ final class ReviewsWatch: ObservableObject {
     func show(item id: Int) { opening = RequestOpen(id: id) }
 }
 
-private func requestTone(_ t: RequestsCore.Tone) -> Color {
+func requestTone(_ t: RequestsCore.Tone) -> Color {
     switch t {
     case .ok: return Color(red: 0.30, green: 0.76, blue: 0.54)
     case .warn: return Color(red: 1.0, green: 0.78, blue: 0.34)
@@ -101,13 +101,13 @@ private func badgeTone(_ t: RequestsCore.BadgeTone) -> Color {
 }
 
 /// Felet i ord för steget (RequestsCore.errorText), nätverksfel som AppModel beskrev dem
-private func requestError(_ e: Error, _ step: RequestsCore.Step) -> String {
+func requestError(_ e: Error, _ step: RequestsCore.Step) -> String {
     if let a = e as? APIError { return RequestsCore.errorText(status: a.status, message: a.message, step: step, tr: L) }
     return e.localizedDescription
 }
 
 /// Kort skakning i handen när en önskan gick iväg (eller inte gick) – bara iPhone
-@MainActor private func requestHaptic(_ ok: Bool) {
+@MainActor func requestHaptic(_ ok: Bool) {
     #if os(iOS)
     UINotificationFeedbackGenerator().notificationOccurred(ok ? .success : .error)
     #endif
@@ -604,7 +604,7 @@ extension RequestsCore.Request {
 }
 
 /// Brickan på affischen: "Önska" i accentfärgen, annars statusen på mörkt glas
-private struct RequestBadgeView: View {
+struct RequestBadgeView: View {
     let badge: RequestsCore.Badge
     var sending = false
     var body: some View {
@@ -633,7 +633,7 @@ private struct RequestBadgeView: View {
 }
 
 /// Ett affischkort bland träffarna och förslagen
-private struct RequestHitCard: View {
+struct RequestHitCard: View {
     let hit: RequestsCore.Hit
     let badge: RequestsCore.Badge
     var sending = false
@@ -821,7 +821,7 @@ private struct RequestCard: View {
 // MARK: - Detaljarket
 
 /// Ett tryck på en träff: bakgrundsbild, affisch, beskrivning och en stor Önska-knapp (eller hur det går)
-private struct RequestDetailSheet: View {
+struct RequestDetailSheet: View {
     let hit: RequestsCore.Hit
     let download: RequestsCore.Download?
     let sending: Bool

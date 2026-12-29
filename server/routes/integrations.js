@@ -11,8 +11,12 @@ import * as arr from '../arr.js';
 import * as trakt from '../trakt.js';
 import * as scrobble from '../scrobble.js';
 import * as streaming from '../streaming.js';
+import * as lidarr from '../lidarr.js';
+import * as pods from '../podcasts.js';
+import * as musicmeta from '../musicmeta.js';
+import { musicSuggestions, mbQuery } from '../songalbum.js';
 import { route, user, admin, pub, adminHere } from '../http/router.js';
-import { ctx, allowedFor, mineOnly } from '../http/context.js';
+import { ctx, allowedFor, mineOnly, libOk } from '../http/context.js';
 
 // Titel i biblioteket som användaren får se (annars null – en titel i ett otillåtet bibliotek ska inte avslöjas)
 const visibleId = (uid, id) => { if (!id) return null; const it = get('SELECT id, library_id, age, parent_id, version_of FROM items WHERE id=?', id); return it && allowedFor(uid, it) ? id : null; };
@@ -92,6 +96,33 @@ route('GET', '/api/requests/popular', user, async (c) => {
     if (!hit || Date.now() - hit.at > 6 * 3600e3) { hit = { at: Date.now(), list: await tmdbTrending(kind) }; popular.set(key, hit); }
     send(c.res, 200, await requestHits(c, kind, hit.list));
   } catch (e) { fail(c.res, 502, 'TMDB: ' + e.message); }
+});
+// Förslag att önska när sökningen i appen inte hittar det man letar efter: filmer och serier (TMDB, som sökningen ovan),
+// poddar (Apples poddkatalog, server/podcasts.js) och musik (Lidarr, och för låtar albumet de finns på via MusicBrainz:
+// server/songalbum.js). En del som inte går (inte inställd, inte tillåten, tjänsten svarar inte) blir null respektive en
+// tom lista – resten visas ändå. Bara för profiler som får önska (aldrig barnprofiler).
+route('GET', '/api/requests/suggest', user, async (c) => {
+  const media = canRequest(c.user), music = lidarr.canRequest(c.user);
+  if (!media && !music) return fail(c.res, 403, 'Önskemål är inte tillgängliga');
+  const q = String(c.q.get('q') || '').normalize('NFC').trim().slice(0, 100);
+  const out = { movies: null, shows: null, podcasts: null, music: null, musicNote: null };
+  if (q.length < 2) return send(c.res, 200, out);
+  const tmdb = media && hasTmdb();
+  const hits = (kind) => tmdbSearch(kind, q, null).then(r => requestHits(c, kind, r.slice(0, 8))).catch(() => []);
+  const podcasts = () => pods.search(q).then(list => list.slice(0, 8).map(p => ({ ...p,
+    art: p.art ? '/api/podcasts/search/art?u=' + encodeURIComponent(p.art) : null, added: get('SELECT id FROM podcasts WHERE url=?', p.feed)?.id || null }))).catch(() => []);
+  const songs = () => musicSuggestions(q, {
+    albums: (t) => lidarr.search('album', t), artists: (t) => lidarr.search('artist', t),
+    recordings: (t) => musicmeta.searchRecordings(mbQuery(t)),
+    lookupAlbum: async (mbid) => { const h = await lidarr.lookup('album', mbid); if (!h) return null; const { raw: _r, ...x } = h; return x; }
+  }).then(r => ({ note: r.note, items: r.items.map(x => {
+    const rq = get('SELECT status, path FROM music_requests WHERE kind=? AND mbid=?', x.kind, x.mbid);
+    const lib = lidarr.inLibrary({ ...x, path: rq?.path || null }, (libId) => libOk(c.user.id, libId));
+    return { ...x, poster: lidarr.coverUrl(x.poster), inLibrary: lib ? (lib.albumId ? { album: lib.albumId } : { artist: lib.artistId }) : null, request: rq?.status || null };
+  }) })).catch(() => ({ note: null, items: [] }));
+  const [movies, shows, pl, mu] = await Promise.all([tmdb ? hits('movie') : null, tmdb ? hits('show') : null, podcasts(), music ? songs() : null]);
+  Object.assign(out, { movies, shows, podcasts: pl, music: mu?.items ?? null, musicNote: mu?.note ?? null });
+  send(c.res, 200, out);
 });
 async function sendRequest(row) {
   if (!arr.configured(row.kind)) { arr.setStatus(row.id, 'approved', 'Godkänd – lägg till manuellt (Radarr/Sonarr är inte inställt)'); return; }

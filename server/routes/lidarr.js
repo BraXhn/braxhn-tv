@@ -10,7 +10,7 @@ import { msg } from '../i18n.js';
 import * as webhooks from '../webhooks.js';
 import * as arr from '../arr.js';
 import * as lidarr from '../lidarr.js';
-import { route, user, admin, pub, adminHere } from '../http/router.js';
+import { route, user, admin, pub, img, adminHere } from '../http/router.js';
 import { ctx, libOk, mineOnly } from '../http/context.js';
 
 // ---------- inställningar (admin) ----------
@@ -47,7 +47,8 @@ route('POST', '/api/webhook/lidarr', pub, async (c) => {
 });
 
 // ---------- omslag (bara från Lidarr och de kända bildtjänsterna) ----------
-route('GET', '/api/lidarr/cover', user, async (c) => {
+// img: apparna hämtar bilderna med bildtoken (?t=), som övriga bilder
+route('GET', '/api/lidarr/cover', img, async (c) => {
   const ref = String(c.q.get('u') || '');
   if (!lidarr.coverOk(ref)) return fail(c.res, 400, 'Ogiltig bild');
   try {

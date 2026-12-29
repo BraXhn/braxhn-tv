@@ -85,7 +85,7 @@ async function readCapped(r, max) {
 }
 const drop = (r) => r?.body?.cancel().catch(() => {});
 /** GET med fast värd: omdirigeringar följs för hand (högst 3) och bara till tillåtna värdar. 404 → null. */
-async function fetchOk(src, url, accept, timeout = TIMEOUT) {
+async function fetchOk(src, url, accept, timeout = TIMEOUT, ua = userAgent()) {
   if (offlineInTests(src)) throw new Error('nätet används inte i tester');
   let host = hostOf(url);
   if (!hostOk(url)) throw new Error(`otillåten adress (${host})`);
@@ -93,7 +93,7 @@ async function fetchOk(src, url, accept, timeout = TIMEOUT) {
   const signal = AbortSignal.timeout(timeout);
   let r;
   for (let hop = 0; ; hop++) {
-    try { r = await fetch(url, { headers: { Accept: accept, 'User-Agent': userAgent() }, redirect: 'manual', signal }); }
+    try { r = await fetch(url, { headers: { Accept: accept, 'User-Agent': ua }, redirect: 'manual', signal }); }
     catch (e) { throw new Error(e.name === 'TimeoutError' ? `${host} svarade inte i tid` : `kunde inte nå ${host} (${e.cause?.code || e.message})`); }
     if (r.status < 300 || r.status >= 400) break;
     drop(r);
@@ -112,10 +112,10 @@ async function fetchOk(src, url, accept, timeout = TIMEOUT) {
   if (!r.ok) { drop(r); throw new Error(`${host} svarade ${r.status}`); }
   return r;
 }
-async function getJson(src, url, timeout) {
+async function getJson(src, url, timeout, ua) {
   const c = cache.get(url);
   if (c && Date.now() - c.at < TTL) return c.v;
-  const r = await fetchOk(src, url, 'application/json', timeout);
+  const r = await fetchOk(src, url, 'application/json', timeout, ua);
   if (!r) return remember(url, null);
   const buf = await readCapped(r, MAX_JSON);
   try { return remember(url, JSON.parse(buf.toString('utf8'))); } catch { throw new Error(`${hostOf(url)} skickade inget giltigt JSON-svar`); }
@@ -208,6 +208,15 @@ export async function findArtist(name, albumTitles = []) {
 export async function search(name) {
   const list = await mbSearch(String(name || '').slice(0, 200));
   return list.map(c => ({ ...c, sim: nameSim(name, c.name) })).sort((a, b) => b.score - a.score || b.sim - a.sim);
+}
+/** Önska musik från sökningen: inspelningar (låtar) med skivorna de finns på (server/songalbum.js väljer albumet).
+ *  query = färdig MusicBrainz-fråga (mbQuery). Bara appens namn och adress i User-Agent, inte kontaktadressen från
+ *  inställningarna. null när musikmetadata från nätet är avstängt. */
+export const searchUserAgent = () => `BraXhnTV/${globalThis.__braxhnAppVersion || '0'} ( https://github.com/BraXhn/braxhn-tv )`;
+export async function searchRecordings(query) {
+  if (!enabled() || !String(query || '').trim()) return null;
+  const d = await getJson('mb', `${MB()}/recording?query=${encodeURIComponent(query)}&fmt=json&limit=15`, TIMEOUT, searchUserAgent());
+  return Array.isArray(d?.recordings) ? d.recordings : [];
 }
 
 // ---------- länkar ----------
