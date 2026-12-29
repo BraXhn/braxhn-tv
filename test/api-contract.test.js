@@ -197,6 +197,30 @@ before(async () => {
       r.end(JSON.stringify({ results: q.url.startsWith('/tmdb/3/trending/tv/')
         ? [{ id: 990001, name: 'Serien', first_air_date: '2020-01-01', overview: 'Om serien', poster_path: '/s.jpg', backdrop_path: '/sb.jpg' }]
         : [{ id: 603, title: 'The Matrix', release_date: '1999-03-31', overview: 'Neo', poster_path: '/m.jpg', backdrop_path: '/mb.jpg' }, { id: 604, title: 'Utan bilder' }] }));
+    } else if (q.url.startsWith('/itunes/search?')) {
+      // Förslagen i Sök (GET /api/requests/suggest): Apples poddkatalog med testpodden (redan tillagd) och en till
+      r.writeHead(200, { 'Content-Type': 'application/json' });
+      r.end(JSON.stringify({ results: [{ collectionName: 'Testpodden', artistName: 'Anna', feedUrl: feedBase + '/flode.xml', trackCount: 2, primaryGenreName: 'Samhälle' },
+        { collectionName: 'Annan podd', artistName: 'Bo', feedUrl: feedBase + '/annan.xml', trackCount: 40, artworkUrl600: 'https://is1-ssl.mzstatic.com/image/x/600x600bb.jpg' }] }));
+    } else if (q.url.startsWith('/mb/ws/2/recording?')) {
+      // MusicBrainz: låten finns på en singel och på albumet (albumet önskas)
+      r.writeHead(200, { 'Content-Type': 'application/json' });
+      r.end(JSON.stringify({ recordings: [{ title: 'Låten', score: 100, 'artist-credit': [{ name: 'Artisten', artist: { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' } }], releases: [
+        { title: 'Låten', date: '2019-01-01', 'release-group': { id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', title: 'Låten', 'primary-type': 'Single' } },
+        { title: 'Skivan', date: '2019-05-01', 'release-group': { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', title: 'Skivan', 'primary-type': 'Album' } }] }] }));
+    } else if (q.url.startsWith('/lidarr/')) {
+      // Lidarr (önska musik): uppslag av albumet och artisten, och det som behövs för att lägga till albumet
+      const u = new URL(q.url, 'http://x'), p = u.pathname.replace(/^\/lidarr\/api\/v1/, ''), term = u.searchParams.get('term') || '';
+      const artist = { artistName: 'Artisten', foreignArtistId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', images: [] };
+      const album = { title: 'Skivan', foreignAlbumId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', releaseDate: '2019-05-01T00:00:00Z', albumType: 'Album', overview: 'Om skivan', artist,
+        images: [{ coverType: 'cover', url: '/MediaCoverProxy/s1/cover.jpg' }] };
+      const J = (o, st = 200) => { r.writeHead(st, { 'Content-Type': 'application/json' }); r.end(JSON.stringify(o)); };
+      q.resume();
+      if (p === '/album/lookup') J(term === 'lidarr:' + album.foreignAlbumId || /skivan/i.test(term) ? [album] : []);
+      else if (p === '/artist/lookup') J(/artisten|låten/i.test(term) ? [artist] : []);
+      else if (p === '/rootfolder') J([{ path: '/music', defaultQualityProfileId: 1, defaultMetadataProfileId: 1 }]);
+      else if (p === '/album' && q.method === 'POST') J({ id: 77 }, 201);
+      else J({ message: 'NotFound' }, 404);
     } else { r.writeHead(404); r.end(); }
   }).listen(0, '127.0.0.1');
   await new Promise(r => feed.once('listening', r));
@@ -204,7 +228,7 @@ before(async () => {
 
   srv = await startServer({ root: ROOT, media: MEDIA, env: { PODCAST_ALLOW_PRIVATE: '1', DVR_DIR: path.join(ROOT, 'dvr'), TMDB_API_KEY: '',
     // TMDB i testet är den lokala servern ovan (bara sökningen, för önskningarna); nyckeln sätts först där
-    TMDB_API_URL: feedBase + '/tmdb/3' } });
+    TMDB_API_URL: feedBase + '/tmdb/3', PODCAST_SEARCH_URL: feedBase + '/itunes/search', MUSICBRAINZ_URL: feedBase + '/mb/ws/2', MUSICBRAINZ_GAP_MS: '0' } });
   // Administratör (webbkaka, hemnätet) skapar bibliotek, källor och väntar in skanningen
   ok(await srv.req('/api/setup', { method: 'POST', body: { name: 'admin', password: PW } }), 'setup');
   for (const [name, type, p] of [['Filmer', 'movie', 'Filmer'], ['Serier', 'show', 'Serier'], ['Musik', 'music', 'Musik'], ['Ljudböcker', 'audiobook', 'Ljudböcker'], ['Foton', 'photo', 'Foton']]) {
@@ -335,7 +359,7 @@ after(async () => { await srv?.stop(); feed?.close(); fs.rmSync(ROOT, { recursiv
 // ---------------- vilka konkreta anrop varje endpoint provas med ----------------
 // p = sökvägsparametrar, url = färdig adress (från ett tidigare svar, som apparna gör), auth: false = ingen
 // Bearer-header (AVPlayer/bildladdning använder token i adressen), token = annan apptoken
-const VARS = { $namn: 'admin', get $nyss() { return Math.floor(Date.now() / 1000) - 120; }, $lösenord: PW, $sök: 'Film', $musiksök: 'Låt', $replik: 'Hej', get $kanaler() { return String(S.channel); },
+const VARS = { get $poddflöde() { return feedBase + '/flode.xml'; }, $namn: 'admin', get $nyss() { return Math.floor(Date.now() / 1000) - 120; }, $lösenord: PW, $sök: 'Film', $musiksök: 'Låt', $replik: 'Hej', get $kanaler() { return String(S.channel); },
   get $från() { return String(Math.floor(Date.now() / 1000) - 3600); }, get $till() { return String(Math.floor(Date.now() / 1000) + 3 * 3600); }, get $har() { return `${S.ep3},99999999`; },
   get $program() { return S.program; }, get $profil() { return S.admin; }, get $artist() { return S.artist; }, get $film() { return S.film; }, get $låt() { return S.track; } };
 const sub = (v) => typeof v === 'string' && v.startsWith('$') ? VARS[v] : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
@@ -605,6 +629,18 @@ const CASES = {
     return [{}];
   },
   'POST /api/requests': () => [{}],
+  // Förslagen i Sök: TMDB (lokala servern), poddkatalogen och MusicBrainz (lokala servern) och Lidarr (inställt här)
+  'GET /api/requests/suggest': async (app) => {
+    ok(await srv.req('/api/settings', { method: 'PUT', body: { tmdbKey: 'kontrakt' } }), 'TMDB-nyckel');
+    ok(await srv.req('/api/integrations/lidarr', { method: 'PUT', body: { url: feedBase + '/lidarr', key: 'kontrakt-lidarr' } }), 'Lidarr');
+    await newRequest(app, 603, 'The Matrix');
+    return [{}];
+  },
+  'POST /api/music-requests': async () => {
+    ok(await srv.req('/api/integrations/lidarr', { method: 'PUT', body: { url: feedBase + '/lidarr', key: 'kontrakt-lidarr' } }), 'Lidarr');
+    return [{}];
+  },
+  'POST /api/podcasts': () => [{}],
   'GET /api/requests': async (app) => { await newRequest(app, 700001, 'Önskad film'); return [{}]; },
   'GET /api/requests/progress': async (app) => [{ url: `/api/requests/progress?ids=${await newRequest(app, 700002, 'Följd film')},99999` }],
   'POST /api/requests/:rid/approve': async (app) => [{ p: { rid: await newRequest(app, 700003, 'Godkänd film') } }],

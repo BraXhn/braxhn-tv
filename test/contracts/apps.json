@@ -626,6 +626,13 @@
     "RequestHit.ios": { "källa": "apps/apple/Shared/RequestsCore.swift:96 (RequestsCore.Hit: tolerant, en träff som inte går att läsa tas bort; knappen RequestsCore.action)",
       "optional": { "id": "integer", "kind": "string", "title": "string", "original": "string", "year": "integer", "overview": "string", "poster": "string", "backdrop": "string",
         "inLibrary": "integer", "request": "string", "requestId": "integer", "streaming": ["string"] } },
+    "RequestSuggest.ios": { "källa": "apps/apple/Shared/RequestSuggestCore.swift:95 (RequestSuggestCore.Reply: null = typen går inte, en post som inte går att läsa tas bort)",
+      "optional": { "movies": ["@RequestHit.ios"], "shows": ["@RequestHit.ios"], "podcasts": ["@SuggestPodcast.ios"], "music": ["@SuggestMusic.ios"], "musicNote": "string" } },
+    "SuggestPodcast.ios": { "källa": "apps/apple/Shared/RequestSuggestCore.swift:18 (RequestSuggestCore.Podcast: art hämtas med bildtoken, added = poddens id)",
+      "optional": { "title": "string", "author": "string", "feed": "string", "genre": "string", "episodes": "integer", "art": "string:path?", "added": "integer" } },
+    "SuggestMusic.ios": { "källa": "apps/apple/Shared/RequestSuggestCore.swift:49 (RequestSuggestCore.Music: poster hämtas med bildtoken; inLibrary { album } eller { artist })",
+      "optional": { "kind": "string", "mbid": "string", "title": "string", "artist": "string", "year": "integer", "type": "string", "overview": "string",
+        "poster": "string:path?", "inLibrary": "any", "request": "string", "song": "string", "single": "boolean" } },
     "RequestProgress.ios": { "källa": "apps/apple/Shared/RequestsCore.swift:225 (RequestsCore.ProgressReply: items med önskans id som nyckel, varje post avkodas tolerant som RequestsCore.Download)",
       "optional": { "items": "any" } },
     "PhotoLib.ios": { "källa": "apps/apple/Shared/Photos.swift:11", "required": { "id": "integer", "name": "string" }, "optional": { "count": "integer" } },
@@ -1114,6 +1121,12 @@
       "ios": { "källa": "apps/apple/Shared/Requests.swift:33 (förslagen innan man sökt, samma träffar som sökningen; ett fel ger inga förslag)", "query": [{ "kind": "movie" }, { "kind": "show" }], "svar": ["@RequestHit.ios"] } },
     "POST /api/requests": {
       "ios": { "källa": "apps/apple/Shared/Requests.swift:38 (Önska vid en sökträff, kroppen RequestsCore.body)", "body": { "kind": "movie", "tmdbId": 603, "title": "The Matrix", "year": 1999, "poster": "https://image.tmdb.org/t/p/w154/m.jpg", "overview": "Neo" }, "svar": "@RequestItem.ios" } },
+    "GET /api/requests/suggest": {
+      "ios": { "källa": "apps/apple/Shared/RequestSuggest.swift:11 (förslag att önska under träffarna i Sök; ett fel ger inga förslag)", "query": [{ "q": "Låten" }], "svar": "@RequestSuggest.ios" } },
+    "POST /api/music-requests": {
+      "ios": { "källa": "apps/apple/Shared/RequestSuggest.swift:16 (Önska albumet/artisten i Sök, kroppen RequestSuggestCore.body; status läses)", "body": { "kind": "album", "mbid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }, "svar": null } },
+    "POST /api/podcasts": {
+      "ios": { "källa": "apps/apple/Shared/RequestSuggest.swift:22 (Lägg till podden i Sök; id läses)", "body": { "url": "$poddflöde" }, "svar": null } },
     "GET /api/requests": {
       "ios": { "källa": "apps/apple/Shared/Requests.swift:23 (RequestsView och canRequest för raderna i Sök, Mer och Inställningar)", "svar": "@RequestsOverview.ios" } },
     "GET /api/requests/progress": {

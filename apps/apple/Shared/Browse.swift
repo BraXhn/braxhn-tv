@@ -494,13 +494,17 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: DS.shelfGap) {
+                #if os(tvOS)
+                // Önska ligger i Sök på Apple TV (och kvar under Inställningar): knappen överst till sidan Önskningar
+                if canRequest { RequestsShortcut() }
+                #endif
                 if query.trimmingCharacters(in: .whitespaces).count < 2 {
                     recentList
                 } else if let r = results {
                     let titles = r.filter { !$0.isEpisode }
                     let eps = r.filter { $0.isEpisode }
                     if titles.isEmpty && eps.isEmpty && people.isEmpty {
-                        EmptyState(symbol: "magnifyingglass", title: L("Inga träffar"), message: L("Prova ett annat ord eller en del av titeln."))
+                        EmptyState(symbol: "magnifyingglass", title: L("Inga träffar"), message: canRequest ? L("Det finns inte i biblioteket än. Längre ner finns förslag att önska.") : L("Prova ett annat ord eller en del av titeln."))
                     }
                     if !titles.isEmpty {
                         VStack(alignment: .leading, spacing: DS.Space.m) {
@@ -515,8 +519,8 @@ struct SearchView: View {
                             ItemGrid(items: eps, landscape: true)
                         }
                     }
-                    // Saknas det man letar efter: önska det (sökningen följer med)
-                    if canRequest { RequestsPrompt(query: query.trimmingCharacters(in: .whitespaces)) }
+                    // Saknas det man letar efter: förslag att önska (filmer, serier, poddar, musik) och vägen till Önskningar
+                    if canRequest { RequestSuggestions(query: query.trimmingCharacters(in: .whitespaces)) }
                 } else {
                     SkeletonGrid()
                 }

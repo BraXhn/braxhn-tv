@@ -207,7 +207,8 @@ route('GET', '/api/podcasts/search', user, async (c) => {
   try { send(c.res, 200, await pods.search(c.q.get('q'), /^[a-z]{2}$/.test(c.q.get('country') || '') ? c.q.get('country') : 'se')); }
   catch (e) { fail(c.res, 502, e.message); }
 });
-route('GET', '/api/podcasts/search/art', user, async (c) => {
+// img: apparna hämtar omslagen med bildtoken (?t=), som övriga bilder
+route('GET', '/api/podcasts/search/art', img, async (c) => {
   const u = c.q.get('u') || '';
   if (!pods.artOk(u)) return fail(c.res, 400, 'Ogiltig bildadress');
   try {

@@ -1348,6 +1348,23 @@ Tillägg: `GET /api/requests/popular?kind=movie|show` → veckans populära film
 Samma fel som sökningen: 403 när profilen inte får önska, 400 utan TMDB-nyckel, 502 när TMDB inte svarar. Träffarna i
 båda har `backdrop` (TMDB:s bakgrundsbild i w780, eller null).
 
+Tillägg: `GET /api/requests/suggest?q=` → förslag att önska när sökningen inte hittar det man letar efter (appen visar
+dem under träffarna i Sök): `{ movies, shows, podcasts, music, musicNote }`. En typ som inte går (ingen TMDB-nyckel,
+Lidarr inte inställt) är `null`; en tjänst som inte svarar ger en tom lista, resten kommer ändå. `movies`/`shows` = som
+`GET /api/requests/search` (högst 8). `podcasts` = Apples poddkatalog som `GET /api/podcasts/search` (högst 8) med `art`
+som adress på servern (`/api/podcasts/search/art?u=…`) och `added` (poddens id när den redan är tillagd, annars null);
+lägg till med `POST /api/podcasts { url: feed }` (hela podden, servern hämtar avsnitten). `music` = album och artister
+som `GET /api/music-requests/search`; söker man på en låt kommer först albumet som låten finns på (MusicBrainz
+inspelningar → releasegrupp: i första hand ett album, som reserv en singel eller EP), med `song` (låtens titel) och
+`single` (true = reserven). Önska med `POST /api/music-requests { kind, mbid }`. `musicNote`: `noAlbum` (låten finns
+men inte på något som går att önska), `notInLidarr` (albumet finns inte i Lidarr) eller null. 403 när profilen varken
+får önska filmer/serier eller musik (barnprofiler alltid). `q` kortare än 2 tecken ger bara `null`.
+`GET /api/lidarr/cover` och `GET /api/podcasts/search/art` tar nu också bildtoken (`?t=`), som övriga bilder.
+
+Ändrat beteende: önskas en serie som redan finns i Sonarr men inte bevakas (serien eller alla säsonger obevakade)
+bevakas nu alla säsonger utom specialavsnitten och Sonarr söker hela serien (förut: `Fanns redan i Sonarr`, inget
+hände). Nya serier läggs till som förut: alla säsonger utom säsong 0 bevakas och alla saknade avsnitt söks.
+
 ## Kontraktstestet
 
 `test/contracts/apps.json` beskriver för varje endpoint vad varje app skickar och vilka fält den avkodar, med

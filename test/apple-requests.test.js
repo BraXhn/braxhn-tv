@@ -69,7 +69,11 @@ test('vägarna dit: bara när profilen får önska, och notisen öppnar Önsknin
   const v = shared('Views.swift'), browse = shared('Browse.swift'), app = shared('BraXhnTVApp.swift');
   assert.match(v.slice(v.indexOf('struct MoreView'), v.indexOf('// MARK: - Inloggning')), /if canRequest \{ RequestsRow\(\) \}[\s\S]*canRequest = await model\.canRequest\(\)/);
   assert.match(v.slice(v.indexOf('struct SettingsView')), /#if os\(tvOS\)[\s\S]*if canRequest \{[\s\S]*RequestsRow\(\)/);
-  assert.match(browse.slice(browse.indexOf('struct SearchView')), /if canRequest \{ RequestsPrompt\(query:/);
+  // Sök: förslag att önska under träffarna (med vägen till Önskningar längst ner), och på Apple TV knappen Önska överst
+  const search = browse.slice(browse.indexOf('struct SearchView'));
+  assert.match(search, /if canRequest \{ RequestSuggestions\(query:/);
+  assert.match(search, /#if os\(tvOS\)\s*\/\/[^\n]*\n\s*if canRequest \{ RequestsShortcut\(\) \}\s*#endif/);
+  assert.match(shared('RequestSuggest.swift'), /RequestsPrompt\(query: query\)/);
   assert.match(views, /guard isLoggedIn, user\?\.kid != true else \{ return false \}/);
   // Push från servern: { kind: 'request', id } öppnar Önskningar med raden markerad
   assert.match(shared('PushCore.swift'), /kind == "request" \? \.request\(i\)/);
@@ -118,4 +122,32 @@ test('notiser utan push: samma kontroll som ärendena, samma texter som serverns
     assert.ok(core.includes(`tr("${body.replace('{title}', '%@')}")`), `${step}: ${body}`);
   }
   assert.match(read('server', 'routes', 'integrations.js'), /arr\.stepsOf\(r\)/);
+});
+
+test('förslagen i Sök: ren kärna i CoreTests, samma fält som servern, anropen i kontraktet med rätt rad', () => {
+  const sc = shared('RequestSuggestCore.swift'), sv = shared('RequestSuggest.swift');
+  assert.deepEqual([...sc.matchAll(/^import (\w+)/gm)].map(m => m[1]), ['Foundation']);
+  const tests = project.slice(project.indexOf('\n  CoreTests:'));
+  assert.match(tests.slice(0, tests.indexOf('\n    settings:')), /- path: Shared\/RequestSuggestCore\.swift/);
+  assert.match(read('apps', 'apple', 'Tests', 'RequestSuggestCoreTests.swift'), /final class RequestSuggestCoreTests: XCTestCase/);
+  // Fälten som servern skickar (server/routes/integrations.js och server/podcasts.js) och appen läser
+  const srv = read('server', 'routes', 'integrations.js');
+  for (const f of ['movies', 'shows', 'podcasts', 'music', 'musicNote']) assert.match(srv, new RegExp(`\\b${f}[,:}]`), f);
+  for (const f of ['case movies, shows, podcasts, music, musicNote', 'case title, author, feed, genre, episodes, art, added',
+    'case kind, mbid, title, artist, year, type, overview, poster, inLibrary, request, song, single']) assert.ok(sc.includes(f), f);
+  for (const note of ['noAlbum', 'notInLidarr']) { assert.ok(sc.includes(`case "${note}"`), note); assert.ok(read('server', 'songalbum.js').includes(`'${note}'`), note); }
+  const want = {
+    'GET /api/requests/suggest': /get\("\/api\/requests\/suggest"/,
+    'POST /api/music-requests': /post\("\/api\/music-requests", RequestSuggestCore\.body/,
+    'POST /api/podcasts': /post\("\/api\/podcasts", \["url": p\.feed\]\)/,
+  };
+  for (const [k, re] of Object.entries(want)) {
+    const e = contract.endpoints[k]?.ios;
+    assert.ok(e, `${k} saknas för iOS i test/contracts/apps.json`);
+    const loc = /^apps\/apple\/Shared\/(\w+\.swift):(\d+)/.exec(e.källa);
+    assert.match(shared(loc[1]).split('\n')[+loc[2] - 1] || '', re, `${k}: raden ${loc[1]}:${loc[2]}`);
+  }
+  // Bara profiler som får önska: SearchView visar förslagen bara när canRequest, servern svarar 403 annars
+  assert.match(srv, /if \(!media && !music\) return fail\(c\.res, 403/);
+  assert.match(sv, /model\.requestSuggestions\(q\)/);
 });

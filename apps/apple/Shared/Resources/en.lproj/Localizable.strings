@@ -806,3 +806,35 @@
 "ändrat" = "edited";
 "%@ av 5 stjärnor" = "%@ out of 5 stars";
 "Inga stjärnor valda" = "No stars chosen";
+
+/* Önska från Sök (RequestSuggest.swift, RequestSuggestCore.swift) */
+"Önska film, serie, podd eller musik" = "Request a movie, show, podcast or music";
+"Öppnar Önskningar, där du kan söka efter det som saknas och se dina önskemål" = "Opens Requests, where you can search for what is missing and see your requests";
+"Letar efter förslag att önska…" = "Looking for things to request…";
+"Visar mer om podden och knappen Lägg till" = "Shows more about the podcast and the Add button";
+"Visar mer och knappen Önska" = "Shows more and the Request button";
+"Lägg till podden" = "Add the podcast";
+"Hela podden läggs till, och nya avsnitt kommer av sig själva. De senaste avsnitten laddas ner." = "The whole podcast is added, and new episodes arrive by themselves. The latest episodes are downloaded.";
+"Filmer att önska" = "Movies to request";
+"Serier att önska" = "Shows to request";
+"Poddar att lägga till" = "Podcasts to add";
+"Musik att önska" = "Music to request";
+"Artist" = "Artist";
+"%@ med låten %@" = "%@ with the song %@";
+"Har låten %@" = "Has the song %@";
+"Låten %@ finns inte på något album – önska singeln eller EP:n i stället." = "The song %@ is not on any album – request the single or EP instead.";
+"Låten finns inte på något album eller någon singel som går att önska. Prova att söka på artisten i stället." = "The song is not on any album or single that can be requested. Try searching for the artist instead.";
+"Albumet med låten går inte att önska just nu. Prova att söka på albumets eller artistens namn." = "The album with the song cannot be requested right now. Try searching for the album or artist name.";
+"Finns i musikbiblioteket" = "In the music library";
+"Önskad – väntar på svar" = "Requested – waiting for an answer";
+"Tillagd – finns under Lyssna" = "Added – find it under Listen";
+"Finns" = "Available";
+"Tillagd" = "Added";
+"Lägg till" = "Add";
+"Önska artisten" = "Request the artist";
+"Önska singeln" = "Request the single";
+"Önska albumet" = "Request the album";
+"Alla artistens album önskas." = "All of the artist's albums are requested.";
+"Hela albumet önskas, inte bara en låt." = "The whole album is requested, not just one song.";
+"En administratör tittar på önskan." = "An administrator will look at the request.";
+"Det finns inte i biblioteket än. Längre ner finns förslag att önska." = "It is not in the library yet. Further down there are suggestions to request.";

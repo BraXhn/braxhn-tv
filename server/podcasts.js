@@ -131,7 +131,8 @@ export async function search(term, country = 'se') {
   if (hit && hit.at > Date.now() - 10 * 60e3) return hit.list;
   const q = new URLSearchParams({ media: 'podcast', entity: 'podcast', term, country, limit: '25' });
   let r;
-  try { ({ r } = await safeFetch('https://itunes.apple.com/search?' + q, { timeout: 10000, signal: AbortSignal.timeout(15000) })); }
+  // PODCAST_SEARCH_URL: bara för testerna (en lokal låtsaskatalog)
+  try { ({ r } = await safeFetch((process.env.PODCAST_SEARCH_URL || 'https://itunes.apple.com/search') + '?' + q, { timeout: 10000, signal: AbortSignal.timeout(15000) })); }
   catch (e) { console.warn('[poddar] sökningen:', e.message); throw new Error('Kunde inte nå Apples poddkatalog – kontrollera att servern har internetanslutning, eller klistra in RSS-adressen'); }
   if (!r.ok) { r.body.resume?.(); throw new Error(`Sökningen svarar inte just nu (${r.status})`); }
   let d; try { d = JSON.parse((await readLimited(r, 2 << 20)).toString('utf8')); } catch { throw new Error('Oväntat svar från sökningen'); }
