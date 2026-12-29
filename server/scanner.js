@@ -14,6 +14,7 @@ import * as autosubs from './autosubs.js';
 import * as people from './people.js';
 import { extraOf, isLegacy, syncExtras, syncThemes, THEME, pickYoutube } from './trailers.js';
 import { groupVersions, promoteVersions, moveImages, mergeInto, versionKey } from './versions.js';
+import * as stacks from './stacks.js';
 import { matchDetail, similarity, GOOD } from './match.js';
 import { parseMovie, parseEpisode, discRoot, idsIn, clean, showName, movieFolderTitle } from './parse.js';
 import { searchKey, compactKey } from './searchkey.js';
@@ -553,7 +554,8 @@ async function scanLibrary(lib) {
           else newMovies.push(Number(run(`INSERT INTO items(library_id,kind,title,sort_title,year,path,size,mtime,duration,container,vcodec,acodec,width,height,streams,added)
             VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, lib.id, 'movie', p.title, sortTitle(p.title), p.year, f, st.size, saveMtime,
             info.duration, info.container, info.vcodec, info.acodec, info.width, info.height, info.streams, now()).lastInsertRowid));
-          run('UPDATE items SET hdr=? WHERE path=?', info.hdr, f);
+          // part_dur: filens egen längd (duration blir hela filmens längd för del 1 av en delad film, stacks.js)
+          run('UPDATE items SET hdr=?, part_dur=duration WHERE path=?', info.hdr, f);
           if (home) run('UPDATE items SET title=?, sort_title=?, year=?, taken=?, folder=? WHERE path=? AND match_locked=0', p.title, sortTitle(p.title), p.year, taken, folder, f);
         });
       } else {
@@ -611,7 +613,8 @@ async function scanLibrary(lib) {
       // Omdöpt eller utbytt fil (t.ex. Sonarr/Radarr som byter 720p mot 1080p): den nya filen tar över framsteg och Min lista
       const adopted = adoptRenamed(lib, missing, known);
       // En version som finns kvar (ej saknad) tar över en saknad huvudrad (promoteVersions, med framsteg)
-      const hasVersion = (id) => all('SELECT id FROM items WHERE version_of=? AND missing_since IS NULL', id).some(v => !gone.has(v.id));
+      // (del 2 … av en delad film räknas inte: den spelas bara tillsammans med del 1)
+      const hasVersion = (id) => all('SELECT id FROM items WHERE version_of=? AND missing_since IS NULL AND stack_of IS NULL', id).some(v => !gone.has(v.id));
       // Tas bort direkt: versioner (framsteget sitter på huvudraden), ersatta filer, filer som finns men inte längre är
       // titlar (extramaterial, Blu-ray-klipp som inte är huvudfilmen) och rader som saknats för länge. Övriga står kvar
       // som saknade (dolda) – sedd, framsteg, Min lista och betyg finns kvar när filen kommer tillbaka.
@@ -638,7 +641,7 @@ async function scanLibrary(lib) {
   // En serie vars alla avsnitt saknas döljs också (och syns igen när ett avsnitt finns)
   if (lib.type === 'show') markShows(lib);
   // Filmfiler med samma titel och år blir versioner av samma film (inte hemvideor: "IMG_0001" i två mappar är olika klipp)
-  if (!home) groupVersions(lib, parseMovie);
+  if (!home) { stacks.groupStacks(lib); groupVersions(lib, parseMovie); stacks.syncStackMains(lib); }
   // Samma serie i flera mappar (redan matchade, eller samma mappnamn med annan stavning) blir en serie
   if (lib.type === 'show') mergeShows(lib);
   // NFO-filer och lokala bilder (före TMDB, som inte skriver över dem)
@@ -654,7 +657,7 @@ async function scanLibrary(lib) {
   try { syncThemes(lib, themeFiles, { failed, showIdFor }); } catch (e) { console.warn('[scan] temamusik:', e.message); }
   await metadata(lib);
   // Nyss matchade filer kan vara samma TMDB-film som en annan fil (t.ex. svensk och engelsk titel) – slå ihop dem
-  if (!home) groupVersions(lib, parseMovie);
+  if (!home) { stacks.groupStacks(lib); groupVersions(lib, parseMovie); stacks.syncStackMains(lib); }
   // Nyss matchade serier i olika mappar med samma TMDB-id (t.ex. "Clarkson's Farm" och "Clarksons gård"): avsnitten får metadata direkt
   if (lib.type === 'show' && tmdbKey()) for (const id of mergeShows(lib)) {
     const it = get('SELECT * FROM items WHERE id=?', id);
@@ -676,7 +679,8 @@ async function analyzeLibrary(lib, st) {
   // Nyckelbilderna först: utan dem kan filmer inte skickas utan omkodning (remux), vilket är det som gör
   // att stora filmer startar. Miniatyrer, kapitel m.m. kommer efteråt.
   st.phase = 'Indexerar nyckelbilder (för remux)';
-  const kf = all(`SELECT id, path, mtime, vcodec, duration FROM items WHERE library_id=? AND vcodec IN ('h264','hevc') AND path IS NOT NULL ORDER BY added DESC`, lib.id);
+  // Delade filmer (part) omkodas alltid – deras nyckelbilder behövs inte
+  const kf = all(`SELECT id, path, mtime, vcodec, duration FROM items WHERE library_id=? AND vcodec IN ('h264','hevc') AND path IS NOT NULL AND part IS NULL ORDER BY added DESC`, lib.id);
   st.done = 0; st.total = kf.length;
   // Medan någon tittar väntar analysen (den som trycker på Spela får nyckelbilderna direkt, se computeKeyframes)
   for (const it of kf) {
@@ -1418,7 +1422,7 @@ export async function extractThumb(it) {
 }
 
 async function thumbnails(lib, st = status) {
-  const todo = all(`SELECT id,path,duration FROM items WHERE library_id=? AND kind IN('movie','episode') AND thumb=0 AND vcodec IS NOT NULL`, lib.id);
+  const todo = all(`SELECT id,path,COALESCE(part_dur,duration) AS duration FROM items WHERE library_id=? AND kind IN('movie','episode') AND thumb=0 AND vcodec IS NOT NULL AND stack_of IS NULL`, lib.id);
   st.phase = 'Skapar miniatyrer'; st.done = 0; st.total = todo.length;
   for (const it of todo) { st.done++; await jobs.yieldToPlayback({ pause: true }); await extractThumb(it); }
   // Serier utan affisch: använd första avsnittets miniatyr
@@ -1500,4 +1504,21 @@ export function scan(libId = null) {
   // Nästa skanning köas bara efter själva skanningen; den som väntar på anropet får vänta tills även
   // analysen av de skannade biblioteken är klar (t.ex. testerna)
   return queue.then(() => Promise.all(analyses));
+}
+
+/**
+ * Engångsmigrering (1.7.8): filmer delade i flera filer (cd1/cd2) som redan ligger i biblioteket som egna titlar eller
+ * versioner slås ihop direkt vid start, utan att vänta på nästa skanning. Framsteg och sedd flyttas till filmen
+ * (stacks.groupStacks). Körs en gång; skanningen gör samma sak varje gång.
+ */
+export function migrateStacks() {
+  if (getSetting('stacks_migrated', '0') === '1' || status.running) return 0;
+  let n = 0;
+  for (const lib of all(`SELECT * FROM libraries WHERE type='movie'`)) {
+    if (lib.home_video) continue;
+    try { n += stacks.groupStacks(lib); groupVersions(lib, parseMovie); stacks.syncStackMains(lib); }
+    catch (e) { console.warn('[scan] delade filmer:', lib.name, e.message); return n; }
+  }
+  setSetting('stacks_migrated', '1');
+  return n;
 }

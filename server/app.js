@@ -5,7 +5,7 @@
 //   routes/*.js      – alla /api-routes, grupperade per område
 // server/index.js startar http/https-servrarna med handle().
 import { getSetting, refreshKeys, servingMode } from './db.js';
-import { hooks, scan, status as scanStatus } from './scanner.js';
+import { hooks, scan, status as scanStatus, migrateStacks } from './scanner.js';
 import * as st from './stream.js';
 import { detectMarkers } from './intro.js';
 import * as act from './activity.js';
@@ -198,6 +198,9 @@ health.kick(+(process.env.HEALTH_START_DELAY ?? 120000));
 
 // Filbevakning: skanna direkt när filer läggs till/tas bort (med periodisk skanning som reserv)
 setTimeout(() => act.watchLibraries(scan), 5000);
+
+// Filmer delade i flera filer (cd1/cd2) som redan finns i biblioteket slås ihop en gång (scanner.js migrateStacks)
+setTimeout(() => { try { migrateStacks(); } catch (e) { console.warn('[scan] delade filmer:', e.message); } }, 8000).unref();
 
 // Periodisk skanning
 let lastAuto = Date.now();

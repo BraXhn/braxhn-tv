@@ -174,7 +174,7 @@ export function blocker(it) {
 const ITEMS = `SELECT i.id, i.kind, i.library_id, i.parent_id, i.version_of, i.title, i.year, i.season, i.episode, i.path, i.size, i.duration,
     i.vcodec, i.width, i.height, i.hdr, i.streams, i.added, s.title AS show_title, l.name AS library
   FROM items i JOIN libraries l ON l.id=i.library_id LEFT JOIN items s ON s.id=i.parent_id
-  WHERE i.kind IN ('movie','episode') AND i.path IS NOT NULL AND l.type IN ('movie','show')`;
+  WHERE i.kind IN ('movie','episode') AND i.path IS NOT NULL AND l.type IN ('movie','show') AND i.part IS NULL`; // delade filmer (stacks.js) krymps inte
 const SORTS = { size: (r) => r.size, gain: (r) => r.estimate.saving || 0, rate: (r) => r.mbPerMin, seen: (r) => -(r.lastSeen || 0) };
 
 /** Hela rapporten. o = { lib, sort, limit, codec, notSeenDays, at } */

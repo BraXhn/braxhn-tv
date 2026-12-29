@@ -34,6 +34,10 @@ struct ItemDetailView: View {
     @State private var scrolled = false
     /// Efter Markera som sedd/osedd/ej påbörjad eller Ångra laddas titeln om (ListenMenu.swift)
     @ObservedObject private var listenGen = ListenActions.shared
+    /// Filmens versioner (VersionCore, versionRow sist i filen), dialogen och ett fel när valet inte gick att spara
+    @State private var versions: VersionsReply?
+    @State private var showVersions = false
+    @State private var versionError: String?
 
     var body: some View {
         GeometryReader { geo in
@@ -109,6 +113,7 @@ struct ItemDetailView: View {
             let it: MediaItem = try await model.get("/api/items/\(id)")
             item = it
             inList = nil
+            if !it.isShow { versions = try? await model.get("/api/items/\(id)") }
             if season < 0 { season = it.next?.season ?? it.children?.first?.season ?? 1 }
             // Ljudspåret: profilens förval som webben och Android-appen. Det skickas bara om man valt ett annat – annars
             // väljer servern, så att förvärmningen och uppspelningen får samma ström (StartCore.playAudio)
@@ -334,6 +339,7 @@ struct ItemDetailView: View {
                     }
                 }
             }
+            versionRow(it)
             // Samma val som i Fortsätt titta (ListenMenu.swift), utom Ta bort: här gör den samma sak som ej påbörjad.
             // Titeln laddas om efteråt, Ångra visas ovanför flikarna och fel visas i stället för att sväljas.
             HStack(alignment: .top, spacing: DS.Space.s) {
@@ -721,6 +727,64 @@ extension ItemDetailView {
                     do { try await model.setWatchlist(it.id, !on); inList = !on } catch {}
                 }
             }
+        }
+    }
+}
+
+// MARK: - Version
+
+// (sist i filen så att radhänvisningarna i test/contracts/apps.json står kvar)
+extension ItemDetailView {
+    /// Flera versioner av filmen (t.ex. en hel fil och samma film i två delar): "Version: 1080p · 1 h 32 min ›" och en
+    /// dialog med Automatiskt och varje version. Valet sparas för profilen (PUT /api/items/:id/version) och uppspelningen
+    /// använder det av sig själv. På Apple TV syns knappen under Spela.
+    @MainActor @ViewBuilder func versionRow(_ it: MediaItem) -> some View {
+        if let title = VersionCore.button(versions, tr: L) {
+            VStack(alignment: .leading, spacing: 4) {
+                Button { showVersions = true } label: {
+                    HStack(spacing: DS.Space.m) {
+                        Image(systemName: "film.stack").foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title).lineLimit(1)
+                            if let place = VersionCore.current(versions).flatMap(VersionCore.place) {
+                                Text(place).lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                            }
+                        }
+                        .font(.subheadline)
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                    .padding(DS.Space.m)
+                    .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.Radius.large, style: .continuous))
+                    .contentShape(Rectangle())
+                }
+                #if os(iOS)
+                .buttonStyle(.plain)
+                #endif
+                .accessibilityHint(Text(L("Välj vilken fil som spelas. Valet sparas för din profil.")))
+                if let e = versionError { Text(e).font(.footnote).foregroundStyle(.red) }
+            }
+            .confirmationDialog(L("Version"), isPresented: $showVersions, titleVisibility: .visible) {
+                Button((VersionCore.isPicked(nil, versions) ? "✓ " : "") + L("Automatiskt")) { pickVersion(it, nil) }
+                ForEach(VersionCore.choices(versions)) { v in
+                    Button((VersionCore.isPicked(v.id, versions) ? "✓ " : "") + VersionCore.text(v, tr: L)) { pickVersion(it, v.id) }
+                }
+                Button(L("Avbryt"), role: .cancel) {}
+            } message: {
+                Text(L("Välj vilken fil som spelas. Valet sparas för din profil."))
+            }
+        }
+    }
+
+    /// Spara valet och ladda om titeln: längden, ljudspåren och undertexterna gäller den valda filen
+    @MainActor func pickVersion(_ it: MediaItem, _ pick: Int?) {
+        Task {
+            do {
+                try await model.put(VersionCore.path(it.id), VersionCore.body(pick))
+                versionError = nil
+                audio = -1; subtitle = ""
+                await load()
+            } catch { versionError = L("Valet kunde inte sparas. Försök igen.") }
         }
     }
 }

@@ -148,6 +148,9 @@ before(async () => {
     '-c:a:0', 'ac3', '-c:a:1', 'aac', '-c:s', 'srt', '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=swe', '-metadata:s:a:1', 'title=Kommentar',
     '-metadata:s:s:0', 'language=swe', '-disposition:a:0', 'default', path.join(film, 'Remux Film (2020).mkv'));
   fs.writeFileSync(path.join(film, 'Remux Film (2020).sv.srt'), '1\n00:00:01,000 --> 00:00:04,000\nHej\n');
+  // Samma film i två filer (titelsidans val av version, versions i /api/items/:id)
+  for (const [n, size] of [['Versioner Film (2019).mp4', '320x240'], ['Versioner Film (2019) - 720p.mkv', '640x360']])
+    ff('-f', 'lavfi', '-i', `testsrc=size=${size}:rate=10`, '-t', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', path.join(film, n));
   // Serie med tre avsnitt
   const ser = dir('Serier', 'Serien', 'Season 1');
   for (const n of [1, 2, 3]) ff('-f', 'lavfi', '-i', 'testsrc=size=160x90:rate=10', '-f', 'lavfi', '-i', `sine=frequency=${200 * n}`, '-t', '8', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(ser, `Serien S01E0${n}.mkv`));
@@ -256,6 +259,7 @@ before(async () => {
   S.movieLib = lib('movie'); S.showLib = lib('show'); S.musicLib = lib('music'); S.bookLib = lib('audiobook'); S.photoLib = lib('photo');
   const movies = (await srv.req(`/api/libraries/${S.movieLib}/items`)).data.items;
   S.film = movies.find(i => i.title === 'Direkt Film').id; S.remux = movies.find(i => i.title === 'Remux Film').id;
+  S.verFilm = movies.find(i => i.title === 'Versioner Film').id;
   S.show = (await srv.req(`/api/libraries/${S.showLib}/items`)).data.items[0].id;
   const eps = (await srv.req(`/api/items/${S.show}`)).data.children;
   [S.ep1, S.ep2, S.ep3] = eps.map(e => e.id);
@@ -459,7 +463,8 @@ const CASES = {
   'GET /api/libraries/:id/facets': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
   'GET /api/search/people': () => [{}],
   'GET /api/people/:pid': () => [{ p: { pid: 501 } }],
-  'GET /api/items/:id': () => [S.film, S.remux, S.show, S.ep1, S.ep2].map(id => ({ p: { id } })),
+  'GET /api/items/:id': () => [S.film, S.remux, S.show, S.ep1, S.ep2, S.verFilm].map(id => ({ p: { id } })),
+  'PUT /api/items/:id/version': () => [{ p: { id: S.verFilm } }],
   'GET /api/items/:id/playback': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),
   // Förvärmningen (warm=1): samma titlar; servern svarar { warm, mode } och räknar inget som uppspelning
   'GET /api/items/:id/playback?warm=1': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),

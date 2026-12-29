@@ -861,3 +861,10 @@
 "Prova en annan stavning eller ett annat namn." = "Try a different spelling or another name.";
 "Skriv namnet på en podd. Den läggs till med alla avsnitt." = "Type the name of a podcast. It's added with all episodes.";
 "Skriv namnet på en artist, ett album eller en låt. Söker du på en låt önskas albumet den finns på." = "Type the name of an artist, album or song. If you search for a song, the album it's on is requested.";
+"Version: %@" = "Version: %@";
+"%d delar" = "%d parts";
+"bara del %d" = "only part %d";
+"kortare än filmen" = "shorter than the movie";
+"Välj vilken fil som spelas. Valet sparas för din profil." = "Choose which file is played. The choice is saved for your profile.";
+"Valet kunde inte sparas. Försök igen." = "The choice could not be saved. Try again.";
+"Automatiskt" = "Automatic";

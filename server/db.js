@@ -754,6 +754,22 @@ db.exec('CREATE INDEX IF NOT EXISTS items_missing ON items(library_id, missing_s
   if (!cols('calendar_shows').has('ok_at')) { addCol('calendar_shows', 'ok_at', 'INTEGER'); db.exec('UPDATE calendar_shows SET ok_at=fetched WHERE error IS NULL AND fetched > 0'); }
   db.exec("CREATE INDEX IF NOT EXISTS items_tmdb_fetched ON items(tmdb_fetched) WHERE tmdb_fetched IS NOT NULL AND kind IN ('movie','show')");
 }
+// Film delad i flera filer (cd1/cd2, server/stacks.js): del 1 är filmen och har hela filmens längd i duration; övriga
+// delar pekar på del 1 med stack_of (och på filmens huvudrad med version_of, så att de inte syns i listor).
+//   items.part      delens nummer (1, 2 …) när filen hör till en komplett delad film, annars NULL
+//   items.stack_of  del 1:s id för del 2, 3 …
+//   items.part_dur  filens egen längd (ffprobe); duration är hela filmens längd för del 1
+// Profilens val av version per film (titelsidan, Fortsätt titta): version_pick, item_id = filmens huvudrad.
+if (!cols('items').has('part_dur')) {
+  addCol('items', 'part_dur', 'REAL');
+  db.exec("UPDATE items SET part_dur=duration WHERE kind='movie'");
+}
+addCol('items', 'part', 'INTEGER');
+addCol('items', 'stack_of', 'INTEGER REFERENCES items(id) ON DELETE SET NULL');
+db.exec('CREATE INDEX IF NOT EXISTS items_stack ON items(stack_of) WHERE stack_of IS NOT NULL');
+db.exec(`CREATE TABLE IF NOT EXISTS version_pick(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, version_id INTEGER NOT NULL, updated INTEGER NOT NULL,
+  PRIMARY KEY(user_id, item_id))`);
 /** Villkoret "filen finns" för titeln i (ageFilter i http/context.js lägger till det i alla listfrågor) */
 export const NOT_MISSING = ' AND i.missing_since IS NULL';
 {

@@ -46,7 +46,7 @@
       "optional": { "lang": "string", "forced": "boolean", "bitmap": "boolean" } },
     "Marker.ios": { "källa": "apps/apple/Shared/Models.swift:57",
       "required": { "start": "number", "end": "number" } },
-    "MediaItem.ios": { "källa": "apps/apple/Shared/Models.swift:63 (defaultAudio: profilens ljudspår på titelsidan, StartCore.titleAudio; nextEpisode: kortet i slutet, NextCard i Player.swift; runtime, episodeRuntime och seasons: speltid före start på titelsidan, RuntimeCore.swift; trickplay: förhandsbilder i spelaren, Player.swift loadTrick)",
+    "MediaItem.ios": { "källa": "apps/apple/Shared/Models.swift:63 (defaultAudio: profilens ljudspår på titelsidan, StartCore.titleAudio; nextEpisode: kortet i slutet, NextCard i Player.swift; runtime, episodeRuntime och seasons: speltid före start på titelsidan, RuntimeCore.swift; trickplay: förhandsbilder i spelaren, Player.swift loadTrick; versions, version och versionPick: titelsidans val av version, en egen avkodning av samma svar i DetailView.swift:116, VersionsReply i VersionCore.swift:32)",
       "required": { "id": "integer", "kind": "string", "title": "string", "poster": "boolean", "backdrop": "boolean", "thumb": "boolean" },
       "optional": { "year": "integer", "duration": "number", "rating": "number", "overview": "string", "hdr": "string",
         "season": "integer", "episode": "integer", "show": "integer", "showTitle": "string",
@@ -58,7 +58,12 @@
         "runtime": "integer", "episodeRuntime": "integer", "seasons": "integer", "trickplay": "boolean",
         "genres": ["string"], "cert": "string", "age": "integer", "ph": "string", "phBackdrop": "string", "phThumb": "string",
         "tagline": "string", "logo": "boolean", "originalTitle": "string", "studio": "string", "similar": ["@MediaItem.ios"],
-        "width": "integer", "vcodec": "string", "acodec": "string" } },
+        "width": "integer", "vcodec": "string", "acodec": "string",
+        "versions": ["@VersionInfo.ios"], "version": "integer", "versionPick": "integer" } },
+    "VersionInfo.ios": { "källa": "apps/apple/Shared/VersionCore.swift:12 (texten: VersionCore.text, filens plats: VersionCore.place)",
+      "required": { "id": "integer", "label": "string" },
+      "optional": { "width": "integer", "height": "integer", "size": "integer", "duration": "number", "file": "string", "folder": "string",
+        "parts": "integer", "part": "integer", "complete": "boolean" } },
     "TrickInfo.ios": { "källa": "apps/apple/Shared/TrickCore.swift:33 (TrickCore.parse: JSONSerialization, ett fält med fel typ ger ingen bild i stället för ett fel; läses i Player.swift:1639)",
       "optional": { "interval": "integer", "w": "integer", "h": "integer", "cols": "integer", "rows": "integer", "count": "integer", "first": "integer" } },
     "CastMember.ios": { "källa": "apps/apple/Shared/Models.swift:132",
@@ -1020,6 +1025,8 @@
       "expo": { "källa": "apps/expo/src/api.ts:113", "body": { "id": "$profil" }, "svar": "@ProfileSwitch.expo" } },
 
 
+    "PUT /api/items/:id/version": {
+      "ios": { "källa": "apps/apple/Shared/DetailView.swift:783 (titelsidans dialog Version, versionRow; kroppen: VersionCore.body – null = automatiskt; svaret läses inte, titeln laddas om)", "body": { "version": null }, "svar": null } },
     "PUT /api/items/:id/rating": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:104 (stjärnorna: :126-150, titelsidan MainActivity.kt)", "body": { "rating": 4.5 }, "svar": null } },
     "GET /api/items/:id/subfetch": {

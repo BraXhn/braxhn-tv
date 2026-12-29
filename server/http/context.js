@@ -8,6 +8,7 @@ import { atHomeForQuality } from '../homewan.js';
 import { dropLive } from '../auth.js';
 import * as act from '../activity.js';
 import * as ver from '../versions.js';
+import { withParts } from '../stacks.js';
 import * as screen from '../screentime.js';
 import { reqLang } from '../i18n.js';
 import * as st from '../stream.js';
@@ -349,7 +350,8 @@ export async function fileGone(it) {
 const NEEDS_FILE = /\/(direct|download|hls\/[^/]+|subs\/[^/]+|pgs\/.+)$/;
 /** Titeln som ska spelas (c.p.id): åldersgräns, admins stopp och skärmtid kontrolleras. Svarar själv med fel och ger null. */
 export const mediaItem = (c) => {
-  const it = get(`SELECT * FROM items WHERE id=? AND kind!='show'`, c.p.id);
+  // Film i flera delar (stacks.js): raden får delarna (parts) och hela filmens storlek
+  const it = withParts(get(`SELECT * FROM items WHERE id=? AND kind!='show'`, c.p.id));
   if (!it) { fail(c.res, 404, 'Finns inte'); return null; }
   if (!allowedFor(c.user.id, it)) { fail(c.res, 403, 'Inte tillgänglig i den här profilen'); return null; }
   if (c.req.url.includes('/api/stream/')) {

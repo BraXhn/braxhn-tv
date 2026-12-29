@@ -17,6 +17,7 @@ import { dropLeading } from './tslead.js';
 import * as opengop from './opengop.js';
 import { reason } from './reasons.js';
 import * as iframes from './iframes.js';
+import { isStack, concatFile, stackSubs, joinVtt } from './stacks.js';
 
 const pexec = promisify(execFile);
 const SEG = 6; // målängd per HLS-segment i sekunder
@@ -402,7 +403,8 @@ export function forgetSubtitles(it) {
 }
 export function subtitlesOf(it) {
   const out = [];
-  for (const s of streamsOf(it)) {
+  // Film i flera delar: de inbäddade spåren finns bara i en del – bara undertextfiler (stackSubs nedan)
+  for (const s of isStack(it) ? [] : streamsOf(it)) {
     if (s.type !== 'subtitle') continue;
     const bitmap = BITMAP_SUBS.has(s.codec);
     if (!bitmap && !TEXT_SUBS.has(s.codec)) continue;
@@ -418,7 +420,8 @@ export function subtitlesOf(it) {
     const dir = path.dirname(it.path), base = path.basename(it.path, path.extname(it.path));
     listDir(dir).filter(f => f.startsWith(base) && /\.(srt|vtt|ass|ssa)$/i.test(f)).sort().forEach((f, i) => {
       const tag = f.slice(base.length).replace(/\.(srt|vtt|ass|ssa)$/i, '').replace(/^[._-]+/, '');
-      out.push({ id: 'x' + i, file: path.join(dir, f), lang: fix['external:' + f] || tag.split(/[._-]/)[0] || null, label: (tag || 'Extern') + ' (fil)', forced: /forced/i.test(tag), bitmap: false, source: 'external' });
+      out.push({ id: 'x' + i, file: path.join(dir, f), lang: fix['external:' + f] || tag.split(/[._-]/)[0] || null, label: (tag || 'Extern') + ' (fil)', forced: /forced/i.test(tag), bitmap: false, source: 'external',
+        ...(isStack(it) ? stackSubs(it, f.slice(base.length), listDir) : {}) });
     });
   } catch {}
   try {
@@ -445,6 +448,9 @@ const subCacheFile = (it, sub) => path.join(CACHE, 'subs', subKey(it, sub) + '.v
 // low: bakgrundsjobb (repliksökningen, sublines.js) – lägsta prioritet, tar ingen av de två platserna som
 // uppspelningen använder, längre tidsgräns och fel i stället för en avkortad undertext
 function extractVtt(it, sub, { low = false } = {}) {
+  // Film i flera delar: del 1:s undertextfil följd av de andra delarnas, förskjutna till där delen börjar
+  if (sub.join) return Promise.all(sub.join.map(j => extractVtt({ id: j.id, mtime: j.mtime }, { id: sub.id, file: j.file }, { low })))
+    .then(vtts => joinVtt(vtts, sub.join.map(j => j.start)));
   const key = subKey(it, sub);
   const file = subCacheFile(it, sub);
   if (fs.existsSync(file)) return fs.promises.readFile(file, 'utf8');
@@ -868,6 +874,8 @@ function hdrShown(hdr, o) {
 }
 
 export function decide(it, o) {
+  // Film i flera delar (stacks.js): delarna läses i följd och kodas om – en fil åt gången kan inte skickas direkt
+  if (isStack(it) && o.force !== 'transcode') o = { ...o, force: 'transcode', forceWhy: 'parts' };
   const s = streamsOf(it), v = s.find(x => x.type === 'video');
   const audios = s.filter(x => x.type === 'audio');
   const defAudio = audios.find(a => a.default) || audios[0];
@@ -956,13 +964,14 @@ export function decide(it, o) {
   if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(reason(gopKind === 'tc' ? 'gopWeb' : 'gopApp'));
   // Omkodning för att den uppmätta bandbredden inte räcker för filen (routes/playback.js sätter forceWhy)
   if (mode === 'transcode' && o.force === 'transcode' && o.forceWhy === 'bandwidth') reasons.push(reason('bandwidth'));
+  if (mode === 'transcode' && o.forceWhy === 'parts') reasons.push(reason('parts'));
   if (mode === 'transcode' && !reasons.length) {
     if (!vOk) reasons.push(big && o.vcodecs.has(v.codec) ? reason('vsize', { codec: VC_LABEL[v.codec] || v.codec, q: o.vmax.get(v.codec) })
       : hi10 ? reason('h264bit10') : reason('vcodec', { codec: v?.codec || '?' }));
     else if (['h264', 'hevc'].includes(v?.codec) && !keyframesReady(it)) reasons.push(reason('keyframes'));
     else reasons.push(reason('format'));
   }
-  if ((mode === 'remux' || mode === 'transcode') && !o.assumeKf) computeKeyframes(it).catch(() => {});
+  if ((mode === 'remux' || mode === 'transcode') && !o.assumeKf && !isStack(it)) computeKeyframes(it).catch(() => {});
   // Indexerad före öppen GOP-provet (äldre installation): prova nu, så att nästa uppspelning väljer rätt
   if ((o.mse || o.nativeHls || o.avPlayer) && mode === 'remux' && (fmt === 'ts' || tag === 'avc1') && !o.assumeKf && gopOf(it) == null && keyframesReady(it)) probeGop(it).catch(() => {});
   if (comfort) reasons.push(reason(o.night && o.dialog ? 'nightDialog' : o.night ? 'night' : 'dialog'));
@@ -1481,12 +1490,13 @@ function startFfmpeg(s, it, n) {
   // HEVC/AV1-kodaren har slutat fungera (eller admin har valt bort den): H.264 i samma fMP4-session
   if (d.mode === 'transcode' && d.vc !== 'h264' && !encoderFor(d.vc)) fallbackH264(s, `${VC_LABEL[d.vc]} går inte att koda just nu`);
   // Från början utan inbränning: början av filen kan komma ur startcachen (ffmpeg läser då från stdin)
-  const pipeIn = n === 0 && !d.burn && fastStart.input ? fastStart.input(it) : null;
+  const stack = isStack(it); // film i flera delar: delarna i följd (ffmpeg concat), aldrig startcachen
+  const pipeIn = !stack && n === 0 && !d.burn && fastStart.input ? fastStart.input(it) : null;
   // Mitt i filen (fortsättning, spolning): sökbar adress på loopback ur samma cache (prestart.seekableInput) –
   // bara loopbackens http, och demuxern bestämd i förväg (Matroska/MP4/TS öppnar aldrig andra adresser)
-  const seekIn = !pipeIn && n > 0 && !d.burn && fastStart.seekable ? fastStart.seekable(it, t) : null;
-  const src = pipeIn ? 'pipe:0' : seekIn ? seekIn.url : it.path;
-  const IN = seekIn ? ['-protocol_whitelist', 'http,tcp', '-seekable', '1', '-f', seekIn.format] : SAFE_IN;
+  const seekIn = !stack && !pipeIn && n > 0 && !d.burn && fastStart.seekable ? fastStart.seekable(it, t) : null;
+  const src = pipeIn ? 'pipe:0' : seekIn ? seekIn.url : stack ? concatFile(it, TRANSCODE) : it.path;
+  const IN = seekIn ? ['-protocol_whitelist', 'http,tcp', '-seekable', '1', '-f', seekIn.format] : stack ? [...SAFE_IN, '-f', 'concat', '-safe', '0'] : SAFE_IN;
   let args, gpuRun = null, tmRun = null, encName = null;
   if (d.mode === 'remux' && d.fmt === 'fmp4') {
     // HEVC/HDR/Dolby Vision (och H.264 till Apple-appen, tag avc1) i fMP4: HLS-muxern med mycket kort hls_time delar på varje nyckelbild

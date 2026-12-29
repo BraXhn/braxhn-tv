@@ -294,9 +294,21 @@ route('GET', '/api/items/:id', user, (c) => {
   if (!allowedFor(uid, it)) return fail(c.res, 403, 'Inte tillgänglig i den här profilen');
   const out = oneItem(uid, it.id);
   const versions = it.kind === 'movie' || it.kind === 'episode' ? ver.versionsOf(it) : [it];
-  const wanted = row.version_of ? row.id : +c.q.get('version') || it.id;
-  const file = versions.find(v => v.id === wanted) || it;
-  if (versions.length > 1) { out.versions = ver.versionList(versions, reqLang(c.req)); out.version = file.id; }
+  // Versionen som visas: den som frågas efter (version=, eller en versions id), annars profilens val, annars den som
+  // troligast är hela filmen (versions.js defaultVersion: hel fil eller alla delar, närmast filmens längd, högst upplösning)
+  const pick = ver.pickedVersion(uid, it, versions);
+  const wanted = row.version_of ? row.id : +c.q.get('version') || pick?.id || ver.defaultVersion(versions, it.tmdb_runtime)?.id || it.id;
+  const file = versions.find(v => v.id === wanted) || versions[0] || it;
+  if (versions.length > 1) {
+    out.versions = ver.versionList(versions, reqLang(c.req), it.tmdb_runtime);
+    out.version = file.id;
+    // Tillägg: profilens sparade val (null = automatiskt, PUT /api/items/:id/version)
+    out.versionPick = pick?.id ?? null;
+    // Längden, "min kvar", förloppet och sedd gäller versionen som visas (en ensam del är kortare än filmen)
+    if (file.duration > 0 && file.id !== it.id) { out.duration = file.duration; out.runtime = Math.round(file.duration); }
+  }
+  // Tillägg: filmen är delad i flera filer (delarna spelas i följd) – parts = antal delar
+  if (file.parts?.length > 1) out.parts = file.parts.length;
   // Snabbstart: titelsidan öppnas – väck filmens/avsnittets disk i förväg (serier: nästa avsnitt, nedan)
   if (it.kind !== 'show') prestart.wake(file, uid);
   // Nya fält (bara när de finns): tagline, logotyp (/api/image/:id/logo, PNG) och originaltitel
@@ -366,21 +378,29 @@ route('GET', '/api/items/:id', user, (c) => {
   send(c.res, 200, out);
 });
 route('POST', '/api/items/:id/progress', user, async (c) => {
-  const { position, duration, at: atRaw, uid, shuffle } = await readJson(c.req);
+  const { position, duration, at: atRaw, uid, shuffle, version } = await readJson(c.req);
   if (otherProfile(c, uid)) return;
-  let it = get('SELECT id, kind, parent_id, version_of, age, duration, title, tmdb_id, season, episode, credits_start FROM items WHERE id=? AND kind!=\'show\'', c.p.id);
+  const COLS = 'id, kind, parent_id, version_of, age, duration, title, tmdb_id, season, episode, credits_start, part';
+  let it = get(`SELECT ${COLS} FROM items WHERE id=? AND kind!='show'`, c.p.id);
   if (!it) return fail(c.res, 404, 'Finns inte');
-  const credits = it.credits_start; // eftertexterna i filen som spelades (versioner kan skilja sig)
+  // Filen som spelades: id:t i adressen när det är en version; annars version (tillägg i kroppen), annars filen som
+  // /playback senast gav profilen för filmen (apparna och webben skickar filmens id även när en annan version spelas)
+  const mainId = it.version_of || it.id;
+  const fileId = it.version_of ? it.id : +version || ver.playedFile(c.user.id, mainId) || it.id;
+  const played = fileId === it.id ? it : get(`SELECT ${COLS} FROM items WHERE id=? AND (id=? OR version_of=?)`, fileId, mainId, mainId) || it;
+  const credits = played.credits_start; // eftertexterna i filen som spelades (versioner kan skilja sig)
   // Framsteg gäller filmen oavsett vilken version som spelades
-  if (it.version_of) it = get('SELECT id, kind, parent_id, version_of, age, duration, title, tmdb_id, season, episode, credits_start FROM items WHERE id=?', it.version_of) || it;
+  if (it.version_of) it = get(`SELECT ${COLS} FROM items WHERE id=?`, it.version_of) || it;
   if (!allowedFor(c.user.id, it)) return fail(c.res, 403, 'Inte tillgänglig i den här profilen');
   // Fel längd i databasen (correctedDuration i resume.js): spelarens längd rättar filen som spelades. Bara när filen
-  // är själva titeln – en annan version (t.ex. förlängd version) kan vara längre på riktigt.
-  if (it.id === +c.p.id) {
+  // är själva titeln – en annan version (t.ex. förlängd version) kan vara längre på riktigt – och inte för en film i
+  // flera delar (dess längd är delarnas summa, stacks.js).
+  if (played.id === it.id && it.part == null) {
     const fixed = correctedDuration(it.duration, duration);
-    if (fixed) { later('UPDATE items SET duration=? WHERE id=?', [fixed, it.id]); it.duration = fixed; }
+    if (fixed) { later('UPDATE items SET duration=?, part_dur=? WHERE id=?', [fixed, fixed, it.id]); it.duration = fixed; }
   }
-  const dur = it.duration || +duration || 0;
+  // Sedd och förloppet räknas mot längden på filen som spelades
+  const dur = played.duration || it.duration || +duration || 0;
   const rawPos = Math.max(0, +position || 0);
   let pos = rawPos;
   const prev = get('SELECT watched, position, updated FROM progress WHERE user_id=? AND item_id=?', c.user.id, it.id);
@@ -807,4 +827,18 @@ route('GET', '/api/wrapped/:year', user, (c) => {
   if (!u) return fail(c.res, 404, 'Användaren finns inte');
   send(c.res, 200, { ...wrapped.wrapped(uid, year), user: u, years: wrapped.years(uid),
     users: adminOk ? all('SELECT id, name FROM users ORDER BY name COLLATE NOCASE') : undefined });
+});
+// Profilens val av version för en film med flera versioner (titelsidan i webben och apparna). version = versionens id,
+// null eller 0 = automatiskt. Valet gäller profilen på alla enheter, och /playback och titelsidan använder det när
+// klienten inte själv frågar efter en version (Fortsätt titta fortsätter i samma version).
+route('PUT', '/api/items/:id/version', user, async (c) => {
+  const row = get('SELECT * FROM items WHERE id=?', c.p.id);
+  const it = row && ver.mainOf(row);
+  if (!it || (it.kind !== 'movie' && it.kind !== 'episode') || !allowedFor(c.user.id, it)) return fail(c.res, 404, 'Finns inte');
+  const b = await readJson(c.req);
+  const v = b?.version == null || b.version === '' ? 0 : +b.version;
+  if (!Number.isInteger(v) || v < 0) return fail(c.res, 400, 'Ogiltig version');
+  const versions = ver.versionsOf(it);
+  if (!ver.setPick(c.user.id, it, v, versions)) return fail(c.res, 400, 'Versionen hör inte till titeln – ladda om sidan och välj igen');
+  send(c.res, 200, { ok: true, versionPick: v || null });
 });

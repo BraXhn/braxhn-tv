@@ -127,6 +127,7 @@ targets:
       - path: Shared/InviteLinkCore.swift
       - path: Shared/ReviewsCore.swift
       - path: Shared/RequestSuggestCore.swift
+      - path: Shared/VersionCore.swift
       - path: Tests
     settings:
       base:

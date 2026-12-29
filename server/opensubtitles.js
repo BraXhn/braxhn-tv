@@ -63,7 +63,8 @@ export function movieHash(file) {
 export async function search(it, langs) {
   if (!key()) throw Object.assign(new Error('Ingen OpenSubtitles-nyckel angiven (Administration → Inställningar)'), { status: 400 });
   const q = new URLSearchParams({ languages: langs.join(',') });
-  try { const h = movieHash(it.path); if (h) q.set('moviehash', h); } catch {}
+  // Film i flera delar (stacks.js): filhashen gäller bara del 1 – den ger undertexter för en del, inte hela filmen
+  if (!(it.parts?.length > 1) && it.part == null) try { const h = movieHash(it.path); if (h) q.set('moviehash', h); } catch {}
   if (it.kind === 'episode') {
     const show = get('SELECT title, tmdb_id FROM items WHERE id=?', it.parent_id);
     if (show?.tmdb_id) q.set('parent_tmdb_id', show.tmdb_id); else q.set('query', show?.title || it.title);

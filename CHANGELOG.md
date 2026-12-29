@@ -15,6 +15,17 @@
   man var, i stället för överst tills man rörde fjärrkontrollen.
 - **Önska poddar och musik på sidan Önskningar** (Apple TV, iPhone och iPad): välj Poddar eller Musik bredvid Filmer
   och Serier och sök. Det du skrev i Sök följer med när du går från Sök till Önskningar, så att förslagen syns direkt.
+- **Film i flera filer blir en film.** En film som är delad i två eller flera filer (till exempel *CD01* och *CD02*,
+  *disc 1*, *part 2* eller *del 1*) visas nu som en film med hela längden, och delarna spelas i följd. Spola, Fortsätt
+  titta och undertexterna gäller hela filmen. Delar som redan låg i biblioteket som egna titlar slås ihop av sig själva,
+  och det man sett följer med.
+- **Rätt fil väljs.** Finns samma film i flera filer väljs nu den som är hela filmen: en hel fil eller alla delar går
+  före en ensam del, och bland dem den vars längd stämmer med filmen. Titelsidan visar den filens längd och tid kvar
+  (förut kunde det stå 46 min för en film på 92 min).
+- **Välj version själv.** Har en film flera versioner kan du välja vilken fil som spelas på titelsidan, både i webben
+  och i iPhone-, iPad- och Apple TV-appen (*Version: 1080p · 1 h 32 min*). Valet sparas för din profil, så Fortsätt
+  titta fortsätter i samma version på alla enheter.
+- En film i flera delar laddas ner en del i taget (*Ladda ner del 1*, *del 2*). Spara offline ger hela filmen i en fil.
 
 ## 1.7.7 – 2026-12-29
 - **Rätt tid kvar på titelsidan.** För vissa äldre filer var längden i biblioteket fel (Shrek 2 stod som 46 min fast
