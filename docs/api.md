@@ -1439,8 +1439,12 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
 
 - `vmax=h264:1080,vp9:1080,…` i `/api/items/:id/playback`: största bildhöjd per videoformat som klienten avkodar.
   Högre bild (bredden räknas som höjd × 16/9, 5 % marginal) spelas inte direkt eller remuxas, utan kodas om; skälet
-  är `vsize` (*enheten spelar {codec} bara upp till {q}p*). Saknas parametern gäller ingen gräns. Pi-skärmen skickar
-  den via `native-ready { caps }`.
+  är `vsize` (*enheten spelar {codec} bara upp till {q}p*), och omkodningen sänker då bilden till gränsen även utan
+  vald kvalitet (`q` i svaret). Saknas parametern gäller ingen gräns. Pi-skärmen skickar den via `native-ready { caps }`,
+  Apple TV HD-appen `vmax=h264:1080,hevc:1080` (`DeviceCaps.swift`).
+- Apple-appen skickar `v=h264,hevc,av1` när enheten avkodar AV1 i hårdvara. HEVC märkt `hev1` (eller `dvhe`) i
+  MP4/MOV spelas inte direkt till Apples spelare (`avp=1`, `nhls=1`) utan remuxas till fMP4 märkt `hvc1`; märkningen
+  läses vid skanningen (`tag` i spårlistan). HLS-mastern har `FRAME-RATE` på varje variant när bildfrekvensen är känd.
 - `GET /api/pi/agent` (ingen inloggning): `{ agent: "1.0.0", files: [{ name, size, sha256 }] }` – Pi-skärmens
   program som det ser ut i den här serverversionen. `GET /api/pi/agent/<fil>` lämnar ut en av filerna. Startaren
   (`launcher.py`) lämnas aldrig ut. Filerna är desamma som i förrådet och innehåller inget hemligt.

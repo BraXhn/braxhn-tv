@@ -107,6 +107,8 @@ export async function probe(file, { quiet = false } = {}) {
       pix: s.pix_fmt || null, transfer: s.color_transfer || null, primaries: s.color_primaries || null,
       // Flätad bild (tt/bb/tb/bt) avflätas vid omkodning (stream.js)
       ...(s.codec_type === 'video' && s.field_order && s.field_order !== 'progressive' && s.field_order !== 'unknown' ? { field: s.field_order } : {}),
+      // Videons märkning i MP4/MOV (hvc1, hev1, avc1 …): Apple spelar inte HEVC märkt hev1 direkt (stream.js decide)
+      ...(s.codec_type === 'video' && /^[a-z0-9]{4}$/i.test(s.codec_tag_string || '') ? { tag: s.codec_tag_string.toLowerCase() } : {}),
       // Bildfrekvens (omkodningens GOP-längd i stream.js) – bara när den är rimlig
       ...(s.codec_type === 'video' ? (() => { const f = fpsOf(s.avg_frame_rate) || fpsOf(s.r_frame_rate); return f ? { fps: f } : {}; })() : {}),
       dovi: !!(s.side_data_list || []).find(d => /dovi|dolby vision/i.test(d.side_data_type || '')),

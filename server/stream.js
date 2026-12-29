@@ -860,6 +860,9 @@ export function decide(it, o) {
   const hi10 = v?.codec === 'h264' && is10bit(v) && !o.h264hi10; // H.264 i 10 bitar som klienten inte avkodar
   const vOk = v && o.vcodecs.has(v.codec) && !hi10 && !(dv5 && !o.dv) && !big;
   const aOk = !aSel || o.acodecs.has(aSel.codec);
+  // HEVC märkt hev1 (eller Dolby Vision märkt dvhe) i MP4/MOV spelar inte Apples AVPlayer – filen gav fel och spelaren
+  // fick fråga igen. Bilden kopieras i stället till fMP4 märkt hvc1/dvh1 (remux), som Plex "direct stream".
+  const appleTag = avPlayerLike(o) && v?.codec === 'hevc' && ['hev1', 'dvhe'].includes(v.tag);
   const audioDefault = !aSel || aSel === defAudio || o.localAudio;
   let mode, fmt = 'ts', tag = '';
   let am = audioPlan(aSel, o);
@@ -885,7 +888,7 @@ export function decide(it, o) {
   const avTc = (o.avPlayer || (o.nativeHls && !o.exo)) && v?.codec === 'h264' && ['tc', 'ra'].includes(gopOf(it));
   const kf2 = (keyframesReady(it) || [])[1] ?? 0;
   const gopTc = (gopKind === 'tc' || avTc) && (o.start || 0) >= kf2 - 0.05;
-  if (!comfort && !fam && !burn && !scale && !tonemap && vOk && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
+  if (!comfort && !fam && !burn && !scale && !tonemap && vOk && !appleTag && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
   else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !hi10 && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
   else if (!burn && !scale && !tonemap && o.force !== 'transcode' && v?.codec === 'hevc' && vOk && (o.assumeKf || remuxBounds(it, 'fmp4'))) {
     mode = 'remux'; fmt = 'fmp4'; tag = dv5 ? 'dvh1' : 'hvc1';
@@ -928,7 +931,11 @@ export function decide(it, o) {
   // variant kvar blev felet NSURLErrorDomain -1002 "URL som inte stöds" (supportärende #6: HEVC HDR i 2160p från MKV).
   // Med SDR-varianten spelar även appar som inte själva byter till omkodning (iOS 1.6.0).
   const sdrAlt = mode === 'remux' && fmt === 'fmp4' && !!it.hdr && avPlayerLike(o);
-  return { mode, reasons, audio: aSel ? String(aSel.index) : '', audioMode: am, ab, burn, tonemap, q: o.q, fmt, tag, hdr: mode === 'remux' ? it.hdr : null,
+  // Större bild än enheten spelar (vmax, t.ex. Apple TV HD och Raspberry Pi): omkodningen sänker till enhetens gräns
+  // även när ingen kvalitet valts (förut blev det 4K-omkodning, som enheten inte heller spelar)
+  const lim = big && mode === 'transcode' ? String(o.vmax.get(v.codec)) : null;
+  const qOut = lim && QUALITIES[lim]?.h && (!Q.h || Q.h > QUALITIES[lim].h) ? lim : o.q;
+  return { mode, reasons, audio: aSel ? String(aSel.index) : '', audioMode: am, ab, burn, tonemap, q: qOut, fmt, tag, hdr: mode === 'remux' ? it.hdr : null,
     night: comfort && !!o.night, dialog: comfort && !!o.dialog, vc, vcodec: mode === 'transcode' ? vc : v?.codec || null, ff: fam,
     gop: mode === 'remux' && fmt === 'ts' ? (gopKind === 'tc' || gopKind === 'ra' ? gopKind : avTc ? 'tc' : null) : null, gopIdr: kf2, sdrAlt };
 }
@@ -1041,6 +1048,8 @@ export function abrVariants(it, d) {
   return out;
 }
 
+/** ",FRAME-RATE=23.976" för mastern (källans bildfrekvens, som omkodningen behåller); tomt när den inte är känd */
+export const frameRate = (v) => v?.fps > 0 && v.fps <= 240 ? `,FRAME-RATE=${(+v.fps).toFixed(3)}` : '';
 /** EXT-X-START: var uppspelningen börjar (xs ur adressen) – för spelare som annars börjar på segment 0 */
 const startTag = (it, d) => d.xs > 0 && d.xs < it.duration - 1 ? `#EXT-X-START:TIME-OFFSET=${d.xs},PRECISE=YES\n` : '';
 export function serveMaster(res, it, query) {
@@ -1059,9 +1068,11 @@ export function serveMaster(res, it, query) {
   // VIDEO-RANGE talar om för Apple-enheter att strömmen är HDR (krävs för att HDR-läget ska slås på)
   const vr = d.mode === 'remux' && d.vr ? `,VIDEO-RANGE=${d.vr}` : '';
   const alt = vr ? sdrAltVariant(it, query) : null;
-  // Med en SDR-variant bredvid HDR-varianten vill AVPlayer ha FRAME-RATE på båda (annars -12642 "HDR alternate is
-  // missing FRAME-RATE" i felloggen). Omkodningen behåller källans bildfrekvens.
-  const fr = alt && v?.fps > 0 ? `,FRAME-RATE=${(+v.fps).toFixed(3)}` : '';
+  // FRAME-RATE på varje variant: Apple TV byter då skärmens bildfrekvens till filmens (Anpassa innehåll → bildfrekvens),
+  // så att 24p-film inte hackar på 60 Hz – utan attributet gör Apple TV det bara vid direktuppspelning. Med en
+  // SDR-variant bredvid HDR-varianten kräver AVPlayer det också (annars -12642 "HDR alternate is missing FRAME-RATE").
+  // Omkodningen behåller källans bildfrekvens.
+  const fr = frameRate(v);
   m += `#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${w}x${h}${fr}${vr}${subs.attr}\nindex.m3u8?${params}\n`;
   if (alt) m += `#EXT-X-STREAM-INF:BANDWIDTH=${alt.bw},RESOLUTION=${alt.w}x${alt.h}${fr},VIDEO-RANGE=SDR${subs.attr}\nindex.m3u8?${alt.params}\n`;
   send(res, 200, m, { 'Content-Type': 'application/vnd.apple.mpegurl' });
@@ -1130,7 +1141,7 @@ function serveAbrMaster(res, it, query, d) {
   let m = '#EXTM3U\n#EXT-X-VERSION:4\n#EXT-X-INDEPENDENT-SEGMENTS\n' + startTag(it, d) + subs.m;
   for (const x of abrOrder(it, d)) {
     const params = new URLSearchParams(query); params.delete('hlssubs'); params.set('q', x.q);
-    m += `#EXT-X-STREAM-INF:BANDWIDTH=${x.bw},RESOLUTION=${x.w}x${x.h}${subs.attr}\nindex.m3u8?${params}\n`;
+    m += `#EXT-X-STREAM-INF:BANDWIDTH=${x.bw},RESOLUTION=${x.w}x${x.h}${frameRate(videoOf(it))}${subs.attr}\nindex.m3u8?${params}\n`;
   }
   send(res, 200, m, { 'Content-Type': 'application/vnd.apple.mpegurl' });
 }

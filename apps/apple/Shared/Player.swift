@@ -2,6 +2,7 @@ import SwiftUI
 import AVKit
 import AVFoundation
 import MediaPlayer
+import Network
 import UIKit.UIGestureRecognizerSubclass
 
 struct SubtitleCue {
@@ -157,6 +158,8 @@ final class PlayerController: ObservableObject {
     private var cues: [SubtitleCue] = []
     /// Undertextens tidsjustering i sekunder (panelen Ljud och undertexter): positiv = texten kommer senare
     @Published var subtitleOffset: Double = 0
+    /// Undertextens storlek (PlayerCore.subSizes, 1 = vanlig), sparas på enheten och gäller alla filmer
+    @Published private(set) var subScale = PlayerCore.subSize(UserDefaults.standard.double(forKey: "subScale"))
     /// Textundertexterna med adresser (/playback, och nya från /subfetch när servern hämtat en undertext)
     private var textSubs: [PlaybackSubtitle] = []
     /// Läget som servern ska ge i stället (force=hls eller transcode) efter att direktuppspelningen eller remuxen inte
@@ -166,6 +169,14 @@ final class PlayerController: ObservableObject {
     /// Nya försök mitt i filmen efter att strömmen avbröts (högst två per titel innan felet visas)
     private var recoveries = 0
     private var recoverFor: Int?
+    /// Nätet försvann mitt i filmen (PlayerCore.reconnects): spelaren väntar och fortsätter själv där filmen var.
+    /// reconnecting = raden "Anslutningen bröts …" syns; försöken, positionen, väntan och nätbevakningen (försöker
+    /// direkt när nätet kommer tillbaka)
+    @Published private(set) var reconnecting = false
+    private var reconnectTries = 0
+    private var reconnectAt: Double = 0
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectNet: NWPathMonitor?
     /// Användaren valde Inga undertexter i den här spelaren: profilens förval slår inte på dem igen i nästa avsnitt
     private var subOff = false
     /// Målet för en spolning som pågår (knapparna, dubbeltryck och tidslinjen räknar vidare därifrån)
@@ -488,7 +499,13 @@ final class PlayerController: ObservableObject {
             }
             await startMain(playerItem, at: start, gen: gen)
         } catch {
+            // Återanslutning som pågår och nätet är fortfarande borta: vänta och försök igen (felet visas efter 5 min)
+            // (Appens anrop gör nätfel till APIError med status 0)
+            let waitMore = (error as? APIError).map { PlayerCore.keepWaiting(status: $0.status) }
+                ?? PlayerCore.reconnects(PlayerCore.problem(error as NSError))
+            if isLive(gen), !isCancellation(error), reconnecting, waitMore, reconnect(at: reconnectAt, gen: gen) { return }
             if isLive(gen), !isCancellation(error) {
+                endReconnect()
                 preparing = false
                 slowStart = false
                 self.error = friendly(error)
@@ -919,6 +936,7 @@ final class PlayerController: ObservableObject {
         subNoteTask = nil
         syncTask?.cancel()
         syncTask = nil
+        endReconnect()
         for o in appObservers { NotificationCenter.default.removeObserver(o) }
         appObservers = []
         closeExtras()
@@ -985,6 +1003,12 @@ struct PlayerVC: UIViewControllerRepresentable {
             let none = UIAction(title: L("Inga"), state: ctrl.selectedSubtitle == "none" ? .on : .off) { _ in ctrl.selectSubtitle("none") }
             menus.append(UIMenu(title: L("Undertexter"), image: UIImage(systemName: "captions.bubble"), options: .singleSelection, children: [none] + ctrl.subtitleTracks.map { s in
                 UIAction(title: s.label, state: s.id == ctrl.selectedSubtitle ? .on : .off) { _ in ctrl.selectSubtitle(s.id) }
+            }))
+        }
+        // Undertextens storlek (som Plex): gäller alla filmer på den här Apple TV:n
+        if !ctrl.subtitleTracks.isEmpty {
+            menus.append(UIMenu(title: L("Textstorlek"), image: UIImage(systemName: "textformat.size"), options: .singleSelection, children: PlayerCore.subSizes.map { z in
+                UIAction(title: L(PlayerCore.subSizeName(z)), state: z == ctrl.subScale ? .on : .off) { _ in ctrl.setSubScale(z) }
             }))
         }
         // Synka undertexten mot ljudet (SubSyncCore): raden med resultatet eller förloppet, Synka automatiskt och Ångra.
@@ -1278,7 +1302,21 @@ struct PlayerContent: View {
             if let n = ctrl.nextIn, ctrl.error == nil, ctrl.stopNotice == nil {
                 NextCard(seconds: n, auto: ctrl.nextAuto, still: ctrl.stillAsk, episode: ctrl.upNext, play: { ctrl.playNext() }, cancel: { ctrl.cancelNext() })
             }
-            if ctrl.slowStart && ctrl.error == nil && ctrl.stopNotice == nil {
+            if ctrl.reconnecting && ctrl.error == nil && ctrl.stopNotice == nil {
+                // Nätet försvann: spelaren fortsätter själv när det kommer tillbaka (som Plex)
+                VStack {
+                    Spacer()
+                    HStack(spacing: 10) {
+                        ProgressView()
+                        Text("Anslutningen bröts. Filmen fortsätter när nätet är tillbaka…")
+                            .font(.callout).multilineTextAlignment(.center)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .padding(.bottom, slowBottom).padding(.horizontal)
+                }
+                .allowsHitTesting(false)
+            } else if ctrl.slowStart && ctrl.error == nil && ctrl.stopNotice == nil {
                 // Omkodning med grafikkort kan ta ~10 s till första bilden – säg det, så att ingen startar om
                 VStack {
                     Spacer()
@@ -1379,10 +1417,10 @@ struct PlayerContent: View {
     /// Undertextens storlek: på iPhone/iPad efter bildens höjd (större på iPad och i liggande läge på stora telefoner)
     private func subtitleFont(_ size: CGSize) -> Font {
         #if os(tvOS)
-        return .system(size: 44, weight: .semibold)
+        return .system(size: 44 * ctrl.subScale, weight: .semibold)
         #else
         let h = min(size.width, size.height)
-        return .system(size: max(17, min(34, h * 0.05)), weight: .semibold)
+        return .system(size: max(17, min(34, h * 0.05)) * ctrl.subScale, weight: .semibold)
         #endif
     }
     private var subtitleBottom: CGFloat {
@@ -1567,7 +1605,7 @@ extension PlayerController {
         preparing = false
         slowStart = false
         // Bara själva filmen räknas – en trailer i bio-läget som spelar betyder inte att filmen har startat
-        if prerollTitle == nil { playbackBegan = true; seekWatch?.markStarted(); gopWatch?.markStarted() }
+        if prerollTitle == nil { playbackBegan = true; seekWatch?.markStarted(); gopWatch?.markStarted(); endReconnect() }
     }
 
     fileprivate func makeMainItem(_ url: URL) -> AVPlayerItem {
@@ -1625,6 +1663,12 @@ extension PlayerController {
             restart(audio: audio, subtitle: subtitle)
             return
         }
+        // Nätet försvann mitt i filmen (eller under en återanslutning): vänta på nätet och fortsätt där filmen var
+        if !isLocal, PlayerCore.reconnects(problem), playbackBegan || reconnecting {
+            let t = player.currentTime().seconds
+            let at = playbackBegan && t.isFinite && t > 1 ? t : reconnecting ? reconnectAt : mainStart
+            if reconnect(at: at, gen: gen) { return }
+        }
         // Strömmen avbröts mitt i filmen (servern startades om, nätet hackade): en ny start där filmen var, högst två
         // gånger per titel – sedan visas felet med Försök igen
         if !isLocal, playbackBegan, recoveries < 2, problem != .offline, problem != .notFound, problem != .denied {
@@ -1645,6 +1689,7 @@ extension PlayerController {
             return
         }
         clearMainObservers()
+        endReconnect()
         preparing = false
         slowStart = false
         let text = L(PlayerCore.text(problem))
@@ -1731,6 +1776,7 @@ extension PlayerController {
     /// Försök igen efter ett fel: en ny start där filmen var (ny /playback – användaren har själv valt det)
     func retry() {
         guard canRetry else { return }
+        endReconnect()
         noteActivity()
         error = nil
         canRetry = false
@@ -2907,3 +2953,81 @@ extension PlayerController {
     fileprivate func closeExtras() {}
 }
 #endif
+
+// MARK: - Återanslutning när nätet försvann (PlayerCore.reconnectDelay)
+
+extension PlayerController {
+    /// Väntar (2, 4, 8, 15 s, sedan var 30:e) och startar om där filmen var. Kommer nätet tillbaka innan dess försöker
+    /// spelaren direkt. false = fem minuter har gått: felet visas.
+    fileprivate func reconnect(at t: Double, gen: Int) -> Bool {
+        guard !isLocal, !closed, currentId != nil, let wait = PlayerCore.reconnectDelay(attempt: reconnectTries + 1) else { return false }
+        reconnectTries += 1
+        reconnectAt = t.isFinite ? max(0, t) : 0
+        reconnecting = true
+        preparing = false
+        slowStart = false
+        clearMainObservers()
+        watchNet()
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.reconnectNow()
+        }
+        return true
+    }
+
+    /// Ett nytt försök nu (ny /playback där filmen var)
+    fileprivate func reconnectNow() {
+        guard reconnecting, !closed, let id = currentId else { return }
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        load(itemId: id, at: reconnectAt, audio: audio, subtitle: subtitle, cinema: false)
+    }
+
+    /// Nätbevakningen: när nätet går från borta till uppkopplat försöker spelaren direkt (första beskedet är bara läget nu)
+    private func watchNet() {
+        guard reconnectNet == nil else { return }
+        let m = NWPathMonitor()
+        let edge = NetEdge()
+        m.pathUpdateHandler = { [weak self] p in
+            guard edge.cameBack(p.status == .satisfied) else { return }
+            Task { @MainActor [weak self] in self?.reconnectNow() }
+        }
+        m.start(queue: DispatchQueue(label: "net.braxhn.tv.player.net"))
+        reconnectNet = m
+    }
+
+    /// Återanslutningen är klar (bilden rör sig), avbruten (felet visas, Försök igen) eller spelaren stängs
+    fileprivate func endReconnect() {
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        reconnectNet?.cancel()
+        reconnectNet = nil
+        reconnectTries = 0
+        if reconnecting { reconnecting = false }
+    }
+}
+
+// MARK: - Undertextens storlek
+
+extension PlayerController {
+    func setSubScale(_ z: Double) {
+        let v = PlayerCore.subSize(z)
+        subScale = v
+        UserDefaults.standard.set(v, forKey: "subScale")
+    }
+}
+
+/// Nätbevakningens läge (anropas på monitorns kö): sant när nätet går från borta till uppkopplat. Första beskedet är
+/// bara läget nu.
+private final class NetEdge: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: Bool?
+    func cameBack(_ up: Bool) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        let was = last
+        last = up
+        return was == false && up
+    }
+}

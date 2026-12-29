@@ -149,4 +149,44 @@ final class PlayerCoreTests: XCTestCase {
         XCTAssertFalse(PlayerCore.fill(scale: 0.8, was: true))
         XCTAssertTrue(PlayerCore.fill(scale: 1.0, was: true), "litet nyp: som förut")
     }
+
+    func testVadEnhetenSpelar() {
+        XCTAssertEqual(PlayerCore.videoCodecs(av1: false), "h264,hevc")
+        XCTAssertEqual(PlayerCore.videoCodecs(av1: true), "h264,hevc,av1", "AV1 i hårdvara spelas direkt")
+        XCTAssertEqual(PlayerCore.vmax(machine: "AppleTV5,3"), "h264:1080,hevc:1080", "Apple TV HD: högst 1080p")
+        XCTAssertNil(PlayerCore.vmax(machine: "AppleTV6,2"), "Apple TV 4K")
+        XCTAssertNil(PlayerCore.vmax(machine: "AppleTV14,1"))
+        XCTAssertNil(PlayerCore.vmax(machine: "iPhone15,2"))
+        XCTAssertNil(PlayerCore.vmax(machine: "arm64"), "simulatorn")
+    }
+
+    func testAteranslutningNarNatetForsvann() {
+        XCTAssertTrue(PlayerCore.reconnects(.offline))
+        XCTAssertTrue(PlayerCore.reconnects(.timeout))
+        XCTAssertTrue(PlayerCore.reconnects(.server))
+        for p: PlayerCore.Problem in [.unsupported, .notFound, .denied, .other] { XCTAssertFalse(PlayerCore.reconnects(p), "\(p)") }
+        XCTAssertEqual(PlayerCore.reconnectDelay(attempt: 1), 2)
+        XCTAssertEqual(PlayerCore.reconnectDelay(attempt: 2), 4)
+        XCTAssertEqual(PlayerCore.reconnectDelay(attempt: 4), 15)
+        XCTAssertEqual(PlayerCore.reconnectDelay(attempt: 5), 30)
+        XCTAssertNil(PlayerCore.reconnectDelay(attempt: 0))
+        // Sammanlagt högst fem minuter: 2 + 4 + 8 + 15 + 9 × 30 = 299 s
+        XCTAssertEqual(PlayerCore.reconnectDelay(attempt: 13), 30)
+        XCTAssertNil(PlayerCore.reconnectDelay(attempt: 14))
+        let total = (1...13).compactMap { PlayerCore.reconnectDelay(attempt: $0) }.reduce(0, +)
+        XCTAssertLessThanOrEqual(total, 300)
+        XCTAssertTrue(PlayerCore.keepWaiting(status: 0), "inget svar: nätet är borta")
+        XCTAssertTrue(PlayerCore.keepWaiting(status: 502))
+        XCTAssertTrue(PlayerCore.keepWaiting(status: 504))
+        XCTAssertFalse(PlayerCore.keepWaiting(status: 404))
+        XCTAssertFalse(PlayerCore.keepWaiting(status: 403))
+        XCTAssertFalse(PlayerCore.keepWaiting(status: 500))
+    }
+
+    func testUndertextensStorlek() {
+        XCTAssertEqual(PlayerCore.subSize(0), 1, "inget sparat: vanlig storlek")
+        XCTAssertEqual(PlayerCore.subSize(1.25), 1.25)
+        XCTAssertEqual(PlayerCore.subSize(3), 1, "ogiltigt värde")
+        XCTAssertEqual(PlayerCore.subSizes.map(PlayerCore.subSizeName), ["Liten", "Normal", "Stor", "Störst"])
+    }
 }

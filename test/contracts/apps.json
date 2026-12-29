@@ -59,7 +59,7 @@
         "genres": ["string"], "cert": "string", "age": "integer", "ph": "string", "phBackdrop": "string", "phThumb": "string",
         "tagline": "string", "logo": "boolean", "originalTitle": "string", "studio": "string", "similar": ["@MediaItem.ios"],
         "width": "integer", "vcodec": "string", "acodec": "string" } },
-    "TrickInfo.ios": { "källa": "apps/apple/Shared/TrickCore.swift:33 (TrickCore.parse: JSONSerialization, ett fält med fel typ ger ingen bild i stället för ett fel; läses i Player.swift:1601)",
+    "TrickInfo.ios": { "källa": "apps/apple/Shared/TrickCore.swift:33 (TrickCore.parse: JSONSerialization, ett fält med fel typ ger ingen bild i stället för ett fel; läses i Player.swift:1639)",
       "optional": { "interval": "integer", "w": "integer", "h": "integer", "cols": "integer", "rows": "integer", "count": "integer", "first": "integer" } },
     "CastMember.ios": { "källa": "apps/apple/Shared/Models.swift:132",
       "required": { "id": "integer", "name": "string" },
@@ -722,11 +722,11 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:371", "query": { "q": "$sök" }, "svar": ["@MediaItem.android"] },
       "expo": { "källa": "apps/expo/src/screens/Main.tsx:132", "query": { "q": "$sök" }, "svar": ["@MediaItem.expo"] } },
     "GET /api/items/:id": {
-      "ios": { "källa": "apps/apple/Shared/DetailView.swift:79, Player.swift:193 (nedladdad titel), :216 (samtidigt med /playback, StartCore.together)", "svar": "@MediaItem.ios" },
+      "ios": { "källa": "apps/apple/Shared/DetailView.swift:79, Player.swift:204 (nedladdad titel), :216 (samtidigt med /playback, StartCore.together)", "svar": "@MediaItem.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:531, PlayerScreen.kt:259, :277", "svar": "@MediaItem.android" },
       "expo": { "källa": "apps/expo/src/screens/Item.tsx:22, screens/Player.tsx:159, 182 (även kontrollen av nedladdat: offlinecore.ts accessPath)", "svar": "@ItemDetail.expo" } },
     "GET /api/items/:id/playback": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:258 (samtidigt med /api/items/:id på :245, StartCore.together; frågan: Start.swift:20-21 = förmågor AppModel.swift:209-227, nattläge/dialog AppModel.swift:367-372, cinema=1 vid start från början och start: StartCore.playExtras – servern avgör bio-läget; bw (kbit/s) bara utanför hemmet med en färsk mätning, BwCore.query och Bandwidth.forPlay – samma som förvärmningen, sjätte varianten; ljudspåret bara när det inte är titelsidans förval, StartCore.playAudio; tvOS skickar inte nhls; spolning i en omkodning: Player.swift seekRestart med start och prev=<förra strömmens pid>, sista varianten som på Apple TV – appen lägger själv till xs i strömmens adress, SeekCore.withStart)",
+      "ios": { "källa": "apps/apple/Shared/Player.swift:269 (samtidigt med /api/items/:id på :245, StartCore.together; frågan: Start.swift:20-21 = förmågor AppModel.swift:209-227, nattläge/dialog AppModel.swift:367-372, cinema=1 vid start från början och start: StartCore.playExtras – servern avgör bio-läget; bw (kbit/s) bara utanför hemmet med en färsk mätning, BwCore.query och Bandwidth.forPlay – samma som förvärmningen, sjätte varianten; ljudspåret bara när det inte är titelsidans förval, StartCore.playAudio; tvOS skickar inte nhls; spolning i en omkodning: Player.swift seekRestart med start och prev=<förra strömmens pid>, sista varianten som på Apple TV – appen lägger själv till xs i strömmens adress, SeekCore.withStart)",
         "query": [{ "c": "mp4", "v": "h264,hevc", "a": "aac,ac3,eac3,mp3,flac,alac", "hdr": "0", "dv": "0", "avp": "1", "nhls": "1" },
                   { "c": "mp4", "v": "h264,hevc", "a": "aac,ac3,eac3,mp3,flac,alac", "hdr": "1", "dv": "0", "avp": "1" },
                   { "c": "mp4", "v": "h264,hevc", "a": "aac,ac3,eac3,mp3,flac,alac", "hdr": "0", "dv": "0", "avp": "1", "nhls": "1", "night": "1", "dialog": "1", "cinema": "1" },
@@ -769,17 +769,17 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Bandwidth.kt:68 (bara utanför hemmet: 4 MB, avbryts efter 1 s, BwCore.sample; svaret blir bw till /playback)", "query": { "kb": "4096", "n": "1" }, "svar": { "media": "^application/octet-stream" } },
       "expo": { "källa": "apps/expo/src/api.ts:353 och bwcore.ts sample (XMLHttpRequest, arraybuffer)", "query": { "kb": "4096", "n": "1764300000000" }, "svar": { "media": "^application/octet-stream" } } },
     "GET /api/stream/:id/direct": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:182 (Playback.url, läge direct)", "svar": { "media": "^video/" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:193 (Playback.url, läge direct)", "svar": { "media": "^video/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:201 (Playback.url, läge direct)", "svar": { "media": "^video/" } },
       "expo": { "källa": "apps/expo/src/screens/Player.tsx:194, 261 (url i playback-svaret, utan inloggning)", "svar": { "media": "^video/" } } },
     "GET /api/stream/:id/hls/master.m3u8": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:182 (Playback.url, läge remux/transcode)", "svar": { "media": "mpegurl" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:193 (Playback.url, läge remux/transcode)", "svar": { "media": "mpegurl" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:201 (Playback.url, läge remux/transcode)", "svar": { "media": "mpegurl" } },
       "expo": { "källa": "apps/expo/src/screens/Player.tsx:194, 261 (url i playback-svaret, utan inloggning)", "svar": { "media": "mpegurl" } } },
     "GET /api/stream/:id/hls/ready": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:1057 (askReady: strömmens adress med /hls/ready, var 4:e sekund medan en omkodning spelar)", "svar": "@ReadyInfo.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:1081 (askReady: strömmens adress med /hls/ready, var 4:e sekund medan en omkodning spelar)", "svar": "@ReadyInfo.ios" } },
     "GET /api/stream/:id/subs/:sid": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:409 (PlaybackSubtitle.url), :412 (Bearer, för nedladdade filer)", "svar": { "media": "^text/vtt" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:420 (PlaybackSubtitle.url), :412 (Bearer, för nedladdade filer)", "svar": { "media": "^text/vtt" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:194 (PlaybackSubtitle.url)", "svar": { "media": "^text/vtt" } } },
     "GET /api/image/:id/:type": {
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:66-77 (bildtoken i ?t=; 401 ger ny token: imageFailed, Views.swift PosterCard)", "svar": { "media": "^image/" } },
@@ -1023,13 +1023,13 @@
     "PUT /api/items/:id/rating": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:104 (stjärnorna: :126-150, titelsidan MainActivity.kt)", "body": { "rating": 4.5 }, "svar": null } },
     "GET /api/items/:id/subfetch": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2445 (refreshSubs: när servern hämtar en undertext, subsFetching i /playback, och efter Sök undertext…; adresserna utan token hämtas med inloggningen, loadCues)",
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2491 (refreshSubs: när servern hämtar en undertext, subsFetching i /playback, och efter Sök undertext…; adresserna utan token hämtas med inloggningen, loadCues)",
         "svar": { "optional": { "fetching": ["string"], "subtitles": ["@PlaybackSubtitle.ios"] } } } },
     "GET /api/items/:id/trickplay": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:1601 (bara när titeln har trickplay; förhandsbilden efter en spolning, TrickCore.swift)", "svar": "@TrickInfo.ios" },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:1639 (bara när titeln har trickplay; förhandsbilden efter en spolning, TrickCore.swift)", "svar": "@TrickInfo.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:697 (bara när titeln har trickplay; förhandsbilden ovanför tidslinjen, TrickCore.kt)", "svar": "@TrickInfo.android" } },
     "GET /api/items/:id/trickplay/:n": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:1638 (arket med bildtoken ?t=, utan inloggningen i headern; rutan klipps ut med TrickCore.tile)", "svar": { "media": "^image/jpeg" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:1682 (arket med bildtoken ?t=, utan inloggningen i headern; rutan klipps ut med TrickCore.tile)", "svar": { "media": "^image/jpeg" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:714 (Coil med bildtoken ?t=, utan inloggningen i headern; rutan ritas med TrickCore.tile)", "svar": { "media": "^image/jpeg" } } },
     "GET /api/items/:id/theme": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:210 (Bearer i header, låg volym)", "svar": { "media": "^audio/" } } },
@@ -1040,13 +1040,13 @@
     "GET /api/search/lines": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:243", "query": { "q": "$replik", "limit": "40" }, "svar": "@LinesResult.android" } },
     "POST /api/items/:id/subs/:sid/sync": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2669 (syncStart: av sig själv när en nedladdad undertext utan synk slås på och subAutoSync är på, eller Synka automatiskt i panelen; barnprofiler får 403)", "body": { "audio": 1, "force": false }, "svar": "@SubSyncStatus.ios" },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2715 (syncStart: av sig själv när en nedladdad undertext utan synk slås på och subAutoSync är på, eller Synka automatiskt i panelen; barnprofiler får 403)", "body": { "audio": 1, "force": false }, "svar": "@SubSyncStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:110 (Synka automatiskt i undertextmenyn, PlayerScreen.kt)", "body": { "audio": 1 }, "svar": "@SubSyncStatus.android" } },
     "GET /api/items/:id/subs/:sid/sync": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2641 (syncCheck när en undertextfil slås på: följ en synk som pågår; syncFollow :2690 frågar om förloppet varje sekund)", "svar": "@SubSyncStatus.ios" },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2687 (syncCheck när en undertextfil slås på: följ en synk som pågår; syncFollow :2690 frågar om förloppet varje sekund)", "svar": "@SubSyncStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:115 (väntar tills jobbet är klart)", "svar": "@SubSyncStatus.android" } },
     "PUT /api/items/:id/subs/:sid/sync": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2760 (syncPut: Spara justeringen och Ångra i panelen Ljud och undertexter; barnprofiler får 403)", "body": { "offset": 0, "ratio": 1 }, "svar": "@SubSyncStatus.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2806 (syncPut: Spara justeringen och Ångra i panelen Ljud och undertexter; barnprofiler får 403)", "body": { "offset": 0, "ratio": 1 }, "svar": "@SubSyncStatus.ios" } },
     "GET /api/iptv/channels": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Guide.kt:100", "svar": "@IptvChannels.android" } },
     "GET /api/iptv/epg": {
@@ -1065,7 +1065,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Guide.kt:383 (bildtoken i ?t=)", "svar": { "media": "^image/" } } },
 
     "POST /api/stream/:id/stop": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:583 (spelaren stängs eller byter titel); pid för en ström som aldrig användes: Start.swift:37 (StartCore.together, Player.swift:229-232); pid och replaced=1 för en ström som ersatts vid spolning: Player.swift:1165", "query": [{}, { "pid": "0123abcd" }, { "pid": "0123abcd", "replaced": "1" }], "svar": null },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:600 (spelaren stängs eller byter titel); pid för en ström som aldrig användes: Start.swift:37 (StartCore.together, Player.swift:240-243); pid och replaced=1 för en ström som ersatts vid spolning: Player.swift:1189", "query": [{}, { "pid": "0123abcd" }, { "pid": "0123abcd", "replaced": "1" }], "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Net.kt:203 (StreamGate, från PlayerScreen.kt:167); pid och replaced=1 för en ström som ersatts vid spolning: PlayerScreen.kt:206", "query": [{}, { "pid": "0123abcd", "replaced": "1" }], "svar": null },
       "expo": { "källa": "apps/expo/src/screens/Player.tsx:184, 268, 517", "query": [{}, { "pid": "0123abcd" }, { "pid": "0123abcd", "replaced": "1" }], "svar": null } },
     "POST /api/logout": {
