@@ -76,14 +76,16 @@ export function ranked(spec, Q, limit) {
 }
 
 /** Titlar (filmer, serier, avsnitt) som matchar. age = ageFilter(uid) (alias i = titeln, s = ev. serie). Ger [{id, kind, _s}] –
- *  kan innehålla titlar vars fil saknas: hämta raderna med itemsByIds, som tar bort dem */
-export function searchItemIds(Q, kinds, age, limit) {
+ *  kan innehålla titlar vars fil saknas: hämta raderna med itemsByIds, som tar bort dem. library = bara det biblioteket */
+export function searchItemIds(Q, kinds, age, limit, library = null) {
+  const lib = Number.isInteger(library) ? ' AND i.library_id=?' : '';
   return ranked({
     from: 'FROM items i LEFT JOIN items s ON s.id=i.parent_id',
     cols: 'i.id, i.kind, i.title AS _t',
     // Titlar vars fil saknas sorteras bort när träffarna hämtas (itemsByIds → listItems, samma ageFilter): villkoret
     // här fick SQLite att läsa hela items i stället för sökningens delindex för barnprofiler (large-library-perf)
-    where: `i.kind IN (${kinds.map(() => '?').join(',')}) AND i.version_of IS NULL${age.sql.replace(NOT_MISSING, '')}`, params: [...kinds, ...age.params],
+    where: `i.kind IN (${kinds.map(() => '?').join(',')}) AND i.version_of IS NULL${lib}${age.sql.replace(NOT_MISSING, '')}`,
+    params: [...kinds, ...(lib ? [library] : []), ...age.params],
     key: 'i.skey', key2: 'i.skey2', year: 'COALESCE(i.year, s.year)'
   }, Q, limit);
 }

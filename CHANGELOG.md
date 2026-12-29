@@ -1,6 +1,10 @@
 # Ändringar
 
 ## Ej utgiven
+- **Biblioteket på Apple TV.** Bibliotekets namn ligger inte längre kvar ovanpå affischerna utan står i en rad överst
+  med Sök i biblioteket och Sortera och filtrera (nås med uppåt från första raden), bokstäverna A–Ö längst till höger
+  hoppar till vald bokstav, och filmer i samma samling (t.ex. Dumma mej 1–4) visas som ett kort som öppnar samlingen i
+  utgivningsordning. Samlingarna och sökningen finns även på iPhone och iPad.
 
 ## 1.7.4 – 2026-12-29
 - **Apple TV somnar inte mitt i musiken.** Medan musik, en ljudbok eller en podd spelar och Nu spelas eller låttexten

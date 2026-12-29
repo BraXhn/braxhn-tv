@@ -14,16 +14,22 @@ import * as sublines from '../sublines.js';
 import * as family from '../familyfilter.js';
 import { searchKey, rowScore } from '../searchkey.js';
 import { route, user } from '../http/router.js';
-import { ageFilter, itemsByIds, allowedFor } from '../http/context.js';
+import { ageFilter, itemsByIds, allowedFor, libOk } from '../http/context.js';
 
 const MAX = 60;
 const queryOf = (c) => String(c.q.get('q') || '').slice(0, 100);
 
 // Filmer och serier först, sedan avsnitt – var för sig rankade (exakt > början > ord > innehåller > stavfel)
+// ?library=<id> (tillägg, Sök i biblioteket i apparna): bara filmer och serier i det biblioteket, inga avsnitt
 route('GET', '/api/search', user, (c) => {
   const raw = queryOf(c), Q = parseQuery(raw);
   if (Q.empty) return send(c.res, 200, []);
   const uid = c.user.id, age = ageFilter(uid);
+  if (c.q.has('library')) {
+    const lib = parseInt(c.q.get('library'));
+    if (!(lib > 0) || !libOk(uid, lib)) return send(c.res, 200, []);
+    return send(c.res, 200, itemsByIds(uid, searchItemIds(Q, ['movie', 'show'], age, MAX, lib).map(r => r.id)));
+  }
   const ids = searchItemIds(Q, ['movie', 'show'], age, MAX).map(r => r.id);
   // Som tidigare: serier vars beskrivning innehåller frågan, efter titelträffarna (LIKE med escapade % och _)
   const q = raw.normalize('NFC').trim();

@@ -30,7 +30,9 @@
 
 Typer: `string`, `integer` (heltal, Swift `Int`, Kotlin `Int`/`Long`), `number` (`Double`), `boolean`,
 `any`, `string:path` (relativ adress som börjar med `/api/`), `string:path?` (dessutom med `?`-del),
-`@Typ` (hänvisning), `[T]` (lista) och `{ required, optional }` (objekt).
+`@Typ` (hänvisning), `[T]` (lista) och `{ required, optional }` (objekt). Olika typer i samma lista efter ett fält:
+`{ "enligt": "kind", "fall": { "collection": "@CollectionCard.ios" }, "annars": "@MediaItem.ios" }` (bibliotekets
+titlar och samlingskort med `collections=1`).
 
 **Obligatoriskt** är ett fält som är icke-optional i Swift (`let x: T`) eller saknar standardvärde i Kotlin
 (`val x: T`). Saknas det, eller är det `null`, misslyckas avkodningen av hela svaret. Kotlin-appen avkodar med

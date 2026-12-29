@@ -93,8 +93,12 @@
     "PersonDetail.ios": { "källa": "apps/apple/Shared/Browse.swift (PersonDetail: personsidan)",
       "required": { "id": "integer", "name": "string", "items": ["@MediaItem.ios"] },
       "optional": { "image": "boolean", "bio": "string", "birthday": "string", "birthplace": "string" } },
-    "LibraryItems.ios": { "källa": "apps/apple/Shared/Models.swift:208",
-      "required": { "library": "@Library.ios", "items": ["@MediaItem.ios"] }, "optional": { "total": "integer" } },
+    "LibraryItems.ios": { "källa": "apps/apple/Shared/Models.swift:232 (items: LibraryEntry, Models.swift:354 – kind \"collection\" är ett samlingskort, allt annat en titel)",
+      "required": { "library": "@Library.ios", "items": [{ "enligt": "kind", "fall": { "collection": "@CollectionCard.ios" }, "annars": "@MediaItem.ios" }] }, "optional": { "total": "integer" } },
+    "CollectionCard.ios": { "källa": "apps/apple/Shared/Models.swift:383 (samlingskortet i biblioteket med collections=1, Browse.swift CollectionPoster)",
+      "required": { "id": "integer", "name": "string", "poster": "boolean", "count": "integer" }, "optional": { "years": ["integer"] } },
+    "CollectionDetail.ios": { "källa": "apps/apple/Shared/Models.swift:393 (Browse.swift CollectionView)",
+      "required": { "id": "integer", "name": "string", "items": ["@MediaItem.ios"] }, "optional": { "overview": "string", "poster": "boolean", "backdrop": "boolean" } },
     "PlaybackSubtitle.ios": { "källa": "apps/apple/Shared/Models.swift:213",
       "required": { "id": "string", "label": "string", "url": "string:path" },
       "optional": { "lang": "string", "syncable": "boolean", "source": "string", "forced": "boolean", "key": "string",
@@ -688,13 +692,18 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:301, MusicService.kt:384", "svar": ["@Library.android"] },
       "expo": { "källa": "apps/expo/src/screens/Main.tsx:34 och screens/Music.tsx:39", "svar": ["@Library.expo"] } },
     "GET /api/libraries/:id/items": {
-      "ios": { "källa": "apps/apple/Shared/Browse.swift LibraryView.reload/loadMore (frågan: BrowseCore.libraryQuery – sortering, ordning, genre, decennium, osedda/påbörjade och sidor om 120)",
+      "ios": { "källa": "apps/apple/Shared/Browse.swift LibraryView.reload/loadMore (frågan: BrowseCore.libraryQuery – sortering, ordning, genre, decennium, osedda/påbörjade, samlingar i filmbibliotek (collections=1, på från början) och sidor om 120)",
         "query": [{ "sort": "title", "order": "asc", "limit": "120", "offset": "0" }, { "sort": "added", "order": "desc", "limit": "120", "offset": "120" },
+                  { "sort": "title", "order": "asc", "collections": "1", "limit": "120", "offset": "0" }, { "sort": "year", "order": "desc", "collections": "1", "limit": "120", "offset": "120" },
                   { "sort": "year", "order": "desc", "genre": "Drama", "yearMin": "1990", "yearMax": "1999", "filter": "unwatched", "limit": "120", "offset": "0" },
                   { "sort": "rating", "order": "desc", "filter": "inprogress", "limit": "120", "offset": "0" }],
         "svar": "@LibraryItems.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:347 (sort: :343)", "query": [{ "sort": "title" }, { "sort": "added" }, { "sort": "year" }], "svar": "@LibraryItems.android" },
       "expo": { "källa": "apps/expo/src/screens/Library.tsx:23", "query": [{ "sort": "title" }, { "sort": "added" }, { "sort": "year" }], "svar": "@LibraryItems.expo" } },
+    "GET /api/collections/:cid": {
+      "ios": { "källa": "apps/apple/Shared/Browse.swift CollectionView.load (samlingskortet i biblioteket)", "svar": "@CollectionDetail.ios" } },
+    "GET /api/collection-image/:cid/:type": {
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:693 (collectionImageURL, bildtoken i ?t=; Browse.swift CollectionPoster)", "svar": { "media": "^image/" } } },
     "GET /api/libraries/:id/facets": {
       "ios": { "källa": "apps/apple/Shared/Browse.swift LibraryView (.task: genrer och år till menyn; saknas hos äldre servrar)", "svar": "@LibraryFacets.ios" } },
     "GET /api/search/people": {
@@ -702,7 +711,7 @@
     "GET /api/people/:pid": {
       "ios": { "källa": "apps/apple/Shared/Browse.swift PersonView.load (skådespelare och team på titelsidan, personer i sökningen)", "svar": "@PersonDetail.ios" } },
     "GET /api/search": {
-      "ios": { "källa": "apps/apple/Shared/Views.swift:440", "query": { "q": "$sök" }, "svar": ["@MediaItem.ios"] },
+      "ios": { "källa": "apps/apple/Shared/Browse.swift SearchView, och LibrarySearchView med library (Sök i biblioteket)", "query": [{ "q": "$sök" }, { "q": "$sök", "library": "$filmbibliotek" }], "svar": ["@MediaItem.ios"] },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:371", "query": { "q": "$sök" }, "svar": ["@MediaItem.android"] },
       "expo": { "källa": "apps/expo/src/screens/Main.tsx:132", "query": { "q": "$sök" }, "svar": ["@MediaItem.expo"] } },
     "GET /api/items/:id": {

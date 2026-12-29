@@ -57,6 +57,11 @@ function check(v, s, p, out, defs = C.typer, name = null) {
     else if (fmt === 'path?' && !v.includes('?')) out.push({ path: p, want: wanted(s), got: describe(v) });
     return;
   }
+  // Olika typer i samma lista, efter ett fält: { enligt: "kind", fall: { collection: "@A" }, annars: "@B" }
+  if (s && s.enligt) {
+    if (typeOf(v) !== 'object') return out.push({ path: p, want: 'object', got: describe(v) });
+    return check(v, s.fall[v[s.enligt]] ?? s.annars, p, out, defs);
+  }
   if (Array.isArray(s)) {
     if (!Array.isArray(v)) return out.push({ path: p, want: 'array', got: describe(v) });
     v.forEach((x, i) => check(x, s[0], `${p}[${i}]`, out, defs));
@@ -93,11 +98,16 @@ test('validatorn: fångar de fel som får apparnas avkodning att misslyckas', ()
   assert.deepEqual(run({ id: 1, ok: true, url: '/api/a?b', n: '3' }).map(e => e.path), ['svar.n'], 'valfritt fält med fel typ');
   assert.match(report('X', run({ id: '1', ok: true, url: '/api/a?b' })), /svar\.id: förväntat integer \(heltal\), fick string \("1"\)/);
   assert.match(report('X', run({ ok: true, url: '/api/a?b' })), /svar\.id: förväntat integer \(heltal\) \(obligatoriskt\), fick saknas/);
+  // Olika typer efter ett fält (bibliotekets titlar och samlingskort)
+  const U = { K: { required: { name: 'string' } }, T: { required: { title: 'string' } } };
+  const union = (v) => { const out = []; check(v, [{ enligt: 'kind', fall: { k: '@K' }, annars: '@T' }], 'svar', out, U); return out.map(e => e.path); };
+  assert.deepEqual(union([{ kind: 'k', name: 'S' }, { kind: 'movie', title: 'F' }]), []);
+  assert.deepEqual(union([{ kind: 'k', title: 'F' }, { kind: 'movie', name: 'S' }]), ['svar[0].name', 'svar[1].title']);
 });
 
 test('kontraktet: varje typhänvisning finns och varje post anger sin källa i appen', () => {
   const refs = new Set();
-  const walk = (s) => { if (typeof s === 'string') { if (s.startsWith('@')) refs.add(s.slice(1)); } else if (Array.isArray(s)) s.forEach(walk); else if (s && typeof s === 'object') { if (s.media) return; Object.values(s.required || {}).forEach(walk); Object.values(s.optional || {}).forEach(walk); } };
+  const walk = (s) => { if (typeof s === 'string') { if (s.startsWith('@')) refs.add(s.slice(1)); } else if (Array.isArray(s)) s.forEach(walk); else if (s && typeof s === 'object') { if (s.media) return; if (s.enligt) { Object.values(s.fall).forEach(walk); walk(s.annars); return; } Object.values(s.required || {}).forEach(walk); Object.values(s.optional || {}).forEach(walk); } };
   for (const [n, d] of Object.entries(C.typer)) { assert.ok(d.källa, `typen ${n} saknar källa`); walk(d); assert.match(n, /\.(ios|android|expo)$/, `typen ${n} ska sluta på .ios, .android eller .expo`); }
   for (const [k, e] of Object.entries(C.endpoints)) {
     assert.match(k, /^(GET|POST|PUT|DELETE) \/api\//, k);
@@ -254,6 +264,12 @@ before(async () => {
   const seed = movie('Fröfilm', 6);
   for (let i = 0; i < 10; i++) movie(`Komedi ${i}`, 7.5 + i / 10);
   movie('Jubilaren', 7.6, `${d.getFullYear() - 30}-${md}`);
+  // En TMDB-samling (Komedi 0 och 1) med affisch: samlingskortet i biblioteket (collections=1) och samlingssidan
+  S.tema = tema; S.coll = 990100;
+  db.prepare(`INSERT INTO collections(id,name,overview,poster,backdrop,fetched) VALUES(?,'Komedisamlingen','Två komedier',1,0,?)`).run(S.coll, now);
+  db.prepare("UPDATE items SET collection_id=? WHERE library_id=? AND title IN ('Komedi 0','Komedi 1')").run(S.coll, tema);
+  fs.mkdirSync(path.join(ROOT, 'config', 'images'), { recursive: true });
+  ff('-f', 'lavfi', '-i', 'color=c=orange:s=200x300', '-frames:v', '1', path.join(ROOT, 'config', 'images', `c${S.coll}-poster.jpg`));
   const uid = db.prepare("SELECT id FROM users WHERE name='admin'").get().id;
   db.prepare('INSERT INTO progress(user_id,item_id,position,duration,watched,updated) VALUES(?,?,0,5100,1,?)').run(uid, seed, now - 60);
   const tomorrow = new Date(Date.now() + 86400e3);
@@ -337,7 +353,7 @@ after(async () => { await srv?.stop(); feed?.close(); fs.rmSync(ROOT, { recursiv
 // Bearer-header (AVPlayer/bildladdning använder token i adressen), token = annan apptoken
 const VARS = { $namn: 'admin', get $nyss() { return Math.floor(Date.now() / 1000) - 120; }, $lösenord: PW, $sök: 'Film', $musiksök: 'Låt', $replik: 'Hej', get $kanaler() { return String(S.channel); },
   get $från() { return String(Math.floor(Date.now() / 1000) - 3600); }, get $till() { return String(Math.floor(Date.now() / 1000) + 3 * 3600); }, get $har() { return `${S.ep3},99999999`; },
-  get $program() { return S.program; }, get $profil() { return S.admin; }, get $artist() { return S.artist; }, get $film() { return S.film; }, get $låt() { return S.track; } };
+  get $program() { return S.program; }, get $profil() { return S.admin; }, get $artist() { return S.artist; }, get $film() { return S.film; }, get $filmbibliotek() { return S.movieLib; }, get $låt() { return S.track; } };
 const sub = (v) => typeof v === 'string' && v.startsWith('$') ? VARS[v] : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
 const playbackQ = (app, i = 0) => new URLSearchParams([C.endpoints['GET /api/items/:id/playback'][app].query].flat()[i]).toString();
 const json = async (app, p) => ok(await call(app, 'GET', p), p);
@@ -412,7 +428,9 @@ const CASES = {
   'POST /api/invite/:token': async () => [{ p: { token: ok(await srv.req('/api/invites', { method: 'POST', body: { note: 'Kontrakt' } }), 'inbjudan').token }, auth: false }],
   'GET /api/home': () => [{}],
   'GET /api/libraries': () => [{}],
-  'GET /api/libraries/:id/items': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
+  'GET /api/libraries/:id/items': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }, { p: { id: S.tema } }],
+  'GET /api/collections/:cid': () => [{ p: { cid: S.coll } }],
+  'GET /api/collection-image/:cid/:type': (app) => [{ url: `/api/collection-image/${S.coll}/poster?t=${TOK[app + 'Img']}`, auth: false }],
   'GET /api/search': () => [{}],
   'GET /api/libraries/:id/facets': () => [{ p: { id: S.movieLib } }, { p: { id: S.showLib } }],
   'GET /api/search/people': () => [{}],

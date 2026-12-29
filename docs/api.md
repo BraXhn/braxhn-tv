@@ -704,6 +704,12 @@ Utan nya parametrar svarar `/api/libraries/:id/items` exakt som förut (`sort` =
 - `GET /api/libraries/:id/shuffle?<filter>`: `{ item, play }` – en slumpad titel; för serier är `play` ett avsnitt.
 - Smarta samlingar: `POST/PUT /api/custom-collections` med `smart: { library, query }`; samlingen får fälten `smart`,
   `library` och `query`. `GET /api/custom-collections/:cid/shuffle` som ovan.
+- Samlingar (`collections=1`, bara filmbibliotek): två eller fler filmer i samma TMDB-samling blir ett kort
+  `{ kind: "collection", id, name, poster, count, years }` på den första filmens plats (affischen:
+  `/api/collection-image/:id/poster`). `GET /api/collections/:id` ger samlingen med `items` i utgivningsordning (år).
+  Webben och iOS/tvOS-appen skickar `collections=1` som standard (går att stänga av per bibliotek).
+- Sök i biblioteket: `GET /api/search?q=…&library=<id>` (tillägg) ger bara filmerna och serierna i det biblioteket
+  (inga avsnitt, inga personer). Ett bibliotek som profilen inte får se ger en tom lista. Utan `library` som förut.
 
 ## Blanda en serie: `/api/items/:id/shuffle` och `?shuffle=`
 

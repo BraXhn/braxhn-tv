@@ -9,6 +9,8 @@ enum Route: Hashable {
     case items(String, [MediaItem])
     /// Personsidan: skådespelare, regi (Browse.swift PersonView)
     case person(Int, String)
+    /// En samling filmer i biblioteket och Sök i biblioteket (Browse.swift CollectionView, LibrarySearchView)
+    case collection(Int, String), librarySearch(Library)
 }
 
 extension View {
@@ -23,6 +25,8 @@ extension View {
             case .photos(let l): PhotoLibraryView(lib: l).feedbackPage("Foton")
             case .items(let t, let list): ItemListView(title: t, items: list).listPageBar().feedbackPage("Bibliotek")
             case .person(let id, let name): PersonView(id: id, name: name).feedbackPage("Titelsidan")
+            case .collection(let id, let name): CollectionView(id: id, name: name).listPageBar().feedbackPage("Bibliotek")
+            case .librarySearch(let l): LibrarySearchView(library: l).feedbackPage("Sök")
             }
             }
             .miniPlayerInset()
