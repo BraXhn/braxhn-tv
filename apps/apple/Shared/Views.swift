@@ -58,10 +58,17 @@ let accent = DS.accent
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.scenePhase) private var phase
+    /// Apple TV: Vem tittar? när appen öppnas (ProfileGate.swift)
+    @ObservedObject private var gate = ProfileGate.shared
     var body: some View {
         Group {
-            if model.isLoggedIn { MainTabs() } else { LoginView() }
+            if !model.isLoggedIn { LoginView() }
+            else if gate.locked { ProfileGateView() }
+            else { MainTabs() }
         }
+        .onChange(of: phase) { p in if p == .background { gate.lock() } }
+        // Ny inloggning (lösenord, inbjudan, SSO): ingen Vem tittar? förrän nästa gång appen öppnas
+        .onChange(of: model.isLoggedIn) { v in if v { gate.unlock() } }
         .tint(accent)
         .task { await model.restore() }
         // Hemma via den publika adressen (Hemma.swift): när servern öppnas och när appen kommer tillbaka

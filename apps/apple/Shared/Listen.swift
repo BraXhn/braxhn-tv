@@ -1036,13 +1036,19 @@ struct SpokenMiniPlayer: View {
     @ObservedObject private var sp = SpokenPlayer.shared
     @ObservedObject private var ls = ListenSettings.shared
     @State private var full = false
+    // Apple TV: knappar i tv-storlek, som musikens minispelare (MiniPlayer)
+    #if os(tvOS)
+    private let side: CGFloat = 76, coverSide: CGFloat = 64, rowSpacing: CGFloat = 18
+    #else
+    private let side: CGFloat = 44, coverSide: CGFloat = 44, rowSpacing: CGFloat = 10
+    #endif
     var body: some View {
         if let t = sp.track {
-            HStack(spacing: 10) {
+            HStack(spacing: rowSpacing) {
                 Button { full = true } label: {
                     HStack(spacing: 12) {
                         ArtImage(url: t.artFile ?? artURL(model, path: t.artPath, w: 300), symbol: t.kind == .book ? "book" : "mic") { model.imageFailed($0) }
-                            .frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .frame(width: coverSide, height: coverSide).clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                             Text(sp.chapter?.title ?? t.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -1053,14 +1059,16 @@ struct SpokenMiniPlayer: View {
                 }
                 .accessibilityHint(Text("Öppnar Nu spelas"))
                 .accessibilityIdentifier("minispelare-tal")
-                Button { sp.skip(-Double(ls.skipBack)) } label: { Image(systemName: "gobackward.\(ls.skipBack)").font(.title3).frame(width: 40, height: 44) }
+                Button { sp.skip(-Double(ls.skipBack)) } label: { Image(systemName: "gobackward.\(ls.skipBack)").font(.title3).frame(width: side, height: side) }
                     .accessibilityLabel(Text(String(format: L("Bakåt %d sekunder"), ls.skipBack)))
-                Button { sp.toggle() } label: { Image(systemName: sp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44) }
+                Button { sp.toggle() } label: { Image(systemName: sp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: side, height: side) }
                     .accessibilityLabel(Text(sp.playing ? L("Pausa") : L("Spela")))
                 #if os(tvOS)
-                Button { sp.skip(Double(ls.skipForward)) } label: { Image(systemName: "goforward.\(ls.skipForward)") }
-                Button { SleepTimer.shared.cycle() } label: { SleepLabel() }
-                Button { sp.stop() } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Stäng spelaren"))
+                Button { sp.skip(Double(ls.skipForward)) } label: { Image(systemName: "goforward.\(ls.skipForward)").font(.title3).frame(width: side, height: side) }
+                    .accessibilityLabel(Text(String(format: L("Framåt %d sekunder"), ls.skipForward)))
+                Button { SleepTimer.shared.cycle() } label: { SleepLabel().frame(minWidth: side, minHeight: side) }
+                Button { sp.stop() } label: { Image(systemName: "xmark").font(.title3).frame(width: side, height: side) }
+                    .accessibilityLabel(Text("Stäng spelaren"))
                 #else
                 // Pausad: ett kryss stänger minispelaren (håll inne fungerar också)
                 if !sp.playing {
@@ -1070,9 +1078,17 @@ struct SpokenMiniPlayer: View {
                 }
                 #endif
             }
+            #if os(tvOS)
+            .buttonStyle(TVRoundButtonStyle())
+            .padding(.horizontal, 20).padding(.vertical, 10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .frame(maxWidth: 1200)
+            .focusSection()
+            #else
             .buttonStyle(.plain)
             .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 6)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            #endif
             .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
             .padding(.horizontal, 10)
             #if os(iOS)

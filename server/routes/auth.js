@@ -515,10 +515,11 @@ route('POST', '/api/profiles/switch', user, async (c) => {
   const ip = clientIp(c.req), rip = ip;
   if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
   const me = get('SELECT * FROM users WHERE id=?', c.user.id), root = householdRoot(me);
-  const { id, pin, password } = await readJson(c.req);
+  const { id, pin, password, verify } = await readJson(c.req);
   const t = get('SELECT * FROM users WHERE id=?', +id);
   if (!t || (t.id !== root && t.parent_id !== root)) return fail(c.res, 404, 'Profilen finns inte');
-  if (t.id !== me.id) {
+  // verify: samma profil igen men med PIN-kontroll (Apple TV frågar Vem tittar? varje gång appen öppnas)
+  if (t.id !== me.id || (verify === true && t.pin)) {
     if (userLocked(t.name) && !isTrusted(c.req)) { noteFail(rip); return fail(c.res, 429, 'För många försök – vänta en stund'); }
     // Egen spärr per målprofil som gäller även på hemnätet: där är det en familjemedlem som gissar (fyrsiffrig PIN),
     // och kontospärren ovan gäller bara utifrån. Egen tabell (inte kontospärrens namn), så att ingen kan spärra

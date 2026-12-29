@@ -170,7 +170,6 @@
 "Nytt" = "New";
 "Favoriter" = "Favorites";
 "Blanda" = "Shuffle";
-"Blandat" = "Shuffled";
 "Alla album" = "All albums";
 "Smarta listor" = "Smart lists";
 "%lld låtar" = "%lld songs";
@@ -806,3 +805,5 @@
 "ändrat" = "edited";
 "%@ av 5 stjärnor" = "%@ out of 5 stars";
 "Inga stjärnor valda" = "No stars chosen";
+"Vem tittar?" = "Who's watching?";
+"Vuxna profiler bör ha en PIN – den ställs in under Profiler i webben." = "Adult profiles should have a PIN – set it under Profiles on the web.";

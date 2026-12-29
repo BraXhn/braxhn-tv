@@ -1405,7 +1405,7 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
   (`ProgressReply.ios`) och stoppar spelaren. Stoppa-texten skriver appen själv (servern skickar ingen).
 - `/api/items/:id/playback` med `start=<sekunder>` vid fortsättning (förstarten börjar där).
 - Felsvar: appen visar `error` för alla statuskoder och har egna texter när det saknas (429, 502–504, 507).
-- `POST /api/profiles/switch` svarar `401` med `needPin`/`needPassword` vid fel PIN – appen loggar inte ut på det
+- `POST /api/profiles/switch` svarar `401` med `needPin`/`needPassword` vid fel PIN – appen loggar inte ut på det. Med `verify: true` kontrolleras PIN även när profilen redan är inloggad (Apple TV:s Vem tittar? när appen öppnas)
   svaret (alla andra `401` med apptoken loggar ut).
 - Bio-läge: appen läser `GET /api/me/cinema` innan en film startas från början och skickar `cinema=1` bara när
   `trailers > 0` eller `preroll` är på (och `prerollAvailable` inte är `false`). Svarar servern inte (äldre server)

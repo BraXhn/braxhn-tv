@@ -341,8 +341,8 @@ extension AppModel {
 extension AppModel {
     /// Byter profil i hushållet (POST /api/profiles/switch). Servern ger en ny apptoken för profilen och
     /// stänger den gamla. Fel PIN ger APIError med needPin (401 – loggar inte ut, se request()).
-    func switchProfile(id: Int, pin: String? = nil, password: String? = nil) async throws {
-        var body: [String: Any] = ["id": id]
+    func switchProfile(id: Int, pin: String? = nil, password: String? = nil, verify: Bool = false) async throws {
+        var body: [String: Any] = ["id": id]; if verify { body["verify"] = true } // verify: PIN även för samma profil (ProfileGate.swift)
         if let p = pin, !p.isEmpty { body["pin"] = p }
         if let p = password, !p.isEmpty { body["password"] = p }
         let data = try await request("/api/profiles/switch", method: "POST", body: body)

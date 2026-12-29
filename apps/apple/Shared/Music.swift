@@ -1240,12 +1240,18 @@ struct MiniPlayer: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject private var mp = MusicPlayer.shared
     @State private var full = false
+    // Apple TV: knappar i tv-storlek (iPhone-måtten 44 punkter tryckte ihop ikonerna ovanpå varandra)
+    #if os(tvOS)
+    private let side: CGFloat = 76, coverSide: CGFloat = 64, rowSpacing: CGFloat = 18
+    #else
+    private let side: CGFloat = 44, coverSide: CGFloat = 44, rowSpacing: CGFloat = 10
+    #endif
     var body: some View {
         if let t = mp.current {
-            HStack(spacing: 10) {
+            HStack(spacing: rowSpacing) {
                 Button { full = true } label: {
                     HStack(spacing: 12) {
-                        coverView(model, albumId: t.albumId, has: t.cover, size: 44)
+                        coverView(model, albumId: t.albumId, has: t.cover, size: coverSide)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                             // En låt som inte gick att spela: felet i stället för artisten (MusicPlayer.failed)
@@ -1260,18 +1266,19 @@ struct MiniPlayer: View {
                 .accessibilityHint(Text("Öppnar Nu spelas"))
                 .accessibilityIdentifier("minispelare")
                 Button { mp.toggle() } label: {
-                    Image(systemName: mp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44)
+                    Image(systemName: mp.playing ? "pause.fill" : "play.fill").font(.title2).frame(width: side, height: side)
                 }
                 .accessibilityLabel(Text(mp.playing ? L("Pausa") : L("Spela")))
-                Button { mp.next() } label: { Image(systemName: "forward.fill").font(.title3).frame(width: 40, height: 44) }
+                Button { mp.next() } label: { Image(systemName: "forward.fill").font(.title3).frame(width: side, height: side) }
                     .accessibilityLabel(Text("Nästa"))
                 #if os(tvOS)
                 Button { mp.toggleShuffle() } label: {
-                    Image(systemName: "shuffle").font(.title3).foregroundStyle(mp.shuffled ? Color.accentColor : .primary).frame(width: 44, height: 44)
+                    Image(systemName: "shuffle").font(.title3).foregroundStyle(mp.shuffled ? accent : .primary).frame(width: side, height: side)
                 }
                 .accessibilityLabel(Text("Blanda"))
                 .accessibilityAddTraits(mp.shuffled ? .isSelected : [])
-                Button { mp.stop() } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Stäng spelaren"))
+                Button { mp.stop() } label: { Image(systemName: "xmark").font(.title3).frame(width: side, height: side) }
+                    .accessibilityLabel(Text("Stäng spelaren"))
                 #else
                 // Pausad: ett kryss stänger minispelaren (håll inne fungerar också)
                 if !mp.playing {
@@ -1281,10 +1288,21 @@ struct MiniPlayer: View {
                 }
                 #endif
             }
+            #if os(tvOS)
+            // Tydlig rund markering på knappen fjärrkontrollen står på; egen fokusdel så att ett svep nedåt från
+            // listan ovanför hamnar i minispelaren
+            .buttonStyle(TVRoundButtonStyle())
+            .padding(.horizontal, 20).padding(.vertical, 10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(alignment: .bottom) { MusicProgressLine().padding(.horizontal, 24) }
+            .frame(maxWidth: 1200)
+            .focusSection()
+            #else
             .buttonStyle(.plain)
             .padding(.leading, 8).padding(.trailing, 6).padding(.vertical, 6)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .bottom) { MusicProgressLine().padding(.horizontal, 14) }
+            #endif
             .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
             .padding(.horizontal, 10)
             #if os(iOS)
@@ -1326,7 +1344,11 @@ struct MiniPlayerInset: ViewModifier {
             Color.clear.frame(height: n == 0 ? 0 : CGFloat(n) * 62 + 6).allowsHitTesting(false)
         }
         #else
-        content
+        // Apple TV: listorna slutar ovanför minispelarna i stället för att glida in under dem
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            let n = noMiniPlayer ? 0 : (mp.current != nil ? 1 : 0) + (sp.track != nil ? 1 : 0)
+            Color.clear.frame(height: n == 0 ? 0 : CGFloat(n) * 112 + 20).allowsHitTesting(false)
+        }
         #endif
     }
 }
@@ -1569,20 +1591,6 @@ struct NowPlayingView: View {
             .accessibilityLabel(Text(mp.repeatMode == .one ? L("Upprepa låten") : mp.repeatMode == .all ? L("Upprepa alla") : L("Upprepa av")))
         }
         .nowPlayingButtons()
-        #if os(tvOS)
-        // Apple TV: vad blanda och upprepa står på, under knapparna (fjärrkontrollen visar inget annat)
-        .overlay(alignment: .bottom) {
-            HStack {
-                Text(mp.shuffled ? L("Blandat") : L("Blanda")).foregroundStyle(mp.shuffled ? accent : .white.opacity(0.6))
-                Spacer()
-                Text(mp.repeatMode == .one ? L("Upprepa låten") : mp.repeatMode == .all ? L("Upprepa alla") : L("Upprepa")).foregroundStyle(mp.repeatMode == .off ? .white.opacity(0.6) : accent)
-            }
-            .font(.caption2.weight(.semibold))
-            .offset(y: 34)
-            .accessibilityHidden(true)
-        }
-        .padding(.bottom, 30)
-        #endif
     }
 
     private var bottomRow: some View {
@@ -1785,7 +1793,7 @@ struct LyricsView: View {
     }
 }
 
-// Knapparna i Nu spelas. Apple TV: en tydlig rund markering och lite större när knappen har fokus – med .plain syns
+// Knapparna i Nu spelas och minispelaren. Apple TV: en tydlig markering och lite större när knappen har fokus – med .plain syns
 // inte vilken av de små ikonerna (blanda, upprepa, låttext, kön) fjärrkontrollen står på. iPhone och iPad: som förut.
 private struct NowPlayingButtonsModifier: ViewModifier {
     func body(content: Content) -> some View {
@@ -1808,8 +1816,8 @@ struct TVRoundButtonStyle: ButtonStyle {
         var body: some View {
             configuration.label
                 .padding(10)
-                .background(Circle().fill(Color.white.opacity(focused ? 0.25 : 0)))
-                .scaleEffect(configuration.isPressed ? 0.94 : focused ? 1.18 : 1)
+                .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(focused ? 0.25 : 0)))
+                .scaleEffect(configuration.isPressed ? 0.95 : focused ? 1.1 : 1)
                 .animation(.easeOut(duration: 0.15), value: focused)
         }
     }

@@ -1,6 +1,12 @@
 # Ändringar
 
 ## Ej utgiven
+- **Apple TV frågar Vem tittar? varje gång appen öppnas**, om hushållet har flera profiler, så att barn inte av
+  misstag hamnar i en vuxen profil. En profil med PIN kräver alltid PIN, även om den var vald förra gången – ge därför
+  de vuxna profilerna en PIN under Profiler i webben.
+- **Minispelaren på Apple TV** har knappar i tv-storlek som går att välja med fjärrkontrollen (de låg ihoptryckta
+  ovanpå varandra), och listorna slutar ovanför den. Samma rättelse för ljudböcker och poddar. Nu spelas har inte
+  längre texterna under knapparna.
 
 ## 1.7.4 – 2026-12-29
 - **Apple TV somnar inte mitt i musiken.** Medan musik, en ljudbok eller en podd spelar och Nu spelas eller låttexten
