@@ -192,7 +192,7 @@ t('ABR: automatisk kvalitet vid omkodning ger flera varianter med samma segmentg
   const home = (await req(`/api/items/${film.id}/playback?version=${hi.id}&force=transcode`)).data;
   assert.equal((await req(home.url)).data.toString().match(/#EXT-X-STREAM-INF/g).length, 1, 'hemma: ett steg');
   const master = (await req(pb.url)).data.toString();
-  const inf = [...master.matchAll(/#EXT-X-STREAM-INF:BANDWIDTH=(\d+),RESOLUTION=(\d+)x(\d+)\n(\S+)/g)];
+  const inf = [...master.matchAll(/#EXT-X-STREAM-INF:BANDWIDTH=(\d+),RESOLUTION=(\d+)x(\d+)(?:,FRAME-RATE=[\d.]+)?\n(\S+)/g)];
   // Utan uppmätt bandbredd står steget som ryms i gissningen (6 Mbit/s) först – här 480p, taket (≈ 9 Mbit/s) sedan
   assert.deepEqual(inf.map(m => +m[3]), [480, 720, 360], master);
   assert.ok(+inf[1][1] > +inf[0][1] && +inf[0][1] > +inf[2][1]);
