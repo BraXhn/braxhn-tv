@@ -101,6 +101,8 @@ enum RequestsCore {
         var year: Int?
         var overview: String = ""
         var poster: String?
+        /// Bakgrundsbilden (TMDB, w780) för detaljarket – nyare servrar
+        var backdrop: String?
         /// Titeln i biblioteket (som profilen får se), annars nil
         var inLibrary: Int?
         /// Önskans status, om någon redan önskat den
@@ -111,9 +113,9 @@ enum RequestsCore {
         var streaming: [String] = []
 
         init(id: Int, kind: String = "movie", title: String = "", year: Int? = nil, overview: String = "", poster: String? = nil,
-             inLibrary: Int? = nil, request: String? = nil, requestId: Int? = nil, streaming: [String] = []) {
+             backdrop: String? = nil, inLibrary: Int? = nil, request: String? = nil, requestId: Int? = nil, streaming: [String] = []) {
             self.id = id; self.kind = kind; self.title = title; self.year = year; self.overview = overview; self.poster = poster
-            self.inLibrary = inLibrary; self.request = request; self.requestId = requestId; self.streaming = streaming
+            self.backdrop = backdrop; self.inLibrary = inLibrary; self.request = request; self.requestId = requestId; self.streaming = streaming
         }
 
         init(from decoder: Decoder) throws {
@@ -125,13 +127,14 @@ enum RequestsCore {
             year = reqInt(c, .year)
             overview = (try? c.decodeIfPresent(String.self, forKey: .overview)) ?? ""
             poster = reqText(c, .poster)
+            backdrop = reqText(c, .backdrop)
             inLibrary = reqInt(c, .inLibrary).flatMap { $0 > 0 ? $0 : nil }
             request = reqText(c, .request)
             requestId = reqInt(c, .requestId).flatMap { $0 > 0 ? $0 : nil }
             streaming = ((try? c.decodeIfPresent([String].self, forKey: .streaming)) ?? nil) ?? []
         }
 
-        private enum Keys: String, CodingKey { case id, kind, title, original, year, overview, poster, inLibrary, request, requestId, streaming }
+        private enum Keys: String, CodingKey { case id, kind, title, original, year, overview, poster, backdrop, inLibrary, request, requestId, streaming }
     }
 
     /// Träfflistan: en träff som inte går att läsa tas bort, inte hela listan
@@ -400,6 +403,22 @@ enum RequestsCore {
         return URL(string: sized)
     }
 
+    /// Detaljarkets bakgrundsbild (bara TMDB:s https); utan en bakgrund används affischen i större storlek
+    static func backdropURL(_ hit: Hit) -> URL? {
+        if let b = hit.backdrop, isTmdbImage(b), let u = URL(string: b) { return u }
+        return posterURL(hit.poster, large: true)
+    }
+
+    // MARK: Sökningen
+
+    /// Så länge väntar sökningen efter senaste tangenten (sekunder)
+    static let searchDelay: Double = 0.45
+
+    /// Söks det medan man skriver? Minst två tecken (utan mellanslag runt)
+    static func shouldSearch(_ q: String) -> Bool {
+        q.trimmingCharacters(in: .whitespacesAndNewlines).count >= 2
+    }
+
     // MARK: Mina önskemål
 
     /// Önskningarna vars nedladdning följs: skickade, och serier som finns men kan få fler avsnitt
@@ -461,6 +480,99 @@ enum RequestsCore {
 
     static func listTitle(_ o: Overview, tr: (String) -> String = { $0 }) -> String {
         o.all ? tr("Alla önskemål") : tr("Mina önskemål")
+    }
+
+    // MARK: Brickan på korten
+
+    /// Brickans färg: action = går att önska (accentfärgen), info = finns på en tjänst ni har
+    enum BadgeTone: Equatable { case action, ok, warn, err, info }
+
+    /// Den korta texten på ett affischkort: "Önska", "Önskad", "Laddas ner 45 %", "Finns – titta", "På Netflix"
+    struct Badge: Equatable {
+        let text: String
+        /// SF Symbol
+        let symbol: String
+        let tone: BadgeTone
+    }
+
+    static func badge(for hit: Hit, download: Download? = nil, tr: (String) -> String = { $0 }) -> Badge {
+        if hit.inLibrary != nil { return Badge(text: tr("Finns – titta"), symbol: "play.fill", tone: .ok) }
+        if let st = hit.request {
+            if let d = download {
+                switch d.state {
+                case "downloading":
+                    return Badge(text: String(format: tr("Laddas ner %d %%"), Int(max(0, min(100, d.percent ?? 0)).rounded())), symbol: "arrow.down.circle.fill", tone: .ok)
+                case "paused":
+                    return Badge(text: String(format: tr("Pausad %d %%"), Int(max(0, min(100, d.percent ?? 0)).rounded())), symbol: "pause.circle.fill", tone: .warn)
+                case "importing": return Badge(text: tr("Läggs in"), symbol: "tray.and.arrow.down.fill", tone: .ok)
+                case "available": return Badge(text: tr("Finns nu"), symbol: "checkmark.circle.fill", tone: .ok)
+                case "searching", "queued", "notFound": return Badge(text: tr("Letas efter"), symbol: "magnifyingglass", tone: .warn)
+                case "unreleased": return Badge(text: tr("Inte utgiven än"), symbol: "calendar", tone: .warn)
+                default: break
+                }
+            }
+            switch st {
+            case "pending": return Badge(text: tr("Önskad"), symbol: "clock.fill", tone: .warn)
+            case "approved": return Badge(text: tr("Godkänd"), symbol: "checkmark", tone: .ok)
+            case "sent": return Badge(text: tr("På väg"), symbol: "arrow.down.circle.fill", tone: .ok)
+            case "available": return Badge(text: tr("Finns nu"), symbol: "checkmark.circle.fill", tone: .ok)
+            case "declined": return Badge(text: tr("Nekad"), symbol: "xmark", tone: .err)
+            case "failed": return Badge(text: tr("Misslyckades"), symbol: "exclamationmark.triangle.fill", tone: .err)
+            default: return Badge(text: tr("Önskad"), symbol: "clock.fill", tone: .warn)
+            }
+        }
+        let services = hit.streaming.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if let first = services.first {
+            return Badge(text: String(format: tr("På %@"), services.count > 1 ? first + " +\(services.count - 1)" : first), symbol: "tv", tone: .info)
+        }
+        return Badge(text: tr("Önska"), symbol: "plus", tone: .action)
+    }
+
+    /// Kortets röst för VoiceOver: "Dune, 2021, Film, Önskad"
+    static func cardLabel(_ hit: Hit, badge: Badge, tr: (String) -> String = { $0 }) -> String {
+        var parts = [hit.title]
+        if let y = hit.year, y > 0 { parts.append(String(y)) }
+        parts.append(kindName(hit.kind, tr: tr))
+        parts.append(badge.text)
+        return parts.joined(separator: ", ")
+    }
+
+    // MARK: Grupperna i Mina önskemål
+
+    /// Pågår (godkända, skickade, misslyckade), Väntar (på godkännande), Klara och Nekade
+    enum Group: String, CaseIterable, Equatable { case active, pending, done, declined }
+
+    static func group(of status: String) -> Group {
+        switch status {
+        case "pending": return .pending
+        case "available": return .done
+        case "declined": return .declined
+        default: return .active
+        }
+    }
+
+    /// Grupperna som har något, i den ordning de visas. Administratören har det som väntar på svar först.
+    struct GroupList: Equatable, Identifiable {
+        let group: Group
+        let items: [Request]
+        var id: String { group.rawValue }
+    }
+
+    static func grouped(_ items: [Request], admin: Bool) -> [GroupList] {
+        let order: [Group] = admin ? [.pending, .active, .done, .declined] : [.active, .pending, .done, .declined]
+        return order.compactMap { g in
+            let list = items.filter { group(of: $0.status) == g }
+            return list.isEmpty ? nil : GroupList(group: g, items: list)
+        }
+    }
+
+    static func groupTitle(_ g: Group, tr: (String) -> String = { $0 }) -> String {
+        switch g {
+        case .active: return tr("Pågår")
+        case .pending: return tr("Väntar på svar")
+        case .done: return tr("Klara")
+        case .declined: return tr("Nekade")
+        }
     }
 
     // MARK: Notiser utan push

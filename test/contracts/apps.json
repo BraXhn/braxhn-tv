@@ -624,9 +624,9 @@
     "RequestsOverview.ios": { "källa": "apps/apple/Shared/RequestsCore.swift:67 (RequestsCore.Overview; canRequest döljer Önska i Sök, Mer och Inställningar, all = administratören hemma)",
       "optional": { "canRequest": "boolean", "radarr": "boolean", "sonarr": "boolean", "autoApprove": "boolean", "all": "boolean", "items": ["@RequestItem.ios"] } },
     "RequestHit.ios": { "källa": "apps/apple/Shared/RequestsCore.swift:96 (RequestsCore.Hit: tolerant, en träff som inte går att läsa tas bort; knappen RequestsCore.action)",
-      "optional": { "id": "integer", "kind": "string", "title": "string", "original": "string", "year": "integer", "overview": "string", "poster": "string",
+      "optional": { "id": "integer", "kind": "string", "title": "string", "original": "string", "year": "integer", "overview": "string", "poster": "string", "backdrop": "string",
         "inLibrary": "integer", "request": "string", "requestId": "integer", "streaming": ["string"] } },
-    "RequestProgress.ios": { "källa": "apps/apple/Shared/RequestsCore.swift:222 (RequestsCore.ProgressReply: items med önskans id som nyckel, varje post avkodas tolerant som RequestsCore.Download)",
+    "RequestProgress.ios": { "källa": "apps/apple/Shared/RequestsCore.swift:225 (RequestsCore.ProgressReply: items med önskans id som nyckel, varje post avkodas tolerant som RequestsCore.Download)",
       "optional": { "items": "any" } },
     "PhotoLib.ios": { "källa": "apps/apple/Shared/Photos.swift:11", "required": { "id": "integer", "name": "string" }, "optional": { "count": "integer" } },
     "PhotoItem.ios": { "källa": "apps/apple/Shared/Photos.swift:19 (t = tagen som UTC-sekunder, v/d/item = videoklipp som spelas i spelaren)",
@@ -1109,18 +1109,20 @@
       "ios": { "källa": "apps/apple/Shared/Photos.swift:259 (bredden ur PhotoCore.width, bildtoken i ?t=)", "svar": { "media": "^image/" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:75 (bredden ur PhotoCore.width, bildtoken i ?t=)", "svar": { "media": "^image/" } } },
     "GET /api/requests/search": {
-      "ios": { "källa": "apps/apple/Shared/Requests.swift:22 (RequestsView.search: film eller serie; 403 och 400 i ord, RequestsCore.errorText)", "query": [{ "kind": "movie", "q": "Matrix" }, { "kind": "show", "q": "Serien" }], "svar": ["@RequestHit.ios"] } },
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:27 (RequestsView.search: film eller serie; 403 och 400 i ord, RequestsCore.errorText)", "query": [{ "kind": "movie", "q": "Matrix" }, { "kind": "show", "q": "Serien" }], "svar": ["@RequestHit.ios"] } },
+    "GET /api/requests/popular": {
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:33 (förslagen innan man sökt, samma träffar som sökningen; ett fel ger inga förslag)", "query": [{ "kind": "movie" }, { "kind": "show" }], "svar": ["@RequestHit.ios"] } },
     "POST /api/requests": {
-      "ios": { "källa": "apps/apple/Shared/Requests.swift:27 (Önska vid en sökträff, kroppen RequestsCore.body)", "body": { "kind": "movie", "tmdbId": 603, "title": "The Matrix", "year": 1999, "poster": "https://image.tmdb.org/t/p/w154/m.jpg", "overview": "Neo" }, "svar": "@RequestItem.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:38 (Önska vid en sökträff, kroppen RequestsCore.body)", "body": { "kind": "movie", "tmdbId": 603, "title": "The Matrix", "year": 1999, "poster": "https://image.tmdb.org/t/p/w154/m.jpg", "overview": "Neo" }, "svar": "@RequestItem.ios" } },
     "GET /api/requests": {
-      "ios": { "källa": "apps/apple/Shared/Requests.swift:18 (RequestsView och canRequest för raderna i Sök, Mer och Inställningar)", "svar": "@RequestsOverview.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:23 (RequestsView och canRequest för raderna i Sök, Mer och Inställningar)", "svar": "@RequestsOverview.ios" } },
     "GET /api/requests/progress": {
-      "ios": { "källa": "apps/apple/Shared/Requests.swift:34 (nedladdningen i Mina önskemål var 20:e sekund och vid sökträffarna)", "svar": "@RequestProgress.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:45 (nedladdningen i Mina önskemål var 20:e sekund och vid sökträffarna)", "svar": "@RequestProgress.ios" } },
     "POST /api/requests/:rid/approve": {
-      "ios": { "källa": "apps/apple/Shared/Requests.swift:43 (administratören: Godkänn, Skicka, Försök igen; svaret läses inte – listan hämtas igen)", "svar": null } },
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:54 (administratören: Godkänn, Skicka, Försök igen; svaret läses inte – listan hämtas igen)", "svar": null } },
     "POST /api/requests/:rid/decline": {
-      "ios": { "källa": "apps/apple/Shared/Requests.swift:47 (administratören: Neka med anledning; svaret läses inte)", "body": { "note": "Finns redan på dvd" }, "svar": null } },
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:58 (administratören: Neka med anledning; svaret läses inte)", "body": { "note": "Finns redan på dvd" }, "svar": null } },
     "DELETE /api/requests/:rid": {
-      "ios": { "källa": "apps/apple/Shared/Requests.swift:39 (Ta bort en egen väntande önskan, administratören vilken som helst; svaret läses inte)", "svar": null } }
+      "ios": { "källa": "apps/apple/Shared/Requests.swift:50 (Ta bort en egen väntande önskan, administratören vilken som helst; svaret läses inte)", "svar": null } }
   }
 }

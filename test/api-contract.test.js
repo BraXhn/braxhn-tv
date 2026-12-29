@@ -190,7 +190,13 @@ before(async () => {
       r.writeHead(200, { 'Content-Type': 'application/json' });
       r.end(JSON.stringify({ results: q.url.startsWith('/tmdb/3/search/tv')
         ? [{ id: 990001, name: 'Serien', original_name: 'Serien', first_air_date: '2020-01-01', overview: 'Om serien', poster_path: '/s.jpg' }, { id: 990002, name: 'Serien igen', first_air_date: '' }]
-        : [{ id: 603, title: 'The Matrix', original_title: 'The Matrix', release_date: '1999-03-31', overview: 'Neo', poster_path: '/m.jpg' }] }));
+        : [{ id: 603, title: 'The Matrix', original_title: 'The Matrix', release_date: '1999-03-31', overview: 'Neo', poster_path: '/m.jpg', backdrop_path: '/mb.jpg' }] }));
+    } else if (q.url.startsWith('/tmdb/3/trending/')) {
+      // Förslagen på önskningssidan (GET /api/requests/popular): veckans populära, en utan bilder
+      r.writeHead(200, { 'Content-Type': 'application/json' });
+      r.end(JSON.stringify({ results: q.url.startsWith('/tmdb/3/trending/tv/')
+        ? [{ id: 990001, name: 'Serien', first_air_date: '2020-01-01', overview: 'Om serien', poster_path: '/s.jpg', backdrop_path: '/sb.jpg' }]
+        : [{ id: 603, title: 'The Matrix', release_date: '1999-03-31', overview: 'Neo', poster_path: '/m.jpg', backdrop_path: '/mb.jpg' }, { id: 604, title: 'Utan bilder' }] }));
     } else { r.writeHead(404); r.end(); }
   }).listen(0, '127.0.0.1');
   await new Promise(r => feed.once('listening', r));
@@ -588,6 +594,12 @@ const CASES = {
   // Önskningar (iOS/tvOS): sökningen behöver en TMDB-nyckel (TMDB är den lokala servern) och en önskan att visa som
   // önskad; godkänn, neka och ta bort får varsin ny önskan
   'GET /api/requests/search': async (app) => {
+    ok(await srv.req('/api/settings', { method: 'PUT', body: { tmdbKey: 'kontrakt' } }), 'TMDB-nyckel');
+    await newRequest(app, 603, 'The Matrix');
+    return [{}];
+  },
+  // Förslagen: samma TMDB-nyckel och önskan som sökningen (The Matrix är önskad)
+  'GET /api/requests/popular': async (app) => {
     ok(await srv.req('/api/settings', { method: 'PUT', body: { tmdbKey: 'kontrakt' } }), 'TMDB-nyckel');
     await newRequest(app, 603, 'The Matrix');
     return [{}];
