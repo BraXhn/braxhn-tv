@@ -46,7 +46,9 @@ struct ProfileGateView: View {
                             .disabled(busy)
                     }
                 }
+                #if os(tvOS)
                 .focusSection()
+                #endif
                 Text("Vuxna profiler bör ha en PIN – den ställs in under Profiler i webben.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else if let e = error {
