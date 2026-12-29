@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.8 – 2026-12-29
 - **Dolby-ljud på iPhone och iPad även i MKV-filer med H.264.** Förut blev Dolby Digital, Dolby Digital Plus och Atmos
   stereo när filmen inte kunde spelas direkt. Nu följer surroundljudet med orört, till exempel till en hemmabio via
   AirPlay eller till hörlurar med rumsligt ljud. Kräver appen i den här versionen.
