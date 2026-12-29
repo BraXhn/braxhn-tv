@@ -236,7 +236,7 @@ struct RequestsView: View {
     private func header(_ o: RequestsCore.Overview) -> some View {
         VStack(alignment: .leading, spacing: DS.Space.m) {
             VStack(alignment: .leading, spacing: DS.Space.xs) {
-                Text("Önska film eller serie")
+                Text("Önska film, serie, podd eller musik")
                     .font(DS.Font.title)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
@@ -257,16 +257,28 @@ struct RequestsView: View {
             Picker("Typ", selection: $kind) {
                 Text("Filmer").tag("movie")
                 Text("Serier").tag("show")
+                // Poddar och musik: förslagen från /api/requests/suggest (RequestSuggest.swift)
+                Text("Poddar").tag("podcast")
+                Text("Musik").tag("music")
             }
             .pickerStyle(.segmented)
-            .accessibilityLabel(Text("Film eller serie"))
+            .accessibilityLabel(Text("Vad vill du önska?"))
             searchField
         }
         .frame(maxWidth: 720, alignment: .leading)
         .dsPageMargin()
     }
 
-    private var prompt: String { kind == "show" ? L("Sök efter en serie") : L("Sök efter en film") }
+    private var prompt: String {
+        switch kind {
+        case "show": return L("Sök efter en serie")
+        case "podcast": return L("Sök efter en podd")
+        case "music": return L("Sök efter en artist, ett album eller en låt")
+        default: return L("Sök efter en film")
+        }
+    }
+    /// Poddar och musik söks med förslagen (RequestSuggestions), inte med TMDB-sökningen
+    private var mediaSection: RequestSuggestCore.Section? { kind == "podcast" ? .podcasts : kind == "music" ? .music : nil }
 
     @ViewBuilder private var searchField: some View {
         #if os(tvOS)
@@ -326,7 +338,16 @@ struct RequestsView: View {
     }
 
     @ViewBuilder private var results: some View {
-        if RequestsCore.shouldSearch(query) {
+        if let s = mediaSection {
+            if RequestsCore.shouldSearch(query) {
+                RequestSuggestions(query: query.trimmingCharacters(in: .whitespacesAndNewlines), only: s, showPrompt: false)
+            } else {
+                EmptyState(symbol: s == .podcasts ? "mic" : "music.note", title: L("Sök efter det som saknas"),
+                           message: s == .podcasts ? L("Skriv namnet på en podd. Den läggs till med alla avsnitt.")
+                                                   : L("Skriv namnet på en artist, ett album eller en låt. Söker du på en låt önskas albumet den finns på."))
+                    .tvFocusable()
+            }
+        } else if RequestsCore.shouldSearch(query) {
             if let e = searchError {
                 EmptyState(symbol: "exclamationmark.triangle", title: L("Sökningen gick inte"), message: e,
                            actionTitle: L("Försök igen")) { Task { await search(force: true) } }
@@ -500,7 +521,7 @@ struct RequestsView: View {
     }
 
     private func loadPopular() async {
-        guard overview?.canRequest == true, popular[kind] == nil else { return }
+        guard overview?.canRequest == true, mediaSection == nil, popular[kind] == nil else { return }
         let k = kind
         guard let list = try? await model.popularRequests(kind: k) else {
             if !Task.isCancelled { popular[k] = [] }
@@ -512,7 +533,7 @@ struct RequestsView: View {
     }
 
     private func searchWhileTyping() async {
-        guard RequestsCore.shouldSearch(query) else {
+        guard mediaSection == nil, RequestsCore.shouldSearch(query) else {
             searchGen += 1
             hits = nil; searchError = nil; searchedKey = ""; searching = false
             return
@@ -525,7 +546,7 @@ struct RequestsView: View {
     /// Söker (force: även om samma sökning redan gjorts, t.ex. Försök igen)
     private func search(force: Bool = false) async {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard RequestsCore.shouldSearch(q) else { return }
+        guard mediaSection == nil, RequestsCore.shouldSearch(q) else { return }
         let k = kind
         let key = "\(k)|\(q.lowercased())"
         if !force && key == searchedKey && hits != nil { searching = false; return }

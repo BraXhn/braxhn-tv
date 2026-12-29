@@ -72,7 +72,7 @@ test('vägarna dit: bara när profilen får önska, och notisen öppnar Önsknin
   // Sök: förslag att önska under träffarna (med vägen till Önskningar längst ner), och på Apple TV knappen Önska överst
   const search = browse.slice(browse.indexOf('struct SearchView'));
   assert.match(search, /if canRequest \{ RequestSuggestions\(query:/);
-  assert.match(search, /#if os\(tvOS\)\s*\/\/[^\n]*\n\s*if canRequest \{ RequestsShortcut\(\) \}\s*#endif/);
+  assert.match(search, /#if os\(tvOS\)\s*\/\/[^\n]*\n\s*if canRequest \{ RequestsShortcut\(query: query[^)]*\)\) \}\s*#endif/);
   assert.match(shared('RequestSuggest.swift'), /RequestsPrompt\(query: query\)/);
   assert.match(views, /guard isLoggedIn, user\?\.kid != true else \{ return false \}/);
   // Push från servern: { kind: 'request', id } öppnar Önskningar med raden markerad

@@ -853,3 +853,11 @@
 "Hela albumet önskas, inte bara en låt." = "The whole album is requested, not just one song.";
 "En administratör tittar på önskan." = "An administrator will look at the request.";
 "Det finns inte i biblioteket än. Längre ner finns förslag att önska." = "It is not in the library yet. Further down there are suggestions to request.";
+
+/* Önskningar: poddar och musik (Requests.swift, RequestSuggest.swift) */
+"Vad vill du önska?" = "What do you want to request?";
+"Sök efter en podd" = "Search for a podcast";
+"Sök efter en artist, ett album eller en låt" = "Search for an artist, album or song";
+"Prova en annan stavning eller ett annat namn." = "Try a different spelling or another name.";
+"Skriv namnet på en podd. Den läggs till med alla avsnitt." = "Type the name of a podcast. It's added with all episodes.";
+"Skriv namnet på en artist, ett album eller en låt. Söker du på en låt önskas albumet den finns på." = "Type the name of an artist, album or song. If you search for a song, the album it's on is requested.";
