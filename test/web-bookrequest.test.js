@@ -127,7 +127,7 @@ for (const [w, h, name] of [[1280, 800, 'dator'], [390, 844, 'telefon']]) {
       await p.goto(B + '/#/requests');
       await p.waitForSelector('#rqbook');
       await p.waitForFunction(() => /Ljudbok · Astrid Lindgren/.test(document.querySelector('main')?.textContent || ''));
-      const row = await p.locator('main tr', { hasText: 'Ljudbok' }).first().textContent();
+      const row = await p.locator('main .rq-card', { hasText: 'Ljudbok' }).first().textContent();
       assert.match(row, /Pippi Långstrump/);
       if (w === 1280) assert.match(row, /Laddas ner: 60 % · klar om 20 min/);
       await shot(p, `onskningar-${w}.png`);

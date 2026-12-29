@@ -7,6 +7,11 @@
   tydligt när de är markerade och det står under knapparna om låtarna blandas och upprepas. Blanda och upprepa går även
   att välja i Apple TV:s egen Nu spelas. Webbens musikspelare har fått en Blanda-knapp; tryck igen för att få tillbaka
   den vanliga ordningen.
+- **Önska-sidan i ny form, i appen och i webben.** Stor sökruta med Filmer/Serier som söker medan du skriver, veckans
+  populära titlar som förslag innan du sökt, och träffarna som affischer med en bricka som visar läget (Önska, Önskad,
+  Laddas ner 45 %, Finns – titta, På Netflix). Ett tryck på en affisch visar bakgrundsbild, beskrivning och en stor
+  Önska-knapp. Mina önskemål är kort med affisch, statusfärg och förlopp, i grupperna Pågår, Väntar på svar, Klara och
+  Nekade (administratören har det som väntar först). På iPhone känns det i handen när en önskan gått iväg.
 
 ## 1.7.3 – 2026-12-29
 - **Önska filmer och serier i iPhone-, iPad- och Apple TV-appen**, som i webben. Hittar Sök inte det du letar efter

@@ -36,7 +36,7 @@ test('samma statusar och nedladdningslägen som servern och webben', () => {
   const srv = read('server', 'routes', 'integrations.js');
   for (const f of ['canRequest', 'radarr', 'sonarr', 'autoApprove', 'all', 'items']) assert.match(srv, new RegExp(`\\b${f}:`), f);
   for (const f of ['inLibrary', 'request', 'requestId', 'streaming']) assert.match(srv, new RegExp(`${f}: `), f);
-  for (const f of ['case canRequest, radarr, sonarr, autoApprove, all, items', 'case id, kind, title, original, year, overview, poster, inLibrary, request, requestId, streaming',
+  for (const f of ['case canRequest, radarr, sonarr, autoApprove, all, items', 'case id, kind, title, original, year, overview, poster, backdrop, inLibrary, request, requestId, streaming',
     'case id, kind, tmdbId, title, year, poster, overview, status, note, user, userId, created, steps, pushed']) assert.ok(core.includes(f), f);
 });
 
@@ -44,6 +44,7 @@ test('kontraktet: varje anrop i Requests.swift med rätt rad', () => {
   const want = {
     'GET /api/requests': /get\("\/api\/requests"\)/,
     'GET /api/requests/search': /get\("\/api\/requests\/search"/,
+    'GET /api/requests/popular': /get\("\/api\/requests\/popular"/,
     'POST /api/requests': /post\("\/api\/requests", RequestsCore\.body/,
     'GET /api/requests/progress': /get\("\/api\/requests\/progress"/,
     'DELETE /api/requests/:rid': /delete\("\/api\/requests\/\\\(id\)"\)/,
@@ -78,6 +79,25 @@ test('vägarna dit: bara när profilen får önska, och notisen öppnar Önsknin
   assert.match(read('apps', 'apple', 'Tests', 'PushCoreTests.swift'), /\.request\(4\)/);
   // Betrodda profiler: "Godkänns direkt" när autoApprove är true
   assert.match(views, /RequestsCore\.autoText\(o, tr: L\)/);
+});
+
+test('sidan: sökning medan man skriver, affischkort med bricka, detaljark och grupperna i Mina önskemål', () => {
+  // Sökningen startar en stund efter sista tangenten (RequestsCore.searchDelay) och bara med minst två tecken
+  assert.match(views, /\.task\(id: "\\\(kind\)\|\\\(query\)"\) \{ await searchWhileTyping\(\) \}/);
+  assert.match(views, /RequestsCore\.searchDelay/);
+  assert.match(views, /RequestsCore\.shouldSearch\(query\)/);
+  // Förslagen innan man sökt, brickan på korten och detaljarket
+  assert.match(views, /model\.popularRequests\(kind: k\)/);
+  assert.match(views, /RequestsCore\.badge\(for: h, download:/);
+  assert.match(views, /\.sheet\(item: \$selected\)/);
+  assert.match(views, /RequestsCore\.grouped\(o\.items, admin: o\.all\)/);
+  // Notisen rullar till raden: ForEach har platsen som id (fungerar i LazyVStack)
+  assert.match(views, /ForEach\(g\.items, id: \\\.anchor\)/);
+  assert.match(views, /proxy\.scrollTo\(Self\.anchor\(focus\)/);
+  // Servern: förslagen har samma form som sökningen
+  const srv = read('server', 'routes', 'integrations.js');
+  assert.match(srv, /route\('GET', '\/api\/requests\/popular'[\s\S]*?requestHits\(c, kind, hit\.list\)/);
+  assert.match(srv, /route\('GET', '\/api\/requests\/search'[\s\S]*?requestHits\(c, kind, await tmdbSearch/);
 });
 
 test('notiser utan push: samma kontroll som ärendena, samma texter som serverns push', () => {

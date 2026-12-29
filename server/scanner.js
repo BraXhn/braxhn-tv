@@ -905,12 +905,22 @@ export async function tmdbCheck(key) {
 }
 
 /** Sök i TMDB för manuell matchning */
+// En träff från TMDB:s sökning eller topplista: affischen (w154) och bakgrundsbilden (w780, nytt) som TMDB-adresser
+const tmdbHit = (r) => ({ id: r.id, title: r.title || r.name, original: r.original_title || r.original_name,
+  year: parseInt(r.release_date || r.first_air_date) || null, overview: (r.overview || '').slice(0, 300),
+  poster: r.poster_path ? `https://image.tmdb.org/t/p/w154${r.poster_path}` : null,
+  backdrop: r.backdrop_path ? `https://image.tmdb.org/t/p/w780${r.backdrop_path}` : null });
+
 export async function tmdbSearch(kind, query, year) {
   const tv = kind === 'show';
   const s = await tmdb(tv ? '/search/tv' : '/search/movie', { query, ...(year ? (tv ? { first_air_date_year: year } : { year }) : {}) });
-  return (s.results || []).slice(0, 12).map(r => ({ id: r.id, title: r.title || r.name, original: r.original_title || r.original_name,
-    year: parseInt(r.release_date || r.first_air_date) || null, overview: (r.overview || '').slice(0, 300),
-    poster: r.poster_path ? `https://image.tmdb.org/t/p/w154${r.poster_path}` : null }));
+  return (s.results || []).slice(0, 12).map(tmdbHit);
+}
+
+/** Veckans populära filmer eller serier hos TMDB (förslagen på önskningssidan), samma form som tmdbSearch */
+export async function tmdbTrending(kind) {
+  const s = await tmdb(kind === 'show' ? '/trending/tv/week' : '/trending/movie/week');
+  return (s.results || []).filter(r => r.id > 0 && (r.title || r.name)).slice(0, 18).map(tmdbHit);
 }
 
 /** Titeln som filen eller mappen ger (utan TMDB): film = filnamnet, serie = mappens namn, avsnitt = titeln i filnamnet

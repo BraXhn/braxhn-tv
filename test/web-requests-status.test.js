@@ -152,7 +152,7 @@ for (const [w, h] of [[1280, 800], [390, 844]]) {
     assert.match(show, /3 av 10 avsnitt klara, 2 laddas ner/);
     assert.match(show, /Säsong 2: 0 av 7 \(2 laddas ner\)/);
     assert.match(show, /Titta på det som finns/);
-    assert.equal(await page.textContent('.panel h2'), 'Mina önskemål');
+    assert.equal(await page.textContent('.rq-mine h2'), 'Mina önskemål');
     assert.equal(await page.locator('[data-dl]').count(), 2, 'bara Bos önskningar');
     // Ingen vågrät skrollning på telefonen
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'sidan skrollar i sidled');
@@ -173,7 +173,7 @@ t('administratören ser alla önskningar med status', async () => {
   await page.goto(B + '/#/requests');
   await page.waitForSelector(`[data-dl="${S.cia}"] .dlstat`, { timeout: 15000 });
   assert.equal(await page.locator('[data-dl]').count(), 3);
-  assert.equal(await page.textContent('.panel h2'), 'Alla önskemål');
+  assert.equal(await page.textContent('.rq-mine h2'), 'Alla önskemål');
   assert.match(await page.textContent(`[data-dl="${S.cia}"]`), /Hittades inte än – Radarr letar vidare/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'onskningar-admin-1280x800.png'), fullPage: true });
   assert.deepEqual(errors, []);

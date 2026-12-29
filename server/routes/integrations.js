@@ -3,7 +3,7 @@ import { get, setSetting, getSetting, all, run } from '../db.js';
 import { trustedRequests } from '../perms.js';
 import { fail, send, readJson, clientIp } from '../util.js';
 import { audit, auditHooks } from '../auth.js';
-import { hasTmdb, scan, tmdbSearch, tvdbOf } from '../scanner.js';
+import { hasTmdb, scan, tmdbSearch, tmdbTrending, tvdbOf } from '../scanner.js';
 import * as notifier from '../notify.js';
 import { msg, reqLang } from '../i18n.js';
 import * as webhooks from '../webhooks.js';
@@ -60,21 +60,37 @@ route('POST', '/api/webhook/arr', pub, async (c) => {
 const canRequest = arr.canRequest;
 const reqShape = (r) => ({ id: r.id, kind: r.kind, tmdbId: r.tmdb_id, title: r.title, year: r.year, poster: r.poster, overview: r.overview, status: r.status, note: r.note,
   user: r.user_name, userId: r.user_id, created: r.created, ...arr.stepsOf(r) });
+// Träffarna från TMDB med det servern vet: finns i biblioteket, redan önskad, finns på en tjänst ni har
+async function requestHits(c, kind, res) {
+  const mine = streaming.myProviders().length > 0;
+  return Promise.all(res.map(async r => {
+    const lib = { id: visibleId(c.user.id, get('SELECT id FROM items WHERE tmdb_id=? AND kind=? AND version_of IS NULL', r.id, kind)?.id) };
+    const rq = get('SELECT id, status, user_id FROM requests WHERE tmdb_id=? AND kind=?', r.id, kind);
+    // Finns den redan på en tjänst ni har? Då behöver den inte laddas ner.
+    const streams = mine && !lib.id ? (await streaming.providersFor(kind, r.id, r.title).catch(() => null))?.onMine || [] : [];
+    // requestId (nytt): bara för den egna önskan (administratören: alla) – nedladdningsstatusen hämtas med /api/requests/progress
+    return { ...r, kind, inLibrary: lib?.id || null, request: rq?.status || null, requestId: rq && seesRequest(c.user, rq) ? rq.id : null, streaming: streams };
+  }));
+}
 route('GET', '/api/requests/search', user, async (c) => {
   if (!canRequest(c.user)) return fail(c.res, 403, 'Önskemål är inte tillgängliga');
   if (!hasTmdb()) return fail(c.res, 400, 'Kräver en TMDB-nyckel (Administration → Inställningar)');
   const kind = c.q.get('kind') === 'show' ? 'show' : 'movie';
+  try { send(c.res, 200, await requestHits(c, kind, await tmdbSearch(kind, String(c.q.get('q') || '').slice(0, 100), null))); }
+  catch (e) { fail(c.res, 502, 'TMDB: ' + e.message); }
+});
+// Förslag när man inte sökt än: veckans populära hos TMDB (samma form som sökningen). Listan sparas 6 timmar per
+// typ och språk, så att sidan inte frågar TMDB varje gång den öppnas.
+const popular = new Map();
+route('GET', '/api/requests/popular', user, async (c) => {
+  if (!canRequest(c.user)) return fail(c.res, 403, 'Önskemål är inte tillgängliga');
+  if (!hasTmdb()) return fail(c.res, 400, 'Kräver en TMDB-nyckel (Administration → Inställningar)');
+  const kind = c.q.get('kind') === 'show' ? 'show' : 'movie';
+  const key = kind + ':' + getSetting('language', 'sv-SE');
   try {
-    const res = await tmdbSearch(kind, String(c.q.get('q') || '').slice(0, 100), null);
-    const mine = streaming.myProviders().length > 0;
-    send(c.res, 200, await Promise.all(res.map(async r => {
-      const lib = { id: visibleId(c.user.id, get('SELECT id FROM items WHERE tmdb_id=? AND kind=? AND version_of IS NULL', r.id, kind)?.id) };
-      const rq = get('SELECT id, status, user_id FROM requests WHERE tmdb_id=? AND kind=?', r.id, kind);
-      // Finns den redan på en tjänst ni har? Då behöver den inte laddas ner.
-      const streams = mine && !lib.id ? (await streaming.providersFor(kind, r.id, r.title).catch(() => null))?.onMine || [] : [];
-      // requestId (nytt): bara för den egna önskan (administratören: alla) – nedladdningsstatusen hämtas med /api/requests/progress
-      return { ...r, kind, inLibrary: lib?.id || null, request: rq?.status || null, requestId: rq && seesRequest(c.user, rq) ? rq.id : null, streaming: streams };
-    })));
+    let hit = popular.get(key);
+    if (!hit || Date.now() - hit.at > 6 * 3600e3) { hit = { at: Date.now(), list: await tmdbTrending(kind) }; popular.set(key, hit); }
+    send(c.res, 200, await requestHits(c, kind, hit.list));
   } catch (e) { fail(c.res, 502, 'TMDB: ' + e.message); }
 });
 async function sendRequest(row) {

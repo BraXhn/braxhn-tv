@@ -179,7 +179,54 @@ final class RequestsCoreTests: XCTestCase {
         XCTAssertNil(RequestsCore.posterURL(nil))
     }
 
+    func testBakgrundsbildenOchSokningen() throws {
+        let hits = try RequestsCore.decodeHits(Data(#"[{"id":1,"title":"A","backdrop":"https://image.tmdb.org/t/p/w780/b.jpg","poster":"https://image.tmdb.org/t/p/w154/p.jpg"},{"id":2,"title":"B","backdrop":7,"poster":"https://image.tmdb.org/t/p/w154/p.jpg"},{"id":3,"title":"C","backdrop":"http://annan.se/b.jpg"}]"#.utf8))
+        XCTAssertEqual(hits[0].backdrop, "https://image.tmdb.org/t/p/w780/b.jpg")
+        XCTAssertNil(hits[1].backdrop, "fel typ")
+        XCTAssertEqual(RequestsCore.backdropURL(hits[0])?.absoluteString, "https://image.tmdb.org/t/p/w780/b.jpg")
+        XCTAssertEqual(RequestsCore.backdropURL(hits[1])?.absoluteString, "https://image.tmdb.org/t/p/w342/p.jpg", "utan bakgrund: affischen")
+        XCTAssertNil(RequestsCore.backdropURL(hits[2]), "bara TMDB:s bilder")
+        XCTAssertFalse(RequestsCore.shouldSearch(" a "))
+        XCTAssertTrue(RequestsCore.shouldSearch("du"))
+        XCTAssertFalse(RequestsCore.shouldSearch("   "))
+    }
+
+    func testBrickanPaKortet() {
+        typealias H = RequestsCore.Hit
+        typealias D = RequestsCore.Download
+        typealias B = RequestsCore.Badge
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A")), B(text: "Önska", symbol: "plus", tone: .action))
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", inLibrary: 4, request: "available")).text, "Finns – titta", "biblioteket går före")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", streaming: ["Netflix"])), B(text: "På Netflix", symbol: "tv", tone: .info))
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", streaming: ["Netflix", "Max", " "])).text, "På Netflix +1")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "pending")), B(text: "Önskad", symbol: "clock.fill", tone: .warn))
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "sent", requestId: 3), download: D(state: "downloading", percent: 44.6)).text, "Laddas ner 45 %")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "sent"), download: D(state: "downloading", percent: 130)).text, "Laddas ner 100 %")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "sent"), download: D(state: "paused", percent: 20)).tone, .warn)
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "sent"), download: D(state: "notFound")).text, "Letas efter")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "sent"), download: D(state: "offline")).text, "På väg", "okänt läge: statusen")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "declined")).tone, .err)
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "nytt")).text, "Önskad", "en ny status från en nyare server")
+        let b = RequestsCore.badge(for: H(id: 1, kind: "show", title: "Bron", year: 2011))
+        XCTAssertEqual(RequestsCore.cardLabel(H(id: 1, kind: "show", title: "Bron", year: 2011), badge: b), "Bron, 2011, Serie, Önska")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A"), tr: { "[\($0)]" }).text, "[Önska]", "texten går genom tr")
+    }
+
     // MARK: Mina önskemål
+
+    func testGrupperna() {
+        typealias R = RequestsCore.Request
+        let items = [R(id: 1, status: "available"), R(id: 2, status: "pending"), R(id: 3, status: "sent"), R(id: 4, status: "declined"),
+                     R(id: 5, status: "failed"), R(id: 6, status: "approved"), R(id: 7, status: "nytt"), R(id: 8, status: "pending")]
+        let mine = RequestsCore.grouped(items, admin: false)
+        XCTAssertEqual(mine.map(\.group), [.active, .pending, .done, .declined])
+        XCTAssertEqual(mine[0].items.map(\.id), [3, 5, 6, 7], "skickade, misslyckade, godkända och okända pågår, i samma ordning")
+        XCTAssertEqual(mine[1].items.map(\.id), [2, 8])
+        XCTAssertEqual(RequestsCore.grouped(items, admin: true).map(\.group), [.pending, .active, .done, .declined], "administratören: det som väntar först")
+        XCTAssertEqual(RequestsCore.grouped([R(id: 1, status: "available")], admin: false).map(\.group), [.done], "tomma grupper visas inte")
+        XCTAssertTrue(RequestsCore.grouped([], admin: true).isEmpty)
+        XCTAssertEqual(RequestsCore.Group.allCases.map { RequestsCore.groupTitle($0) }, ["Pågår", "Väntar på svar", "Klara", "Nekade"])
+    }
 
     func testVadSomFoljsOchHurLange() {
         typealias R = RequestsCore.Request

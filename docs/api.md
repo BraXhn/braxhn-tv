@@ -1337,6 +1337,12 @@ deras egna önskningar (förut alla). `GET /api/requests/search` har `requestId`
 tillgänglig – webben visar då statusen på seriens sida. Den som önskade får en personlig notis (ntfy/webhook under
 Mitt konto) när titeln finns i biblioteket.
 
+Tillägg: `GET /api/requests/popular?kind=movie|show` → veckans populära filmer eller serier hos TMDB, i samma form som
+`GET /api/requests/search` (högst 18). Visas som förslag på önskningssidan innan man sökt. Listan från TMDB sparas
+6 timmar per typ och språk; statusen (`inLibrary`, `request`, `requestId`, `streaming`) räknas för den som frågar.
+Samma fel som sökningen: 403 när profilen inte får önska, 400 utan TMDB-nyckel, 502 när TMDB inte svarar. Träffarna i
+båda har `backdrop` (TMDB:s bakgrundsbild i w780, eller null).
+
 ## Kontraktstestet
 
 `test/contracts/apps.json` beskriver för varje endpoint vad varje app skickar och vilka fält den avkodar, med
