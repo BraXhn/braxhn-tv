@@ -1785,6 +1785,35 @@ article.mcard{background:var(--bg2);border:1px solid var(--line);border-radius:v
 .mcform{display:flex;gap:var(--sp-2);align-items:flex-end;margin-top:var(--sp-3)}
 .mcform textarea{flex:1}
 .mpending{padding:var(--sp-5);background:var(--bg2);border-radius:var(--r);text-align:center}
+/* Omdömen på titelsidan (js/ui/reviews.js): snittet, det egna omdömet och trådar med svar som en chatt */
+.reviews{max-width:760px}
+.rvsum{display:flex;align-items:baseline;gap:var(--sp-2);margin:0 0 var(--sp-3)}
+.rvavg{font-size:1.375rem;font-weight:700;color:var(--warn)}
+.rvlist{display:flex;flex-direction:column;gap:var(--sp-3);margin-top:var(--sp-3)}
+.rv{background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--sp-3) var(--sp-4)}
+.rv.mine{border-color:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.rvhead{display:flex;align-items:center;gap:var(--sp-2)}
+.rvwho{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.rvmeta{display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.rvacts{display:flex;align-items:center;gap:var(--sp-1);margin-left:auto}
+.rvav{flex:none;display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;background:var(--bg3);color:var(--text);font-weight:700;font-size:.875rem}
+.rv.mine>.rvhead .rvav{background:var(--accent);color:#1a0d08}
+.rvtext{margin:var(--sp-2) 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem}
+.rvthread{margin-top:var(--sp-3);padding-top:var(--sp-2);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:var(--sp-2)}
+.rvreplies{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+.rvreply{display:flex;gap:var(--sp-2);align-items:flex-start}
+.rvreply .rvav{width:26px;height:26px;font-size:.75rem}
+.rvbubble{background:var(--bg3);border-radius:4px var(--r-lg) var(--r-lg) var(--r-lg);padding:6px 10px;min-width:0;max-width:100%}
+.rvreply.mine .rvbubble{background:color-mix(in srgb,var(--accent) 18%,var(--bg3))}
+.rvbubble .rvhead{gap:var(--sp-2)}
+.rvbubble .rvhead button{margin-left:auto;padding:0 6px!important;min-height:24px}
+.rvbubble p{margin:2px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.rvform{display:flex;gap:var(--sp-2);align-items:flex-end}
+.rvform textarea{flex:1;min-height:36px;resize:vertical}
+.rvedit{display:flex;flex-direction:column;gap:var(--sp-2);background:var(--bg2);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--sp-3) var(--sp-4)}
+.rvedit .row{align-items:center;flex-wrap:wrap;gap:var(--sp-2)}
+.rvstars{display:flex;align-items:center;gap:10px}
+@media (max-width:600px){.rv,.rvedit{padding:var(--sp-3)}.rvedit .row .muted{flex-basis:100%}}
 .mrange{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-3)}
 .mbtns{flex-wrap:wrap;gap:6px}
 /* Smal skärm: även Titta tillsammans blir bara sin ikon, så att spelarens översta rad ryms på en rad (texten finns

@@ -13,6 +13,10 @@
   avböjs), när den har hittats och nedladdningen börjat, och när den finns att titta på. Når pushen inte fram (till exempel när
   push inte är inställt) visar appen samma notis själv när den tittar efter nyheter i bakgrunden.
 - **Inbjudan öppnas i iPhone- och iPad-appen.** På inbjudningssidan finns knappen *Öppna i BraXhn TV-appen*: appen fyller i serverns adress själv och visar *Skapa ditt konto* (namn och lösenord två gånger). Är appen redan inloggad frågar den först. Dialogen där administratören skapar inbjudan berättar det.
+- **Omdömen som familjen ser och svarar på.** På film- och seriesidan (webben, iPhone, iPad och Apple TV) kan du
+  skriva ett omdöme med 1–5 stjärnor (halva går bra) och en kort text. Alla som får se titeln ser snittet och omdömena
+  och kan svara i en tråd som en chatt; den som skrev och de som svarat får en notis. Barnprofiler läser men skriver
+  inte. De egna betygen är fortfarande privata.
 
 ## 1.7.2 – 2026-12-28
 - **Undertexter synkas automatiskt i iPhone-, iPad- och Apple TV-appen**, som i webben. När du slår på en nedladdad

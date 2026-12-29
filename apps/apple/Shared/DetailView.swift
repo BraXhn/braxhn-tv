@@ -479,6 +479,8 @@ struct ItemDetailView: View {
                 }
             }
         }
+        // Omdömen om filmen eller serien (inte avsnitt): snittet, allas omdömen och trådarna (Reviews.swift)
+        if !it.isEpisode { ReviewsSection(itemId: it.id) }
         if let s = it.similar, !s.isEmpty {
             Shelf(title: L("Liknande"), items: s)
         }

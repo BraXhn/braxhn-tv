@@ -54,6 +54,10 @@ Lokala trailers (`Film (2020)-trailer.mkv` eller mappen `trailers/`) spelas frå
 
 Stjärnor 1–5 med halva steg per profil för filmer, serier, avsnitt, album och låtar – på titelsidan (även tangenterna 1–5), i kortmenyn ⋮, på albumsidan och i låtarnas ⋮. Sortera och filtrera biblioteket på *Mitt betyg* (även i smarta samlingar), *Mitt betyg* och *Mitt albumbetyg* i smarta spellistor, skickas till Trakt och syns i musikappar (Subsonic `setRating`). Barnprofiler betygsätter sina egna.
 
+### Omdömen – stjärnor och tankar som hela familjen ser
+
+Skriv ett omdöme om en film eller serie på titelsidan, i webben och i iPhone-, iPad- och Apple TV-appen: 1–5 stjärnor i halva steg och en valfri text. Alla på servern som får se titeln (åldersgräns och bibliotek) läser omdömena, ser snittet och kan svara i en tråd under varje omdöme, som en chatt. Man har ett omdöme per titel och kan ändra eller ta bort det; egna svar går att ta bort och administratören kan ta bort allt. Filmversioner hör till filmen och serier får omdömen för hela serien. Barnprofiler läser men skriver inte, och familjefiltret maskerar svordomar i texten. Den som skrev omdömet och de som svarat i tråden får en notis när någon svarar (personlig notis och push till appen). Omdömena är skilda från de egna betygen ovan; det första omdömet sätter det egna betyget om du inte redan har ett.
+
 ### Temamusik
 
 `theme.mp3` eller `theme.m4a` i seriens eller filmens mapp spelas svagt och tonas in när titelsidan öppnas (som Plex/Jellyfin) – aldrig om något annat spelar och bara efter att du rört sidan. Val per profil under Mitt konto (standard: på för serier, av för filmer).

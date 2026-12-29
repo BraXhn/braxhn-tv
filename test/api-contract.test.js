@@ -348,6 +348,14 @@ async function needInfoTicket(app) {
   ok(await call(app, 'POST', `/api/v1/support/${id}`, { auth: false, headers: { 'x-api-key': key }, body: { status: 'needinfo', reply: 'Vilken film gäller det?' } }), 'fråga');
   return id;
 }
+/** Ett eget omdöme om filmen (samma anrop igen ändrar det) – id:t */
+const reviewCase = async (app) => ok(await call(app, 'PUT', `/api/items/${S.film}/reviews`, { body: { stars: 4, text: 'Kontrakt' } }), 'omdöme').reviews.find(r => r.mine).id;
+/** Ett svar i tråden under det egna omdömet – { rid, cid } */
+async function replyCase(app) {
+  const rid = await reviewCase(app);
+  const d = ok(await call(app, 'POST', `/api/reviews/${rid}/replies`, { body: { text: 'Kontrakt: svar' } }), 'svar');
+  return { rid, cid: d.reviews.find(r => r.id === rid).replies.at(-1).id };
+}
 async function streamCases(app, want) {
   const out = [];
   for (const q of [C.endpoints['GET /api/items/:id/playback'][app].query].flat().filter(q => q.info !== '1')) {
@@ -569,6 +577,12 @@ const CASES = {
   // Push-notiser (iOS): registrera enheten och glöm den igen
   'POST /api/push/register': () => [{}],
   'DELETE /api/push/register': () => [{}],
+  // Omdömen (iOS): ett eget omdöme om filmen med ett svar i tråden, så att listan har både omdöme och svar
+  'GET /api/items/:id/reviews': async (app) => { await replyCase(app); return [{ p: { id: S.film } }, { p: { id: S.show } }]; },
+  'PUT /api/items/:id/reviews': () => [{ p: { id: S.film } }],
+  'DELETE /api/reviews/:rid': async (app) => [{ p: { rid: await reviewCase(app) } }],
+  'POST /api/reviews/:rid/replies': async (app) => [{ p: { rid: await reviewCase(app) } }],
+  'DELETE /api/reviews/:rid/replies/:cid': async (app) => [{ p: await replyCase(app) }],
   // Expo: Ta bort en nedladdning medan servern förbereder filen (stoppar omkodningen; en kvalitet som inget annat använder)
   'DELETE /api/items/:id/offline': () => [{ p: { id: S.remux } }],
   // Önskningar (iOS/tvOS): sökningen behöver en TMDB-nyckel (TMDB är den lokala servern) och en önskan att visa som

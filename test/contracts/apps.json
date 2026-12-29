@@ -468,6 +468,17 @@
     "SubSyncStatus.ios": { "källa": "apps/apple/Shared/SubSyncCore.swift:98 (allt avkodas tolerant: fel typ ger standardvärdet; auto = servern har ett resultat, SubSyncCore.next)",
       "optional": { "syncable": "boolean", "offset": "number", "ratio": "number",
         "auto": { "optional": { "offset": "number", "ratio": "number" } }, "job": "@SubSyncJob.ios" } },
+    "Reviews.ios": { "källa": "apps/apple/Shared/ReviewsCore.swift:38 (ReviewList: hela listan för titeln, i Reviews.swift efter varje anrop)",
+      "required": { "count": "integer", "canWrite": "boolean", "reviews": ["@Review.ios"] },
+      "optional": { "itemId": "integer", "average": "number", "maxText": "integer", "maxReply": "integer" } },
+    "Review.ios": { "källa": "apps/apple/Shared/ReviewsCore.swift:25",
+      "required": { "id": "integer", "stars": "number", "created": "integer", "by": "@ReviewAuthor.ios" },
+      "optional": { "text": "string", "updated": "integer", "mine": "boolean", "canDelete": "boolean", "replies": ["@ReviewReply.ios"] } },
+    "ReviewReply.ios": { "källa": "apps/apple/Shared/ReviewsCore.swift:15",
+      "required": { "id": "integer", "text": "string", "created": "integer", "by": "@ReviewAuthor.ios" },
+      "optional": { "mine": "boolean", "canDelete": "boolean" } },
+    "ReviewAuthor.ios": { "källa": "apps/apple/Shared/ReviewsCore.swift:9",
+      "required": { "id": "integer", "name": "string" } },
     "SubSyncStatus.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:76",
       "optional": { "syncable": "boolean", "job": "@SubSyncJob.android" } },
     "SubLine.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:78",
@@ -1072,6 +1083,16 @@
       "ios": { "källa": "apps/apple/Shared/Push.swift:93 (PushRegistration.unregister: notiser avstängda i Inställningar; utloggningen tar bort enheten på servern av sig själv)", "body": { "token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" }, "svar": null } },
     "DELETE /api/items/:id/offline": {
       "expo": { "källa": "apps/expo/src/offline.ts:264 (Ta bort medan servern förbereder filen: omkodningen stoppas)", "query": { "q": "360" }, "svar": null } },
+    "GET /api/items/:id/reviews": {
+      "ios": { "källa": "apps/apple/Shared/Reviews.swift:188 (ReviewsSection på film- och seriesidan)", "svar": "@Reviews.ios" } },
+    "PUT /api/items/:id/reviews": {
+      "ios": { "källa": "apps/apple/Shared/Reviews.swift:297 (ReviewEditor: skriv eller ändra sitt omdöme)", "body": { "stars": 4.5, "text": "Kontrakt: bra film" }, "svar": "@Reviews.ios" } },
+    "DELETE /api/reviews/:rid": {
+      "ios": { "källa": "apps/apple/Shared/Reviews.swift:219 (administratören tar bort ett omdöme; det egna i ReviewEditor, :306)", "svar": "@Reviews.ios" } },
+    "POST /api/reviews/:rid/replies": {
+      "ios": { "källa": "apps/apple/Shared/Reviews.swift:203 (svar i tråden)", "body": { "text": "Kontrakt: håller med" }, "svar": "@Reviews.ios" } },
+    "DELETE /api/reviews/:rid/replies/:cid": {
+      "ios": { "källa": "apps/apple/Shared/Reviews.swift:212 (ta bort ett eget svar)", "svar": "@Reviews.ios" } },
     "GET /api/photos/libraries": {
       "ios": { "källa": "apps/apple/Shared/Photos.swift:129 (startsidans knappar, PhotosEntry – appar ser inte fotobiblioteken i /api/libraries)", "svar": ["@PhotoLib.ios"] },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Photos.kt:78 (startsidans knappar, MainActivity.kt HomeScreen)", "svar": ["@PhotoLib.android"] } },
