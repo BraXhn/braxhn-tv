@@ -807,3 +807,11 @@
 "Inga stjärnor valda" = "No stars chosen";
 "Vem tittar?" = "Who's watching?";
 "Vuxna profiler bör ha en PIN – den ställs in under Profiler i webben." = "Adult profiles should have a PIN – set it under Profiles on the web.";
+
+/* Biblioteket: samlingar, Sök i biblioteket och bokstavsregistret (Browse.swift) */
+"Visa samlingar" = "Show collections";
+"%d filmer" = "%d movies";
+"1 film" = "1 movie";
+"Sök i %@" = "Search %@";
+"Skriv en del av titeln." = "Type part of the title.";
+"Hoppa till bokstav" = "Jump to letter";

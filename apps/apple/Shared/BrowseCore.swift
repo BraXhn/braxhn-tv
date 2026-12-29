@@ -58,7 +58,8 @@ enum BrowseCore {
     }
 
     /// Frågan till /api/libraries/:id/items för valen och sidan (limit/offset). Okända värden ignorerar servern.
-    static func libraryQuery(_ f: LibraryFilter, limit: Int, offset: Int) -> [URLQueryItem] {
+    /// collections = filmer i samma samling som ett kort (collections=1, limit/offset räknar då kort)
+    static func libraryQuery(_ f: LibraryFilter, limit: Int, offset: Int, collections: Bool = false) -> [URLQueryItem] {
         var q = [URLQueryItem(name: "sort", value: f.sort), URLQueryItem(name: "order", value: f.order)]
         if let g = f.genre { q.append(URLQueryItem(name: "genre", value: g)) }
         if let d = f.decade {
@@ -67,9 +68,24 @@ enum BrowseCore {
         }
         if f.inProgress { q.append(URLQueryItem(name: "filter", value: "inprogress")) }
         else if f.unwatched { q.append(URLQueryItem(name: "filter", value: "unwatched")) }
+        if collections { q.append(URLQueryItem(name: "collections", value: "1")) }
         q.append(URLQueryItem(name: "limit", value: String(limit)))
         q.append(URLQueryItem(name: "offset", value: String(offset)))
         return q
+    }
+
+    // MARK: Samlingar
+
+    /// Inställningen per bibliotek (som webbens cols.<id>): filmer i samma samling som ett kort. Saknas = på.
+    static func collectionsKey(_ library: Int) -> String { "library.collections.\(library)" }
+
+    /// Samlingar finns bara i filmbibliotek (servern ignorerar collections=1 för andra)
+    static func groupsCollections(libraryType: String, setting: Bool) -> Bool { libraryType == "movie" && setting }
+
+    /// Åren på samlingskortet: "2010–2024", ett år, eller tomt när åren saknas
+    static func yearSpan(_ years: [Int]?) -> String {
+        guard let y = years, let lo = y.min(), let hi = y.max() else { return "" }
+        return lo == hi ? String(lo) : "\(lo)–\(hi)"
     }
 
     /// Decennierna mellan två år, nyast först (1987–2024 → 2020, 2010, 2000, 1990, 1980)
@@ -83,11 +99,11 @@ enum BrowseCore {
     /// Bokstäverna i registret (svenska: Å, Ä och Ö sist, "#" för siffror och tecken)
     static let letters: [String] = ["#"] + "ABCDEFGHIJKLMNOPQRSTUVWXYZÅÄÖ".map { String($0) }
 
-    /// Bokstaven som en titel sorteras under: inledande "The ", "A ", "An " och "En ", "Ett " räknas inte
-    /// (som serverns sort_title), accenter tas bort utom på å, ä och ö
+    /// Bokstaven som en titel sorteras under: inledande "The ", "A ", "An " och "En ", "Ett ", "Den ", "Det " räknas
+    /// inte (som serverns sort_title, server/itemmeta.js), accenter tas bort utom på å, ä och ö
     static func letter(_ title: String) -> String {
         var t = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        for p in ["The ", "A ", "An ", "En ", "Ett "] where t.count > p.count && t.lowercased().hasPrefix(p.lowercased()) {
+        for p in ["The ", "A ", "An ", "En ", "Ett ", "Den ", "Det "] where t.count > p.count && t.lowercased().hasPrefix(p.lowercased()) {
             t = String(t.dropFirst(p.count))
             break
         }
@@ -108,6 +124,17 @@ enum BrowseCore {
             if out[l] == nil { out[l] = i }
         }
         return out
+    }
+
+    /// Registret visas när listan är sorterad på titel A–Ö och är så lång att det lönar sig
+    static func showsLetters(sort: String, order: String, count: Int) -> Bool {
+        sort == "title" && order == "asc" && count > 30
+    }
+
+    /// Bokstäverna som går att välja. complete = hela listan är hämtad: då bara de som har titlar (de andra visas
+    /// nedtonade); annars alla, eftersom resten av listan hämtas när man väljer en bokstav.
+    static func selectableLetters(_ index: [String: Int], complete: Bool) -> Set<String> {
+        complete ? Set(index.keys) : Set(letters)
     }
 
     /// Bokstaven att hoppa till: den valda om den finns, annars närmaste efter (sist: närmaste före)

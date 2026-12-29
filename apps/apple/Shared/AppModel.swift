@@ -685,3 +685,13 @@ extension AppModel {
         await refreshUser()
     }
 }
+
+// MARK: - Samlingar (Browse.swift CollectionCardView och CollectionView)
+
+extension AppModel {
+    /// Samlingens affisch eller bakgrund med bildtoken (nil = ingen bild eller ingen token än)
+    func collectionImageURL(_ id: Int, type: String = "poster") -> URL? {
+        guard let tok = imageToken else { return nil }
+        return url("/api/collection-image/\(id)/\(type)", [URLQueryItem(name: "t", value: tok)])
+    }
+}

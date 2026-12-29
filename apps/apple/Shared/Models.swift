@@ -231,7 +231,7 @@ struct HomeResponse: Decodable {
 
 struct LibraryItems: Decodable {
     let library: Library
-    let items: [MediaItem]
+    let items: [LibraryEntry]
     /// Antalet titlar med filtret (när limit/offset eller filter används; Browse.swift LibraryView hämtar sidor)
     let total: Int?
 }
@@ -345,4 +345,56 @@ struct ProgressReply: Decodable {
 struct ScreenTimeInfo: Decodable {
     let allowed: Bool?
     let message: String?
+}
+
+// MARK: - Samlingar (sist i filen så att radhänvisningarna i test/contracts/apps.json står kvar)
+
+/// Ett kort i biblioteket: en titel, eller (filmbibliotek med collections=1) en samling med två eller fler filmer
+/// (kind = "collection"). Äldre servrar skickar bara titlar.
+enum LibraryEntry: Decodable, Identifiable, Hashable {
+    case item(MediaItem)
+    case collection(CollectionCard)
+
+    private enum Keys: String, CodingKey { case kind }
+
+    init(from decoder: Decoder) throws {
+        let kind = try decoder.container(keyedBy: Keys.self).decode(String.self, forKey: .kind)
+        self = kind == "collection" ? .collection(try CollectionCard(from: decoder)) : .item(try MediaItem(from: decoder))
+    }
+
+    /// Titlar och samlingar har var sin nummerserie
+    var id: String {
+        switch self {
+        case .item(let i): return "i\(i.id)"
+        case .collection(let c): return "c\(c.id)"
+        }
+    }
+
+    /// Namnet som registret (A–Ö) sorterar på
+    var title: String {
+        switch self {
+        case .item(let i): return i.title
+        case .collection(let c): return c.name
+        }
+    }
+}
+
+/// Samlingskortet i biblioteket (server/routes/library.js collapseCollections). Affischen: /api/collection-image/:id/poster
+struct CollectionCard: Decodable, Hashable {
+    let id: Int
+    let name: String
+    let poster: Bool
+    let count: Int
+    /// Första och sista årtalet (tom när åren saknas)
+    let years: [Int]?
+}
+
+/// En samling med filmerna i utgivningsordning (/api/collections/:id)
+struct CollectionDetail: Decodable {
+    let id: Int
+    let name: String
+    let overview: String?
+    let poster: Bool?
+    let backdrop: Bool?
+    let items: [MediaItem]
 }

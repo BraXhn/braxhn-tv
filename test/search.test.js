@@ -190,6 +190,11 @@ test('servern: /api/search, /api/search/people och /api/search/all med barnprofi
   assert.deepEqual(s.map(i => [i.id, i.kind, i.title]), [[1, 'movie', 'Änglagård']]);
   for (const k of ['id', 'kind', 'title', 'year', 'library', 'poster', 'position', 'watched']) assert.ok(k in s[0], k);
   assert.deepEqual((await req('/api/search?q=bamse')).data.map(i => i.id), [2, 3, 4], 'filmer/serier före avsnitt');
+  // Sök i biblioteket (?library=): bara det bibliotekets filmer och serier, inga avsnitt; okänt bibliotek ger inget
+  assert.deepEqual((await req('/api/search?q=bamse&library=1')).data.map(i => i.id), [2]);
+  assert.deepEqual((await req('/api/search?q=bamse&library=2')).data.map(i => i.id), [3]);
+  assert.deepEqual((await req('/api/search?q=bamse&library=99')).data, []);
+  assert.deepEqual((await req('/api/search?q=bamse&library=x')).data, []);
   assert.deepEqual((await req('/api/search?q=' + encodeURIComponent('%'))).data, []);
   assert.deepEqual((await req('/api/search/people?q=' + encodeURIComponent('bjorn'))).data, [{ id: 10, name: 'Björn Bamse', image: false, titles: 1 }]);
 
@@ -219,4 +224,5 @@ test('servern: /api/search, /api/search/people och /api/search/all med barnprofi
   assert.deepEqual(k2.movies, []);
   assert.deepEqual((await req('/api/search/all?q=skadis', { tok: kt })).data.people, []);
   assert.deepEqual((await req('/api/search?q=anglagard', { tok: kt })).data, []);
+  assert.deepEqual((await req('/api/search?q=anglagard&library=1', { tok: kt })).data, [], 'åldersgränsen gäller i biblioteket');
 });

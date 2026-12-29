@@ -34,6 +34,20 @@ final class BrowseCoreTests: XCTestCase {
         XCTAssertEqual(f.activeCount, 3)
         f.inProgress = true
         XCTAssertEqual(BrowseCore.libraryQuery(f, limit: 1, offset: 0).first { $0.name == "filter" }?.value, "inprogress")
+        XCTAssertNil(BrowseCore.libraryQuery(f, limit: 1, offset: 0).first { $0.name == "collections" })
+        XCTAssertEqual(BrowseCore.libraryQuery(BrowseCore.LibraryFilter(), limit: 120, offset: 0, collections: true).map { "\($0.name)=\($0.value ?? "")" },
+                       ["sort=title", "order=asc", "collections=1", "limit=120", "offset=0"])
+    }
+
+    func testSamlingar() {
+        XCTAssertTrue(BrowseCore.groupsCollections(libraryType: "movie", setting: true))
+        XCTAssertFalse(BrowseCore.groupsCollections(libraryType: "movie", setting: false), "avstängt i biblioteket")
+        XCTAssertFalse(BrowseCore.groupsCollections(libraryType: "show", setting: true), "bara filmer har samlingar")
+        XCTAssertNotEqual(BrowseCore.collectionsKey(1), BrowseCore.collectionsKey(2), "ett val per bibliotek")
+        XCTAssertEqual(BrowseCore.yearSpan([2010, 2024]), "2010–2024")
+        XCTAssertEqual(BrowseCore.yearSpan([2017, 2017]), "2017")
+        XCTAssertEqual(BrowseCore.yearSpan([]), "")
+        XCTAssertEqual(BrowseCore.yearSpan(nil), "")
     }
 
     func testDecades() {
@@ -53,6 +67,22 @@ final class BrowseCoreTests: XCTestCase {
         XCTAssertEqual(BrowseCore.letter("A"), "A", "en titel som bara är en artikel")
         XCTAssertEqual(BrowseCore.letter(""), "#")
         XCTAssertEqual(BrowseCore.letter("Ett päron"), "P")
+        XCTAssertEqual(BrowseCore.letter("Den lilla sjöjungfrun"), "L", "som serverns sort_title")
+        XCTAssertEqual(BrowseCore.letter("Det sjunde inseglet"), "S")
+        XCTAssertEqual(BrowseCore.letter("Dumma mej 2"), "D")
+    }
+
+    func testRegistretVisasOchValbaraBokstaver() {
+        XCTAssertTrue(BrowseCore.showsLetters(sort: "title", order: "asc", count: 31))
+        XCTAssertFalse(BrowseCore.showsLetters(sort: "title", order: "asc", count: 30), "kort lista")
+        XCTAssertFalse(BrowseCore.showsLetters(sort: "title", order: "desc", count: 200), "Ö–A")
+        XCTAssertFalse(BrowseCore.showsLetters(sort: "added", order: "desc", count: 200))
+        let idx = BrowseCore.letterIndex(["Bamse", "Dumma mej (samling)", "Frost", "Ört"])
+        XCTAssertEqual(BrowseCore.selectableLetters(idx, complete: true), ["B", "D", "F", "Ö"])
+        XCTAssertEqual(BrowseCore.selectableLetters(idx, complete: false).count, BrowseCore.letters.count,
+                       "resten av listan hämtas när man väljer")
+        XCTAssertEqual(BrowseCore.letters.suffix(3), ["Å", "Ä", "Ö"])
+        XCTAssertEqual(BrowseCore.letters.first, "#")
     }
 
     func testLetterIndexAndNearest() {

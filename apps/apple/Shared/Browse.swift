@@ -140,6 +140,25 @@ extension View {
 // MARK: - Rutnät
 
 /// Rutnät som fyller bredden: tre kolumner på iPhone, fler på iPad och liggande
+/// Kolumnerna i rutnäten (ItemGrid, LibraryGrid)
+func gridColumns(landscape: Bool, _ size: UserInterfaceSizeClass?) -> [GridItem] {
+    #if os(tvOS)
+    return [GridItem(.adaptive(minimum: landscape ? 400 : 230), spacing: 40, alignment: .top)]
+    #else
+    let min: CGFloat = landscape ? (size == .regular ? 260 : 220) : (size == .regular ? 140 : 100)
+    return [GridItem(.adaptive(minimum: min), spacing: size == .regular ? 18 : 10, alignment: .top)]
+    #endif
+}
+
+/// Avståndet mellan raderna i rutnäten (Apple TV: plats för det förstorade kortet med fokus)
+var gridRowSpacing: CGFloat {
+    #if os(tvOS)
+    return 50
+    #else
+    return 18
+    #endif
+}
+
 struct ItemGrid: View {
     let items: [MediaItem]
     var landscape = false
@@ -147,17 +166,8 @@ struct ItemGrid: View {
     var onLast: (() -> Void)? = nil
     @Environment(\.horizontalSizeClass) private var size
 
-    private var columns: [GridItem] {
-        #if os(tvOS)
-        return [GridItem(.adaptive(minimum: landscape ? 400 : 230), spacing: 40, alignment: .top)]
-        #else
-        let min: CGFloat = landscape ? (size == .regular ? 260 : 220) : (size == .regular ? 140 : 100)
-        return [GridItem(.adaptive(minimum: min), spacing: size == .regular ? 18 : 10, alignment: .top)]
-        #endif
-    }
-
     var body: some View {
-        LazyVGrid(columns: columns, alignment: .leading, spacing: gridRowSpacing) {
+        LazyVGrid(columns: gridColumns(landscape: landscape, size), alignment: .leading, spacing: gridRowSpacing) {
             ForEach(items) { it in
                 NavigationLink(value: Route.item(it.id)) { PosterCard(item: it, landscape: landscape, fill: true) }
                     .cardButton()
@@ -166,14 +176,6 @@ struct ItemGrid: View {
             }
         }
         .dsPageMargin()
-    }
-
-    private var gridRowSpacing: CGFloat {
-        #if os(tvOS)
-        return 50
-        #else
-        return 18
-        #endif
     }
 }
 
@@ -218,7 +220,7 @@ struct LibraryFacets: Decodable {
 struct LibraryView: View {
     @EnvironmentObject var model: AppModel
     let library: Library
-    @State private var items: [MediaItem] = []
+    @State private var entries: [LibraryEntry] = []
     @State private var total: Int?
     @State private var filter = BrowseCore.LibraryFilter()
     @State private var facets: LibraryFacets?
@@ -226,10 +228,19 @@ struct LibraryView: View {
     @State private var loadingMore = false
     @State private var error: String?
     @State private var generation = 0
+    /// Filmer i samma samling som ett kort (ett val per bibliotek, på från början som i webben)
+    @AppStorage private var collectionsOn: Bool
+    /// Kortet som har fokus: Apple TV flyttar dit när man väljer en bokstav
+    @FocusState private var focused: String?
     #if os(tvOS)
     @State private var showOptions = false
     #endif
     private let page = 120
+
+    init(library: Library) {
+        self.library = library
+        _collectionsOn = AppStorage(wrappedValue: true, BrowseCore.collectionsKey(library.id))
+    }
 
     private var sortNames: [String: String] {
         ["title": L("Titel"), "added": L("Senast tillagda"), "year": L("År"), "rating": L("Betyg"),
@@ -237,48 +248,102 @@ struct LibraryView: View {
     }
 
     private var countLine: String? {
-        guard let t = total ?? (loading ? nil : items.count), t > 0 else { return nil }
+        guard let t = total ?? (loading ? nil : entries.count), t > 0 else { return nil }
         return t == 1 ? L("1 titel") : String(format: L("%d titlar"), t)
+    }
+
+    private var collections: Bool { BrowseCore.groupsCollections(libraryType: library.type, setting: collectionsOn) }
+    private var letterIndex: [String: Int] { BrowseCore.letterIndex(entries.map(\.title)) }
+    /// Hela listan är hämtad (då vet registret vilka bokstäver som saknas)
+    private var complete: Bool { !loading && entries.count >= (total ?? entries.count) }
+    private var showsLetters: Bool {
+        !entries.isEmpty && BrowseCore.showsLetters(sort: filter.sort, order: filter.order, count: total ?? entries.count)
     }
 
     var body: some View {
         ScrollViewReader { proxy in
+            #if os(tvOS)
+            // Registret ligger bredvid rutnätet (inte ovanpå): svep åt höger från rutnätets högra kant för att nå det
+            HStack(spacing: 0) {
+                grid
+                if showsLetters {
+                    TVLetterRail(selectable: BrowseCore.selectableLetters(letterIndex, complete: complete),
+                                 preview: { l in preview(l, proxy: proxy) },
+                                 pick: { l in jump(to: l, proxy: proxy, focus: true) })
+                }
+            }
+            #else
             ZStack(alignment: .trailing) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: DS.Space.m) {
-                        header
-                        if let e = error, items.isEmpty {
-                            ErrorState(message: e) { Task { await reload() } }
-                        } else if loading && items.isEmpty {
-                            SkeletonGrid()
-                        } else if items.isEmpty {
-                            EmptyState(symbol: "line.3.horizontal.decrease.circle", title: L("Inga titlar"),
-                                       message: filter.active ? L("Inget i biblioteket passar filtret.") : nil,
-                                       actionTitle: filter.active ? L("Rensa filter") : nil) { clearFilter() }
-                        } else {
-                            ItemGrid(items: items, onLast: { Task { await loadMore() } })
-                            if loadingMore { ProgressView().frame(maxWidth: .infinity).padding() }
-                        }
-                    }
-                    .padding(.bottom, 80)
+                grid
+                if showsLetters { LetterRail { l in jump(to: l, proxy: proxy) } }
+            }
+            #endif
+        }
+        #if os(iOS)
+        // Apple TV har ingen rubrik här: den låg kvar ovanpå affischerna. Namnet står i raden överst i rutnätet i stället.
+        .navigationTitle(library.name)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                NavigationLink(value: Route.librarySearch(library)) {
+                    Image(systemName: "magnifyingglass").accessibilityLabel(Text("Sök i biblioteket"))
                 }
-                #if os(iOS)
-                if filter.sort == "title" && filter.order == "asc" && items.count > 40 {
-                    LetterRail { l in jump(to: l, proxy: proxy) }
-                }
-                #endif
+                optionsMenu
             }
         }
-        .navigationTitle(library.name)
-        #if os(iOS)
-        .toolbar { ToolbarItem(placement: .primaryAction) { optionsMenu } }
         #endif
         .task { await reload() }
         .task { facets = try? await model.get("/api/libraries/\(library.id)/facets") }
         .refreshable { await reload() }
     }
 
-    @ViewBuilder private var header: some View {
+    private var grid: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                header
+                if let e = error, entries.isEmpty {
+                    ErrorState(message: e) { Task { await reload() } }
+                } else if loading && entries.isEmpty {
+                    SkeletonGrid()
+                } else if entries.isEmpty {
+                    EmptyState(symbol: "line.3.horizontal.decrease.circle", title: L("Inga titlar"),
+                               message: filter.active ? L("Inget i biblioteket passar filtret.") : nil,
+                               actionTitle: filter.active ? L("Rensa filter") : nil) { clearFilter() }
+                } else {
+                    LibraryGrid(entries: entries, focused: $focused, onLast: { Task { await loadMore() } })
+                    if loadingMore { ProgressView().frame(maxWidth: .infinity).padding() }
+                }
+            }
+            .padding(.bottom, 80)
+        }
+    }
+
+    #if os(tvOS)
+    /// Apple TV: bibliotekets namn och verktygen (Sök, Sortera och filtrera) överst i rutnätets innehåll. Raden är det
+    /// första i samma ScrollView som rutnätet, inte en flytande rubrik: fokus kommer hit bara med uppåt från översta
+    /// raden. Rullar man uppåt längre ner går fokus rad för rad och hoppar aldrig hit förbi rutnätet.
+    private var header: some View {
+        HStack(alignment: .center, spacing: DS.Space.m) {
+            VStack(alignment: .leading, spacing: DS.Space.xxs) {
+                Text(library.name).font(DS.Font.title).lineLimit(1)
+                if let c = countLine { Text(c).font(.subheadline).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: DS.Space.m)
+            NavigationLink(value: Route.librarySearch(library)) { Label("Sök", systemImage: "magnifyingglass") }
+            Button { showOptions = true } label: {
+                Label(filter.active ? String(format: L("Filter (%d)"), filter.activeCount) : L("Sortera och filtrera"),
+                      systemImage: "line.3.horizontal.decrease.circle")
+            }
+            if filter.active {
+                Button { clearFilter() } label: { Label("Rensa filter", systemImage: "xmark.circle") }
+            }
+        }
+        .focusSection()
+        .dsPageMargin()
+        .padding(.top, DS.Space.s)
+        .sheet(isPresented: $showOptions) { NavigationStack { optionsList } }
+    }
+    #else
+    private var header: some View {
         HStack(spacing: DS.Space.s) {
             if let c = countLine { Text(c).font(.subheadline).foregroundStyle(.secondary) }
             if filter.active {
@@ -287,19 +352,18 @@ struct LibraryView: View {
                         .font(.subheadline.weight(.semibold))
                 }
                 .tint(DS.accent)
-                #if os(iOS)
                 .buttonStyle(.plain)
                 .foregroundStyle(DS.accent)
-                #endif
             }
             Spacer()
-            #if os(tvOS)
-            Button { showOptions = true } label: { Label("Sortera och filtrera", systemImage: "line.3.horizontal.decrease.circle") }
-                .sheet(isPresented: $showOptions) { NavigationStack { optionsList } }
-            #endif
         }
         .dsPageMargin()
         .padding(.top, DS.Space.xs)
+    }
+    #endif
+
+    private var collectionsBinding: Binding<Bool> {
+        Binding(get: { collectionsOn }, set: { collectionsOn = $0; Task { await reload() } })
     }
 
     #if os(iOS)
@@ -316,6 +380,7 @@ struct LibraryView: View {
             Section("Visa") {
                 Toggle(L("Bara osedda"), isOn: binding(\.unwatched))
                 Toggle(L("Påbörjade"), isOn: binding(\.inProgress))
+                if library.type == "movie" { Toggle(L("Visa samlingar"), isOn: collectionsBinding) }
             }
             if let g = facets?.genres, !g.isEmpty {
                 Menu {
@@ -362,6 +427,9 @@ struct LibraryView: View {
             Section("Visa") {
                 Button { set(\.unwatched, !filter.unwatched) } label: { HStack { Text("Bara osedda"); Spacer(); if filter.unwatched { Image(systemName: "checkmark") } } }
                 Button { set(\.inProgress, !filter.inProgress) } label: { HStack { Text("Påbörjade"); Spacer(); if filter.inProgress { Image(systemName: "checkmark") } } }
+                if library.type == "movie" {
+                    Button { collectionsBinding.wrappedValue = !collectionsOn } label: { HStack { Text("Visa samlingar"); Spacer(); if collectionsOn { Image(systemName: "checkmark") } } }
+                }
             }
             if let g = facets?.genres, !g.isEmpty {
                 Section("Genre") {
@@ -402,9 +470,10 @@ struct LibraryView: View {
         let gen = generation
         loading = true
         do {
-            let r: LibraryItems = try await model.get("/api/libraries/\(library.id)/items", BrowseCore.libraryQuery(filter, limit: page, offset: 0))
+            let r: LibraryItems = try await model.get("/api/libraries/\(library.id)/items",
+                                                      BrowseCore.libraryQuery(filter, limit: page, offset: 0, collections: collections))
             guard gen == generation else { return }
-            withAnimation(.easeOut(duration: 0.2)) { items = r.items }
+            withAnimation(.easeOut(duration: 0.2)) { entries = r.items }
             total = r.total
             error = nil
         } catch {
@@ -414,32 +483,253 @@ struct LibraryView: View {
     }
 
     @MainActor func loadMore() async {
-        guard !loading, !loadingMore, let t = total, items.count < t else { return }
+        guard !loading, !loadingMore, let t = total, entries.count < t else { return }
         loadingMore = true
         defer { loadingMore = false }
         let gen = generation
-        guard let r: LibraryItems = try? await model.get("/api/libraries/\(library.id)/items", BrowseCore.libraryQuery(filter, limit: page, offset: items.count)),
+        guard let r: LibraryItems = try? await model.get("/api/libraries/\(library.id)/items",
+                                                         BrowseCore.libraryQuery(filter, limit: page, offset: entries.count, collections: collections)),
               gen == generation else { return }
-        let have = Set(items.map(\.id))
-        items += r.items.filter { !have.contains($0.id) }
-        if r.items.isEmpty { total = items.count }
+        let have = Set(entries.map(\.id))
+        entries += r.items.filter { !have.contains($0.id) }
+        if r.items.isEmpty { total = entries.count }
     }
 
-    /// Bokstavsregistret: hämtar resten av biblioteket om bokstaven inte är laddad än, och rullar dit
-    @MainActor private func jump(to letter: String, proxy: ScrollViewProxy) {
+    /// Bokstavsregistret: hämtar resten av biblioteket om bokstaven inte är laddad än och rullar dit. focus = flytta
+    /// fokus till första kortet på bokstaven (Apple TV, efter ett klick i registret)
+    @MainActor private func jump(to letter: String, proxy: ScrollViewProxy, focus: Bool = false) {
         Task {
-            var idx = BrowseCore.letterIndex(items.map(\.title))
-            while idx[letter] == nil, let t = total, items.count < t {
-                let before = items.count
+            var idx = letterIndex
+            while idx[letter] == nil, let t = total, entries.count < t {
+                let before = entries.count
                 await loadMore()
-                if items.count == before { break }
-                idx = BrowseCore.letterIndex(items.map(\.title))
+                if entries.count == before { break }
+                idx = letterIndex
             }
-            guard let l = BrowseCore.nearestLetter(letter, in: idx), let i = idx[l], i < items.count else { return }
-            proxy.scrollTo(items[i].id, anchor: .top)
+            guard let l = BrowseCore.nearestLetter(letter, in: idx), let i = idx[l], i < entries.count else { return }
+            let id = entries[i].id
+            proxy.scrollTo(id, anchor: .top)
+            guard focus else { return }
+            // Kortet ritas först när rutnätet rullat dit
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            focused = id
+        }
+    }
+
+    /// Apple TV: när fokus går över en bokstav i registret rullar rutnätet dit, om bokstaven redan är hämtad (inget
+    /// hämtas förrän man klickar)
+    private func preview(_ letter: String, proxy: ScrollViewProxy) {
+        guard let i = letterIndex[letter], i < entries.count else { return }
+        proxy.scrollTo(entries[i].id, anchor: .top)
+    }
+}
+
+/// Bibliotekets rutnät: titlar och samlingar, samma kolumner som ItemGrid
+struct LibraryGrid: View {
+    let entries: [LibraryEntry]
+    var focused: FocusState<String?>.Binding
+    /// Sista kortet syntes (hämta nästa sida)
+    var onLast: (() -> Void)? = nil
+    @Environment(\.horizontalSizeClass) private var size
+
+    var body: some View {
+        LazyVGrid(columns: gridColumns(landscape: false, size), alignment: .leading, spacing: gridRowSpacing) {
+            ForEach(entries) { e in
+                Group {
+                    switch e {
+                    case .item(let it):
+                        NavigationLink(value: Route.item(it.id)) { PosterCard(item: it, fill: true) }
+                    case .collection(let c):
+                        NavigationLink(value: Route.collection(c.id, c.name)) { CollectionPoster(collection: c) }
+                    }
+                }
+                .cardButton()
+                .focused(focused, equals: e.id)
+                .id(e.id)
+                .onAppear { if e.id == entries.last?.id { onLast?() } }
+            }
+        }
+        .dsPageMargin()
+    }
+}
+
+/// Samlingskortet: samlingens affisch (annars namnet), antalet filmer i hörnet, namnet och åren
+struct CollectionPoster: View {
+    @EnvironmentObject var model: AppModel
+    let collection: CollectionCard
+
+    private var line: String {
+        [String(format: L("%d filmer"), collection.count), BrowseCore.yearSpan(collection.years)]
+            .filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Artwork(url: collection.poster ? model.collectionImageURL(collection.id) : nil, title: collection.name,
+                    unwatchedCount: collection.count, symbol: "square.stack")
+            VStack(alignment: .leading, spacing: 1) {
+                Text(collection.name).font(DS.Font.cardTitle).foregroundStyle(.primary).lineLimit(1)
+                Text(line).font(DS.Font.cardSubtitle).foregroundStyle(.secondary).lineLimit(1)
+            }
+            #if os(tvOS)
+            .padding(.horizontal, 6).padding(.bottom, 6)
+            #endif
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// En samling (t.ex. Dumma mej 1–4): filmerna i utgivningsordning (/api/collections/:id sorterar på år)
+struct CollectionView: View {
+    @EnvironmentObject var model: AppModel
+    let id: Int
+    let name: String
+    @State private var detail: CollectionDetail?
+    @State private var error: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                VStack(alignment: .leading, spacing: DS.Space.xs) {
+                    #if os(tvOS)
+                    Text(detail?.name ?? name).font(DS.Font.title).lineLimit(1)
+                    #endif
+                    if let d = detail {
+                        Text(d.items.count == 1 ? L("1 film") : String(format: L("%d filmer"), d.items.count))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        if let o = d.overview, !o.isEmpty {
+                            Text(o).font(.callout).foregroundStyle(.secondary).lineLimit(4).frame(maxWidth: 900, alignment: .leading)
+                        }
+                    }
+                }
+                .dsPageMargin()
+                .padding(.top, DS.Space.s)
+                if let d = detail {
+                    ItemGrid(items: d.items)
+                } else if let e = error {
+                    ErrorState(message: e) { Task { await load() } }
+                } else {
+                    SkeletonGrid()
+                }
+            }
+            .padding(.bottom, 80)
+        }
+        #if os(iOS)
+        .navigationTitle(detail?.name ?? name)
+        #endif
+        .task { await load() }
+    }
+
+    @MainActor private func load() async {
+        do {
+            let d: CollectionDetail = try await model.get("/api/collections/\(id)")
+            detail = d
+            error = nil
+        } catch {
+            if !isCancellation(error) { self.error = error.localizedDescription }
         }
     }
 }
+
+/// Sök i biblioteket: bara bibliotekets filmer och serier (/api/search?library=; en äldre server söker i allt)
+struct LibrarySearchView: View {
+    @EnvironmentObject var model: AppModel
+    let library: Library
+    @State private var query = ""
+    @State private var results: [MediaItem]?
+
+    private var prompt: String { String(format: L("Sök i %@"), library.name) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.m) {
+                if query.trimmingCharacters(in: .whitespaces).count < 2 {
+                    EmptyState(symbol: "magnifyingglass", title: prompt, message: L("Skriv en del av titeln."))
+                } else if let r = results {
+                    if r.isEmpty {
+                        EmptyState(symbol: "magnifyingglass", title: L("Inga träffar"), message: L("Prova ett annat ord eller en del av titeln."))
+                    } else {
+                        ItemGrid(items: r)
+                    }
+                } else {
+                    SkeletonGrid()
+                }
+            }
+            .padding(.vertical)
+            .padding(.bottom, 60)
+        }
+        #if os(iOS)
+        .navigationTitle(prompt)
+        #endif
+        .searchable(text: $query, prompt: Text(prompt))
+        .task(id: query) {
+            let q = query.trimmingCharacters(in: .whitespaces)
+            guard q.count >= 2 else { results = nil; return }
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            if Task.isCancelled { return }
+            let r: [MediaItem]? = try? await model.get("/api/search", [URLQueryItem(name: "q", value: q), URLQueryItem(name: "library", value: String(library.id))])
+            if Task.isCancelled { return }
+            results = (r ?? []).filter { !$0.isEpisode }
+        }
+    }
+}
+
+#if os(tvOS)
+/// Apple TV: bokstäverna längst till höger. Svep åt höger från rutnätets högra kant för att komma hit. Upp och ner går
+/// mellan bokstäverna (rutnätet rullar med när bokstaven redan är hämtad); ett klick hoppar dit och lämnar fokus på
+/// första titeln. Bokstäver utan titlar (när hela listan är hämtad) är nedtonade och hoppas över.
+struct TVLetterRail: View {
+    let selectable: Set<String>
+    let preview: (String) -> Void
+    let pick: (String) -> Void
+    @FocusState private var focused: String?
+    /// Bokstaven som hade fokus förut (nil = fokus var utanför registret)
+    @State private var current: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(BrowseCore.letters, id: \.self) { l in
+                Button { pick(l) } label: { Text(l) }
+                    .buttonStyle(LetterButtonStyle())
+                    .disabled(!selectable.contains(l))
+                    .focused($focused, equals: l)
+            }
+        }
+        .padding(.horizontal, 10)
+        .focusSection()
+        .onChange(of: focused) { l in
+            // Bokstaven man landar på när man sveper in i registret rullar inte rutnätet, bara när man går upp och ner
+            if let l, current != nil { preview(l) }
+            current = l
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("Hoppa till bokstav"))
+    }
+}
+
+/// En bokstav i registret: liten text, en rund markering när den har fokus
+struct LetterButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { LetterButtonLabel(configuration: configuration) }
+}
+
+struct LetterButtonLabel: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isFocused) private var focused
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        configuration.label
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(focused ? Color.black : enabled ? Color.primary : Color.secondary.opacity(0.35))
+            .frame(width: 44, height: 28)
+            .background(Circle().fill(focused ? DS.accent : Color.clear).frame(width: 40, height: 40))
+            .scaleEffect(focused ? 1.3 : configuration.isPressed ? 0.9 : 1)
+            .animation(.easeOut(duration: 0.12), value: focused)
+    }
+}
+#endif
 
 #if os(iOS)
 /// Bokstäverna längs högerkanten: tryck eller dra för att hoppa i en lång lista sorterad på titel
