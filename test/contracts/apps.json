@@ -8,7 +8,7 @@
     "ServerStatus.ios": { "källa": "apps/apple/Shared/Models.swift:12",
       "required": { "needsSetup": "boolean", "version": "string" },
       "optional": { "user": "@UserInfo.ios", "publicUrl": "string", "remote": "boolean", "donateUrl": "string" } },
-    "ProgressReply.ios": { "källa": "apps/apple/Shared/Models.swift:287 (stopp och skärmtid: AppModel.swift:228-251, Listen.swift:434-464; hela skärmtidsstatusen: ProgressScreen i Offline.swift)",
+    "ProgressReply.ios": { "källa": "apps/apple/Shared/Models.swift:287 (stopp och skärmtid: AppModel.swift:231-254, Listen.swift:434-464; hela skärmtidsstatusen: ProgressScreen i Offline.swift)",
       "optional": { "stop": "boolean", "screenTime": "@ScreenStatus.ios" } },
     "ListenWatchedReply.ios": { "källa": "apps/apple/Shared/ListenMenuCore.swift:43 (läses i ListenMenu.swift:39 för ljudböcker och poddavsnitt; prev = läget före, för Ångra: ListenMenuCore.undo. Filmernas …/watched skickar inget prev: läget före tas från titeln, ListenPrev.item)",
       "optional": { "prev": "@ListenPrev.ios" } },
@@ -677,17 +677,17 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:238-241", "body": { "name": "$namn", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.android" },
       "expo": { "källa": "apps/expo/src/screens/Login.tsx:30", "body": { "name": "$namn", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.expo" } },
     "POST /api/quickconnect": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:287-299 (vy: Views.swift:493)", "body": { "app": true, "name": "Apple TV", "device": "tvOS" }, "svar": "@QuickConnectStart.ios" },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:290-302 (vy: Views.swift:493)", "body": { "app": true, "name": "Apple TV", "device": "tvOS" }, "svar": "@QuickConnectStart.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:301-314 (vy: MainActivity.kt:681)", "body": { "app": true, "name": "Pixel", "device": "Google TV" }, "svar": "@QuickConnectStart.android" } },
     "GET /api/quickconnect/:secret": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:302-312", "svar": "@QuickConnectPoll.ios" },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:305-315", "svar": "@QuickConnectPoll.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:317-326", "svar": "@QuickConnectPoll.android" } },
     "GET /api/invite/:token": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:668 (utan inloggning, från länken braxhntv://invite; vy: Invite.swift)", "svar": "@InviteInfo.ios" } },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:671 (utan inloggning, från länken braxhntv://invite; vy: Invite.swift)", "svar": "@InviteInfo.ios" } },
     "POST /api/invite/:token": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:678 (utan inloggning; vy: Invite.swift)", "body": { "name": "Inbjuden iOS", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.ios" } },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:681 (utan inloggning; vy: Invite.swift)", "body": { "name": "Inbjuden iOS", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.ios" } },
     "POST /api/media-token": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:522 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.ios" },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:525 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:286 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.android" },
       "expo": { "källa": "apps/expo/src/api.ts:218", "svar": "@TokenResponse.expo" } },
     "GET /api/home": {
@@ -710,7 +710,7 @@
     "GET /api/collections/:cid": {
       "ios": { "källa": "apps/apple/Shared/Browse.swift CollectionView.load (samlingskortet i biblioteket)", "svar": "@CollectionDetail.ios" } },
     "GET /api/collection-image/:cid/:type": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:693 (collectionImageURL, bildtoken i ?t=; Browse.swift CollectionPoster)", "svar": { "media": "^image/" } } },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:696 (collectionImageURL, bildtoken i ?t=; Browse.swift CollectionPoster)", "svar": { "media": "^image/" } } },
     "GET /api/libraries/:id/facets": {
       "ios": { "källa": "apps/apple/Shared/Browse.swift LibraryView (.task: genrer och år till menyn; saknas hos äldre servrar)", "svar": "@LibraryFacets.ios" } },
     "GET /api/search/people": {
@@ -726,7 +726,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MainActivity.kt:531, PlayerScreen.kt:259, :277", "svar": "@MediaItem.android" },
       "expo": { "källa": "apps/expo/src/screens/Item.tsx:22, screens/Player.tsx:159, 182 (även kontrollen av nedladdat: offlinecore.ts accessPath)", "svar": "@ItemDetail.expo" } },
     "GET /api/items/:id/playback": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:269 (samtidigt med /api/items/:id på :245, StartCore.together; frågan: Start.swift:20-21 = förmågor AppModel.swift:209-227, nattläge/dialog AppModel.swift:367-372, cinema=1 vid start från början och start: StartCore.playExtras – servern avgör bio-läget; bw (kbit/s) bara utanför hemmet med en färsk mätning, BwCore.query och Bandwidth.forPlay – samma som förvärmningen, sjätte varianten; ljudspåret bara när det inte är titelsidans förval, StartCore.playAudio; tvOS skickar inte nhls; spolning i en omkodning: Player.swift seekRestart med start och prev=<förra strömmens pid>, sista varianten som på Apple TV – appen lägger själv till xs i strömmens adress, SeekCore.withStart)",
+      "ios": { "källa": "apps/apple/Shared/Player.swift:269 (samtidigt med /api/items/:id på :245, StartCore.together; frågan: Start.swift:20-21 = förmågor AppModel.swift:209-230, nattläge/dialog AppModel.swift:370-375, cinema=1 vid start från början och start: StartCore.playExtras – servern avgör bio-läget; bw (kbit/s) bara utanför hemmet med en färsk mätning, BwCore.query och Bandwidth.forPlay – samma som förvärmningen, sjätte varianten; ljudspåret bara när det inte är titelsidans förval, StartCore.playAudio; tvOS skickar inte nhls; spolning i en omkodning: Player.swift seekRestart med start och prev=<förra strömmens pid>, sista varianten som på Apple TV – appen lägger själv till xs i strömmens adress, SeekCore.withStart)",
         "query": [{ "c": "mp4", "v": "h264,hevc", "a": "aac,ac3,eac3,mp3,flac,alac", "hdr": "0", "dv": "0", "avp": "1", "nhls": "1" },
                   { "c": "mp4", "v": "h264,hevc", "a": "aac,ac3,eac3,mp3,flac,alac", "hdr": "1", "dv": "0", "avp": "1" },
                   { "c": "mp4", "v": "h264,hevc", "a": "aac,ac3,eac3,mp3,flac,alac", "hdr": "0", "dv": "0", "avp": "1", "nhls": "1", "night": "1", "dialog": "1", "cinema": "1" },
@@ -786,7 +786,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:183-188 (bildtoken i ?t=)", "svar": { "media": "^image/" } },
       "expo": { "källa": "apps/expo/src/api.ts:248-250 (imageUrl, ?w=&t= bildtoken)", "svar": { "media": "^image/" } } },
     "POST /api/items/:id/progress": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:230 (utan svar: köas och skickas senare med at, PendingPositions i Offline.swift; nedladdad titel utan nät: skärmtiden räknas i appen, OfflineScreen)", "body": { "position": 4.5, "duration": 12 }, "svar": "@ProgressReply.ios" },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:233 (utan svar: köas och skickas senare med at, PendingPositions i Offline.swift; nedladdad titel utan nät: skärmtiden räknas i appen, OfflineScreen)", "body": { "position": 4.5, "duration": 12 }, "svar": "@ProgressReply.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:292, PlayerScreen.kt:127-154 (utan svar: OfflineSync.kt, skickas senare med at)", "body": { "position": 4.5, "duration": 12 }, "svar": "@ProgressResult.android" },
       "expo": { "källa": "apps/expo/src/screens/Player.tsx:320, 334, 515 (utan nät i efterhand med at: offlinecore.ts progressRequest)", "body": { "position": 4.5, "duration": 12 }, "svar": "@ProgressReply.expo" } },
     "GET /api/screentime": {
@@ -1007,7 +1007,7 @@
       "ios": { "källa": "apps/apple/Shared/Home.swift:329", "svar": ["@MediaItem.ios"] },
       "expo": { "källa": "apps/expo/src/screens/Main.tsx:148", "svar": ["@MediaItem.expo"] } },
     "POST /api/items/:id/watchlist": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:340 (knappen: DetailView.swift:317)", "body": { "add": true }, "svar": null },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:343 (knappen: DetailView.swift:317)", "body": { "add": true }, "svar": null },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:344 (vy: MainActivity.kt:543)", "body": { "add": true }, "svar": null },
       "expo": { "källa": "apps/expo/src/screens/Item.tsx:75 (svaret läses inte – titeln hämtas igen)", "body": { "add": true }, "svar": null } },
     "GET /api/profiles": {
@@ -1015,7 +1015,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Extras.kt:250", "svar": "@ProfileList.android" },
       "expo": { "källa": "apps/expo/src/api.ts:108", "svar": "@ProfileList.expo" } },
     "POST /api/profiles/switch": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:322-337 (401 med needPin/needPassword loggar inte ut: AppModel.swift:76, :80)", "body": { "id": "$profil" }, "svar": "@ProfileSwitch.ios" },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:325-340 (401 med needPin/needPassword loggar inte ut: AppModel.swift:76, :80)", "body": { "id": "$profil" }, "svar": "@ProfileSwitch.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:331-340 (vy: Extras.kt:242)", "body": { "id": "$profil" }, "svar": "@LoginResponse.android" },
       "expo": { "källa": "apps/expo/src/api.ts:113", "body": { "id": "$profil" }, "svar": "@ProfileSwitch.expo" } },
 

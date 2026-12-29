@@ -416,6 +416,10 @@ route('GET', '/api/stream/:id/download', user, (c) => {
   st.serveDownload(c.req, c.res, it);
 });
 route('GET', '/api/stream/:id/hls/master.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.serveMaster(c.res, it, c.q); });
+// Förhandsbilder för Apples tidslinje: I-frame-spellistan och dess fil (byteintervall), se iframes.js
+route('GET', '/api/stream/:id/hls/iframes.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.serveIframePlaylist(c.res, it, c.q); });
+route('GET', '/api/stream/:id/hls/iframes.mp4', media, (c) => { const it = mediaItem(c); if (it) st.serveIframeFile(c.req, c.res, it); });
+route('HEAD', '/api/stream/:id/hls/iframes.mp4', media, (c) => { const it = mediaItem(c); if (it) st.serveIframeFile(c.req, c.res, it); });
 route('GET', '/api/stream/:id/hls/index.m3u8', media, (c) => { const it = mediaItem(c); if (it) st.servePlaylist(c.res, it, c.q); });
 route('GET', '/api/stream/:id/hls/init.mp4', media, async (c) => { const it = mediaItem(c); if (it) await st.serveInit(c.req, c.res, it, c.q, c.user.id); });
 route('GET', '/api/stream/:id/hls/seg-:n.m4s', media, async (c) => { const it = mediaItem(c); if (it) await st.serveSegment(c.req, c.res, it, +c.p.n, c.q, c.user.id, segPace(c, it)); });

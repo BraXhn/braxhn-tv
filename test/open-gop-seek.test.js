@@ -340,6 +340,60 @@ t('webbspelaren (mse=1) och AVPlayer (nhls=1, avp=1): öppen GOP som inte går a
   assert.equal((await info(open, 'mse=1')).mode, 'remux');
 });
 
+// ---------- H.264 i fMP4 till Apple-appen (fmp4=1) ----------
+// Öppen GOP och Dolby: bilden kopieras till fMP4 (som HEVC) i stället för TS – ingen omkodning vid Fortsätt titta,
+// AC-3 orört även på iPhone/iPad. Ett segment per GOP: spellistan ska stämma med nyckelbilderna och varje segment
+// börja på en nyckelbild på rätt tid, med samma initsegment oavsett var ffmpeg startade.
+t('Apple-appen (fmp4=1): öppen GOP och AC-3 remuxas till fMP4 – segmenten stämmer med spellistan och nyckelbilderna', async () => {
+  const flat = rowOf(FLAT), closed = rowOf(CLOSED);
+  assert.equal(st.gopOf(flat), 'tc');
+  await st.computeKeyframes(closed);
+  assert.equal(st.keyframesFull(flat), true, 'hela listan antecknad vid indexeringen');
+  const APP = 'avp=1&fmp4=1&c=mp4&v=h264,hevc&a=aac,ac3,eac3';
+  for (const q of [`${APP}&start=21`, APP, `${APP}&nhls=1&start=21`]) {
+    const a = await info(flat, q);
+    assert.equal(a.mode, 'remux', `${q}: ${a.reasons.join(', ')}`);
+    assert.equal(a.gop, undefined, `${q}: AVPlayers egen spolning`);
+    assert.match(a.url, /fmt=fmp4/); assert.match(a.url, /tag=avc1/); assert.match(a.url, /am=copy/);
+  }
+  // Stängd GOP: Apple TV får TS som förut, iPhone/iPad fMP4 för AC-3
+  assert.match((await info(closed, APP)).url, /fmt=ts/);
+  assert.match((await info(closed, `${APP}&nhls=1`)).url, /fmt=fmp4/);
+  // Avstängt: omkodning vid Fortsätt titta som förut
+  process.env.APPLE_OPENGOP_FMP4 = '0';
+  try { assert.equal((await info(flat, `${APP}&start=21`)).mode, 'transcode'); } finally { delete process.env.APPLE_OPENGOP_FMP4; }
+
+  const pb = await (await fetch(`${B}/api/items/${flat.id}/playback?${APP}&nhls=1&start=21`, { headers: A() })).json();
+  const idx = new URL(pb.url.replace('master.m3u8', 'index.m3u8'), B);
+  const pl = await (await fetch(idx, { headers: A() })).text();
+  assert.match(pl, /#EXT-X-VERSION:7/);
+  const map = /#EXT-X-MAP:URI="([^"]+)"/.exec(pl)?.[1];
+  assert.ok(map, 'initsegment i spellistan');
+  const segs = []; let at = 0;
+  for (const m of pl.matchAll(/#EXTINF:([\d.]+),\n(\S+)/g)) { segs.push({ start: at, dur: +m[1], url: new URL(m[2], idx) }); at += +m[1]; }
+  const kf = st.keyframesReady(flat).filter(x => x < flat.duration - 0.5);
+  assert.equal(segs.length, kf.length, 'ett segment per GOP');
+  assert.ok(Math.abs(at - flat.duration) < 0.1, 'spellistan täcker hela filen');
+  const get = async (u) => { const r = await fetch(u, { headers: A() }); assert.equal(r.status, 200, String(u)); return Buffer.from(await r.arrayBuffer()); };
+  // Mitt i (där Fortsätt titta börjar, ffmpeg startar där) och sedan början (ny körning från 0): samma initsegment
+  const i = segs.findIndex(x => x.start <= 21 && x.start + x.dur > 21);
+  const init1 = await get(new URL(map, idx));
+  assert.equal(init1.toString('latin1', 4, 8), 'ftyp');
+  assert.ok(init1.includes('avc1') && init1.includes('avcC'), 'H.264 märkt avc1');
+  assert.ok(init1.includes('ac-3'), 'AC-3 orört');
+  for (const n of [i, i + 1, 0]) {
+    const seg = await get(segs[n].url);
+    const f = path.join(ROOT, `f${n}.mp4`); fs.writeFileSync(f, Buffer.concat([init1, seg]));
+    const pk = packets(f, 'v:0');
+    assert.ok(pk[0].key, `segment ${n} börjar på en nyckelbild`);
+    assert.ok(Math.abs(Math.min(...pk.map(p => p.pts)) - segs[n].start) < 0.1, `segment ${n}: bilden på rätt tid (${pk[0].pts} ≈ ${segs[n].start})`);
+    assert.equal(pk.filter(p => p.key).length, 1, `segment ${n}: en GOP`);
+    assert.ok(packets(f, 'a:0').length > 10, `segment ${n}: ljud`);
+  }
+  const init2 = await get(new URL(map, idx));
+  assert.ok(init1.equals(init2), 'samma initsegment');
+});
+
 // ---------- omkodning: spolning långt fram medan förra segmentet fortfarande väntar ----------
 // Uppspelningsvakten fastnade i GitHub Actions (oppen-tc, "spola framåt utanför bufferten"): bilden kom aldrig på
 // 200 s. hls.js avbryter segmentet den väntar på och ber om segmentet vid målet; servern startar då om omkodningen

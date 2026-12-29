@@ -1,6 +1,14 @@
 # Ändringar
 
 ## Ej utgiven
+- **Dolby-ljud på iPhone och iPad även i MKV-filer med H.264.** Förut blev Dolby Digital, Dolby Digital Plus och Atmos
+  stereo när filmen inte kunde spelas direkt. Nu följer surroundljudet med orört, till exempel till en hemmabio via
+  AirPlay eller till hörlurar med rumsligt ljud. Kräver appen i den här versionen.
+- **Fortsätt titta startar snabbare i vissa filmer på Apple TV, iPhone och iPad.** Filmer som förut kodades om när man
+  fortsatte mitt i (eller spolade) spelas nu utan omkodning.
+- **Förhandsbilder i Apple TV:s tidslinje** när du spolar med fjärrkontrollen, och snabbspolning framåt och bakåt.
+  Bilderna görs första gången en film spelas, så de syns från andra gången. Gäller inte än filmer i HDR, HEVC eller
+  med Dolby-ljud på iPhone och iPad.
 
 ## 1.7.7 – 2026-12-29
 - **Rätt tid kvar på titelsidan.** För vissa äldre filer var längden i biblioteket fel (Shrek 2 stod som 46 min fast

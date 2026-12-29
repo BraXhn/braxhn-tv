@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { pipeline } from 'node:stream';
 import { send, fail, MIME, streamFile, writeAtomic, lowPriority, clientIp, boundToParent, probeParentDeath } from './util.js';
 import { CACHE, SUBS_DIR, getSetting } from './db.js';
-import { fastKeyframes } from './keyframes.js';
+import { fastKeyframes, keyframesComplete as kfVerify } from './keyframes.js';
 import * as jobs from './jobs.js';
 import { SubReader, vttParser } from './subreader.js';
 import { ffcaps, ffReady, vulkanDevice } from './ffcaps.js';
@@ -16,6 +16,7 @@ import { onSessionsEnded, noteRoot, rootsGone } from './auth.js';
 import { dropLeading } from './tslead.js';
 import * as opengop from './opengop.js';
 import { reason } from './reasons.js';
+import * as iframes from './iframes.js';
 
 const pexec = promisify(execFile);
 const SEG = 6; // målängd per HLS-segment i sekunder
@@ -608,6 +609,31 @@ export function keyframesReady(it) {
 /** Finns nyckelbilderna redan indexerade? (utan att läsa in dem) */
 export const keyframesCached = (it) => kfMem.get(it.id)?.mtime === it.mtime || fs.existsSync(kfFile(it));
 export const kfCacheSize = () => kfMem.size;
+// Är listan komplett (varje nyckelbild)? H.264 i fMP4 (Apple-appen, decide) delar på varje nyckelbild som HEVC och kräver
+// det; TS klarar ett urval. Antecknas bredvid listan (<id>-<mtime>.full: 1/0). HEVC sparas bara komplett. Listor från
+// före 1.7.7 saknar anteckningen: de kontrolleras med stickprov i bakgrunden, en i taget (till dess TS som förut).
+const kfFullFile = (it) => path.join(CACHE, 'keyframes', `${it.id}-${it.mtime}.full`);
+const kfFullMem = new Map();
+let kfFullBusy = false;
+/** true = komplett, false = ett urval, null = okänt än (kontrolleras i bakgrunden) */
+export function keyframesFull(it) {
+  if (it.vcodec === 'hevc' || videoOf(it)?.codec === 'hevc') return keyframesReady(it) ? true : null;
+  const m = kfFullMem.get(it.id);
+  if (m && m.mtime === it.mtime) return m.v;
+  let v = null;
+  try { const t = fs.readFileSync(kfFullFile(it), 'utf8').trim(); v = t === '1' ? true : t === '0' ? false : null; } catch {}
+  if (v != null) { if (kfFullMem.size > 5000) kfFullMem.clear(); kfFullMem.set(it.id, { mtime: it.mtime, v }); return v; }
+  const kf = keyframesReady(it);
+  if (kf && !kfFullBusy && it.path) {
+    kfFullBusy = true;
+    kfVerify(it.path, kf, it.duration).then((ok) => {
+      if (ok == null || !keyframesReady(it)) return;
+      writeAtomic(kfFullFile(it), ok ? '1' : '0');
+      kfFullMem.set(it.id, { mtime: it.mtime, v: ok });
+    }).catch(() => {}).finally(() => { kfFullBusy = false; });
+  }
+  return null;
+}
 const kfRunning = new Map();
 const kfQueued = new Map(); // id → väntande plats i kön (bakgrundsanalys)
 // Platser för indexering: bakgrundsanalysen högst två, den som tryckt på Spela upp till tre.
@@ -655,6 +681,8 @@ export function computeKeyframes(it, { priority = false } = {}) {
       // fMP4-remux (HEVC) delar på varje nyckelbild och kräver en komplett lista; TS (H.264) klarar ett urval.
       const fast = await fastKeyframes(it.path, it.duration, { low: !priority });
       let kf = fast && (fast.complete || it.vcodec === 'h264') ? fast.kf : null;
+      // Komplett lista: hela filen lästes, eller filens index hade varje nyckelbild i stickproven (kfFull)
+      const full = !kf || fast.complete;
       if (!kf) {
         const t0 = Date.now();
         const jb = jobs.track('keyframes', `Indexerar nyckelbilder: ${it.title || path.basename(it.path)}`, { detail: 'läser hela filen' });
@@ -677,7 +705,9 @@ export function computeKeyframes(it, { priority = false } = {}) {
       }
       for (const f of fs.readdirSync(path.join(CACHE, 'keyframes'))) if (f.startsWith(it.id + '-')) fs.rmSync(path.join(CACHE, 'keyframes', f), { force: true });
       writeAtomic(kfFile(it), JSON.stringify(kf)); // en halv fil skulle räknas som indexerad men aldrig gå att läsa
+      writeAtomic(kfFullFile(it), full ? '1' : '0');
       kfRemember(it.id, it.mtime, kf);
+      kfFullMem.set(it.id, { mtime: it.mtime, v: full });
       // Öppen GOP: provas i en egen kö efteråt – den som väntar på Spela väntar inte på proven
       probeGop(it).catch(() => {});
       return kf;
@@ -807,7 +837,10 @@ export function parseCaps(q, ua = '') {
     // vmax=h264:1080,av1:1080. Saknas = ingen gräns.
     vmax: parseVmax(q.get('vmax')),
     // h10=1: klienten avkodar H.264 i 10 bitar (Hi10P) – mpv i Windows-appen. Webbläsare och de flesta hårdvaruavkodare kan inte.
-    h264hi10: q.get('h10') === '1'
+    h264hi10: q.get('h10') === '1',
+    // fmp4=1: Apple-appen (1.7.7 och senare) spelar H.264-remux i fMP4 – Dolby följer då med orört även på iPhone/iPad,
+    // och filer med öppen GOP behöver inte kodas om vid Fortsätt titta (decide). Utan: TS som förut.
+    fmp4: q.get('fmp4') === '1'
   };
 }
 /** "h264:1080,av1:1080" → Map { h264 → 1080, av1 → 1080 } (felaktiga delar hoppas över) */
@@ -887,9 +920,21 @@ export function decide(it, o) {
   // Expo-appen på Android (exo=1) skickar också nhls=1 men spelar med ExoPlayer: remux som förut
   const avTc = (o.avPlayer || (o.nativeHls && !o.exo)) && v?.codec === 'h264' && ['tc', 'ra'].includes(gopOf(it));
   const kf2 = (keyframesReady(it) || [])[1] ?? 0;
-  const gopTc = (gopKind === 'tc' || avTc) && (o.start || 0) >= kf2 - 0.05;
+  // H.264-remux i fMP4 i stället för TS för Apples spelare som säger att de klarar det (fmp4=1, Apple-appen). Bara när
+  // TS skulle bli sämre: Dolby Digital (Plus/Atmos) på iPhone/iPad, som AVPlayer inte spelar i TS (blev AAC stereo), och
+  // öppen GOP, där AVPlayer inte kan börja mitt i en TS-remux (Fortsätt titta och spolning kodades om). Apple TV
+  // spelar Dolby i TS och får TS som förut för övriga filer. Kräver en komplett nyckelbildslista (varje GOP blir ett
+  // segment, som för HEVC). Stängs av med APPLE_FMP4=0 (allt) eller APPLE_OPENGOP_FMP4=0 (öppen GOP omkodas som förut).
+  const h264Fmp4 = o.fmp4 && avPlayerLike(o) && v?.codec === 'h264' && !hi10 && fmp4Allowed().any;
+  const dolbyTs = o.nativeHls && (am === 'eac3' || (am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)));
+  // Öppen GOP i fMP4 bara när det är tillåtet – annars TS och omkodning som förut, även med Dolby
+  const avcFmp4 = h264Fmp4 && (avTc ? fmp4Allowed().openGop : dolbyTs) && (o.assumeKf || keyframesFull(it) === true);
+  const gopTc = (gopKind === 'tc' || (avTc && !avcFmp4)) && (o.start || 0) >= kf2 - 0.05;
   if (!comfort && !fam && !burn && !scale && !tonemap && vOk && !appleTag && aOk && audioDefault && ext && o.containers.has(ext) && o.force !== 'hls' && o.force !== 'transcode') mode = 'direct';
-  else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !hi10 && (o.assumeKf || remuxBounds(it, 'ts'))) mode = 'remux';
+  else if (!burn && !scale && !tonemap && !gopTc && !big && o.force !== 'transcode' && v?.codec === 'h264' && !hi10 && (o.assumeKf || remuxBounds(it, 'ts'))) {
+    mode = 'remux';
+    if (avcFmp4) { fmt = 'fmp4'; tag = 'avc1'; }
+  }
   else if (!burn && !scale && !tonemap && o.force !== 'transcode' && v?.codec === 'hevc' && vOk && (o.assumeKf || remuxBounds(it, 'fmp4'))) {
     mode = 'remux'; fmt = 'fmp4'; tag = dv5 ? 'dvh1' : 'hvc1';
   } else mode = 'transcode';
@@ -905,7 +950,7 @@ export function decide(it, o) {
   // Detsamma gäller surround som konverteras till E-AC-3 (DTS, TrueHD, FLAC 5.1) – i TS blir det AAC.
   if (o.nativeHls && mode !== 'direct' && fmt === 'ts' && (am === 'eac3' || (am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)))) am = 'aac';
   // Bild och ljud i samma skäl ("bilden kopieras …, ljudet konverteras …"), som förut – reasonsIn översätter delarna
-  if (mode === 'remux') reasons.push((fmt !== 'fmp4' ? reason('remux') : it.hdr ? reason('remuxHdr', { hdr: it.hdr.toUpperCase() }) : reason('remuxHevc')) +
+  if (mode === 'remux') reasons.push((fmt !== 'fmp4' || tag === 'avc1' ? reason('remux') : it.hdr ? reason('remuxHdr', { hdr: it.hdr.toUpperCase() }) : reason('remuxHevc')) +
     (am === 'aac' ? ', ' + reason('aac') : am === 'eac3' ? ', ' + reason('eac3') : ''));
   if (mode !== 'direct' && am === 'copy' && aSel && ['ac3', 'eac3'].includes(aSel.codec)) reasons.push(reason(aSel.codec === 'eac3' ? 'ddp' : 'dd'));
   if (mode === 'transcode' && gopTc && o.force !== 'transcode' && !burn && !scale && !tonemap) reasons.push(reason(gopKind === 'tc' ? 'gopWeb' : 'gopApp'));
@@ -919,7 +964,7 @@ export function decide(it, o) {
   }
   if ((mode === 'remux' || mode === 'transcode') && !o.assumeKf) computeKeyframes(it).catch(() => {});
   // Indexerad före öppen GOP-provet (äldre installation): prova nu, så att nästa uppspelning väljer rätt
-  if ((o.mse || o.nativeHls || o.avPlayer) && mode === 'remux' && fmt === 'ts' && !o.assumeKf && gopOf(it) == null && keyframesReady(it)) probeGop(it).catch(() => {});
+  if ((o.mse || o.nativeHls || o.avPlayer) && mode === 'remux' && (fmt === 'ts' || tag === 'avc1') && !o.assumeKf && gopOf(it) == null && keyframesReady(it)) probeGop(it).catch(() => {});
   if (comfort) reasons.push(reason(o.night && o.dialog ? 'nightDialog' : o.night ? 'night' : 'dialog'));
   if (fam) reasons.push(reason('family'));
   // Utanför hemmet vid omkodning: ljudet blir AAC stereo 128 kbit/s (surround och Dolby tar 0,4–0,6 Mbit/s
@@ -938,6 +983,11 @@ export function decide(it, o) {
   return { mode, reasons, audio: aSel ? String(aSel.index) : '', audioMode: am, ab, burn, tonemap, q: qOut, fmt, tag, hdr: mode === 'remux' ? it.hdr : null,
     night: comfort && !!o.night, dialog: comfort && !!o.dialog, vc, vcodec: mode === 'transcode' ? vc : v?.codec || null, ff: fam,
     gop: mode === 'remux' && fmt === 'ts' ? (gopKind === 'tc' || gopKind === 'ra' ? gopKind : avTc ? 'tc' : null) : null, gopIdr: kf2, sdrAlt };
+}
+/** APPLE_FMP4 / APPLE_OPENGOP_FMP4 (standard 1): H.264-remux i fMP4 till Apple-appen, se decide */
+export function fmp4Allowed(env = process.env) {
+  const any = env.APPLE_FMP4 !== '0';
+  return { any, openGop: any && env.APPLE_OPENGOP_FMP4 !== '0' };
 }
 /** Apples AVPlayer: avp=1 (apparna), nhls=1 (iPhone-appen, Safari) – men inte Expo på Android (exo=1, ExoPlayer) */
 const avPlayerLike = (o) => !!(o.avPlayer || (o.nativeHls && !o.exo));
@@ -970,6 +1020,8 @@ export function hlsParams(d, o, token) {
   // Uppmätt bandbredd (kbit/s): mastern listar steget som passar först (Apple-enheter börjar på första varianten)
   if (d.startBw) p.set('sbw', String(d.startBw));
   if (d.sdrAlt) p.set('sdr', '1');
+  // Apples spelare: mastern listar förhandsbilderna som I-frame-spellista när de är klara (iframes.js)
+  if (avPlayerLike(o) && iframes.setting() !== '0') p.set('ifr', '1');
   if (o.hlsSubs) p.set('hlssubs', '1');
   if (token) p.set('t', token);
   return p;
@@ -979,7 +1031,7 @@ function readParams(q) {
     mode: q.get('mode') === 'remux' ? 'remux' : 'transcode', q: isQuality(q.get('q')) ? q.get('q') : 'orig',
     audio: /^\d{1,3}$/.test(q.get('audio') || '') ? String(parseInt(q.get('audio'))) : '',
     audioMode: ['copy', 'eac3', 'aac'].includes(q.get('am')) ? q.get('am') : 'aac',
-    fmt: q.get('fmt') === 'fmp4' ? 'fmp4' : 'ts', tag: ['hvc1', 'dvh1'].includes(q.get('tag')) ? q.get('tag') : '',
+    fmt: q.get('fmt') === 'fmp4' ? 'fmp4' : 'ts', tag: ['hvc1', 'dvh1', 'avc1'].includes(q.get('tag')) ? q.get('tag') : '',
     burn: /^e\d+$/.test(q.get('burn') || '') ? q.get('burn') : '', tonemap: q.get('tm') === '1', hlsSubs: q.get('hlssubs') === '1',
     vr: ['PQ', 'HLG'].includes(q.get('vr')) ? q.get('vr') : '',
     pid: /^[0-9a-f]{8}$/.test(q.get('pid') || '') ? q.get('pid') : '', abr: q.get('abr') === '1',
@@ -995,7 +1047,9 @@ function readParams(q) {
     // Startposition i spellistan (EXT-X-START) för spelare som annars börjar på segment 0 (Safaris egen HLS)
     xs: Math.max(0, Math.min(1e6, Math.floor(+q.get('xs') || 0))),
     // HDR-remux: mastern listar också en omkodad SDR-variant (sdrAltVariant)
-    sdr: q.get('sdr') === '1'
+    sdr: q.get('sdr') === '1',
+    // Apples spelare: I-frame-spellistan i mastern (iframeLine)
+    ifr: q.get('ifr') === '1'
   };
 }
 /**
@@ -1075,7 +1129,32 @@ export function serveMaster(res, it, query) {
   const fr = frameRate(v);
   m += `#EXT-X-STREAM-INF:BANDWIDTH=${bw},RESOLUTION=${w}x${h}${fr}${vr}${subs.attr}\nindex.m3u8?${params}\n`;
   if (alt) m += `#EXT-X-STREAM-INF:BANDWIDTH=${alt.bw},RESOLUTION=${alt.w}x${alt.h}${fr},VIDEO-RANGE=SDR${subs.attr}\nindex.m3u8?${alt.params}\n`;
+  m += iframeLine(it, query, d, !!vr || d.fmt === 'fmp4');
   send(res, 200, m, { 'Content-Type': 'application/vnd.apple.mpegurl' });
+}
+/**
+ * Förhandsbilderna i Apples egen tidslinje (AVPlayerViewController på Apple TV) och vid snabbspolning:
+ * #EXT-X-I-FRAME-STREAM-INF när I-frame-filen är färdig och kontrollerad (iframes.js) – annars görs den i bakgrunden
+ * och nästa uppspelning får den. Bara för Apples spelare (ifr=1) och TS-strömmar: med fMP4 (H.264 till Apple-appen,
+ * HEVC, HDR) stannade AVPlayers snabbspolning vid första bilden i provet (IFRAME_PLAYLIST=alla: även där).
+ */
+function iframeLine(it, query, d, special) {
+  if (!d.ifr || !iframes.wanted(special)) return '';
+  const idx = iframes.ready(it);
+  if (!idx) { iframes.ensure(it); return ''; }
+  return iframes.masterLine(idx, `iframes.m3u8?${withT(new URLSearchParams({ v: String(it.mtime | 0) }), query)}`);
+}
+/** I-frame-spellistan (#EXT-X-I-FRAMES-ONLY): bilderna som BYTERANGE i iframes.mp4 */
+export function serveIframePlaylist(res, it, query) {
+  const idx = iframes.setting() !== '0' ? iframes.ready(it) : null;
+  if (!idx) return fail(res, 404, 'Inga förhandsbilder för spolning');
+  send(res, 200, iframes.playlist(idx, `iframes.mp4?${withT(new URLSearchParams({ v: String(it.mtime | 0) }), query)}`), { 'Content-Type': 'application/vnd.apple.mpegurl' });
+}
+/** iframes.mp4 med byteintervall (Range), som spelaren hämtar bild för bild */
+export function serveIframeFile(req, res, it) {
+  const idx = iframes.setting() !== '0' ? iframes.ready(it) : null;
+  if (!idx) return fail(res, 404, 'Inga förhandsbilder för spolning');
+  streamFile(req, res, iframes.file(it), idx.size, { 'Content-Type': 'video/mp4', 'Cache-Control': 'private, max-age=3600' });
 }
 /**
  * SDR-varianten bredvid en HDR-remux (sdr=1 i adressen, satt av decide för Apples spelare): samma uppspelning (pid,
@@ -1143,6 +1222,7 @@ function serveAbrMaster(res, it, query, d) {
     const params = new URLSearchParams(query); params.delete('hlssubs'); params.set('q', x.q);
     m += `#EXT-X-STREAM-INF:BANDWIDTH=${x.bw},RESOLUTION=${x.w}x${x.h}${frameRate(videoOf(it))}${subs.attr}\nindex.m3u8?${params}\n`;
   }
+  m += iframeLine(it, query, d, false);
   send(res, 200, m, { 'Content-Type': 'application/vnd.apple.mpegurl' });
 }
 
@@ -1409,7 +1489,7 @@ function startFfmpeg(s, it, n) {
   const IN = seekIn ? ['-protocol_whitelist', 'http,tcp', '-seekable', '1', '-f', seekIn.format] : SAFE_IN;
   let args, gpuRun = null, tmRun = null, encName = null;
   if (d.mode === 'remux' && d.fmt === 'fmp4') {
-    // HEVC/HDR/Dolby Vision i fMP4: HLS-muxern med mycket kort hls_time delar på varje nyckelbild
+    // HEVC/HDR/Dolby Vision (och H.264 till Apple-appen, tag avc1) i fMP4: HLS-muxern med mycket kort hls_time delar på varje nyckelbild
     const next = segs[n + 1]?.start ?? it.duration;
     const ss = n > 0 ? t + Math.min(0.25, (next - t) / 2) : 0;
     args = ['-hide_banner', '-loglevel', 'error', '-nostdin', ...IN, ...(n > 0 ? ['-ss', ss.toFixed(6), ...REMUX_SEEK] : []), '-i', src,
@@ -1850,7 +1930,7 @@ export async function serveInit(req, res, it, query, userId) {
   let buf;
   if (tc) { buf = Buffer.from(s.init); s.initServed = true; }
   else try { buf = fs.readFileSync(initFile(s)); } catch { return fail(res, 404, 'Segmentet försvann – försök igen'); }
-  if (!tc || s.d.tag) buf = hevcTag(buf, s.d.tag || 'hvc1');
+  if ((!tc || s.d.tag) && s.d.tag !== 'avc1') buf = hevcTag(buf, s.d.tag || 'hvc1');
   res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
   res.end(req.method === 'HEAD' ? undefined : buf);
 }

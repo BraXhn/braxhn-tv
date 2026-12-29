@@ -576,6 +576,8 @@ Bra att veta:
 | `ACME_DOMAIN` / `ACME_EMAIL` | – | Domän och e-post för Let's Encrypt (kan även sättas i webbgränssnittet) |
 | `WATCH_FILES` | 1 | 0 = stäng av filbevakning |
 | `TRICKPLAY` | 1 | 0 = skapa inga förhandsbilder för spolning |
+| `IFRAME_PLAYLIST` | 1 | Förhandsbilderna i Apple TV:s egen tidslinje (I-frame-spellista till Apples spelare). 0 = av, alla = även när filmen spelas som fMP4 (HEVC, HDR, Dolby till iPhone/iPad), oprövat |
+| `APPLE_FMP4` / `APPLE_OPENGOP_FMP4` | 1 / 1 | H.264-remux i fMP4 till Apple-appen (Dolby orört på iPhone/iPad, öppen GOP utan omkodning). 0 = TS som förut / bara öppen GOP omkodas som förut |
 | `SUBINDEX` | 1 | 0 = indexera inga undertexter för repliksökningen |
 | `HEALTH` | 1 | 0 = ingen hälsokontroll av biblioteket (kan också slås av i vyn) |
 | `HEALTH_SAMPLES` | 5 | Stickprov per fil som avkodas i hälsokontrollen (0–20) |

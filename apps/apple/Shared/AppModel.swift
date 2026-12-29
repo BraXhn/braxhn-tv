@@ -222,7 +222,10 @@ final class AppModel: ObservableObject {
             .init(name: "dv", value: AVPlayer.availableHDRModes.contains(.dolbyVision) ? "1" : "0"),
             // AVPlayer visar ingen bild från en nyckelbild i öppen GOP (TS-remux) förrän många sekunder senare –
             // servern kodar då om Fortsätt titta i sådana filer (stream.js decide)
-            .init(name: "avp", value: "1")
+            .init(name: "avp", value: "1"),
+            // H.264 får remuxas till fMP4: Dolby följer med orört även på iPhone/iPad, och filer med öppen GOP kodas inte
+            // om vid Fortsätt titta (stream.js decide). Äldre appar utan fmp4 får TS som förut.
+            .init(name: "fmp4", value: "1")
         ] + DeviceCaps.vmaxQuery // Apple TV HD: högst 1080p (DeviceCaps.swift)
         #if os(iOS)
         // iPhone/iPad: AVPlayer klarar inte Dolby Digital i MPEG-TS-segment (samma HLS-spelare som Safari,

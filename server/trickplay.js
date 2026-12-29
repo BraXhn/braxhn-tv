@@ -47,7 +47,8 @@ export async function generate(it) {
   const { w, h } = sizeOf(it);
   const dir = dirOf(it);
   fs.mkdirSync(dir, { recursive: true });
-  for (const f of fs.readdirSync(dir)) if (/^sprite_\d+\.jpg$/.test(f)) fs.rmSync(path.join(dir, f), { force: true });
+  // Gamla ark och I-frame-filen som gjorts av dem (iframes.js gör en ny nästa gång filmen spelas)
+  for (const f of fs.readdirSync(dir)) if (/^sprite_\d+\.jpg$|^iframes\./.test(f)) fs.rmSync(path.join(dir, f), { force: true });
   const kf = keyframesReady(it);
   let count = Math.ceil((it.duration || 0) / INTERVAL);
   const list = kf?.length > 1 ? seekList(it, kf) : null;

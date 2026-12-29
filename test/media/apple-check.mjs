@@ -34,9 +34,14 @@ const sh = (cmd, args, opts = {}) => new Promise((ok) => {
 });
 
 const SAFARI = 'c=mp4&v=h264,hevc&a=aac,mp3,ac3,eac3&nhls=1';
-// Som AppModel.capabilities: avp=1 på både iPhone och Apple TV, nhls=1 bara på iPhone/iPad
-const IOS_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1&nhls=1';
-const TV_APP = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1';
+// Som AppModel.capabilities: avp=1 på både iPhone och Apple TV, nhls=1 bara på iPhone/iPad. fmp4=1 (appen 1.7.7):
+// H.264-remux i fMP4 med Dolby orört på iPhone/iPad och öppen GOP utan omkodning. *_OLD = appen före 1.7.7 (TS som förut).
+const IOS_OLD = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1&nhls=1';
+const TV_OLD = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3,mp3,flac,alac&hdr=1&dv=0&avp=1';
+const IOS_APP = IOS_OLD + '&fmp4=1';
+const TV_APP = TV_OLD + '&fmp4=1';
+// Spelare som inte är AVPlayer (ingen avp/nhls): ingen I-frame-spellista – kontrollfallet för snabbspolningen
+const NOT_APPLE = 'c=mp4&v=h264,hevc&a=aac,ac3,eac3';
 // required: false = underlag (resultatet visas men stoppar inte jobbet)
 // want: läget servern ska välja, hdr: källans HDR-typ i svaret (null = SDR), tonemap: HDR → SDR. Stämmer det inte blir
 // det ett serverfel – annars spelade "tonmappad H.264" en HEVC-remux utan att någon märkte det (macOS, ffmpeg 9.0).
@@ -57,8 +62,17 @@ const ALL = [
   { name: 'Underlag: HEVC 10 bit SDR fMP4-remux', src: 'hevc-10-sdr', q: SAFARI + '&hdr=1', want: 'remux', hdr: null, required: false },
   { name: 'H.264 High 10 → omkodad H.264', src: 'h264-hi10', q: SAFARI + '&hdr=0', want: 'transcode' },
   { name: 'HDR10 → tonmappad H.264 (SDR-skärm)', src: 'hevc-hdr10', q: SAFARI + '&hdr=0', want: 'transcode', tonemap: true },
-  { name: 'H.264 TS-remux, AC-3 → AAC (iOS-appen)', src: 'h264-mkv-opengop', q: IOS_APP, want: 'remux' },
-  { name: 'H.264 TS-remux med AC-3 orört (tvOS-appen)', src: 'h264-mkv-opengop', q: TV_APP, want: 'remux', required: false },
+  { name: 'H.264 TS-remux, AC-3 → AAC (iOS-appen före 1.7.7)', src: 'h264-mkv-opengop', q: IOS_OLD, want: 'remux', fmt: 'ts' },
+  { name: 'H.264 fMP4-remux, AC-3 5.1 orört (iOS-appen)', src: 'h264-mkv-opengop', q: IOS_APP, want: 'remux', fmt: 'fmp4', audio: 'ac-3' },
+  { name: 'H.264 TS-remux med AC-3 orört (tvOS-appen före 1.7.7)', src: 'h264-mkv-opengop', q: TV_OLD, want: 'remux', fmt: 'ts', required: false },
+  { name: 'H.264 med öppen GOP och AC-3 orört i fMP4-remux (tvOS-appen)', src: 'h264-mkv-opengop', q: TV_APP, want: 'remux', fmt: 'fmp4', audio: 'ac-3', required: false },
+  { name: 'H.264 TS-remux med AC-3 orört, stängd GOP (tvOS-appen)', src: 'h264-ac3-lang', q: TV_APP, want: 'remux', fmt: 'ts', iframes: true },
+  // Förhandsbilder i tidslinjen: mastern har I-frame-spellistan (iframes.js) – AVPlayer ska kunna snabbspola (rate 8)
+  // fMP4-ström: ingen I-frame-spellista som standard – med den snabbspolade AVPlayer bara till första bilden (10 s) och
+  // stannade (december 2026). Fallet visar att mastern utelämnar den och att snabbspolningen inte fastnar.
+  { name: 'Ingen I-frame-spellista med H.264 fMP4-remux och AC-3 (iOS-appen)', src: 'h264-ac3-lang', q: IOS_APP, want: 'remux', fmt: 'fmp4', iframes: false },
+  { name: 'I-frame-spellista: omkodning (iOS-appen), snabbspolning', src: 'h264-ac3-lang', q: IOS_APP + '&force=transcode&q=480', want: 'transcode', iframes: true },
+  { name: 'Underlag: utan I-frame-spellista (inte AVPlayer) – snabbspolning', src: 'h264-ac3-lang', q: NOT_APPLE + '&force=hls', want: 'remux', iframes: false, required: false },
   { name: 'DTS 5.1 → AAC i TS', src: 'scope-dts', q: SAFARI + '&hdr=0', want: 'remux' },
   { name: 'Utanför hemmet: ABR-master', src: 'h264-mp4', q: SAFARI + '&hdr=0&bw=2500', remote: true, want: 'transcode' },
   { name: 'Omkodning 360p', src: 'h264-mp4', q: SAFARI + '&hdr=0&force=transcode&q=360', want: 'transcode' },
@@ -72,11 +86,16 @@ const START = [
   // Öppen GOP som inte går att börja mitt i ('tc', opengop.js): i en TS-remux kom AVPlayers bild först vid 26 s
   // (ljudet spelade från 14 s) – med och utan seek, med seek-tolerans 0 och med ra=. Servern kodar därför om.
   // Med avp=1 (Apple TV) och nhls=1 (iPhone, Safari).
-  { name: 'Fortsätt titta: iOS-appen, H.264 med öppen GOP från 14 s (omkodas)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 14, want: 'transcode' },
-  { name: 'Fortsätt titta: tvOS-appen (xs från appen), öppen GOP med AC-3 från 14 s (omkodas)', src: 'h264-mkv-opengop', q: TV_APP, flow: 'app', start: 14, want: 'transcode', required: false },
+  { name: 'Fortsätt titta: iOS-appen före 1.7.7, H.264 med öppen GOP från 14 s (omkodas)', src: 'h264-mkv-opengop', q: IOS_OLD, flow: 'app', start: 14, want: 'transcode' },
+  { name: 'Fortsätt titta: tvOS-appen före 1.7.7 (xs från appen), öppen GOP med AC-3 från 14 s (omkodas)', src: 'h264-mkv-opengop', q: TV_OLD, flow: 'app', start: 14, want: 'transcode', required: false },
+  // fmp4=1: öppen GOP remuxas till fMP4 från nyckelbilden före positionen i stället för att kodas om (APPLE_OPENGOP_FMP4)
+  { name: 'Fortsätt titta: iOS-appen, H.264 med öppen GOP från 14 s i fMP4-remux', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 14, want: 'remux', required: false },
+  { name: 'Fortsätt titta: tvOS-appen, H.264 med öppen GOP från 14 s i fMP4-remux', src: 'h264-mkv-opengop', q: TV_APP, flow: 'app', start: 14, want: 'remux', required: false },
+  { name: 'Fortsätt titta: iOS-appen, öppen GOP där ra räcker, från 14 s i fMP4-remux', src: 'h264-opengop-ra', q: IOS_APP, flow: 'app', start: 14, want: 'remux', required: false },
+  { name: 'Fortsätt titta: iOS-appen, H.264 med Dolby (stängd GOP) från 40 s i fMP4-remux', src: 'h264-ac3-lang', q: IOS_APP, flow: 'app', start: 40, want: 'remux' },
   { name: 'Fortsätt titta: Safari, H.264 med öppen GOP från 14 s (omkodas)', src: 'h264-mkv-opengop', q: SAFARI + '&hdr=0', flow: 'safari', start: 14, want: 'transcode', required: false },
   // Öppen GOP där ra räcker ('ra'): som TS-remux kom bilden vid 24,9 s – omkodas också för AVPlayer
-  { name: 'Fortsätt titta: iOS-appen, öppen GOP där ra räcker, från 14 s (omkodas)', src: 'h264-opengop-ra', q: IOS_APP, flow: 'app', start: 14, want: 'transcode' },
+  { name: 'Fortsätt titta: iOS-appen före 1.7.7, öppen GOP där ra räcker, från 14 s (omkodas)', src: 'h264-opengop-ra', q: IOS_OLD, flow: 'app', start: 14, want: 'transcode' },
   // Stängd GOP i TS: spellistans EXT-X-START börjar vid 14 s; appens seek (före needsSeek) flyttade starten till 12 s
   { name: 'Fortsätt titta: iOS-appen, H.264 TS-remux (stängd GOP) från 14 s', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'app', start: 14, want: 'remux' },
   { name: 'Underlag: appen före needsSeek (alltid seek), TS-remux (stängd GOP) från 14 s', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'oldapp', start: 14, want: 'remux', required: false },
@@ -88,20 +107,27 @@ const START = [
   // (16,0 s 'tc', 13,4 s 'ra'), inom bufferten kom bilden efter 0,5 s. Servern svarar därför med gop även till AVPlayer,
   // och appen (SeekCore.gopRestart) och Safari (video.js) startar om strömmen vid målet – den omkodas (wantSeek).
   // forwardBuffer 3 håller målet utanför bufferten; seekBuffered väntar tills målet är buffrat. oldapp = före rättelsen.
-  { name: 'Spolning: iOS-appen, öppen GOP-remux, till 20 s utanför bufferten (omstart, omkodas)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
-  { name: 'Spolning: tvOS-appen, öppen GOP där ra räcker, till 20 s utanför bufferten (omstart, omkodas)', src: 'h264-opengop-ra', q: TV_APP, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
+  { name: 'Spolning: iOS-appen före 1.7.7, öppen GOP-remux, till 20 s utanför bufferten (omstart, omkodas)', src: 'h264-mkv-opengop', q: IOS_OLD, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
+  { name: 'Spolning: tvOS-appen före 1.7.7, öppen GOP där ra räcker, till 20 s utanför bufferten (omstart, omkodas)', src: 'h264-opengop-ra', q: TV_OLD, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
+  // fmp4=1: öppen GOP i fMP4-remux, AVPlayers egen seek (ingen omstart)
+  { name: 'Spolning: iOS-appen, öppen GOP i fMP4-remux, till 20 s utanför bufferten (AVPlayers seek)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: null, required: false },
+  { name: 'Spolning: tvOS-appen, öppen GOP där ra räcker i fMP4-remux, till 20 s utanför bufferten (AVPlayers seek)', src: 'h264-opengop-ra', q: TV_APP, flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: null, required: false },
   { name: 'Spolning: Safari, öppen GOP-remux, till 20 s utanför bufferten (omladdning, omkodas)', src: 'h264-mkv-opengop', q: SAFARI + '&hdr=0', flow: 'safari', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: 'transcode' },
-  { name: 'Spolning: iOS-appen, öppen GOP-remux, till 20 s inom bufferten (AVPlayers seek)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'app', start: 0, seekTo: 20, seekBuffered: true, want: 'remux', wantSeek: null },
+  { name: 'Spolning: iOS-appen före 1.7.7, öppen GOP-remux, till 20 s inom bufferten (AVPlayers seek)', src: 'h264-mkv-opengop', q: IOS_OLD, flow: 'app', start: 0, seekTo: 20, seekBuffered: true, want: 'remux', wantSeek: null },
   { name: 'Spolning: iOS-appen, stängd GOP i TS-remux, till 20 s utanför bufferten (AVPlayers seek)', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'app', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', wantSeek: null },
-  { name: 'Underlag: appen före rättelsen, öppen GOP-remux, till 20 s utanför bufferten (AVPlayers seek)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'oldapp', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', required: false },
-  { name: 'Underlag: appen före rättelsen, öppen GOP-remux, till 20 s direkt efter starten (AVPlayers seek, vanlig buffert)', src: 'h264-mkv-opengop', q: IOS_APP, flow: 'oldapp', start: 0, seekTo: 20, seekEarly: true, want: 'remux', required: false },
+  { name: 'Underlag: appen före rättelsen, öppen GOP-remux, till 20 s utanför bufferten (AVPlayers seek)', src: 'h264-mkv-opengop', q: IOS_OLD, flow: 'oldapp', start: 0, seekTo: 20, forwardBuffer: 3, want: 'remux', required: false },
+  { name: 'Underlag: appen före rättelsen, öppen GOP-remux, till 20 s direkt efter starten (AVPlayers seek, vanlig buffert)', src: 'h264-mkv-opengop', q: IOS_OLD, flow: 'oldapp', start: 0, seekTo: 20, seekEarly: true, want: 'remux', required: false },
   { name: 'Kontroll: utan xs börjar AVPlayer på segment 0', src: 'h264-mp4', q: IOS_APP + '&force=hls', flow: 'plain', start: 14, want: 'remux' }
 ];
 // Öppen GOP där ra räcker (x264 med fast antal B-bilder, som FILM i test/open-gop-seek.test.js) – bara här
 const EXTRA = [{ id: 'h264-opengop-ra', ext: '.mkv', fast: true, openGop: true,
   args: () => ['-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=25:d=30', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=30', '-map', '0', '-map', '1',
     '-c:v', 'libx264', '-preset', 'superfast', '-bf', '2', '-x264-params', 'keyint=48:min-keyint=4:open-gop=1:b-pyramid=normal:scenecut=0:b-adapt=0',
-    '-pix_fmt', 'yuv420p', '-c:a', 'ac3', '-b:a', '192k'] }];
+    '-pix_fmt', 'yuv420p', '-c:a', 'ac3', '-b:a', '192k'] },
+  // 95 s (förhandsbilder görs bara för filer över 60 s) med stängd GOP och AC-3 5.1: I-frame-spellistan och Dolby i fMP4
+  { id: 'h264-ac3-lang', ext: '.mkv', fast: true, dur: 95,
+    args: () => ['-f', 'lavfi', '-i', 'testsrc2=s=1280x720:r=24000/1001:d=95', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=95,volume=0.5', '-map', '0', '-map', '1',
+      '-c:v', 'libx264', '-preset', 'superfast', '-bf', '3', '-g', '48', '-keyint_min', '48', '-sc_threshold', '0', '-pix_fmt', 'yuv420p', '-c:a', 'ac3', '-b:a', '448k', '-ac', '6'] }];
 // Maskinens förmåga (AVPlayerCheck --maskin). Utan AVPlayer (lokalt) antas HDR gå.
 const machine = (() => {
   const av = arg('--avplayer');
@@ -217,17 +243,34 @@ try {
     if (c.want && r.data.mode !== c.want) wrong.push(`läget blev ${r.data.mode}, väntat ${c.want}`);
     if (c.hdr !== undefined && (r.data.hdr ?? null) !== c.hdr) wrong.push(`HDR i svaret ${r.data.hdr ?? 'inget'}, väntat ${c.hdr ?? 'inget'}`);
     if (c.tonemap && !r.data.tonemap) wrong.push(`ingen tonmappning (källans HDR enligt servern: ${r.data.hdr ?? 'inget'})`);
+    if (c.fmt && new URL(r.data.url, srv.base).searchParams.get('fmt') !== c.fmt) wrong.push(`formatet blev ${new URL(r.data.url, srv.base).searchParams.get('fmt')}, väntat ${c.fmt}`);
     if (wrong.length) results.push({ tool: 'server', name: c.name, ok: false, required, detail: `${wrong.join(', ')} – ${r.data.reasons.join(', ')}` });
     const url = srv.base + r.data.url;
     const dir = path.join(OUT, 'hls', c.name.replace(/[^\wåäöÅÄÖ.-]+/g, '_'));
     fs.mkdirSync(dir, { recursive: true });
-    const master = (await srv.req(url, { auth: false, raw: true })).data.toString();
+    let master = (await srv.req(url, { auth: false, raw: true })).data.toString();
+    // I-frame-spellistan görs i bakgrunden första gången filen spelas: vänta tills mastern har den (högst 60 s)
+    for (let i = 0; c.iframes && i < 120 && !master.includes('#EXT-X-I-FRAME-STREAM-INF'); i++) {
+      await new Promise(r => setTimeout(r, 500));
+      master = (await srv.req(url, { auth: false, raw: true })).data.toString();
+    }
+    if (c.iframes === true && !master.includes('#EXT-X-I-FRAME-STREAM-INF')) wrong.push('mastern fick ingen I-frame-spellista');
+    if (c.iframes === false && master.includes('#EXT-X-I-FRAME-STREAM-INF')) wrong.push('mastern fick en I-frame-spellista fast fallet väntar sig ingen');
+    if (wrong.length && !results.some(x => x.name === c.name)) results.push({ tool: 'server', name: c.name, ok: false, required, detail: wrong.join(', ') });
     fs.writeFileSync(path.join(dir, 'master.m3u8'), master);
+    const ifu = /#EXT-X-I-FRAME-STREAM-INF:.*URI="([^"]+)"/.exec(master)?.[1];
+    if (ifu) fs.writeFileSync(path.join(dir, 'iframes.m3u8'), (await srv.req(new URL(ifu, url).href, { auth: false, raw: true })).data);
     fs.writeFileSync(path.join(dir, 'playback.json'), JSON.stringify(r.data, null, 2));
     const v = parseMaster(master).variants[0];
     if (v) fs.writeFileSync(path.join(dir, 'variant.m3u8'), (await srv.req(new URL(v.uri, url).href, { auth: false, raw: true })).data);
+    // Snabbspolningsfallen: stoppa omkodningen som hämtningarna ovan startade (95 s film), så att den inte tar
+    // processorn från fallen före (tonmappningen hann inte spola, -12889). AVPlayer startar den igen med samma pid.
+    if (c.iframes != null) {
+      const pid = new URL(r.data.url, srv.base).searchParams.get('pid');
+      await srv.req(`/api/stream/${id}/stop?pid=${pid}`, { method: 'POST', auth: false, headers: { authorization: 'Bearer ' + token } }).catch(() => {});
+    }
     const to = c.hdrOnly && !machine.hdr ? late : cases;
-    to.push({ name: c.name, url: proxy.base + r.data.url, required, mode: r.data.mode, reasons: r.data.reasons });
+    to.push({ name: c.name, url: proxy.base + r.data.url, required, mode: r.data.mode, reasons: r.data.reasons, ...(c.iframes != null ? { iframes: c.iframes } : {}), ...(c.audio ? { audio: c.audio } : {}) });
     console.log(`[fall] ${c.name}: ${r.data.mode} – ${r.data.reasons.join(', ')}`);
     if (c.diag && r.data.mode === 'remux') to.push(...await diagCases(c, id, dir));
   }
@@ -257,6 +300,14 @@ try {
 
   // ---- AVFoundation (AVPlayer) ----
   const av = arg('--avplayer');
+  // Bakgrundsjobben efter genomsökningen (förhandsbilder, nyckelbilder, hälsokontroll) tar processorn från omkodningen
+  // i de första fallen: vänta tills de är klara (högst 2 min)
+  for (let i = 0; av && i < 240; i++) {
+    const j = await srv.req('/api/jobs').catch(() => null);
+    if (!j?.data?.jobs?.length) break;
+    if (i === 0) console.log(`[jobb] väntar på ${j.data.jobs.map(x => x.kind).join(', ')}`);
+    await new Promise(r => setTimeout(r, 500));
+  }
   if (av) {
     const res = path.join(OUT, 'avplayer.json');
     const r = await sh(av, [path.join(OUT, 'fall.json'), res], { timeout: 40 * 60e3 });
@@ -269,7 +320,9 @@ try {
       const sc = START.find(c => c.name === x.name);
       if (sc) { results.push(startRow(sc, x)); continue; }
       const c = cases.find(y => y.name === x.name);
-      results.push({ tool: 'AVPlayer', name: x.name, ok: x.ok, required: x.required, detail: `${x.status}, ${x.played.toFixed(1)} s + ${x.seekPlayed.toFixed(1)} s efter spolning, ${x.frames} bilder, ${x.size} ${x.codecs.join(' ')}${x.error ? ' – ' + x.error : ''}${x.errorLog.length ? ' – ' + x.errorLog.join('; ') : ''}${!x.ok && c?.url ? ' – ' + fetched(c.url) : ''}` });
+      const ff = x.fastForward != null ? `, snabbspolning ${x.fastForward ? 'möjlig' : 'inte möjlig'} (bakåt ${x.fastReverse ? 'ja' : 'nej'}), rate 8: ${(x.ffFrom ?? 0).toFixed(1)} → ${(x.ffTo ?? 0).toFixed(1)} s` : '';
+      const au = c?.audio && !x.codecs.some(k => k.includes(c.audio)) ? ` – ljudet är inte ${c.audio}` : '';
+      results.push({ tool: 'AVPlayer', name: x.name, ok: x.ok && !au, required: x.required, detail: `${x.status}, ${x.played.toFixed(1)} s + ${x.seekPlayed.toFixed(1)} s efter spolning, ${x.frames} bilder, ${x.size} ${x.codecs.join(' ')}${ff}${au}${x.error ? ' – ' + x.error : ''}${x.errorLog.length ? ' – ' + x.errorLog.join('; ') : ''}${!x.ok && c?.url ? ' – ' + fetched(c.url) : ''}` });
     }
     fs.writeFileSync(path.join(OUT, 'segmentlogg.json'), JSON.stringify({ log: proxy.log, playlists: Object.fromEntries(proxy.playlists) }, null, 2));
   }

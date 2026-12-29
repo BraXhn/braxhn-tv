@@ -39,6 +39,8 @@ struct Case: Decodable {
     let seekBuffered: Bool?
     let seekEarly: Bool?
     let forwardBuffer: Double?
+    /// Mastern har en I-frame-spellista (förhandsbilder): kontrollera canPlayFastForward och snabbspola (rate 8)
+    let iframes: Bool?
 }
 
 struct Outcome: Encodable {
@@ -82,6 +84,11 @@ struct Outcome: Encodable {
     // Förloppet fram till första bilden: ändringar i läge, tid och buffert (felsökning)
     var timeline: [String] = []
     var firstFrameAt: Double?
+    // I-frame-spellistan (iframes): AVPlayerItem.canPlayFastForward/-Reverse och snabbspolning med rate 8 (från → till)
+    var fastForward: Bool?
+    var fastReverse: Bool?
+    var ffFrom: Double?
+    var ffTo: Double?
 }
 
 /// Kör huvudtrådens körslinga tills villkoret är uppfyllt eller tiden gått ut
@@ -149,10 +156,26 @@ func run(_ c: Case) -> Outcome {
         _ = spin(90) { pull(); return player.currentTime().seconds >= from + 2 || item.status == .failed }
         r.seekPlayed = player.currentTime().seconds - from
     }
+    // I-frame-spellistan: AVPlayer kan snabbspola (och visar förhandsbilder i AVPlayerViewController) bara med den.
+    // canPlayFastForward sätts när spellistan lästs; rate 8 spelar I-bilderna – tiden ska gå fram utan fel.
+    var ffOk = true
+    if c.iframes != nil, item.status == .readyToPlay {
+        _ = spin(15) { item.canPlayFastForward }
+        r.fastForward = item.canPlayFastForward
+        r.fastReverse = item.canPlayFastReverse
+        player.seek(to: CMTime(seconds: 2, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+        _ = spin(30) { abs(player.currentTime().seconds - 2) < 1 || item.status == .failed }
+        r.ffFrom = player.currentTime().seconds
+        player.rate = 8
+        _ = spin(8) { item.status == .failed || player.currentTime().seconds > (r.ffFrom ?? 0) + 30 }
+        r.ffTo = player.currentTime().seconds
+        player.rate = 0
+        ffOk = c.iframes == false || (r.fastForward == true && (r.ffTo ?? 0) - (r.ffFrom ?? 0) >= 10)
+    }
     player.pause()
     collect()
     r.status = item.status == .readyToPlay ? "readyToPlay" : item.status == .failed ? "failed" : "unknown"
-    r.ok = item.status == .readyToPlay && r.error == nil && r.played >= 3 && r.frames >= 5 && (r.duration <= 10 || r.seekPlayed >= 1.5)
+    r.ok = item.status == .readyToPlay && r.error == nil && r.played >= 3 && r.frames >= 5 && (r.duration <= 10 || r.seekPlayed >= 1.5) && ffOk
     return r
 }
 
