@@ -214,6 +214,59 @@ final class RequestsCoreTests: XCTestCase {
         XCTAssertNil(RequestsCore.autoText(.init()))
     }
 
+    // MARK: Notiser utan push
+
+    func testStegenAvkodas() throws {
+        let r = try decode(RequestsCore.Request.self, #"{"id":3,"steps":["approved","downloading"],"pushed":["approved"]}"#)
+        XCTAssertEqual(r.steps, ["approved", "downloading"])
+        XCTAssertEqual(r.pushed, ["approved"])
+        XCTAssertEqual(try decode(RequestsCore.Request.self, #"{"id":3,"steps":"fel"}"#).steps, [], "äldre eller trasig server")
+    }
+
+    func testForstaGangenSparasAlltUtanNotiser() {
+        typealias R = RequestsCore.Request
+        let items = [R(id: 1, title: "Filmen", year: 2020, userId: 5, steps: ["approved", "downloading"])]
+        let (notes, shown) = RequestsCore.newSteps(items, profile: 5, shown: nil)
+        XCTAssertEqual(notes, [])
+        XCTAssertEqual(shown.seen, ["1 approved", "1 downloading"])
+        XCTAssertNil(RequestsCore.decodeShown(nil), "inget sparat")
+        XCTAssertEqual(RequestsCore.decodeShown(RequestsCore.encodeShown(shown)), shown)
+    }
+
+    func testNyaStegSomPushenInteFickFram() {
+        typealias R = RequestsCore.Request
+        let shown = RequestsCore.Shown(seen: ["1 approved", "9 approved"])
+        let items = [
+            R(id: 1, title: "Filmen", year: 2020, userId: 5, steps: ["approved", "downloading", "available"], pushed: ["available"]),
+            R(id: 2, title: "Serien", userId: 5, steps: ["declined"]),
+            R(id: 3, title: "Någon annans", userId: 6, steps: ["approved"]),
+            R(id: 4, title: "Okänt steg", userId: 5, steps: ["nytt"]),
+        ]
+        let (notes, next) = RequestsCore.newSteps(items, profile: 5, shown: shown)
+        XCTAssertEqual(notes, [.init(id: 1, step: "downloading", title: "Filmen (2020)"), .init(id: 2, step: "declined", title: "Serien")],
+                       "inte det som redan visats, inte det som pushen fick fram, inte andras")
+        XCTAssertEqual(next.seen, ["1 approved", "1 available", "1 downloading", "2 declined"], "en önskan som inte längre finns glöms")
+        XCTAssertEqual(RequestsCore.newSteps(items, profile: 5, shown: next).notes, [], "en gång per steg")
+        let many = (1...5).map { R(id: $0, title: "T\($0)", userId: 5, steps: ["available"]) }
+        XCTAssertEqual(RequestsCore.newSteps(many, profile: 5, shown: .init()).notes.count, RequestsCore.maxNotesAtOnce)
+    }
+
+    func testNotisensTexterSomServernsPush() {
+        let n = { (step: String) in RequestsCore.StepNote(id: 7, step: step, title: "Filmen (2020)") }
+        XCTAssertEqual(RequestsCore.noteTitle("approved"), "Din önskan är godkänd")
+        XCTAssertEqual(RequestsCore.noteBody(n("approved")), "Filmen (2020) ska laddas ner. Du får en notis när den finns att titta på.")
+        XCTAssertEqual(RequestsCore.noteTitle("declined"), "Din önskan blev inte av")
+        XCTAssertEqual(RequestsCore.noteBody(n("declined")), "Filmen (2020) läggs inte till just nu. Öppna Önska för att se varför.")
+        XCTAssertEqual(RequestsCore.noteTitle("downloading"), "Nedladdningen har börjat")
+        XCTAssertEqual(RequestsCore.noteBody(n("downloading")), "Filmen (2020) har hittats och laddas ner nu.")
+        XCTAssertEqual(RequestsCore.noteTitle("available"), "Finns nu att titta på")
+        XCTAssertEqual(RequestsCore.noteBody(n("available")), "Filmen (2020) som du önskade finns nu i biblioteket.")
+        // Ett tryck öppnar Önskningar som pushen
+        XCTAssertEqual(PushCore.target(RequestsCore.noteInfo(n("available"))), .request(7))
+        XCTAssertEqual(RequestsCore.shownKey(server: "HTTP://Tv.lan:8420/ ", profile: 2), "requestsShown http://tv.lan:8420 2")
+        XCTAssertEqual(RequestsCore.noteId(storeKey: "k", n("approved")), "k 7 approved")
+    }
+
     // MARK: Fel
 
     func testFelenSagerVadManSkaGora() {

@@ -59,12 +59,33 @@ final class SupportWatch: ObservableObject {
         }
     }
 
-    /// Siffran, och notiser för det som är nytt. Ger false när servern inte gick att nå.
+    /// Siffran, och notiser för det som är nytt (ärenden och egna önskemål). Ger false när servern inte gick att nå.
     @discardableResult
     private func run(server: String, profile: Int, fetch: (String) async throws -> Data) async -> Bool {
         guard !checking else { return true }
         checking = true
         defer { checking = false }
+        let ok = await runSupport(server: server, profile: profile, fetch: fetch)
+        await runRequests(server: server, profile: profile, fetch: fetch)
+        return ok
+    }
+
+    /// Egna önskemål: en lokal notis för varje steg som serverns push inte fick fram (RequestsCore.newSteps), som reserv
+    /// när push inte är inställt. Bara när profilen får önska; första gången sparas allt utan notiser.
+    private func runRequests(server: String, profile: Int, fetch: (String) async throws -> Data) async {
+        guard let data = try? await fetch("/api/requests"),
+              let o = try? JSONDecoder().decode(RequestsCore.Overview.self, from: data), o.canRequest else { return }
+        let key = RequestsCore.shownKey(server: server, profile: profile)
+        let (notes, shown) = RequestsCore.newSteps(o.items, profile: profile, shown: RequestsCore.decodeShown(UserDefaults.standard.data(forKey: key)))
+        UserDefaults.standard.set(RequestsCore.encodeShown(shown), forKey: key)
+        #if os(iOS)
+        for n in notes { await Self.post(n, key: key) }
+        #else
+        _ = notes // Apple TV: inga notiser
+        #endif
+    }
+
+    private func runSupport(server: String, profile: Int, fetch: (String) async throws -> Data) async -> Bool {
         guard let data = try? await fetch("/api/support/count"),
               let count = try? JSONDecoder().decode(SupportCount.self, from: data) else { return false }
         updates = count.updates ?? 0
@@ -141,6 +162,21 @@ final class SupportWatch: ObservableObject {
         content.threadIdentifier = "support"
         content.userInfo = ["supportTicket": n.id]
         let request = UNNotificationRequest(identifier: SupportNotifyCore.notificationId(storeKey: key, n), content: content, trigger: nil)
+        try? await center.add(request)
+    }
+
+    /// Ett steg i en egen önskan (samma text som serverns push); ett tryck öppnar Önskningar
+    private static func post(_ n: RequestsCore.StepNote, key: String) async {
+        let center = UNUserNotificationCenter.current()
+        let status = await center.notificationSettings().authorizationStatus
+        guard status == .authorized || status == .provisional || status == .ephemeral else { return }
+        let content = UNMutableNotificationContent()
+        content.title = RequestsCore.noteTitle(n.step, tr: L)
+        content.body = RequestsCore.noteBody(n, tr: L)
+        content.sound = .default
+        content.threadIdentifier = "requests"
+        content.userInfo = RequestsCore.noteInfo(n)
+        let request = UNNotificationRequest(identifier: RequestsCore.noteId(storeKey: key, n), content: content, trigger: nil)
         try? await center.add(request)
     }
 

@@ -710,3 +710,11 @@
 "Det gick inte att skicka den för nedladdning. Kontrollera Radarr och Sonarr under Administration och försök igen." = "It couldn't be sent for download. Check Radarr and Sonarr under Administration and try again.";
 "Servern svarar inte just nu. Försök igen om en stund." = "The server isn't responding right now. Try again in a little while.";
 "Något gick fel. Försök igen om en stund." = "Something went wrong. Try again in a little while.";
+"Din önskan är godkänd" = "Your request has been approved";
+"Din önskan blev inte av" = "Your request didn't go through";
+"Nedladdningen har börjat" = "The download has started";
+"Finns nu att titta på" = "Now ready to watch";
+"%@ ska laddas ner. Du får en notis när den finns att titta på." = "%@ will be downloaded. You'll get a notification when it's ready to watch.";
+"%@ läggs inte till just nu. Öppna Önska för att se varför." = "%@ won't be added right now. Open Requests to see why.";
+"%@ har hittats och laddas ner nu." = "%@ has been found and is downloading now.";
+"%@ som du önskade finns nu i biblioteket." = "%@, which you requested, is now in the library.";

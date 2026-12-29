@@ -30,11 +30,16 @@ enum RequestsCore {
         var user: String?
         var userId: Int?
         var created: Int?
+        /// Stegen som hänt (approved, declined, downloading, available) och de vars push nått fram (nyare servrar)
+        var steps: [String] = []
+        var pushed: [String] = []
 
         init(id: Int, kind: String = "movie", tmdbId: Int = 0, title: String = "", year: Int? = nil, poster: String? = nil, overview: String = "",
-             status: String = "pending", note: String? = nil, user: String? = nil, userId: Int? = nil, created: Int? = nil) {
+             status: String = "pending", note: String? = nil, user: String? = nil, userId: Int? = nil, created: Int? = nil,
+             steps: [String] = [], pushed: [String] = []) {
             self.id = id; self.kind = kind; self.tmdbId = tmdbId; self.title = title; self.year = year; self.poster = poster
             self.overview = overview; self.status = status; self.note = note; self.user = user; self.userId = userId; self.created = created
+            self.steps = steps; self.pushed = pushed
         }
 
         init(from decoder: Decoder) throws {
@@ -51,9 +56,11 @@ enum RequestsCore {
             user = reqText(c, .user)
             userId = reqInt(c, .userId)
             created = reqInt(c, .created)
+            steps = ((try? c.decodeIfPresent([String].self, forKey: .steps)) ?? nil) ?? []
+            pushed = ((try? c.decodeIfPresent([String].self, forKey: .pushed)) ?? nil) ?? []
         }
 
-        private enum Keys: String, CodingKey { case id, kind, tmdbId, title, year, poster, overview, status, note, user, userId, created }
+        private enum Keys: String, CodingKey { case id, kind, tmdbId, title, year, poster, overview, status, note, user, userId, created, steps, pushed }
     }
 
     /// GET /api/requests: får profilen önska, är Radarr/Sonarr inställt, ser man allas önskemål (administratören hemma)
@@ -455,6 +462,99 @@ enum RequestsCore {
     static func listTitle(_ o: Overview, tr: (String) -> String = { $0 }) -> String {
         o.all ? tr("Alla önskemål") : tr("Mina önskemål")
     }
+
+    // MARK: Notiser utan push
+
+    // Når serverns push inte fram (push inte inställt, enheten inte registrerad) visar appen samma notis själv när den
+    // tittar efter nyheter (SupportWatch.swift: vid start, var 5:e minut och i bakgrunden). Bara egna önskemål, bara
+    // steg som servern inte fått fram med push, och varje steg en gång per enhet.
+
+    /// Stegen som ger en notis, i ordning
+    static let noteSteps = ["approved", "declined", "downloading", "available"]
+    /// Högst så många notiser vid ett och samma tillfälle (resten syns i Mina önskemål)
+    static let maxNotesAtOnce = 3
+
+    /// Det som redan visats (eller fanns när appen tittade första gången): "id steg"
+    struct Shown: Codable, Equatable {
+        var seen: [String] = []
+    }
+
+    /// Ett steg att visa som notis
+    struct StepNote: Equatable {
+        let id: Int
+        let step: String
+        /// "Titel (år)", som serverns push
+        let title: String
+    }
+
+    /// Nyckeln i UserDefaults: en per server och profil
+    static func shownKey(server: String, profile: Int) -> String {
+        var s = server.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        while s.hasSuffix("/") { s.removeLast() }
+        return "requestsShown \(s) \(profile)"
+    }
+
+    /// nil = inget sparat (första gången)
+    static func decodeShown(_ data: Data?) -> Shown? {
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(Shown.self, from: data)
+    }
+
+    static func encodeShown(_ s: Shown) -> Data? { try? JSONEncoder().encode(s) }
+
+    /// "Titel (år)"
+    static func displayTitle(_ r: Request) -> String {
+        if let y = r.year, y > 0 { return "\(r.title) (\(y))" }
+        return r.title
+    }
+
+    /// Notiserna att visa och det som ska sparas. Första gången (shown nil) sparas allt som redan hänt, utan notiser.
+    /// Önskemål som inte längre finns i listan glöms.
+    static func newSteps(_ items: [Request], profile: Int, shown: Shown?) -> (notes: [StepNote], shown: Shown) {
+        let own = items.filter { $0.userId == profile && $0.id > 0 }
+        var all: [String] = []
+        var notes: [StepNote] = []
+        let before = Set(shown?.seen ?? [])
+        for r in own {
+            for step in noteSteps where r.steps.contains(step) {
+                let k = "\(r.id) \(step)"
+                all.append(k)
+                if shown != nil, !before.contains(k), !r.pushed.contains(step) {
+                    notes.append(StepNote(id: r.id, step: step, title: displayTitle(r)))
+                }
+            }
+        }
+        let ids = Set(own.map { String($0.id) })
+        let kept = (shown?.seen ?? []).filter { ids.contains(String($0.split(separator: " ").first ?? "")) }
+        let next = Shown(seen: Array(Set(kept + all)).sorted())
+        return (Array(notes.prefix(maxNotesAtOnce)), next)
+    }
+
+    /// Notisens rubrik, samma som serverns push (requestPushMessage i server/arr.js)
+    static func noteTitle(_ step: String, tr: (String) -> String = { $0 }) -> String {
+        switch step {
+        case "approved": return tr("Din önskan är godkänd")
+        case "declined": return tr("Din önskan blev inte av")
+        case "downloading": return tr("Nedladdningen har börjat")
+        default: return tr("Finns nu att titta på")
+        }
+    }
+
+    /// Notisens text, samma som serverns push
+    static func noteBody(_ n: StepNote, tr: (String) -> String = { $0 }) -> String {
+        switch n.step {
+        case "approved": return String(format: tr("%@ ska laddas ner. Du får en notis när den finns att titta på."), n.title)
+        case "declined": return String(format: tr("%@ läggs inte till just nu. Öppna Önska för att se varför."), n.title)
+        case "downloading": return String(format: tr("%@ har hittats och laddas ner nu."), n.title)
+        default: return String(format: tr("%@ som du önskade finns nu i biblioteket."), n.title)
+        }
+    }
+
+    /// Notisens data: ett tryck öppnar Önskningar som pushen gör (PushCore.target)
+    static func noteInfo(_ n: StepNote) -> [String: Any] { ["kind": "request", "id": n.id] }
+
+    /// Notisens id (samma steg ersätter, aldrig två)
+    static func noteId(storeKey: String, _ n: StepNote) -> String { "\(storeKey) \(n.id) \(n.step)" }
 
     // MARK: Fel
 

@@ -37,7 +37,7 @@ test('samma statusar och nedladdningslägen som servern och webben', () => {
   for (const f of ['canRequest', 'radarr', 'sonarr', 'autoApprove', 'all', 'items']) assert.match(srv, new RegExp(`\\b${f}:`), f);
   for (const f of ['inLibrary', 'request', 'requestId', 'streaming']) assert.match(srv, new RegExp(`${f}: `), f);
   for (const f of ['case canRequest, radarr, sonarr, autoApprove, all, items', 'case id, kind, title, original, year, overview, poster, inLibrary, request, requestId, streaming',
-    'case id, kind, tmdbId, title, year, poster, overview, status, note, user, userId, created']) assert.ok(core.includes(f), f);
+    'case id, kind, tmdbId, title, year, poster, overview, status, note, user, userId, created, steps, pushed']) assert.ok(core.includes(f), f);
 });
 
 test('kontraktet: varje anrop i Requests.swift med rätt rad', () => {
@@ -78,4 +78,24 @@ test('vägarna dit: bara när profilen får önska, och notisen öppnar Önsknin
   assert.match(read('apps', 'apple', 'Tests', 'PushCoreTests.swift'), /\.request\(4\)/);
   // Betrodda profiler: "Godkänns direkt" när autoApprove är true
   assert.match(views, /RequestsCore\.autoText\(o, tr: L\)/);
+});
+
+test('notiser utan push: samma kontroll som ärendena, samma texter som serverns push', () => {
+  const watch = shared('SupportWatch.swift');
+  assert.match(watch, /let ok = await runSupport\(server: server, profile: profile, fetch: fetch\)\n\s+await runRequests\(server: server, profile: profile, fetch: fetch\)/);
+  assert.match(watch, /fetch\("\/api\/requests"\)[\s\S]*o\.canRequest[\s\S]*RequestsCore\.newSteps\(o\.items, profile: profile/);
+  assert.match(watch, /content\.threadIdentifier = "requests"\n\s+content\.userInfo = RequestsCore\.noteInfo\(n\)/);
+  // Ingen ny bakgrundsuppgift: samma som ärendena
+  assert.equal([...watch.matchAll(/forTaskWithIdentifier:/g)].length, 1);
+  // Texterna i server/arr.js (PUSH) – {title} blir %@
+  const arr = read('server', 'arr.js');
+  const push = /const PUSH = \{([\s\S]*?)\n\};/.exec(arr)?.[1] || '';
+  const pairs = [...push.matchAll(/(\w+): \(t\) => \(\{ title: msg\('([^']+)'\), body: msg\('([^']+)'/g)];
+  assert.equal(pairs.length, 4, 'hittar serverns fyra steg');
+  for (const [, step, title, body] of pairs) {
+    assert.ok(core.includes(`"${step}"`), step);
+    assert.ok(core.includes(`tr("${title}")`), `${step}: ${title}`);
+    assert.ok(core.includes(`tr("${body.replace('{title}', '%@')}")`), `${step}: ${body}`);
+  }
+  assert.match(read('server', 'routes', 'integrations.js'), /arr\.stepsOf\(r\)/);
 });
