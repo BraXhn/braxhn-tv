@@ -1,6 +1,9 @@
 # Ändringar
 
 ## Ej utgiven
+- **Rätt tid kvar på titelsidan.** För vissa äldre filer var längden i biblioteket fel (Shrek 2 stod som 46 min fast
+  den är 92 min), så titelsidan visade för lite tid kvar och filmen kunde räknas som sedd för tidigt. Längden rättas nu
+  av sig själv med spelarens längd första gången filmen spelas.
 
 ## 1.7.6 – 2026-12-29
 - **Uppspelningen i iPhone-, iPad- och Apple TV-appen tål nätavbrott.** Försvinner nätet mitt i en film står det

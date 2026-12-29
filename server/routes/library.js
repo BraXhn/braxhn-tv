@@ -28,7 +28,7 @@ import * as libfilter from '../libfilter.js';
 import * as serieshuffle from '../serieshuffle.js';
 import { sendSized } from '../imgsize.js';
 import { reqLang, subsIn, tr } from '../i18n.js';
-import { isWatched, startedSql } from '../resume.js';
+import { isWatched, startedSql, correctedDuration } from '../resume.js';
 import * as photos from '../photos.js';
 import * as ebooks from '../ebooks.js';
 import * as prestart from '../prestart.js';
@@ -374,6 +374,12 @@ route('POST', '/api/items/:id/progress', user, async (c) => {
   // Framsteg gäller filmen oavsett vilken version som spelades
   if (it.version_of) it = get('SELECT id, kind, parent_id, version_of, age, duration, title, tmdb_id, season, episode, credits_start FROM items WHERE id=?', it.version_of) || it;
   if (!allowedFor(c.user.id, it)) return fail(c.res, 403, 'Inte tillgänglig i den här profilen');
+  // Fel längd i databasen (correctedDuration i resume.js): spelarens längd rättar filen som spelades. Bara när filen
+  // är själva titeln – en annan version (t.ex. förlängd version) kan vara längre på riktigt.
+  if (it.id === +c.p.id) {
+    const fixed = correctedDuration(it.duration, duration);
+    if (fixed) { later('UPDATE items SET duration=? WHERE id=?', [fixed, it.id]); it.duration = fixed; }
+  }
   const dur = it.duration || +duration || 0;
   const rawPos = Math.max(0, +position || 0);
   let pos = rawPos;

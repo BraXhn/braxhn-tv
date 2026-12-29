@@ -27,3 +27,15 @@ export function isWatched(pos, dur, credits = null) {
   if (credits > dur * CREDITS_FROM && credits < dur && pos >= credits) return true;
   return dur - pos <= dur * WATCHED_LEFT;
 }
+
+// Filmens längd i databasen kan vara fel: för vissa äldre filer (t.ex. AVI och MPEG) gissar ffprobe längden från
+// bithastigheten och kan få hälften. Spelaren vet den riktiga längden när filmen spelas direkt. Är spelarens längd
+// tydligt längre (minst 10 % och 2 minuter) och rimlig (högst fyra gånger och högst 12 timmar) används den i stället,
+// så att "min kvar", förloppet och "sedd" stämmer. Kortare längder från spelaren litar vi inte på (en ström som inte
+// är färdig kan ge för kort längd). Ger den nya längden, eller null när den sparade ska stå kvar.
+export function correctedDuration(stored, reported) {
+  const s = +stored || 0, r = +reported || 0;
+  if (!(s > 0) || !(r > 0) || r > 12 * 3600) return null;
+  if (r < s * 1.1 || r - s < 120 || r > s * 4) return null;
+  return Math.round(r * 10) / 10;
+}
