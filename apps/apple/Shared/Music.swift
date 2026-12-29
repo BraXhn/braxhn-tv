@@ -129,8 +129,13 @@ final class MusicPlayer: ObservableObject {
     /// Visas i minispelaren när en låt inte gick att spela (nil = inget fel)
     @Published private(set) var error: String?
     /// Upprepning (av, hela kön, samma låt) och blandning i Nu spelas. unshuffled = kön före blandningen.
-    @Published private(set) var repeatMode: MusicRepeat = .off
-    @Published private(set) var shuffled = false
+    @Published private(set) var repeatMode: MusicRepeat = .off {
+        didSet { MPRemoteCommandCenter.shared().changeRepeatModeCommand.currentRepeatType = repeatMode == .one ? .one : repeatMode == .all ? .all : .off }
+    }
+    @Published private(set) var shuffled = false {
+        // Systemets Nu spelas visar samma läge (changeShuffleModeCommand nedan)
+        didSet { MPRemoteCommandCenter.shared().changeShuffleModeCommand.currentShuffleType = shuffled ? .items : .off }
+    }
     private var unshuffled: [MTrack]?
 
     var current: MTrack? { queue.indices.contains(index) ? queue[index] : nil }
@@ -192,6 +197,19 @@ final class MusicPlayer: ObservableObject {
             return .success
         }
         cc.changePlaybackPositionCommand.isEnabled = true
+        // Blanda och upprepa från systemets Nu spelas (Apple TV:s Kontrollcenter, låsskärmen, Siri: "blanda")
+        cc.changeShuffleModeCommand.addTarget { [weak self] e in
+            guard let e = e as? MPChangeShuffleModeCommandEvent else { return .commandFailed }
+            let on = e.shuffleType != .off
+            Task { @MainActor in guard let self, !AudioFocus.spokenHasControls, on != self.shuffled else { return }; self.toggleShuffle() }
+            return .success
+        }
+        cc.changeRepeatModeCommand.addTarget { [weak self] e in
+            guard let e = e as? MPChangeRepeatModeCommandEvent else { return .commandFailed }
+            let want: MusicRepeat = e.repeatType == .one ? .one : e.repeatType == .all ? .all : .off
+            Task { @MainActor in guard let self, !AudioFocus.spokenHasControls else { return }; while self.repeatMode != want { self.cycleRepeat() } }
+            return .success
+        }
         // Samtal, larm och hörlurar som dras ur pausar (Listening.swift)
         AudioInterruptions.shared.start()
         // Varje sekund: ladda nästa låt i tid och spara kön då och då
@@ -1248,6 +1266,11 @@ struct MiniPlayer: View {
                 Button { mp.next() } label: { Image(systemName: "forward.fill").font(.title3).frame(width: 40, height: 44) }
                     .accessibilityLabel(Text("Nästa"))
                 #if os(tvOS)
+                Button { mp.toggleShuffle() } label: {
+                    Image(systemName: "shuffle").font(.title3).foregroundStyle(mp.shuffled ? Color.accentColor : .primary).frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(Text("Blanda"))
+                .accessibilityAddTraits(mp.shuffled ? .isSelected : [])
                 Button { mp.stop() } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Stäng spelaren"))
                 #else
                 // Pausad: ett kryss stänger minispelaren (håll inne fungerar också)
@@ -1545,7 +1568,21 @@ struct NowPlayingView: View {
             }
             .accessibilityLabel(Text(mp.repeatMode == .one ? L("Upprepa låten") : mp.repeatMode == .all ? L("Upprepa alla") : L("Upprepa av")))
         }
-        .buttonStyle(.plain)
+        .nowPlayingButtons()
+        #if os(tvOS)
+        // Apple TV: vad blanda och upprepa står på, under knapparna (fjärrkontrollen visar inget annat)
+        .overlay(alignment: .bottom) {
+            HStack {
+                Text(mp.shuffled ? L("Blandat") : L("Blanda")).foregroundStyle(mp.shuffled ? accent : .white.opacity(0.6))
+                Spacer()
+                Text(mp.repeatMode == .one ? L("Upprepa låten") : mp.repeatMode == .all ? L("Upprepa alla") : L("Upprepa")).foregroundStyle(mp.repeatMode == .off ? .white.opacity(0.6) : accent)
+            }
+            .font(.caption2.weight(.semibold))
+            .offset(y: 34)
+            .accessibilityHidden(true)
+        }
+        .padding(.bottom, 30)
+        #endif
     }
 
     private var bottomRow: some View {
@@ -1565,7 +1602,7 @@ struct NowPlayingView: View {
                 .accessibilityLabel(Text("Kö"))
                 .accessibilityIdentifier("nu-spelas-ko")
         }
-        .buttonStyle(.plain)
+        .nowPlayingButtons()
         .opacity(0.9)
     }
 
@@ -1747,3 +1784,34 @@ struct LyricsView: View {
         }
     }
 }
+
+// Knapparna i Nu spelas. Apple TV: en tydlig rund markering och lite större när knappen har fokus – med .plain syns
+// inte vilken av de små ikonerna (blanda, upprepa, låttext, kön) fjärrkontrollen står på. iPhone och iPad: som förut.
+private struct NowPlayingButtonsModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if os(tvOS)
+        content.buttonStyle(TVRoundButtonStyle())
+        #else
+        content.buttonStyle(.plain)
+        #endif
+    }
+}
+extension View {
+    func nowPlayingButtons() -> some View { modifier(NowPlayingButtonsModifier()) }
+}
+#if os(tvOS)
+struct TVRoundButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
+    private struct Label: View {
+        let configuration: ButtonStyleConfiguration
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            configuration.label
+                .padding(10)
+                .background(Circle().fill(Color.white.opacity(focused ? 0.25 : 0)))
+                .scaleEffect(configuration.isPressed ? 0.94 : focused ? 1.18 : 1)
+                .animation(.easeOut(duration: 0.15), value: focused)
+        }
+    }
+}
+#endif
