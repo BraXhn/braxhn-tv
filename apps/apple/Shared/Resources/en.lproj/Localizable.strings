@@ -873,3 +873,14 @@
 "Musiksökningen tog för lång tid. Försök igen om en stund." = "The music search took too long. Try again in a moment.";
 "Musik går inte att önska här" = "Music can't be requested here";
 "Den som sköter servern kan slå på musikönskningar under Administration." = "Whoever runs the server can turn on music requests under Administration.";
+/* Fel titel? Välj rätt film eller serie (Match.swift, MatchCore.swift) */
+"Fel titel?" = "Wrong title?";
+"Välj rätt film" = "Choose the right movie";
+"Välj rätt serie" = "Choose the right show";
+"År (valfritt)" = "Year (optional)";
+"Välj den titel som filen egentligen är. Bilder, beskrivning och skådespelare hämtas om." = "Choose the title the file really is. Images, description and cast are fetched again.";
+"Matchningen är låst och ändras inte vid omskanning." = "The match is locked and won't change when the library is scanned again.";
+"Lås upp (automatisk matchning)" = "Unlock (automatic matching)";
+"Upplåst. Titeln matchas automatiskt vid nästa skanning." = "Unlocked. The title is matched automatically at the next scan.";
+"Vald nu" = "Current";
+"vald nu" = "current";

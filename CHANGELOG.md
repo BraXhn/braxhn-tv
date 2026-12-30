@@ -4,6 +4,9 @@
 - **Sökningen efter poddar och musik i Önska ger svar igen** (Apple TV, iPhone och iPad). Den väntade på musiktjänsten
   även när du sökte efter en podd och hann inte svara, och då blev sidan tom. Nu söks bara det du valt, och går
   sökningen inte visas varför, med Försök igen.
+- **Rätta fel titel direkt i appen på iPhone, iPad och Apple TV.** Har en film eller serie fått fel namn, bild och
+  beskrivning kan en administratör trycka på Fel titel? på titelsidan, söka på titel och år och välja rätt. Valet låses
+  så att det inte ändras vid nästa skanning, och kan låsas upp igen i samma ruta. Andra användare ser inte knappen.
 
 ## 1.7.8 – 2026-12-29
 - **Dolby-ljud på iPhone och iPad även i MKV-filer med H.264.** Förut blev Dolby Digital, Dolby Digital Plus och Atmos

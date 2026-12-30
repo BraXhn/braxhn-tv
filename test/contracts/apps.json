@@ -60,6 +60,13 @@
         "tagline": "string", "logo": "boolean", "originalTitle": "string", "studio": "string", "similar": ["@MediaItem.ios"],
         "width": "integer", "vcodec": "string", "acodec": "string",
         "versions": ["@VersionInfo.ios"], "version": "integer", "versionPick": "integer" } },
+    "MatchReply.ios": { "källa": "apps/apple/Shared/MatchCore.swift:22 (Fel titel? på titelsidan, MatchSheet i Match.swift; query fyller i fälten efter första sökningen, MatchCore.fields; current markerar Vald nu)",
+      "optional": { "current": "integer", "locked": "boolean", "query": "@MatchQuery.ios", "results": ["@MatchHit.ios"] } },
+    "MatchQuery.ios": { "källa": "apps/apple/Shared/MatchCore.swift:23 (MatchReply.Query: vad servern sökte på)",
+      "optional": { "q": "string", "year": "integer" } },
+    "MatchHit.ios": { "källa": "apps/apple/Shared/MatchCore.swift:12 (affischen: MatchCore.posterURL, bara TMDB:s https)",
+      "required": { "id": "integer", "title": "string" },
+      "optional": { "year": "integer", "original": "string", "overview": "string", "poster": "string" } },
     "VersionInfo.ios": { "källa": "apps/apple/Shared/VersionCore.swift:12 (texten: VersionCore.text, filens plats: VersionCore.place)",
       "required": { "id": "integer", "label": "string" },
       "optional": { "width": "integer", "height": "integer", "size": "integer", "duration": "number", "file": "string", "folder": "string",
@@ -1026,7 +1033,11 @@
 
 
     "PUT /api/items/:id/version": {
-      "ios": { "källa": "apps/apple/Shared/DetailView.swift:783 (titelsidans dialog Version, versionRow; kroppen: VersionCore.body – null = automatiskt; svaret läses inte, titeln laddas om)", "body": { "version": null }, "svar": null } },
+      "ios": { "källa": "apps/apple/Shared/DetailView.swift:786 (titelsidans dialog Version, versionRow; kroppen: VersionCore.body – null = automatiskt; svaret läses inte, titeln laddas om)", "body": { "version": null }, "svar": null } },
+    "GET /api/items/:id/match": {
+      "ios": { "källa": "apps/apple/Shared/Match.swift:132 (Fel titel? – bara administratörer, filmer och serier; första sökningen utan sökord, sedan q och year ur fälten: MatchCore.query; fel i serverns ord)", "query": [{}, { "q": "Matrix", "year": "1999" }, { "q": "Matrix", "year": "" }], "svar": "@MatchReply.ios" } },
+    "POST /api/items/:id/match": {
+      "ios": { "källa": "apps/apple/Shared/Match.swift:149 (vald titel, MatchCore.pickBody; Lås upp: Match.swift:162 med { unlock: true }, MatchCore.unlockBody; svaret läses inte, titelsidan laddas om)", "body": { "tmdbId": 990003 }, "svar": null } },
     "PUT /api/items/:id/rating": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:104 (stjärnorna: :126-150, titelsidan MainActivity.kt)", "body": { "rating": 4.5 }, "svar": null } },
     "GET /api/items/:id/subfetch": {
