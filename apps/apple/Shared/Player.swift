@@ -302,6 +302,8 @@ final class PlayerController: ObservableObject {
     private var trickLoading: Set<Int> = []
     private var trickTask: Task<Void, Never>?
     private var trickHide: Task<Void, Never>?
+    /// Bildundertexten (PGS) som appen ritar själv ovanpå bilden (BitmapSub.swift)
+    let bitmapSubs = BitmapSubPlayer()
 
     init(model: AppModel) {
         self.model = model
@@ -470,6 +472,7 @@ final class PlayerController: ObservableObject {
             subtitleTracks = it.subtitles ?? []
             textSubs = p.subtitles
             selectedSubtitle = sub?.id ?? "none"
+            showBitmap(sub, at: start)
             audioTracks = p.audio ?? []
             chapters = p.chapters ?? []
             selectedAudio = p.audioSelected.flatMap { Int($0) } ?? audio
@@ -689,6 +692,7 @@ final class PlayerController: ObservableObject {
         subFetchTask = nil
         subNote = nil
         syncClear()
+        bitmapSubs.stop()
     }
 
     private func metadata(_ it: MediaItem) -> [AVMetadataItem] {
@@ -735,13 +739,14 @@ final class PlayerController: ObservableObject {
         let s = subtitleTracks.first { $0.id == id }
         model.subtitleLang = s?.lang ?? ""
         subOff = s == nil
-        // Bildundertexter bränns in av servern och kräver en ny ström; textundertexter byts direkt
-        if !isLocal, s?.bitmap == true || subtitle?.bitmap == true { restart(audio: audio, subtitle: s); return }
+        // Bildundertexter som servern bränner in kräver en ny ström; textundertexter och de som appen ritar själv byts direkt
+        if !isLocal, burnsBitmap(s) || pb?.burn != nil { restart(audio: audio, subtitle: s); return }
         subtitle = s
         selectedSubtitle = s?.id ?? "none"
         cues = []
         subtitleText = ""
         if let s { let gen = generation; Task { await loadCues(for: s, gen: gen) } }
+        showBitmap(s)
         syncCheck(gen: generation)
     }
 
@@ -805,6 +810,7 @@ final class PlayerController: ObservableObject {
         let st = t - subtitleOffset
         if let c = cues.last(where: { $0.start <= st }), st <= c.end { if subtitleText != c.text { subtitleText = c.text } }
         else if !subtitleText.isEmpty { subtitleText = "" }
+        bitmapSubs.tick(st, video: player.currentItem?.presentationSize ?? .zero)
         // Hoppa över sammanfattning, intro / nästa avsnitt (SkipCore, som webben). Valet att hoppa av sig själv kommer i
         // /playback (autoSkip); en nedladdad titel har ingen, och då visas bara knappen.
         let plan = SkipCore.plan(recap: recap, intro: intro, credits: credits, auto: pb?.autoSkip, t: t, hasNext: item?.nextId != nil, done: skipDone)
@@ -936,6 +942,7 @@ final class PlayerController: ObservableObject {
         subNoteTask = nil
         syncTask?.cancel()
         syncTask = nil
+        bitmapSubs.stop()
         endReconnect()
         for o in appObservers { NotificationCenter.default.removeObserver(o) }
         appObservers = []
@@ -1195,6 +1202,12 @@ struct PlayerContent: View {
                 .animation(.easeInOut(duration: 0.25), value: subtitleBottom)
             }
             .allowsHitTesting(false)
+            // Bildundertexter (PGS) som appen ritar själv, på sin plats i bilden; iPhone/iPad: ovanför reglagen när de syns
+            #if os(iOS)
+            BitmapSubOverlay(subs: ctrl.bitmapSubs, fill: fill, scale: ctrl.subScale, minBottom: ctrl.controlsVisible ? 150 : 0)
+            #else
+            BitmapSubOverlay(subs: ctrl.bitmapSubs, fill: false, scale: ctrl.subScale, minBottom: 0)
+            #endif
             #if os(iOS)
             if ctrl.error == nil && ctrl.stopNotice == nil {
                 PlayerControls(ctrl: ctrl, clock: ctrl.clock, close: close, fill: $fill)
@@ -2122,6 +2135,7 @@ extension PlayerController {
             pb = p
             mainURL = url
             if !p.subtitles.isEmpty { textSubs = p.subtitles }
+            showBitmap(subtitle) // samma spår ritas vidare; en äldre server som bränt in det: sluta rita
             if let a = p.audio, !a.isEmpty { audioTracks = a }
             selectedAudio = p.audioSelected.flatMap { Int($0) } ?? selectedAudio
             let item = makeMainItem(url)
@@ -3029,5 +3043,28 @@ private final class NetEdge: @unchecked Sendable {
         let was = last
         last = up
         return was == false && up
+    }
+}
+
+// MARK: - Bildundertexter som appen ritar själv (BitmapSub.swift, BitmapSubCore.swift)
+extension PlayerController {
+    /// Ritar appen undertexten s själv? PGS som servern listar i imageSubs och inte bränt in (inte nedladdade filer)
+    fileprivate func drawsBitmap(_ s: SubtitleTrack?) -> Bool {
+        guard let s, s.bitmap == true, !isLocal, let p = pb else { return false }
+        return BitmapSubCore.drawsItself(p.imageSubs ?? [], id: s.id, label: s.label, burn: p.burn)
+    }
+
+    /// Måste servern bränna in undertexten s i bilden (en ny ström)? Bildundertexter som appen inte ritar själv (DVD)
+    fileprivate func burnsBitmap(_ s: SubtitleTrack?) -> Bool { s?.bitmap == true && !drawsBitmap(s) }
+
+    /// Börjar rita vald bildundertext, eller slutar när en annan (eller ingen) valts. at = där uppspelningen börjar
+    /// (servern läser spåret därifrån först); utan = där filmen är nu
+    fileprivate func showBitmap(_ s: SubtitleTrack?, at start: Double? = nil) {
+        guard drawsBitmap(s), let s, let p = pb, let t = BitmapSubCore.track(p.imageSubs ?? [], id: s.id, label: s.label) else {
+            bitmapSubs.stop()
+            return
+        }
+        let pos = start ?? (playbackBegan ? player.currentTime().seconds : mainStart)
+        bitmapSubs.start(t, model: model, at: pos.isFinite ? pos : 0) { [weak self] text in self?.showSubNote(text) }
     }
 }

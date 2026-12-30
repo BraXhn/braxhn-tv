@@ -295,6 +295,11 @@ struct Playback: Decodable {
     /// Profilens val att synka nedladdade undertexter mot ljudet av sig själv (Mitt konto → Uppspelning; saknas hos
     /// äldre servrar = av; SubSyncCore.wantsAuto)
     let subAutoSync: Bool?
+    /// Tillägg (saknas hos äldre servrar): bildundertexterna (PGS) som appen ritar själv ovanpå bilden (BitmapSubCore),
+    /// och bildundertexten som servern bränner in i bilden (nil = ingen). En äldre server bränner in även när appen
+    /// skickar bsub=1 – då ritar appen inte samma undertext en gång till.
+    let imageSubs: [BitmapSubCore.Track]?
+    let burn: String?
 }
 
 struct Chapter: Decodable, Hashable, Identifiable {

@@ -4884,6 +4884,7 @@ self.BX_I18N = {
   "Uppspelningen har startats om på ett annat ställe": "Playback was restarted at another point",
   // server/reasons.js – skälen till uppspelningens läge (decide i server/stream.js; översätts i server/i18n.js reasonsIn)
   "bildundertext bränns in": "image subtitles are burned in",
+  "{src} skalas till 1080p för snabbare start": "{src} is scaled to 1080p for a faster start",
   "sänkt kvalitet till {q}p": "quality lowered to {q}p",
   "bithastigheten sänks till nivån för {q}p": "bitrate lowered to the {q}p level",
   "uppkopplingen räcker inte för originalfilen": "the connection is too slow for the original file",

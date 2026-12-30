@@ -129,6 +129,7 @@ targets:
       - path: Shared/RequestSuggestCore.swift
       - path: Shared/VersionCore.swift
       - path: Shared/MatchCore.swift
+      - path: Shared/BitmapSubCore.swift
       - path: Tests
     settings:
       base:

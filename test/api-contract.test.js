@@ -12,6 +12,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { startServer, PW } from './media/server.mjs';
+import { pgsSup } from './media/sources.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const C = JSON.parse(fs.readFileSync(path.join(HERE, 'contracts', 'apps.json'), 'utf8'));
@@ -148,6 +149,10 @@ before(async () => {
     '-c:a:0', 'ac3', '-c:a:1', 'aac', '-c:s', 'srt', '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=swe', '-metadata:s:a:1', 'title=Kommentar',
     '-metadata:s:s:0', 'language=swe', '-disposition:a:0', 'default', path.join(film, 'Remux Film (2020).mkv'));
   fs.writeFileSync(path.join(film, 'Remux Film (2020).sv.srt'), '1\n00:00:01,000 --> 00:00:04,000\nHej\n');
+  // Bildundertext från Blu-ray (PGS): Apple-appen ritar den själv (imageSubs, /api/stream/:id/pgs/…)
+  fs.writeFileSync(path.join(ROOT, 'bild.sup'), pgsSup());
+  ff('-copyts', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=24', '-i', path.join(ROOT, 'bild.sup'), '-map', '0:v', '-map', '1:s', '-t', '16', '-c:v', 'libx264',
+    '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:s', 'copy', '-metadata:s:s:0', 'language=swe', path.join(film, 'Bildtext Film (2018).mkv'));
   // Samma film i två filer (titelsidans val av version, versions i /api/items/:id)
   for (const [n, size] of [['Versioner Film (2019).mp4', '320x240'], ['Versioner Film (2019) - 720p.mkv', '640x360']])
     ff('-f', 'lavfi', '-i', `testsrc=size=${size}:rate=10`, '-t', '2', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', path.join(film, n));
@@ -264,6 +269,7 @@ before(async () => {
   const movies = (await srv.req(`/api/libraries/${S.movieLib}/items`)).data.items;
   S.film = movies.find(i => i.title === 'Direkt Film').id; S.remux = movies.find(i => i.title === 'Remux Film').id;
   S.verFilm = movies.find(i => i.title === 'Versioner Film').id;
+  S.pgsFilm = movies.find(i => i.title === 'Bildtext Film').id;
   S.show = (await srv.req(`/api/libraries/${S.showLib}/items`)).data.items[0].id;
   const eps = (await srv.req(`/api/items/${S.show}`)).data.children;
   [S.ep1, S.ep2, S.ep3] = eps.map(e => e.id);
@@ -391,6 +397,20 @@ const VARS = { get $poddflöde() { return feedBase + '/flode.xml'; }, $namn: 'ad
 const sub = (v) => typeof v === 'string' && v.startsWith('$') ? VARS[v] : Array.isArray(v) ? v.map(sub) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, sub(x)])) : v;
 const playbackQ = (app, i = 0) => new URLSearchParams([C.endpoints['GET /api/items/:id/playback'][app].query].flat()[i]).toString();
 const json = async (app, p) => ok(await call(app, 'GET', p), p);
+/** Bildundertextens spår i /playback (appen valt PGS-spåret, bsub=1) och tidslistan, när servern läst klart */
+async function pgsIndex(app) {
+  const it = await json(app, `/api/items/${S.pgsFilm}`);
+  const sid = it.subtitles.find(s => s.bitmap).id;
+  const pb = await json(app, `/api/items/${S.pgsFilm}/playback?${playbackQ(app)}&sub=${sid}&bsub=1`);
+  assert.equal(pb.burn, null, 'bildundertexten bränns inte in med bsub=1');
+  const out = [];
+  for (const x of pb.imageSubs) {
+    let list;
+    for (let k = 0; k < 50; k++) { list = (await call(app, 'GET', x.url, { auth: false })).data; if (list.done) break; await sleep(200); }
+    out.push({ url: x.url, list });
+  }
+  return out;
+}
 /** Ljudformaten appen anger (a=) för musik och ljudböcker – Expo: iPhones (audioCaps i apps/expo/src/api.ts) */
 const CAPS = { ios: 'mp3,aac,flac,alac', expo: 'mp3,aac,flac' };
 /** En önskan (iOS: Önskningar) – id:t. Administratören hemma: den godkänns direkt (Radarr/Sonarr saknas i testet) */
@@ -471,7 +491,7 @@ const CASES = {
   'GET /api/people/:pid': () => [{ p: { pid: 501 } }],
   'GET /api/items/:id': () => [S.film, S.remux, S.show, S.ep1, S.ep2, S.verFilm].map(id => ({ p: { id } })),
   'PUT /api/items/:id/version': () => [{ p: { id: S.verFilm } }],
-  'GET /api/items/:id/playback': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),
+  'GET /api/items/:id/playback': () => [S.film, S.remux, S.ep2, S.pgsFilm].map(id => ({ p: { id } })),
   // Förvärmningen (warm=1): samma titlar; servern svarar { warm, mode } och räknar inget som uppspelning
   'GET /api/items/:id/playback?warm=1': () => [S.film, S.remux, S.ep2].map(id => ({ p: { id } })),
   // Mätningen av uppkopplingen utanför hemmet (appen skickar resultatet som bw till /playback)
@@ -494,6 +514,13 @@ const CASES = {
     const pb = await json(app, `/api/items/${S.remux}/playback?${playbackQ(app)}`);
     const out = pb.subtitles.map(s => ({ url: s.url, auth: false }));
     if (app === 'ios') out.push({ url: `/api/stream/${S.remux}/subs/${pb.subtitles[0].id}.vtt` });
+    return out;
+  },
+  // Bildundertexten (PGS) som Apple-appen ritar själv: tidslistan ur imageSubs (med strömmens token) och bilderna i den
+  'GET /api/stream/:id/pgs/:sid': async (app) => (await pgsIndex(app)).map(x => ({ url: x.url, auth: false })),
+  'GET /api/stream/:id/pgs/:sid/:n': async (app) => {
+    const out = [];
+    for (const x of await pgsIndex(app)) for (const c of x.list.cues) for (const it of c.i) out.push({ url: x.url.replace(/\?/, `/${it[4]}.png?`), auth: false });
     return out;
   },
   'GET /api/image/:id/:type': imageCases,

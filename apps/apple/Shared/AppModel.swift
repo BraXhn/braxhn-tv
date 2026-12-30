@@ -234,7 +234,9 @@ final class AppModel: ObservableObject {
         #endif
         if quality != "auto" { q.append(.init(name: "q", value: quality)) }
         if let a = audio { q.append(.init(name: "audio", value: String(a))) }
-        if let s = subtitle, s.bitmap == true { q.append(.init(name: "sub", value: s.id)) }
+        // bsub=1: appen ritar bildundertexter från Blu-ray (PGS) själv (BitmapSubCore) – servern bränner då inte in en
+        // vald PGS-undertext, och 4K HDR remuxas som utan undertext. Andra bildundertexter (DVD) bränns in som förut.
+        if let s = subtitle, s.bitmap == true { q.append(.init(name: "sub", value: s.id)); q.append(.init(name: "bsub", value: "1")) }
         return q
     }
 
