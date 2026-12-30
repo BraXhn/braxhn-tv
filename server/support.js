@@ -26,6 +26,7 @@ import { VERSION } from './updates.js';
 import { notify, enabled as notifyOn } from './notify.js';
 import { pushLater } from './push.js';
 import { msg } from './i18n.js';
+import * as email from './email.js';
 
 /** Typ av ärende */
 export const KINDS = ['bug', 'idea']; // fel eller förslag/synpunkt
@@ -208,8 +209,9 @@ export function create(user, b, allowed) {
   const t = now();
   const id = Number(run(`INSERT INTO support_tickets(user_id,by_admin,kind,area,title,text,context,status,created,updated,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
     user.id, admin ? 1 : 0, kind, area, title, text, context, admin ? 'approved' : 'pending', t, t, admin ? t : null).lastInsertRowid);
-  if (!admin) noticeReview();
-  return row(id);
+  const saved = row(id);
+  if (!admin) { noticeReview(); mailAdmins(saved, 'new'); }
+  return saved;
 }
 
 /** Användarens egna ärenden, nyast först */
@@ -295,7 +297,11 @@ function pushOwner(r, what, { actor = null, version = null } = {}) {
   if (!r || (actor != null && actor === r.user_id)) return;
   const m = pushMessage(r, what, version);
   if (m) try { pushLater(r.user_id, m); } catch (e) { console.warn('[support] push:', e.message); }
+  // E-post (valfritt, email.js): samma tillfällen som push-notisen. Kön skickar senare – ett e-postfel stoppar aldrig ärendet.
+  email.supportOwner(r, what, version).catch(e => console.warn('[support] e-post:', e.message));
 }
+/** E-post till administratörerna om något nytt att granska (valfritt, email.js) */
+function mailAdmins(r, event) { email.supportAdmins(r, event).catch(e => console.warn('[support] e-post:', e.message)); }
 
 /** Alla ärenden för administratören: det som väntar på granskning först, sedan öppna, sist avslutade */
 export function adminList() {
@@ -381,7 +387,7 @@ export function reply(r, user, b) {
     if (n >= MAX_REPLIES_HOUR) throw err(429, 'Du har skickat många svar den senaste timmen – vänta en stund');
     th.push({ from: 'user', text, ts: now(), pending: 1 });
     const saved = save(r, th, r.user_id === user.id ? { unread: 0 } : {});
-    noticeReview();
+    noticeReview(); mailAdmins(saved, 'reply');
     return saved;
   }
   th.push({ from: 'admin', text, ts: now() });

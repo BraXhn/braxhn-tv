@@ -8,6 +8,7 @@ import { librariesWithRoots } from './libpaths.js';
 import { itemStatus, isSearching } from './arrqueue.js';
 import { notifyUser } from './follows.js';
 import { pushToUser } from './push.js';
+import { requestDone as mailRequestDone } from './email.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, user_name TEXT,
   kind TEXT NOT NULL CHECK(kind IN('movie','show')), tmdb_id INTEGER NOT NULL, title TEXT NOT NULL, year INTEGER, poster TEXT, overview TEXT,
@@ -249,6 +250,8 @@ export function markAvailable() {
       // Den som önskade får en egen notis (ntfy/webhook under Mitt konto), om hen har en notisadress
       if (r.user_id) notifyUser(r.user_id, msg('Finns nu att titta på'), msg('{title} som du önskade finns nu i biblioteket.', { title }));
       pushRequester(r, 'available');
+      // E-post till den som önskade (valfritt, email.js) – med affisch och länk till titeln
+      if (r.user_id) mailRequestDone(r.user_id, { title, itemId: hit.id, what: 'watch' }).catch(e => console.warn('[arr] e-post:', e.message));
     }
   }
 }

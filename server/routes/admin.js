@@ -35,6 +35,8 @@ import * as logs from '../logs.js';
 import { maskSupport } from '../supportpack.js';
 import * as bookmeta from '../bookmeta.js';
 import * as invites from '../invites.js';
+import * as email from '../email.js';
+import { validAddress } from '../mail/mime.js';
 import * as listen from '../listening.js';
 import { normLibs, normQuality, normStreams } from '../perms.js';
 import os from 'node:os';
@@ -87,9 +89,11 @@ route('POST', '/api/acme/obtain', admin, (c) => {
 // Profiler (parent) visas också: de ärver kontots bibliotek om de inte har en egen lista.
 const parseLibs = (s) => { if (s == null) return null; try { const a = JSON.parse(s); return Array.isArray(a) ? a : []; } catch { return []; } };
 route('GET', '/api/users', admin, (c) => send(c.res, 200, all(`SELECT id,name,is_admin,created,totp_enabled,remote_allowed,pw_changed,parent_id,max_age,
-  libraries,can_download,remote_quality,max_streams,trusted,
+  libraries,can_download,remote_quality,max_streams,trusted,email,email_verified,email_pending,
   (SELECT MAX(last_seen) FROM sessions s WHERE s.user_id=users.id AND s.kind IN ('web','app')) AS last_seen FROM users ORDER BY name`)
-  .map(({ libraries, can_download, remote_quality, max_streams, trusted, ...u }) => ({ ...u, libraries: parseLibs(libraries), canDownload: !!can_download, trusted: !!trusted,
+  .map(({ libraries, can_download, remote_quality, max_streams, trusted, email: mail, email_verified, email_pending, ...u }) => ({ ...u, libraries: parseLibs(libraries), canDownload: !!can_download, trusted: !!trusted,
+    // E-post (valfri, email.js): bara den bekräftade adressen, och en adress som väntar på bekräftelse
+    email: mail && email_verified ? mail : null, emailPending: email_pending || null,
     remoteQuality: remote_quality || null, maxStreams: max_streams || null }))));
 /** Rättigheterna i kroppen (bara de fält som skickas). Kastar Error med status 400 vid ogiltiga värden. */
 function permsBody(b) {
@@ -142,6 +146,10 @@ route('PUT', '/api/users/:id', admin, async (c) => {
   let perms; try { perms = permsBody(b); } catch (e) { return fail(c.res, 400, e.message); }
   // Samtidiga strömmar och kvalitetstak gäller hushållet och sätts på kontot (profilerna ärver)
   if (target.parent_id != null && (perms.maxStreams !== undefined || perms.remoteQuality !== undefined)) return fail(c.res, 400, 'Ändra kvalitetstak och samtidiga strömmar på kontot – profilerna ärver dem');
+  // Administratören skriver in adressen åt användaren: den räknas som bekräftad (tom = ta bort). Profiler har ingen egen.
+  const mailAddr = String(b.email ?? '').trim().toLowerCase();
+  if (b.email !== undefined && target.parent_id != null) return fail(c.res, 400, 'Profiler har ingen egen e-postadress – lägg till den på huvudkontot');
+  if (b.email !== undefined && mailAddr && !validAddress(mailAddr)) return fail(c.res, 400, 'Skriv en e-postadress som namn@example.se');
   const changes = [];
   if (Object.keys(perms).length) { savePerms(target.id, perms); changes.push(...permsText(perms)); }
   if (password) {
@@ -149,6 +157,7 @@ route('PUT', '/api/users/:id', admin, async (c) => {
     run('UPDATE users SET pass=?, pw_changed=? WHERE id=?', await hashPw(password), now(), target.id);
     // Alla inloggningar, media- och bildtoken och pågående strömmar i hushållet (auth.js endSessions)
     endSessions(HOUSEHOLD, [target.id], { except: c.res }); revokeAppPasswords(target.id); changes.push('nytt lösenord');
+    email.accountEvent(target.id, 'password_admin').catch(() => {});
   }
   if (isAdmin != null && target.id !== c.user.id) { run('UPDATE users SET is_admin=? WHERE id=?', isAdmin ? 1 : 0, target.id); changes.push(isAdmin ? 'admin' : 'ej admin'); }
   if (remoteAllowed != null) {
@@ -162,6 +171,11 @@ route('PUT', '/api/users/:id', admin, async (c) => {
       dropLive(e => hh.has(e.uid) && !isTrusted(e.req));
     }
   }
+  if (b.email !== undefined) {
+    const addr = mailAddr;
+    run('UPDATE users SET email=?, email_verified=?, email_pending=NULL WHERE id=?', addr || null, addr ? 1 : 0, target.id);
+    changes.push(addr ? 'e-post ändrad' : 'e-post borttagen');
+  }
   if (reset2fa) { run('UPDATE users SET totp_enabled=0, totp_secret=NULL, totp_pending=NULL, recovery=NULL WHERE id=?', target.id); changes.push('2FA återställd'); }
   if (logoutAll) { endSessions(HOUSEHOLD + ' AND rowid != ?2 AND (parent IS NULL OR parent != ?2)', [target.id, c.user.sid]); revokeAppPasswords(target.id); changes.push('utloggad överallt'); }
   audit('user_updated', { ...ctx(c), detail: `${target.name}: ${changes.join(', ')}` });
@@ -173,9 +187,14 @@ route('GET', '/api/invites', admin, (c) => send(c.res, 200, { invites: invites.l
 route('POST', '/api/invites', admin, async (c) => {
   const b = await readJson(c.req);
   try {
+    if (b.email && !email.kindOn('invite')) return fail(c.res, 400, 'Inbjudningar per e-post är inte påslagna – slå på e-post under Administration → E-post, eller kopiera länken');
+    if (b.email && !email.publicBase()) return fail(c.res, 400, 'Servern har ingen publik adress för länken – ange den under Inställningar, eller kopiera länken');
     const r = invites.create(c.user.id, b);
-    audit('invite_created', { ...ctx(c), detail: `${r.invite.note || 'inbjudan'} – giltig till ${localDate(new Date(r.invite.expires * 1000))}` });
-    send(c.res, 200, { ...r.invite, token: r.token, path: `/#/invite/${r.token}` });
+    audit('invite_created', { ...ctx(c), detail: `${r.invite.note || 'inbjudan'} – giltig till ${localDate(new Date(r.invite.expires * 1000))}${r.invite.email ? ' – skickad med e-post' : ''}` });
+    // Med e-post: mejlet köas (ett e-postfel stoppar inte inbjudan – länken visas ändå)
+    let emailed = false;
+    if (r.invite.email) emailed = !!(await email.sendInvite(r.invite.email, `${email.publicBase()}/#/invite/${r.token}`, { lang: reqLang(c.req), by: c.user.name, days: Math.round((r.invite.expires - r.invite.created) / 86400) }));
+    send(c.res, 200, { ...r.invite, token: r.token, path: `/#/invite/${r.token}`, emailed });
   } catch (e) { fail(c.res, e.status || 400, e.message); }
 });
 route('DELETE', '/api/invites/:iid', admin, (c) => {
@@ -202,6 +221,8 @@ route('GET', '/api/settings', admin, (c) => {
     tmdbKeySet: !!(k || process.env.TMDB_API_KEY), tmdbFromEnv: !k && !!process.env.TMDB_API_KEY,
     // TMDB-uppgifter förnyas och rensas efter sex månader (tmdbstore.js): senaste omgången och summan hittills
     tmdbUpkeep: tmdbstore.lastRun(),
+    // Inbjudningar kan skickas med e-post (Administration → E-post, email.js)
+    emailInvites: email.kindOn('invite') && !!email.publicBase(),
     language: getSetting('language', 'sv-SE'), scanInterval: +getSetting('scan_interval', process.env.SCAN_INTERVAL || '60'),
     hwaccel: st.hwMode, mediaRoot: MEDIA_ROOT, activeTranscodes: st.activeTranscodes().length, version: VERSION,
     osKeySet: !!(getSetting('os_key') || process.env.OPENSUBTITLES_API_KEY), osUser: getSetting('os_user'), osPassSet: !!getSetting('os_pass'),

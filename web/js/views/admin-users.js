@@ -95,6 +95,7 @@ export async function adminInvites(L, S) {
       <div class="row"><div style="flex:2;min-width:180px"><label for="invnote">${t('Anteckning (bara för dig)')}</label><input id="invnote" maxlength="100" placeholder="${t('t.ex. Mormor')}"></div>
         <div style="flex:1;min-width:120px"><label for="invdays">${t('Giltig i dagar')}</label><input id="invdays" type="number" min="1" max="${+r.maxDays}" value="7"></div>
         <div style="flex:1;min-width:120px"><label for="invage">${t('Åldersgräns')} <span class="muted small">${t('(tomt = ingen)')}</span></label><input id="invage" type="number" min="0" max="18" inputmode="numeric"></div></div>
+      ${S.emailInvites ? `<div class="row"><div style="flex:1;min-width:220px"><label for="invmail">${t('Skicka till e-post (valfritt)')}</label><input id="invmail" type="email" autocomplete="off" placeholder="${t('namn@example.se')}"></div></div>` : ''}
       <label class="switch"><input type="checkbox" id="invremote" checked> ${t('Får titta utanför hemmet')}</label>
       ${permsFields('inv', { libraries: null, canDownload: true }, L, { serverQuality: S.remoteQuality })}
       <div class="row" style="margin-top:12px"><button class="primary">${t('Skapa länk')}</button></div></form></details>`;
@@ -105,13 +106,13 @@ export async function adminInvites(L, S) {
   }));
   $('#invf').onsubmit = act(async (e) => {
     e.preventDefault();
-    const body = { ...readPerms(el, 'inv'), note: $('#invnote').value, days: $('#invdays').value, maxAge: $('#invage').value, remoteAllowed: $('#invremote').checked };
+    const body = { ...readPerms(el, 'inv'), note: $('#invnote').value, email: $('#invmail')?.value.trim() || undefined, days: $('#invdays').value, maxAge: $('#invage').value, remoteAllowed: $('#invremote').checked };
     let res;
     try { res = await api('/invites', { method: 'POST', body }); } catch (er) { return toastErr(er); }
     const url = (S.publicUrl || location.origin).replace(/\/$/, '') + res.path;
     const copy = () => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera – markera länken och kopiera den själv')))); return false; };
     const d = openDialog({ title: t('Inbjudan skapad'),
-      body: `<p>${t('Skicka länken till mottagaren. Den visas bara nu och fungerar en gång, till {v}.', { v: esc(new Date(res.expires * 1000).toLocaleDateString(locale)) })}</p>
+      body: `${res.emailed ? `<p class="ok">${t('Inbjudan skickas till {v}.', { v: esc(res.email) })}</p>` : ''}<p>${t('Skicka länken till mottagaren. Den visas bara nu och fungerar en gång, till {v}.', { v: esc(new Date(res.expires * 1000).toLocaleDateString(locale)) })}</p>
         <input readonly id="invurl" value="${esc(url)}" style="width:100%;font-family:ui-monospace,monospace">
         <p class="muted small" style="margin-top:8px">${t('Öppnar mottagaren länken på en iPhone eller iPad kan hen gå vidare i BraXhn TV-appen. Då kopplas appen till servern av sig själv.')}</p>`,
       actions: [{ label: t('Kopiera länken'), kind: 'primary', onClick: copy }, { label: t('Stäng') }] });

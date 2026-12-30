@@ -6,6 +6,7 @@ import { QUALITY_STEPS, qualityLabel } from '../player/hlsconfig.js';
 import { EVENTS } from './account.js';
 import { adminOps } from './admin-ops.js';
 import { adminLocal, adminRelay } from './admin-relay.js';
+import { adminEmail } from './admin-email.js';
 import { adminApiKeys } from './admin-apikeys.js';
 import { adminReadarr } from './admin-readarr.js';
 import { adminSupport } from './admin-support.js';
@@ -192,7 +193,7 @@ views.admin = async (sec) => {
   <div class="panel"><h2>${t('Användare')}</h2>
     <p class="muted small">${t('Rättigheter styr vilka bibliotek var och en ser (som delning i Plex), nedladdning, högsta kvalitet utanför hemmet och hur många strömmar som får spelas samtidigt. Profiler ärver kontots rättigheter.')}</p>
     <table><tr><th>${t('Namn')}</th><th>${t('Roll')}</th><th>2FA</th><th>${t('Utanför hemmet')}</th><th>${t('Rättigheter')}</th><th>${t('Senast aktiv')}</th><th></th></tr>
-    ${U.map(u => `<tr><td>${esc(u.name)}${u.parent_id ? `<div class="muted small">${t('Profil hos {v}{v2}', { v: esc(U.find(x => x.id === u.parent_id)?.name || '?'), v2: u.max_age != null ? ` ${t('· max {max_age} år', { max_age: +u.max_age })}` : '' })}</div>` : ''}</td><td>${u.is_admin ? 'Admin' : u.parent_id ? t('Profil') : t('Användare')}</td>
+    ${U.map(u => `<tr><td>${esc(u.name)}${u.parent_id ? '' : `<div class="muted small">${esc(u.email || '')}${u.emailPending ? ` ${t('(väntar: {v})', { v: esc(u.emailPending) })}` : ''} <button type="button" class="ghost small" data-umail="${u.id}">${u.email ? t('Ändra e-post') : t('Lägg till e-post')}</button></div>`}${u.parent_id ? `<div class="muted small">${t('Profil hos {v}{v2}', { v: esc(U.find(x => x.id === u.parent_id)?.name || '?'), v2: u.max_age != null ? ` ${t('· max {max_age} år', { max_age: +u.max_age })}` : '' })}</div>` : ''}</td><td>${u.is_admin ? 'Admin' : u.parent_id ? t('Profil') : t('Användare')}</td>
       <td>${u.parent_id ? '' : u.totp_enabled ? t('<span class="ok-badge">På</span>') : t('<span class="warn-badge">Av</span>')}</td>
       <td>${u.parent_id ? t('<span class="muted small">Som kontot</span>') : `<label class="switch"><input type="checkbox" data-remote="${u.id}" ${u.remote_allowed ? 'checked' : ''}> ${t('Tillåten')}</label>`}</td>
       <td class="small">${esc(permsSummary(u, L))}${u.is_admin ? '' : ` <button class="ghost small" data-perms="${u.id}">${t('Ändra')}</button>`}</td>
@@ -316,6 +317,7 @@ views.admin = async (sec) => {
     <pre id="aclog" class="small muted" style="white-space:pre-wrap;margin-top:10px;${AC.log.length ? '' : 'display:none'}">${esc(AC.log.join('\n'))}</pre>
   </div>
   <div class="panel" id="adm-relay">${loadingState()}</div>
+  <div class="panel" id="adm-email">${loadingState()}</div>
   <div class="panel" id="adm-local"></div>
   <div class="panel" id="adm-support">${loadingState()}</div>
   <div class="panel" id="adm-apikeys">${loadingState()}</div>
@@ -500,6 +502,15 @@ views.admin = async (sec) => {
     try { await acSave(); await api('/acme/obtain', { method: 'POST' }); $('#acgo').disabled = true; if (cancelAc) cancelAc(); cancelAc = later(acPoll, 800); } catch (er) { toastErr(er); }
   };
   $$('[data-adm]').forEach(b => b.onclick = act(async () => { await api('/users/' + b.dataset.adm, { method: 'PUT', body: { isAdmin: b.dataset.v === '1' } }); route(); }));
+  // E-postadress (valfri): administratören skriver in den åt användaren – den räknas som bekräftad. Tomt = ta bort.
+  $$('[data-umail]').forEach(b => b.onclick = act(async () => {
+    const u = U.find(x => x.id === +b.dataset.umail);
+    const v = await promptDialog(t('E-postadress'), { title: t('E-post för {v}', { v: u?.name || t('användaren') }), type: 'email', value: u?.email || '', autocomplete: 'off',
+      hint: t('Valfritt. Används för Glömt lösenordet? och de mejl användaren valt under Mitt konto. Lämna tomt för att ta bort adressen.'), okLabel: t('Spara') });
+    if (v == null) return;
+    await api('/users/' + u.id, { method: 'PUT', body: { email: String(v).trim() } });
+    toast(String(v).trim() ? t('E-postadressen sparad') : t('E-postadressen borttagen')); route();
+  }));
   $$('[data-pw]').forEach(b => b.onclick = async () => {
     const pw = await promptDialog(t('Nytt lösenord'), { title: t('Nytt lösenord för {v}', { v: U.find(u => u.id === +b.dataset.pw)?.name || t('användaren') }), type: 'password', autocomplete: 'new-password', minlength: 10, required: true, hint: t('Minst 10 tecken. Användaren loggas ut från alla enheter.'), okLabel: t('Byt lösenord') }); if (!pw) return;
     try { await api('/users/' + b.dataset.pw, { method: 'PUT', body: { password: pw } }); toast(t('Lösenord ändrat')); } catch (er) { toastErr(er); }
@@ -540,6 +551,7 @@ views.admin = async (sec) => {
   adminOps().catch(e => { toastErr(e); });
   adminRelay().catch(e => { const r = $('#adm-relay'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
   adminLocal(S);
+  adminEmail().catch(e => { const r = $('#adm-email'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
   adminHwProbe().catch(e => { const r = $('#hwp'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
   adminSupport().catch(e => { const r = $('#adm-support'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });
   adminApiKeys().catch(e => { const r = $('#adm-apikeys'); if (r && !e.aborted) r.innerHTML = errorState(e, { compact: true }); });

@@ -118,8 +118,8 @@ export function onAudit(event, { user, ip, detail }) {
   }
   else if (event === 'login_locked') notify('security', msg('Konto spärrat'), msg('Kontot{who} spärrades tillfälligt efter upprepade felaktiga inloggningar från {ip}.', { who, ip }), { priority: 4, key: 'locked:' + (user?.name || ''), minInterval: 3600 });
   else if (event === 'admin_denied') notify('security', msg('Admin nekad'), msg('Försök att nå administrationen utifrån{who} från {ip}: {detail}', { who, ip, detail: detail || '' }), { priority: 4, key: 'admin:' + ip, minInterval: 3600 });
-  else if (['2fa_disabled', 'passkey_added', 'password_changed', '2fa_recovery_used'].includes(event)) {
-    const what = msg({ '2fa_disabled': 'Tvåstegsverifiering avstängd', passkey_added: 'Ny passkey tillagd', password_changed: 'Lösenord bytt', '2fa_recovery_used': 'Reservkod använd' }[event]);
+  else if (['2fa_disabled', 'passkey_added', 'password_changed', 'password_reset', '2fa_recovery_used'].includes(event)) {
+    const what = msg({ '2fa_disabled': 'Tvåstegsverifiering avstängd', passkey_added: 'Ny passkey tillagd', password_changed: 'Lösenord bytt', password_reset: 'Lösenord bytt med länk från e-post', '2fa_recovery_used': 'Reservkod använd' }[event]);
     notify('security', what, msg('{what}{who} från {ip}. Var det inte du? Logga in och byt lösenord.', { what, who, ip: ip || msg('okänd adress') }), { priority: 4 });
   }
   else if (event === 'login_ok' && remote) notify('newlogin', msg('Inloggning utifrån'), msg('{name} loggade in från {ip} ({detail}).', { name: user?.name || '?', ip, detail: detail || '' }), { key: 'in:' + (user?.id || '') + ip, minInterval: 6 * 3600 });

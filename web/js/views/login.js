@@ -34,6 +34,11 @@ views.login = async (arg, arg2, arg3) => {
   if (arg === 'link' && /^[a-f0-9]{64}$/.test(arg2 || '')) return linkView(arg2);
   if (arg === 'sso2fa' && /^[a-f0-9]{64}$/.test(arg2 || '')) return ssoCodeView(arg2);
   if (arg === 'home' && /^[a-f0-9]{64}$/.test(arg2 || '')) return homeLogin(arg2, arg3);
+  // E-post (valfritt, server/routes/email.js): Glömt lösenordet?, länken i mejlet, bekräfta adress och avregistrering
+  if (arg === 'forgot') return forgotView();
+  if (arg === 'reset' && /^[a-f0-9]{64}$/.test(arg2 || '')) return resetView(arg2);
+  if (arg === 'verify' && /^[a-f0-9]{64}$/.test(arg2 || '')) return verifyView(arg2);
+  if (arg === 'unsub' && /^\d{1,12}\.[a-z]{1,20}\.[a-f0-9]{20}$/.test(arg2 || '')) return unsubView(arg2);
   const [st, sso] = await Promise.all([api('/status'), api('/sso/providers').catch(() => ({ providers: [], ldap: [], localLogin: 'all' }))]);
   const setup = st.needsSetup;
   const ssoErr = arg === 'sso' ? (SSO_ERR[arg2] || SSO_ERR.state)() : '';
@@ -61,6 +66,7 @@ views.login = async (arg, arg2, arg3) => {
     <div class="err" id="e"></div>
     ${setup ? '' : `<label class="remember"><input type="checkbox" id="rem" ${store.get('remember', '1') === '1' ? 'checked' : ''}> ${t('Håll mig inloggad i 30 dagar')}</label>`}
     <button class="primary">${setup ? t('Skapa konto') : t('Logga in')}</button>
+    ${!setup && st.passwordReset ? `<p class="small" style="margin-top:10px"><a href="#/login/forgot">${t('Glömt lösenordet?')}</a></p>` : ''}
     ${reserve ? '</details>' : ''}
     ${!setup && passkeyOk() ? t('<button type="button" class="ghost" id="pkl" style="width:100%;margin-top:10px">Logga in med passkey</button>') : ''}
     ${!setup && st.quickConnect ? t('<button type="button" class="ghost" id="qcl" style="width:100%;margin-top:10px">Logga in med kod</button><p class="muted small" style="margin-top:6px">Bra på TV: godkänn en kod från telefonen i stället för att skriva lösenord.</p>') : ''}
@@ -92,6 +98,82 @@ views.login = async (arg, arg2, arg3) => {
     } catch (e) { $('#e').textContent = e.message; }
   };
 };
+
+// ---------- E-post: Glömt lösenordet?, nytt lösenord, bekräfta adress, avregistrering ----------
+// Sidorna visas utloggat (#/login/… släpps igenom av app.js). Koden i adressen står i fragmentet och skickas inte till
+// servern med sidan – bara i anropet, och den byts ut i historiken så att den inte blir kvar.
+const post = async (path, body) => {
+  const r = await fetch('/api' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(d.error ? t(d.error) : t('Fel {status}', { status: r.status })), { data: d, status: r.status });
+  return d;
+};
+const shell = (title, inner) => {
+  $('#top').hidden = !me;
+  main.innerHTML = `<form class="auth" id="f"><h1 class="sr-only">${esc(title)}</h1>
+    <div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div><h2 style="margin:6px 0 4px">${esc(title)}</h2>${inner}
+    <p class="small" style="margin-top:14px"><a href="${me ? '#/' : '#/login'}">${me ? t('Till startsidan') : t('Tillbaka till inloggningen')}</a></p>${me ? '' : langSwitch()}</form>`;
+  bindLangSwitch();
+};
+function forgotView() {
+  shell(t('Glömt lösenordet?'), `<p class="muted small">${t('Skriv ditt användarnamn eller den e-postadress som finns på ditt konto. Om det finns en bekräftad adress skickar servern ett mejl med en länk där du väljer ett nytt lösenord.')}</p>
+    <label for="fl">${t('Användarnamn eller e-postadress')}</label><input id="fl" autocomplete="username" required maxlength="254">
+    <div class="err" id="e" role="alert"></div><p class="small" id="ok" role="status"></p>
+    <button class="primary">${t('Skicka länk')}</button>
+    <p class="muted small" style="margin-top:10px">${t('Profiler utan eget lösenord behöver ingen länk. Har du ingen e-postadress på kontot? Be administratören om ett nytt lösenord.')}</p>`);
+  $('#fl').focus();
+  $('#f').onsubmit = act(async (ev) => {
+    ev.preventDefault(); $('#e').textContent = '';
+    try { const d = await post('/password/forgot', { login: $('#fl').value.trim() }); $('#ok').textContent = t(d.message); $('#f button.primary').disabled = true; }
+    catch (e) { $('#e').textContent = e.message; }
+  });
+}
+async function resetView(token) {
+  history.replaceState(null, '', '#/login/reset');
+  let info;
+  try { info = await post('/password/reset/check', { token }); }
+  catch (e) { shell(t('Välj ett nytt lösenord'), `<p class="err" role="alert">${esc(e.message)}</p><p class="small"><a href="#/login/forgot">${t('Be om en ny länk')}</a></p>`); return; }
+  shell(t('Välj ett nytt lösenord'), `<p class="muted small">${t('Nytt lösenord för {v}. När du sparat loggas alla enheter ut, och du loggar in igen med det nya lösenordet.', { v: `<b>${esc(info.name)}</b>` })}</p>
+    <input type="text" autocomplete="username" value="${esc(info.name)}" hidden>
+    <label for="np">${t('Nytt lösenord')}</label><input id="np" type="password" autocomplete="new-password" required minlength="10">
+    <label for="np2">${t('Samma lösenord igen')}</label><input id="np2" type="password" autocomplete="new-password" required minlength="10">
+    <p class="muted small" style="text-align:left;margin-top:6px">${t('Minst 10 tecken med blandade tecken, eller minst 14 tecken.')}</p>
+    <div id="codebox" ${info.need2fa ? '' : 'hidden'}><label for="code">${t('Kod från autentiseringsappen (eller reservkod)')}</label>
+      <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12" ${info.need2fa ? 'required' : ''}></div>
+    <div class="err" id="e" role="alert"></div>
+    <button class="primary">${t('Spara nytt lösenord')}</button>`);
+  $('#np').focus();
+  $('#f').onsubmit = act(async (ev) => {
+    ev.preventDefault(); $('#e').textContent = '';
+    if ($('#np').value !== $('#np2').value) { $('#e').textContent = t('Lösenorden är inte likadana'); return; }
+    const body = { token, password: $('#np').value };
+    if (!$('#codebox').hidden) body.code = $('#code').value.trim();
+    try { await post('/password/reset', body); }
+    catch (e) { if (e.data?.need2fa) { $('#codebox').hidden = false; $('#code').focus(); } $('#e').textContent = e.message; return; }
+    toast(t('Lösenordet är bytt – logga in med det nya'));
+    location.replace('#/login');
+  });
+}
+async function verifyView(token) {
+  history.replaceState(null, '', '#/login/verify');
+  shell(t('Bekräfta e-postadress'), `<p class="small" id="ok" role="status">${t('Bekräftar…')}</p>`);
+  try { const d = await post('/email/verify', { token }); $('#ok').innerHTML = t('Klart! {v} är nu ditt kontos e-postadress.', { v: `<b>${esc(d.email)}</b>` }); }
+  catch (e) { $('#ok').className = 'err'; $('#ok').textContent = e.message; }
+}
+async function unsubView(token) {
+  const KIND = { support: t('mejl om supportärenden'), requests: t('mejl om önskningar'), account: t('mejl om viktiga kontohändelser'), digest: t('sammanfattningen av nya filmer och serier') };
+  let info;
+  try { info = await api('/email/optout/' + token); }
+  catch (e) { shell(t('Sluta få mejl'), `<p class="err" role="alert">${esc(e.message)}</p>`); return; }
+  shell(t('Sluta få mejl'), info.subscribed
+    ? `<p>${t('Vill du sluta få {v}?', { v: esc(KIND[info.kind] || info.kind) })}</p><p class="muted small">${t('Du kan slå på dem igen under Mitt konto → E-post.')}</p>
+      <div class="err" id="e" role="alert"></div><button class="primary">${t('Sluta skicka')}</button>`
+    : `<p role="status">${t('Du får inte längre {v}.', { v: esc(KIND[info.kind] || info.kind) })}</p><p class="muted small">${t('Du kan slå på dem igen under Mitt konto → E-post.')}</p>`);
+  $('#f').onsubmit = act(async (ev) => {
+    ev.preventDefault();
+    try { await post('/email/unsubscribe/' + token, {}); unsubView(token); } catch (e) { $('#e').textContent = e.message; }
+  });
+}
 
 // ---------- Hemadressen (#/login/home/<kod>[/<sida>]) ----------
 // Mitt konto → Snabbare hemma och Windows-appen skickar hit från den publika adressen med en engångskod

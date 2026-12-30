@@ -37,6 +37,7 @@ import * as prestart from './prestart.js';
 import * as health from './health.js';
 import * as family from './familyfilter.js';
 import * as jobs from './jobs.js';
+import * as email from './email.js';
 import './loopmon.js'; // händelseslingans fördröjning (Statistik, diagnos vid hack)
 import * as envcheck from './envcheck.js'; // minnesgräns (cgroup), kärnor, miljöfel till säkerhetskontrollen
 // Routefilerna registrerar sina routes när de laddas. Ordningen är matchningsordningen (första träff vinner).
@@ -80,6 +81,7 @@ import './routes/privacy.js'; // personuppgifter: sidan Integritet, export av eg
 import './routes/relay.js'; // fjärråtkomst via BraXhn Relay: parning och status (/api/relay, admin)
 import './routes/push.js'; // push-notiser till apparna via reläet: enheternas token och testnotis (/api/push/*, /api/admin/push)
 import './routes/local.js'; // hemma via den publika adressen: adresserna på hemnätet, provanropet och webbens byte (/api/local*)
+import './routes/email.js'; // e-post (valfritt): Administration → E-post, Mitt konto → E-post, Glömt lösenordet? och avregistrering
 import { handle } from './http/router.js';
 import * as relay from './relay.js';
 export { handle };
@@ -141,6 +143,8 @@ st.fastStart.input = prestart.inputFor;
 st.fastStart.seekable = prestart.seekableInput;
 prestart.hooks.keyframes = (it) => st.keyframesCached(it) ? null : st.computeKeyframes(it);
 prestart.start();
+// E-postens sammanfattning av nya filmer och serier tar bara med det profilen får se (bibliotek och åldersgräns)
+email.setAllowed((uid, it) => allowedFor(uid, it));
 hooks.newEpisodes = (ids) => follows.onNewEpisodes(ids, (uid, it) => allowedFor(uid, it));
 // Webhooks för nya titlar: en händelse per film/avsnitt – många nya avsnitt av samma serie (säsongspaket) blir en händelse
 hooks.newItems = (ids) => {

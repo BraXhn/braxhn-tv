@@ -226,7 +226,7 @@ export async function handle(req, res) {
     // Utloggning gäller hela webbläsaren och släpps igenom.
     const xp = req.headers['x-profile'];
     if (xp != null && c.user && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && Number(xp) !== c.user.id && url.pathname !== '/api/logout') return send(res, 409, { error: 'Profilen byttes i en annan flik', code: 'other_profile' });
-    if (!c.user && !['GET', 'HEAD'].includes(req.method) && !sameOrigin(req) && r.method === 'POST' && /\/api\/(login|setup|passkey\/login|invite\/[^/]+|sso\/link\/[^/]+|local\/redeem)$/.test(url.pathname) && req.headers.origin) return fail(res, 403, 'Förfrågan från annan webbplats nekades');
+    if (!c.user && !['GET', 'HEAD'].includes(req.method) && !sameOrigin(req) && r.method === 'POST' && /\/api\/(login|setup|passkey\/login|invite\/[^/]+|sso\/link\/[^/]+|local\/redeem|password\/(forgot|reset|reset\/check)|email\/verify)$/.test(url.pathname) && req.headers.origin) return fail(res, 403, 'Förfrågan från annan webbplats nekades');
     // Pågående förfrågan med inloggning: stängs direkt om inloggningen återkallas eller behörigheten ändras (auth.js endSessions)
     if (c.user && c.user.sid != null) {
       const root = rootOf(c.user);

@@ -68,7 +68,7 @@ export const db = new DatabaseSync(DBFILE);
  */
 export function privateFile(f) { try { if ((fs.statSync(f).mode & 0o077) !== 0) fs.chmodSync(f, 0o600); } catch {} }
 export function privateFiles() {
-  for (const f of [DBFILE, DBFILE + '-wal', DBFILE + '-shm', path.join(CONFIG, 'sso.key'), path.join(CONFIG, 'subsonic.key')]) privateFile(f);
+  for (const f of [DBFILE, DBFILE + '-wal', DBFILE + '-shm', path.join(CONFIG, 'sso.key'), path.join(CONFIG, 'subsonic.key'), path.join(CONFIG, 'email.key')]) privateFile(f);
   const dir = process.env.BACKUP_DIR || path.join(CONFIG, 'backups');
   // Kopiorna före uppgradering ligger alltid i CONFIG/backups (även när BACKUP_DIR pekar någon annanstans)
   for (const d of new Set([dir, path.join(CONFIG, 'backups')])) {
@@ -839,6 +839,29 @@ CREATE TABLE IF NOT EXISTS sso_links(provider_id INTEGER NOT NULL REFERENCES sso
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, managed INTEGER NOT NULL DEFAULT 0, email TEXT, username TEXT,
   created INTEGER NOT NULL, last_login INTEGER, PRIMARY KEY(provider_id, subject));
 CREATE INDEX IF NOT EXISTS sso_links_user ON sso_links(user_id);`);
+// E-post (server/email.js, valfritt): users.email_verified = adressen är bekräftad (bara bekräftade adresser får mejl;
+// adresser från enkel inloggning räknas som bekräftade – leverantören har kontrollerat dem), email_pending = ny adress
+// som väntar på bekräftelse (länken i mejlet), email_prefs = vad användaren vill ha (JSON, email.js DEFAULT_PREFS),
+// email_digest_at = när sammanfattningen av nya filmer och serier senast gjordes. Befintliga adresser (från enkel
+// inloggning) markeras bekräftade en gång, när kolumnen läggs till.
+if (!cols('users').has('email_verified')) {
+  addCol('users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0');
+  db.exec('UPDATE users SET email_verified=1 WHERE email IS NOT NULL');
+}
+addCol('users', 'email_pending', 'TEXT');
+addCol('users', 'email_prefs', 'TEXT');
+addCol('users', 'email_digest_at', 'INTEGER');
+// email_tokens: engångslänkar för lösenordsåterställning (kind 'reset') och bekräftelse av adress ('verify', email = den
+// nya adressen) – bara SHA-256 av token sparas. email_queue: mejl som väntar på att skickas (nya försök med paus,
+// email.js); secret = hela meddelandet (MIME) – det kan innehålla en engångslänk och tas därför aldrig med i exporten.
+// invites.email = adressen inbjudan skickades till (kontot får den som bekräftad adress när inbjudan används).
+db.exec(`CREATE TABLE IF NOT EXISTS email_tokens(token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email TEXT, created INTEGER NOT NULL, expires INTEGER NOT NULL, used_at INTEGER);
+CREATE INDEX IF NOT EXISTS email_tokens_user ON email_tokens(user_id, kind);
+CREATE TABLE IF NOT EXISTS email_queue(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  to_addr TEXT NOT NULL, subject TEXT, secret TEXT NOT NULL, created INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL, error TEXT);
+CREATE INDEX IF NOT EXISTS email_queue_next ON email_queue(next_try);`);
+addCol('invites', 'email', 'TEXT');
 // Import av tittarhistorik (server/mediaimport.js): profil i Plex/Jellyfin (ext_key 'plex:<konto-id>') → profil här.
 // user_id NULL = hoppa över. secret = hemanvändarens servertoken, bara medan löpande synk är på (lämnas aldrig ut).
 // synced_at = senaste tiden i källan som förts in (synken tar bara det som ändrats efter den).

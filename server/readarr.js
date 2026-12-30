@@ -17,6 +17,7 @@ import { searchKey } from './searchkey.js';
 import { ebookFor } from './ebooks.js';
 import { libOk } from './perms.js';
 import { itemStatus } from './arrqueue.js';
+import { requestDone as mailRequestDone } from './email.js';
 import { safeFetch } from './podcasts.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS book_requests(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, user_name TEXT,
@@ -321,6 +322,7 @@ export function markAvailable() {
     setStatus(r.id, 'available'); n++;
     notify('request', msg(r.format === 'ebook' ? 'Finns nu att läsa' : 'Finns nu att lyssna på'),
       msg('{title} som {name} önskade finns nu i biblioteket.', { title: `${r.title}${r.author ? ` – ${r.author}` : ''}`, name: r.user_name || msg('någon') }));
+    if (r.user_id) mailRequestDone(r.user_id, { title: `${r.title}${r.author ? ` – ${r.author}` : ''}`, what: r.format === 'ebook' ? 'read' : 'listen' }).catch(e => console.warn('[readarr] e-post:', e.message));
   }
   return n;
 }
