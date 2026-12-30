@@ -243,17 +243,88 @@ och Expo-appen.
 
 ## Bygga
 
-Utan dator: lägg projektet på GitHub, så bygger `.github/workflows/android-automotive.yml` både APK och AAB. Ladda ner dem under *Actions → senaste körningen → Artifacts*.
+Utan dator: `.github/workflows/android-automotive.yml` bygger appen i GitHub. Ladda ner filerna under *Actions → senaste körningen → Artifacts → braxhn-tv-automotive*. Där finns två varianter av samma app:
 
-Lokalt med Android Studio: öppna mappen `apps/automotive` och kör *Build → Build APK*.
+| Fil | Till vad |
+|---|---|
+| `app-vanlig-release.apk` | Google TV, telefon och surfplatta (och bilen med adb, se nedan) |
+| `app-vanlig-release.aab` | Google Play för TV och telefon (används inte än) |
+| `app-bil-release.aab` | **Google Plays spår för Android Automotive OS** (bilen). Kräver bil, så den går inte att installera på något annat |
 
-Om du vill ha en egen signeringsnyckel, vilket behövs för Google Play:
-1. Skapa en nyckel:
-   ```bash
-   keytool -genkey -v -keystore release.jks -alias braxhn -keyalg RSA -keysize 2048 -validity 10000
-   ```
-2. Base64-koda filen och lägg den som repo-hemligheten `BRAXHN_KEYSTORE_B64`.
-3. Lägg också till hemligheterna `BRAXHN_KEYSTORE_PASSWORD`, `BRAXHN_KEY_ALIAS` och `BRAXHN_KEY_PASSWORD`.
+Båda varianterna har samma kod och samma app-id (`net.braxhn.tv`). Bilens AAB har versionsnumret 1 000 000 + den vanliga, eftersom Google Play kräver olika nummer på allt som laddas upp till samma app. Höj `APP_VERSION_CODE` i `app/build.gradle.kts` före varje ny uppladdning.
+
+Utan hemligheterna nedan signeras allt med en debug-nyckel, som förut. Det fungerar för adb och Google TV, men Google Play tar inte emot det. Finns bara en av de två hemligheterna stoppas bygget med ett fel som säger vad som saknas.
+
+Lokalt med Android Studio: öppna mappen `apps/automotive`, välj varianten *vanligDebug* (eller *bilDebug*) under *Build Variants* och kör *Build → Build APK*.
+
+**Mål-API:** appen byggs för Android 16 (`targetSdk 36`), som Google Play kräver för nya appar och uppdateringar sedan 31 augusti 2026. Appen ritar därför under system- och bilens fält (edge-to-edge), och innehållet läggs innanför dem (`safeDrawingPadding` i `MainActivity`). Bakåt går bara via `BackHandler`, som fungerar likadant med Android 16:s prediktiva bakåt.
+
+## Google Play (bilen): steg för steg med bara en iPhone
+
+Det här lägger appen i Google Plays **interna testning** för bilar, så att du kan installera den från Play Butik i Polestarn. Ingen annan ser appen. Du behöver ett Google Play-utvecklarkonto (25 USD en gång), en webbläsare (Safari på iPhone går bra, men Play Console fungerar bäst med *Begär datorwebbplats* i Safari: tryck på *aA* i adressfältet) och en Android-telefon att låna i fem minuter.
+
+### 1. Verifiera kontot på en Android-telefon (en gång)
+
+Google kräver att ägaren till ett nytt personligt konto visar att hen har tillgång till en riktig Android-telefon. Det går inte med iPhone, och bilen räknas inte.
+
+1. Låna en Android-telefon med Android 10 eller senare som inte är rootad (en väns eller familjemedlems duger; samma telefon kan verifiera flera konton).
+2. Öppna Play Console i webbläsaren (play.google.com/console) med kontot som äger utvecklarkontot. På *Startsidan* finns uppgiften att verifiera en enhet: välj *Visa detaljer*. Där finns en QR-kod som leder till appen *Google Play Console*.
+3. Installera appen *Google Play Console* på den lånade telefonen, logga in med **ditt** Google-konto (samma som utvecklarkontot), välj utvecklarkontot och tryck på *Verifiera*. Det tar under en minut.
+4. Logga ut ur Play Console-appen och ta bort ditt Google-konto från telefonen (*Inställningar → Konton*) innan du lämnar tillbaka den.
+
+När uppgiften är klar försvinner den från startsidan. *Obekräftat:* Google skriver att verifieringen krävs innan appen kan göras tillgänglig på Google Play, men inte uttryckligen om det gäller intern testning. Gör den först, så slipper du stopp senare.
+
+### 2. Skapa uppladdningsnyckeln i GitHub (en gång, i mobilen)
+
+Google Play tar bara emot en AAB som är signerad med din egen nyckel. Jobbet `.github/workflows/android-uppladdningsnyckel.yml` skapar den åt dig, så att ingen dator behövs. Gör så här i GitHub-appen eller i Safari på github.com (i Safari: *Begär datorwebbplats* om menyerna inte syns):
+
+1. **Välj ett lösenord** på minst 12 tecken och spara det i din lösenordshanterare (till exempel iCloud-nyckelringen). Förlorar du det kan du inte signera nya versioner med samma nyckel.
+2. Öppna repot → *Settings → Secrets and variables → Actions → New repository secret*. Namn: `BRAXHN_KEYSTORE_PASSWORD`, värde: lösenordet. Spara.
+3. Öppna *Actions → Android-app: skapa uppladdningsnyckel för Google Play → Run workflow → Run workflow*. Vänta tills körningen är grön (under en minut). Saknas lösenordet stannar jobbet med ett fel som säger det.
+4. Öppna körningen och ladda ner artefakten **braxhn-uppladdningsnyckel** längst ner. Du får en zip-fil i appen Filer; tryck på den så packas den upp till `BRAXHN_KEYSTORE_B64.txt`.
+5. Öppna textfilen, markera **all** text och kopiera.
+6. Skapa en till hemlighet: namn `BRAXHN_KEYSTORE_B64`, värde: texten du kopierade. Spara.
+7. **Ta bort artefakten** i körningen (papperskorgen bredvid den) och textfilen i Filer. Repot är publikt, så andra inloggade på GitHub kan hämta artefakten tills den tas bort (annars försvinner den efter en dag). Nyckeln är krypterad med ditt lösenord, men låt den inte ligga kvar.
+
+Två hemligheter räcker: aliaset är `braxhn` och nyckelns lösenord är samma som filens. (`BRAXHN_KEY_ALIAS` och `BRAXHN_KEY_PASSWORD` behövs bara för en nyckel du gjort på annat sätt.) Kör inte nyckeljobbet igen när nyckeln väl används i Google Play: en ny nyckel ersätter inte den gamla där. Tappar du bort nyckeln eller lösenordet kan du be Google återställa uppladdningsnyckeln i Play Console (*Testa och släpp → Appintegritet → Appsignering*), eftersom Google har den riktiga signeringsnyckeln (se steg 4).
+
+### 3. Bygg och hämta bilens AAB
+
+1. *Actions → Android-app för bil och Google TV (APK) → Run workflow* (gren `main`), eller vänta på bygget som startar av sig självt när appen ändras på `main`.
+2. När körningen är grön: ladda ner artefakten **braxhn-tv-automotive** och packa upp den i Filer.
+3. Filen till bilen heter **`app-bil-release.aab`**. Bygget har kontrollerat att den kräver bil och inte är debug-signerad.
+
+### 4. Lägg upp appen i Play Console
+
+1. **Skapa appen:** *Alla appar → Skapa app*. Namn *BraXhn TV*, standardspråk svenska, *App*, *Gratis*, godkänn villkoren.
+2. **Lägg till bilen:** *Testa och släpp → Avancerade inställningar → Formfaktorer → Lägg till formfaktor → Android Automotive OS*. Välj att använda **ett eget spår för Android Automotive OS** (inte samma spår som för mobilen) och godkänn granskningspolicyn för bilappar.
+3. **Testare:** *Testa och släpp → Testning → Intern testning*. Välj **Android Automotive OS** i listan över formfaktorer högst upp. Under fliken *Testare*: skapa en e-postlista med din egen Gmail-adress (samma Google-konto som är inloggat i bilen) och spara.
+4. **Ladda upp:** *Skapa ny version*. Första gången frågar Play Console om appsignering: välj att **låta Google skapa och hantera signeringsnyckeln** (Play App Signing). Din nyckel från steg 2 blir då bara uppladdningsnyckel. Ladda upp `app-bil-release.aab`, skriv något i versionsinformationen, tryck *Nästa* och *Spara och publicera*.
+5. Play Console kan be dig fylla i saker under *Policy och program → Appinnehåll* (till exempel sekretesspolicy, målgrupp, annonser) innan versionen går ut. Följ listan där. Sekretesspolicyn finns i repot: `PRIVACY.md`.
+6. **Gå med i testet:** under *Testare* finns en länk (*Kopiera länk*). Öppna den i Safari på iPhonen, logga in med samma Google-konto som bilen och tryck *Accept invite* / *Bli testare*.
+
+Intern testning granskas inte mot Googles kvalitetsregler för bilappar och kan nå testarna inom några minuter.
+
+### 5. Installera i bilen
+
+1. Kontrollera att bilen är inloggad med samma Google-konto som testaren (Polestar: profilen i bilen).
+2. Öppna *Google Play* i bilen och sök efter *BraXhn TV*, eller titta under *Mina appar*. Installera.
+3. Nya versioner: höj `APP_VERSION_CODE`, bygg (steg 3) och ladda upp till samma interna test (steg 4.4). Bilen uppdaterar appen som vanligt via Play Butik.
+
+*Obekräftat:* det är inte provat på just en Polestar 4 hur snabbt en intern testversion syns i bilens Play Butik, eller om den bara syns via sökningen. Ge det en stund efter att du gått med i testet. Har du tidigare installerat en debug-signerad APK med adb i bilen måste den avinstalleras först (annan signatur).
+
+### 6. Publicera för alla (senare)
+
+Ett personligt konto som skapats efter 13 november 2023 måste först köra ett **slutet test med minst 12 testare som är med i 14 dagar i följd** innan Google släpper fram appen till produktion. Intern testning (det här) kräver inte det. Till produktion granskas appen dessutom mot Googles regler för bilappar: bland annat skärmbilder från bilen (två stående 800×1280 och två liggande 1024×786 enligt Googles sida), att videon pausas när bilen rullar (appen gör det) och att appen går att använda utan systemets bakåtknapp. *Obekräftat:* om granskningen godtar att en parkerad videoapp också visar musik och poddar i bilens mediaspelare medan bilen rullar (`MusicService`); Google kallar ljud under körning för videoappar en betafunktion för utvalda partner.
+
+**Det här kräver Plays bilspår** (Googles sidor *Distribute to cars*, *Android Automotive OS: Meet Google Play feature requirements* och *Build video apps for Android Automotive OS* på developer.android.com):
+- `android.hardware.type.automotive` i manifesten. För en parkerad app i bilens eget spår får den vara `true`, `false` eller utelämnad, för en mediaapp `true` eller utelämnad. Bilens variant har `true` (`app/src/bil/AndroidManifest.xml`), så den uppfyller båda.
+- Inga krav (`required="true"`, uttryckligen eller underförstått) på `android.hardware.wifi`, `android.hardware.screen.portrait`, `android.hardware.screen.landscape` eller `android.hardware.camera`. Appen har `false` för alla (och för pekskärm, telefoni, Bluetooth, mikrofon och leanback).
+- Ingen aktivitet får vara märkt `distractionOptimized` (då avvisas appen); appen pausar videon i `onPause` när bilen spärrar skärmen.
+- Videoappar markeras med `android:appCategory="video"`.
+- Mål-API minst 35 för bilappar (36 för telefon), se ovan.
+- `automotive_app_desc.xml` krävs inte för en parkerad videoapp. Filen som finns gäller Android Auto (telefonen) och tas bort i bilens variant, som Google anvisar.
+- Samma app-id för bil och telefon går bra och är det Google rekommenderar; det egna bilspåret hålls isär från mobilens spår.
 
 ## Installera i bilen
 
@@ -265,17 +336,12 @@ Om du vill ha en egen signeringsnyckel, vilket behövs för Google Play:
 Tillverkare kan stänga av utvecklarläget, och stora uppdateringar (OTA) kan återställa det. Det här är inte verifierat på just din Polestar 4.
 
 **B. Google Play intern testning (pålitligast, 25 USD en gång)**
-1. Skapa ett utvecklarkonto i Google Play Console.
-2. Skapa appen och lägg till formfaktorn **Android Automotive OS** under *Advanced settings → Form factors*.
-3. Ladda upp AAB-filen till spåret **Internal testing** och lägg till ditt Google-konto som testare.
-4. Öppna testlänken och installera appen från Play Butik i bilen, med samma Google-konto som är inloggat i bilen.
-
-Intern testning kräver ingen granskning av bilanpassningen. Läs Googles regler för bilappar innan du publicerar till fler.
+Se *Google Play (bilen): steg för steg med bara en iPhone* ovan. Använd `app-bil-release.aab`.
 
 **Tips:** bilen når servern via mobilnätet, så den behöver en **publik HTTPS-adress**. Se *Titta utanför hemmet* i huvud-README. Kvaliteten begränsas automatiskt när bilen inte är på hemnätet.
 
 ## Status
 
-Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, nedladdade ljudböcker och poddavsnitt, bildtoken, feedbackens regler, menyerna i Fortsätt titta och Fortsätt lyssna, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
+Koden är skriven och granskad men har **inte kompilerats** där den skapades, eftersom miljön saknade Android SDK. Kör GitHub-workflowet eller bygg i Android Studio för att verifiera. Enhetstester på JVM (`app/src/test`: valet av hemadress, uppspelning utan nät, nedladdningar per profil, nedladdade ljudböcker och poddavsnitt, bildtoken, feedbackens regler, menyerna i Fortsätt titta och Fortsätt lyssna, spolningen i en omkodning och skärmtiden kvar i spelaren): `gradle testVanligReleaseUnitTest` – körs av workflowet före bygget. Serverns svar på appens anrop kontrolleras av kontraktstestet (`test/api-contract.test.js`).
 
-**Inte provat på riktig enhet (appversion 0.7.0):** spolningen i en omkodning (omstarten vid målet, fjärrkontrollens steg, bilen), att 60 s räcker mot NVENC på en riktig server, Stoppa från Föräldraöversikten och skärmtidens stopp, fokus och Bakåt med en riktig Google TV-fjärrkontroll, https via BraXhn Relay från bilen och ett självsignerat certifikat som installerats på telefonen.
+**Inte provat på riktig enhet (appversion 0.8.0):** edge-to-edge och prediktiv bakåt med targetSdk 36 (bilen, Google TV och en Android 16-telefon), installationen från Plays interna test i bilen, spolningen i en omkodning (omstarten vid målet, fjärrkontrollens steg, bilen), att 60 s räcker mot NVENC på en riktig server, Stoppa från Föräldraöversikten och skärmtidens stopp, fokus och Bakåt med en riktig Google TV-fjärrkontroll, https via BraXhn Relay från bilen och ett självsignerat certifikat som installerats på telefonen.

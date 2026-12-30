@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bilens variant (smaken "bil"): AAB:n som laddas upp till Google Plays eget spår för Android Automotive OS.
+     Slås ihop med src/main/AndroidManifest.xml; bara skillnaderna står här. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Kräver bil: Plays bilspår tar bara emot artefakter där automotive är required="true" (eller utelämnat) för
+         mediaappar, och en parkerad videoapp får ha true. Den vanliga varianten har false för TV och telefon. -->
+    <uses-feature android:name="android.hardware.type.automotive" android:required="true"
+        tools:replace="android:required" />
+
+    <application>
+        <!-- Bara för Android Auto (telefonen). Googles anvisning för bilens egen app: ta inte med den. -->
+        <meta-data android:name="com.google.android.gms.car.application" tools:node="remove" />
+    </application>
+</manifest>

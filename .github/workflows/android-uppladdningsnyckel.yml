@@ -1,0 +1,60 @@
+name: "Android-app: skapa uppladdningsnyckel för Google Play"
+# Skapar uppladdningsnyckeln för Google Play utan dator (se apps/automotive/README.md, avsnittet Google Play).
+# Startas bara för hand: Actions → det här jobbet → Run workflow. Kör det en gång.
+#
+#   1. Lägg först in hemligheten BRAXHN_KEYSTORE_PASSWORD (ett lösenord du väljer själv, minst 12 tecken).
+#   2. Kör jobbet. Det skapar nyckeln (PKCS12, RSA 4096, alias braxhn, giltig i 30 år) med det lösenordet och
+#      lägger nyckelfilen base64-kodad i textfilen BRAXHN_KEYSTORE_B64.txt i artefakten braxhn-uppladdningsnyckel.
+#   3. Hämta artefakten, lägg in textfilens innehåll som hemligheten BRAXHN_KEYSTORE_B64 och ta bort artefakten.
+#
+# Lösenordet och nyckeln skrivs aldrig ut i loggen. Nyckelfilen är krypterad med lösenordet, men repot är publikt
+# och artefakten kan hämtas av andra inloggade på GitHub tills den tas bort: ta bort den direkt efteråt (den
+# försvinner annars av sig själv efter en dag). Kör inte jobbet igen när nyckeln väl används i Google Play:
+# en ny nyckel ersätter inte den gamla där (då måste uppladdningsnyckeln återställas i Play Console).
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-uppladdningsnyckel
+  cancel-in-progress: false
+jobs:
+  nyckel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with: { distribution: temurin, java-version: '17' }
+      - name: Skapa nyckeln
+        env:
+          LOSENORD: ${{ secrets.BRAXHN_KEYSTORE_PASSWORD }}
+          FINNS_REDAN: ${{ secrets.BRAXHN_KEYSTORE_B64 != '' }}
+        run: |
+          if [ -z "$LOSENORD" ]; then
+            echo "::error::Hemligheten BRAXHN_KEYSTORE_PASSWORD saknas. Lägg in den först: repots Settings → Secrets and variables → Actions → New repository secret, med ett lösenord du väljer (minst 12 tecken). Kör sedan jobbet igen."
+            exit 1
+          fi
+          if [ "${#LOSENORD}" -lt 12 ]; then
+            echo "::error::Lösenordet i BRAXHN_KEYSTORE_PASSWORD är för kort. Välj ett på minst 12 tecken, uppdatera hemligheten och kör jobbet igen."
+            exit 1
+          fi
+          if [ "$FINNS_REDAN" = "true" ]; then
+            echo "::warning::Hemligheten BRAXHN_KEYSTORE_B64 finns redan. Används den nyckeln redan i Google Play ska du inte byta den. Den nya nyckeln används bara om du själv byter hemligheten."
+          fi
+          umask 077
+          dir="$RUNNER_TEMP/nyckel"; mkdir -p "$dir" "$RUNNER_TEMP/ut"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$dir/braxhn-upload.p12" \
+            -alias braxhn -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=BraXhn TV" \
+            -storepass:env LOSENORD -keypass:env LOSENORD > /dev/null 2>&1 \
+            || { echo "::error::keytool kunde inte skapa nyckeln. Kör jobbet igen."; exit 1; }
+          base64 -w0 "$dir/braxhn-upload.p12" > "$RUNNER_TEMP/ut/BRAXHN_KEYSTORE_B64.txt"
+          rm -f "$dir/braxhn-upload.p12"
+          echo "Nyckeln är skapad. Hämta artefakten braxhn-uppladdningsnyckel längst ner på sidan för körningen."
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: braxhn-uppladdningsnyckel
+          path: ${{ runner.temp }}/ut/BRAXHN_KEYSTORE_B64.txt
+          retention-days: 1
+          if-no-files-found: error
+      - name: Städa
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/nyckel" "$RUNNER_TEMP/ut"
