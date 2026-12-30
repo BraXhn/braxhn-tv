@@ -1,7 +1,8 @@
 # BraXhn TV i App Store
 
 Så kommer iPhone/iPad- och Apple TV-appen till TestFlight och App Store. Det som bara ägaren kan göra står först;
-resten sköter repot (`.github/workflows/apple-release.yml`).
+resten sköter repot (`.github/workflows/apple-release.yml`). Texterna att klistra in för extern test och granskningen,
+och en checklista i ordning: [appstore/TESTFLIGHT.md](appstore/TESTFLIGHT.md).
 
 ## 1. Engångssteg (ägaren)
 
@@ -107,54 +108,86 @@ Creative Commons Attribution (CC BY). Musik: *Elephants Dream* – Jan Morgenste
 
 ### Beskrivning (svenska)
 
-> BraXhn TV spelar filmer, serier, musik, ljudböcker, poddar och foton från din egen BraXhn TV-server – hemma och på
-> resan. Appen innehåller inget eget innehåll: du ansluter till en server som du eller din familj driver.
+> Kräver en egen BraXhn TV-server. Appen innehåller inga filmer eller annat innehåll: den spelar det som finns på
+> servern som du eller din familj driver. Servern är gratis och öppen källkod, se github.com/BraXhn/braxhn-tv.
 >
-> • Filmer och serier med undertexter, Fortsätt titta och nästa avsnitt
-> • Musik med låttexter, spellistor och nedladdning för bilen och flyget
-> • Ljudböcker och poddar som minns var du var
-> • Barnprofiler med åldersgräns och skärmtid
+> BraXhn TV gör er samling av filmer, serier, musik, ljudböcker, poddar och foton till en egen streamingtjänst – hemma
+> och på resan.
+>
+> FILM OCH SERIER
+> • 4K, HDR och Dolby Vision på skärmar som klarar det, och Dolby Atmos som följer med till hemmabion
 > • Hemma spelas filerna orörda i full kvalitet; ute anpassas kvaliteten efter nätet
-> • Ingen reklam, ingen spårning
+> • Fortsätt titta, nästa avsnitt, Hoppa över intro och förhandsbilder när du spolar
+> • Välj ljud och undertext innan filmen startar, och sök en undertext när den saknas
+> • Live-TV med TV-guide och inspelningar, när servern har tv-kanaler
+>
+> MUSIK OCH LJUD
+> • Musik med låttexter, spellistor och en kö som följer med mellan enheterna
+> • Ljudböcker och poddar som minns var du var
+> • Ladda ner filmer, musik, ljudböcker och poddar till iPhone och iPad och spela utan nät
+>
+> FÖR HELA FAMILJEN
+> • Profiler, med PIN-kod om du vill, och barnprofiler med åldersgräns och skärmtid
+> • Önska filmer, serier, musik och poddar som saknas – önskan går till den som sköter servern
+> • Omdömen som familjen ser och svarar på
+> • Fotobiblioteket på iPhone, iPad och tv:n
+> • Skicka feedback och följ dina ärenden i appen
+>
+> APPLE TV
+> • Hela biblioteket på tv:n, styrt med fjärrkontrollen
+> • Vem tittar? när appen öppnas, och bildfrekvensen följer filmen
+> • AirPlay och bild-i-bild på iPhone och iPad
+>
+> Ingen reklam, ingen spårning och inga köp i appen.
 
 ### Description (English)
 
-> BraXhn TV plays movies, shows, music, audiobooks, podcasts and photos from your own BraXhn TV server – at home and on
-> the go. The app contains no content of its own: you connect to a server that you or your family run.
+> Requires your own BraXhn TV server. The app contains no movies or other content: it plays what is on the server that
+> you or your family run. The server is free and open source, see github.com/BraXhn/braxhn-tv.
 >
-> • Movies and shows with subtitles, Continue watching and next episode
-> • Music with lyrics, playlists and downloads for the car and the plane
-> • Audiobooks and podcasts that remember where you were
-> • Child profiles with age limits and screen time
+> BraXhn TV turns your collection of movies, shows, music, audiobooks, podcasts and photos into your own streaming
+> service – at home and on the go.
+>
+> MOVIES AND SHOWS
+> • 4K, HDR and Dolby Vision on screens that support it, and Dolby Atmos passed through to your home theater
 > • At home files play untouched in full quality; away the quality adapts to the network
-> • No ads, no tracking
+> • Continue watching, next episode, Skip intro and preview thumbnails when you scrub
+> • Pick audio and subtitles before the movie starts, and search for subtitles when they are missing
+> • Live TV with a TV guide and recordings, when the server has TV channels
+>
+> MUSIC AND AUDIO
+> • Music with lyrics, playlists and a queue that follows you between devices
+> • Audiobooks and podcasts that remember where you were
+> • Download movies, music, audiobooks and podcasts to iPhone and iPad and play them offline
+>
+> FOR THE WHOLE FAMILY
+> • Profiles, with a PIN if you like, and child profiles with age limits and screen time
+> • Request missing movies, shows, music and podcasts – the request goes to whoever runs the server
+> • Ratings and reviews the family can see and reply to
+> • The photo library on iPhone, iPad and the TV
+> • Send feedback and follow your tickets in the app
+>
+> APPLE TV
+> • The whole library on the TV, controlled with the remote
+> • Who's watching? when the app opens, and the frame rate follows the movie
+> • AirPlay and picture in picture on iPhone and iPad
+>
+> No ads, no tracking and no in-app purchases.
 
 Nyckelord (högst 100 tecken, inga andra appars namn – regel 2.3.7):
 
-- svenska: `mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,streaming,undertexter,barnprofil,nas`
-- engelska: `media server,movies,tv shows,music,audiobooks,podcasts,home theater,streaming,self-hosted,lyrics`
+- svenska: `mediaserver,film,serier,musik,ljudböcker,poddar,hemmabio,undertexter,barnprofil,4k,hdr,iptv,nas`
+- engelska: `media server,movies,shows,music,audiobooks,podcasts,home theater,subtitles,self-hosted,4k,hdr,iptv`
 
-### Information till granskningen (App Review Information → Notes, på engelska)
+### Information till granskningen och extern test i TestFlight
 
-> BraXhn TV is a client for the user's own, self-hosted media server (similar to Plex, Jellyfin or Infuse). The app
-> contains no content; users connect to a server they run at home.
->
-> Demo account: server address `<https://demo.din-domän.se>`, user `granskning`, password `<lösenord>`. The demo
-> server only contains public-domain / Creative Commons films (Blender Foundation open movies) and music.
->
-> NSAllowsArbitraryLoads: users connect to their own server, which on a home network is usually reached by IP address
-> or a local name (e.g. http://192.168.1.10:8420 or http://nas.local) without a public certificate. The app only uses
-> plain http for addresses on the local network and for the address the user typed in; sign-in is only sent to the
-> saved server address or to a home address the server has proven to be itself.
->
-> Local network access is used only to find the user's own server at home.
->
-> Background audio is used for music, audiobooks and podcasts.
->
-> Single sign-on (if the server has it) uses the user's own identity provider, not a third-party social login.
+Granskningsanteckningarna (App Review Information → Notes, på engelska), demokontot, testinformationen för TestFlight,
+*Vad ska testas*, appintegriteten och svaren på vanliga granskningsfrågor står i
+[appstore/TESTFLIGHT.md](appstore/TESTFLIGHT.md), med en checklista i ordning för extern test och App Store.
 
-**Demoservern** fyller du i ovan: en BraXhn TV-server som går att nå utifrån under granskningen (några dagar), med ett
-vanligt konto utan administratör och bara fritt innehåll. Byt lösenordet efteråt.
+**Demoservern** (TESTFLIGHT.md, avsnitt 4): en BraXhn TV-server med demobiblioteket ovan som går att nå utifrån under
+granskningen (några dagar), med ett vanligt konto utan administratör och bara fritt innehåll. Användarnamn och lösenord
+skrivs bara i fälten *Sign-in information* i App Store Connect. Byt lösenordet efteråt.
 
 ## 4. Kontrollera innan första inskick
 

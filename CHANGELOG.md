@@ -1,6 +1,7 @@
 # Ändringar
 
 ## Ej utgiven
+- App Store-texterna uppdaterade, och ny guide för extern test i TestFlight (`apps/apple/appstore/TESTFLIGHT.md`).
 
 ## 1.7.12 – 2026-12-30
 - **Matchning i Administration: sidan stannar där du var** (ärende #9). Efter Matcha eller Fel titel? laddas bara
