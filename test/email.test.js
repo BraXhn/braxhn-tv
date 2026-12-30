@@ -302,7 +302,7 @@ test('avregistrering: GET ändrar inget, POST (ett klick) slutar skicka den sort
   assert.equal((await req(`/api/email/optout/${tok}`)).data.subscribed, true);
   assert.equal((await post(`/api/email/unsubscribe/${tok}`)).status, 200);
   assert.equal(email.prefsOf(D.get('SELECT email_prefs FROM users WHERE id=?', BO)).support, false);
-  assert.equal((await post(`/api/email/unsubscribe/${tok.slice(0, -1)}0`)).status, 404, 'en ändrad länk gäller inte');
+  assert.equal((await post(`/api/email/unsubscribe/${tok.slice(0, -1)}${tok.endsWith('0') ? '1' : '0'}`)).status, 404, 'en ändrad länk gäller inte');
   assert.equal((await post(`/api/email/unsubscribe/${EVA}.support.${tok.split('.')[2]}`)).status, 404, 'någon annans');
   const n = D.get('SELECT COUNT(*) AS n FROM email_queue').n;
   const S = await import('../server/support.js');
