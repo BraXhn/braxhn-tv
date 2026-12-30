@@ -205,3 +205,14 @@ test('DTS följer aldrig med orört till Apples spelare (remux i TS och fMP4, me
     }
   }
 });
+
+test('Appen med HDR-skärm (sdralt=0): bara HDR-remuxen, ingen omkodad SDR-variant att byta ner till', () => {
+  const o = caps({ ...IOS_APP, sdralt: '0' });
+  const d = st.decide(darkKnight(), o);
+  assert.equal(d.mode, 'remux');
+  assert.equal(d.sdrAlt, false);
+  assert.equal(masterOf(darkKnight(), st.hlsParams(d, o, null)).variants.length, 1);
+  // Äldre appar (utan sdralt) och appen utan HDR just nu (sdralt=1) får SDR-varianten som förut
+  assert.equal(st.decide(darkKnight(), caps(IOS_APP)).sdrAlt, true);
+  assert.equal(st.decide(darkKnight(), caps({ ...IOS_APP, sdralt: '1' })).sdrAlt, true);
+});

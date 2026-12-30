@@ -815,7 +815,9 @@ export function parseCaps(q, ua = '') {
   const list = (k, def) => new Set((q.get(k) || def).split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
   return {
     containers: list('c', 'mp4,webm'), vcodecs: list('v', 'h264,vp8,vp9'), acodecs: list('a', 'aac,mp3,opus,vorbis,flac'),
-    hdr: q.get('hdr') === '1', dv: q.get('dv') === '1', q: isQuality(q.get('q')) ? q.get('q') : 'orig',
+    hdr: q.get('hdr') === '1', dv: q.get('dv') === '1',
+    // sdralt=0: appen vet att skärmen visar HDR just nu – ingen omkodad SDR-variant bredvid HDR-remuxen (se decide)
+    noSdrAlt: q.get('sdralt') === '0', q: isQuality(q.get('q')) ? q.get('q') : 'orig',
     audio: /^\d{1,3}$/.test(q.get('audio') || '') ? String(parseInt(q.get('audio'))) : '', sub: String(q.get('sub') || '').slice(0, 10),
     hlsSubs: q.get('hlssubs') === '1', force: q.get('force') || '',
     // Webbspelaren med hls.js och Media Source (Chrome, Edge, Firefox): filer med öppen GOP som inte går att börja
@@ -987,7 +989,10 @@ export function decide(it, o) {
   // (sdrAltVariant). AVPlayer väljer bort HDR-varianter (VIDEO-RANGE) som enheten inte vill spela just då, och utan någon
   // variant kvar blev felet NSURLErrorDomain -1002 "URL som inte stöds" (supportärende #6: HEVC HDR i 2160p från MKV).
   // Med SDR-varianten spelar även appar som inte själva byter till omkodning (iOS 1.6.0).
-  const sdrAlt = mode === 'remux' && fmt === 'fmp4' && !!it.hdr && avPlayerLike(o);
+  // Appen som säger att skärmen visar HDR (sdralt=0) får ingen SDR-variant: AVPlayer bytte annars ner till den när
+  // nätet inte räckte för 4K, och den omkodningen (4K HDR → 1080p SDR) går långsammare än realtid på en processor –
+  // starten drog ut och filmen buffrade. Med bara remuxen buffrar spelaren i stället för att byta.
+  const sdrAlt = mode === 'remux' && fmt === 'fmp4' && !!it.hdr && avPlayerLike(o) && !(o.noSdrAlt && o.hdr);
   // Större bild än enheten spelar (vmax, t.ex. Apple TV HD och Raspberry Pi): omkodningen sänker till enhetens gräns
   // även när ingen kvalitet valts (förut blev det 4K-omkodning, som enheten inte heller spelar)
   const lim = big && mode === 'transcode' ? String(o.vmax.get(v.codec)) : null;

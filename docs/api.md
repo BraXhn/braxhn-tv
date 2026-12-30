@@ -356,6 +356,8 @@ Två nya, valfria parametrar till `/api/items/:id/playback` (utan dem är beslut
   eller kontots föredragna språk) ger då `mode: "direct"` i stället för remux, så länge spårets kodek finns i `a=`.
   Klienten väljer spåret `audioSelected` i spelaren. Android-appen skickar det och listar i `a=` också `dts`/`truehd`
   när förstärkaren tar emot bitström eller enheten själv avkodar formatet.
+- `sdralt=0`: skärmen visar HDR just nu (Apple-appen). En HDR-remux listas då utan den omkodade SDR-varianten
+  bredvid, så att spelaren inte byter ner till en tung omkodning när nätet inte räcker. Utan parametern som förut.
 - `hdrt=hdr10,hlg,dovi,hdr10plus`: HDR-typer som skärmen visar (gäller bara med `hdr=1`). En källa vars typ saknas
   tonmappas; Dolby Vision räcker med `hdr10` (baslagret) utom profil 5, som fortfarande kräver `dv=1`.
 
