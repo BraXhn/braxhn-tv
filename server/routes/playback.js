@@ -260,6 +260,9 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // stoppas det förstartade när det stegets första segment begärs (samma pid, ensureCapacity i stream.js).
   // Snabbstart: väck disken direkt och räkna träff/miss i startcachen (före ffmpeg, som kan läsa ur den)
   if (!info) prestart.notePlay(it, startAt, d.mode);
+  // Appen ritar den valda PGS-undertexten själv (bsub=1, inte inbränd): servern börjar läsa spåret redan nu, där
+  // uppspelningen börjar, så att de första bilderna är klara när appen frågar efter dem (pgs.js)
+  if (!info && o.bsub && o.sub && !d.burn) { const ps = pgsSub(it, o.sub); if (ps) pgs.job(it, ps).reader?.want(startAt); }
   if (hp && !info && !preroll.length) st.prewarm(it, d.abr ? st.abrStartQuery(it, hp) : hp, c.user.id, startAt);
   if (warm) {
     // Inget förvärms när trailers spelas först, vid anpassningsbar kvalitet eller när en bildundertext ska brännas in
@@ -293,7 +296,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   const miss = info ? null : pp.missingSubLang(allSubs, selAudio, prefs);
   if (miss) autosubs.request(it, miss);
   const subsFetching = info ? [] : autosubs.fetching(it.id);
-  // Bildundertexter (PGS) som webbspelaren ritar själv – appar använder inbränning via sub=
+  // Bildundertexter (PGS) som webbspelaren och Apple-appen (bsub=1) ritar själva – äldre appar använder inbränning via sub=
   const imageSubs = allSubs.filter(s => s.pgs).map(s => ({ id: s.id, label: s.label, lang: s.lang, forced: s.forced, url: `${base}/pgs/${s.id}?v=${it.mtime | 0}${token ? '&t=' + token : ''}` }));
   send(c.res, 200, {
     mode: d.mode, url, reasons: reasonsIn(lang, d.reasons), hdr: it.hdr, tonemap: d.tonemap, burn: d.burn || null,

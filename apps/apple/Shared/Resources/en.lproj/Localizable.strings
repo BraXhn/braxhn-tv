@@ -868,3 +868,4 @@
 "Välj vilken fil som spelas. Valet sparas för din profil." = "Choose which file is played. The choice is saved for your profile.";
 "Valet kunde inte sparas. Försök igen." = "The choice could not be saved. Try again.";
 "Automatiskt" = "Automatic";
+"Undertexten kunde inte läsas" = "The subtitles could not be read";

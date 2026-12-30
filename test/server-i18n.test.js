@@ -241,7 +241,7 @@ test('fel från metadatatjänsterna på nätet: "Fel bok?", "Fel artist?" och se
 test('uppspelningens skäl: varje skäl i decide har en engelsk text (server/reasons.js, web/i18n/en.js)', async () => {
   const { REASONS, reason } = await import('../server/reasons.js');
   const { reasonsIn, catalog } = await import('../server/i18n.js');
-  const vars = { q: '720', hdr: 'HDR10', codec: 'HEVC', encoder: 'libx265' };
+  const vars = { q: '720', hdr: 'HDR10', codec: 'HEVC', encoder: 'libx265', src: '4K' };
   const bad = [];
   for (const [id, sv] of Object.entries(REASONS)) {
     const en = catalog()[sv];

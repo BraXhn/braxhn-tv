@@ -541,6 +541,30 @@ Bara tillägg – en klient utan `fmp4` får H.264-remux i MPEG-TS precis som f�
 - Serveradministratören stänger av med `APPLE_FMP4=0` (allt), eller `APPLE_OPENGOP_FMP4=0` (bara öppen GOP – omkodas
   vid Fortsätt titta som förut).
 
+## Bildundertexter som klienten ritar själv: `bsub=1`
+
+Bara tillägg – en klient utan `bsub` får en vald bildundertext inbränd precis som förut.
+
+- `GET /api/items/:id/playback?…&sub=<id>&bsub=1` (skickas av iOS/tvOS-appen från 1.7.9 när en bildundertext valts):
+  klienten ritar PGS-undertexter (Blu-ray, `hdmv_pgs_subtitle`) själv ovanpå bilden. En vald PGS-undertext bränns då
+  inte in – filmen spelas direkt eller remuxas som utan undertext (4K HDR orört), och svaret har `burn: null`. Andra
+  bildundertexter (DVD/VobSub, DVB) bränns in som förut. Servern börjar läsa spåret redan vid `/playback`, där
+  uppspelningen börjar (`start`).
+- `imageSubs` i svaret (fanns redan för webbspelaren): `[{ id, label, lang, forced, url }]` – en post per PGS-spår,
+  `url` med strömmens mediatoken (`?v=<filens mtime>&t=…`).
+- `GET /api/stream/:id/pgs/:sid?…&pos=<s>` (samma mediatoken): tidslistan som tolkats hittills,
+  `{ w, h, done, error, upto, cues: [{ s, e, i: [[x, y, w, h, n]] }] }`. `w`×`h` = undertextens yta (oftast
+  1920×1080, även för 4K), `x, y, w, h` = bildens läge och storlek i den ytan, `n` = bildens nummer, `s`/`e` = start och
+  slut i sekunder (`e` kan vara `null`: visa i 5 s). `pos` = var tittaren är: servern läser spåret därifrån först och
+  väntar högst 2,5 s på de närmaste 15 sekunderna. `done: false` = fråga igen (appen och webben var 3:e sekund);
+  `error` = spåret gick inte att läsa. Färdiga listor cachas per fil och spår (filens mtime) under `cache/pgs`.
+- `GET /api/stream/:id/pgs/:sid/:n.png` (samma adress med `/<n>.png` före frågan): bilden som PNG med genomskinlighet.
+- Bilden ritas skalad likformigt med undertextens yta centrerad på videon (även med svarta kanter); se
+  `apps/apple/Shared/BitmapSubCore.swift` och `web/js/player/subs.js`.
+- Behövs inbränning ändå bränns den in i högst 1080p även när Original valts för en större film (`q` blir `1080`,
+  skälet "4K skalas till 1080p för snabbare start"), och undertexten läggs på den skalade och tonmappade bilden.
+  Serveradministratören stänger av 1080p-gränsen med `BURN_1080=0`.
+
 ## Förhandsbilder i Apples tidslinje: I-frame-spellista
 
 Bara tillägg. För Apples spelare (`avp=1`, eller `nhls=1` utan `exo=1`) får strömmens adress `ifr=1`, och mastern listar

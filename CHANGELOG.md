@@ -1,6 +1,12 @@
 # Ändringar
 
 ## Ej utgiven
+- **Filmer med undertext startar mycket snabbare på Apple TV, iPhone och iPad.** Undertexter från Blu-ray (de som är
+  bilder) visas nu av appen ovanpå filmen, som i Plex. Servern behöver inte längre koda om filmen för att få in texten, så
+  en 4K-film i HDR startar lika snabbt med undertext som utan, och bilden behåller HDR. Kräver appen i den här versionen.
+- **När servern ändå måste lägga in undertexten i bilden** (äldre appar och DVD-undertexter) görs det i högst 1080p, så
+  att filmen startar fortare och spelar utan att stanna. Undertexten hamnar nu också rätt på 4K-filmer och blir inte grå
+  i HDR-filmer.
 
 ## 1.7.8 – 2026-12-29
 - **Dolby-ljud på iPhone och iPad även i MKV-filer med H.264.** Förut blev Dolby Digital, Dolby Digital Plus och Atmos

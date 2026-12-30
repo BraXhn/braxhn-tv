@@ -846,7 +846,10 @@ export function parseCaps(q, ua = '') {
     h264hi10: q.get('h10') === '1',
     // fmp4=1: Apple-appen (1.7.7 och senare) spelar H.264-remux i fMP4 – Dolby följer då med orört även på iPhone/iPad,
     // och filer med öppen GOP behöver inte kodas om vid Fortsätt titta (decide). Utan: TS som förut.
-    fmp4: q.get('fmp4') === '1'
+    fmp4: q.get('fmp4') === '1',
+    // bsub=1: klienten ritar bildundertexter (PGS) själv ovanpå bilden (Apple-appen 1.7.9 och senare, /api/stream/:id/pgs).
+    // En vald PGS-undertext (sub=) bränns då inte in – 4K HDR remuxas som utan undertext. Utan: inbränning som förut.
+    bsub: q.get('bsub') === '1'
   };
 }
 /** "h264:1080,av1:1080" → Map { h264 → 1080, av1 → 1080 } (felaktiga delar hoppas över) */
@@ -881,7 +884,7 @@ export function decide(it, o) {
   const defAudio = audios.find(a => a.default) || audios[0];
   const aSel = o.audio ? audios.find(a => String(a.index) === o.audio) || defAudio : defAudio;
   const sub = o.sub ? subtitlesOf(it).find(x => x.id === o.sub) : null;
-  const burn = sub?.bitmap ? sub.id : '';
+  const burn = sub?.bitmap && !(o.bsub && sub.pgs) ? sub.id : '';
   const Q = QUALITIES[o.q];
   const srcKbps = it.size && it.duration ? it.size * 8 / it.duration / 1000 : 0;
   // Sänk även om bithastigheten är för hög för vald kvalitet (t.ex. 4K-remux utanför hemmet) – utom när klienten
@@ -988,10 +991,23 @@ export function decide(it, o) {
   // Större bild än enheten spelar (vmax, t.ex. Apple TV HD och Raspberry Pi): omkodningen sänker till enhetens gräns
   // även när ingen kvalitet valts (förut blev det 4K-omkodning, som enheten inte heller spelar)
   const lim = big && mode === 'transcode' ? String(o.vmax.get(v.codec)) : null;
-  const qOut = lim && QUALITIES[lim]?.h && (!Q.h || Q.h > QUALITIES[lim].h) ? lim : o.q;
+  let qOut = lim && QUALITIES[lim]?.h && (!Q.h || Q.h > QUALITIES[lim].h) ? lim : o.q;
+  // Inbränning av en bildundertext i en film större än 1080p: högst 1080p (även med Original). Undertexten är oftast
+  // gjord för 1080p, och 4K med inbränning och tonmappning hinner processorn inte koda i realtid (10 s film tog 31 s
+  // att koda i ett prov på 4 kärnor, 1080p ett par sekunder). Stängs av med BURN_1080=0.
+  if (burnCap(mode, burn, v, QUALITIES[qOut])) {
+    qOut = '1080';
+    const h = Math.max(+v.height || 0, Math.round((+v.width || 0) * 9 / 16));
+    reasons.push(reason('burnScale', { src: h >= 1800 ? '4K' : h + 'p' }));
+  }
   return { mode, reasons, audio: aSel ? String(aSel.index) : '', audioMode: am, ab, burn, tonemap, q: qOut, fmt, tag, hdr: mode === 'remux' ? it.hdr : null,
     night: comfort && !!o.night, dialog: comfort && !!o.dialog, vc, vcodec: mode === 'transcode' ? vc : v?.codec || null, ff: fam,
     gop: mode === 'remux' && fmt === 'ts' ? (gopKind === 'tc' || gopKind === 'ra' ? gopKind : avTc ? 'tc' : null) : null, gopIdr: kf2, sdrAlt };
+}
+/** Ska inbränningen sänkas till 1080p? Bilden räknas på bredden också (2,39:1-film i 4K är 3840×1608), se decide */
+export function burnCap(mode, burn, v, Q, env = process.env) {
+  if (mode !== 'transcode' || !burn || env.BURN_1080 === '0' || (Q?.h && Q.h <= 1080)) return false;
+  return Math.max(+v?.height || 0, Math.round((+v?.width || 0) * 9 / 16)) > 1080 * 1.05;
 }
 /** APPLE_FMP4 / APPLE_OPENGOP_FMP4 (standard 1): H.264-remux i fMP4 till Apple-appen, se decide */
 export function fmp4Allowed(env = process.env) {
@@ -1399,10 +1415,25 @@ function videoArgs(it, d, keys) {
   const vf = [...sw, ...post].join(',') || 'null';
   const pre = [...(K === 'vaapi' ? ['-vaapi_device', VAAPI_DEV] : []), ...tmPre];
   if (d.burn) {
-    // Bildundertext läggs över videon innan övriga filter
-    return { pre, tm, filter: ['-filter_complex', `[0:v:0][0:${d.burn.slice(1)}]overlay=eof_action=pass:repeatlast=0,${vf}[vout]`], map: ['-map', '[vout]'], enc };
+    const bs = streamsOf(it).find(x => x.index === +d.burn.slice(1));
+    return { pre, tm, filter: ['-filter_complex', burnGraph(d.burn.slice(1), sw, post, { subW: bs?.width, subH: bs?.height, outW: ow, outH: oh })], map: ['-map', '[vout]'], enc };
   }
   return { pre, tm, filter: ['-vf', vf], map: ['-map', '0:v:0'], enc };
+}
+
+/**
+ * Filtergrafen vid inbränning av bildundertexten (strömmen nr sub). Bilden skalas och tonmappas först, och undertexten
+ * läggs på den färdiga bilden: undertextens yta (subW × subH, 1920×1080 även på 4K-skivor) skalas till bilden
+ * (outW × outH) med bibehållet bildförhållande och centreras. Förut lades undertexten på 4K-bilden före allt annat – i
+ * övre vänstra fjärdedelen när ytan var 1080p, och tonmappningen gjorde texten grå. Okänd storlek: som förut.
+ * (scale2ref med uttryck gav ingen undertext alls i ffmpeg 6.1, därför räknas storleken ut här.)
+ */
+export function burnGraph(sub, sw, post, { subW, subH, outW, outH } = {}) {
+  const tail = post.join(',') || 'null';
+  if (!(subW > 0 && subH > 0 && outW > 0 && outH > 0)) return `[0:v:0][0:${sub}]overlay=eof_action=pass:repeatlast=0,${[...sw, ...post].join(',') || 'null'}[vout]`;
+  const k = Math.min(outW / subW, outH / subH);
+  const w = Math.max(2, Math.round(subW * k / 2) * 2), h = Math.max(2, Math.round(subH * k / 2) * 2);
+  return `[0:v:0]${sw.join(',') || 'null'}[bv];[0:${sub}]scale=${w}:${h}[bs];[bv][bs]overlay=x=(W-w)/2:y=(H-h)/2:eof_action=pass:repeatlast=0,${tail}[vout]`;
 }
 
 // Omkodning: ljudet får aldrig börja före bilden (tidsstämplarna sätts inte om, se avoid_negative_ts nedan).

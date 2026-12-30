@@ -5,6 +5,7 @@
 // (test/server-i18n.test.js kräver en engelsk text för varje och att decide bara använder skälen här).
 export const REASONS = {
   burn: 'bildundertext bränns in',
+  burnScale: '{src} skalas till 1080p för snabbare start',
   scale: 'sänkt kvalitet till {q}p',
   bitrate: 'bithastigheten sänks till nivån för {q}p',
   bandwidth: 'uppkopplingen räcker inte för originalfilen',
