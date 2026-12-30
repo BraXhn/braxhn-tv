@@ -16,7 +16,8 @@ import { safePost } from './podcasts.js';
 export const EVENTS = {
   'media.play': 'Uppspelning startar', 'media.pause': 'Pausad', 'media.resume': 'Fortsätter efter paus', 'media.stop': 'Uppspelning slutar',
   'media.scrobble': 'Sedd (90 %)', 'library.new': 'Ny film eller nytt avsnitt', 'library.scan.done': 'Skanningen är klar',
-  'request.new': 'Ny önskan', 'recording.done': 'Inspelning klar', 'server.update': 'Ny version av BraXhn TV'
+  'request.new': 'Ny önskan', 'recording.done': 'Inspelning klar', 'server.update': 'Ny version av BraXhn TV',
+  'library.cleanup': 'Rensning: titlar på listan Raderas snart eller raderade'
 };
 /** Händelser som en vanlig profil kan få till sin egen webhook (bara sina egna uppspelningar, nya titlar inom åldersgränsen) */
 export const USER_EVENTS = ['media.play', 'media.pause', 'media.resume', 'media.stop', 'media.scrobble', 'library.new'];
@@ -133,6 +134,7 @@ export function summary(event, p) {
     case 'library.scan.done': return { title: 'Skanningen är klar', message: `${(p.scan?.libraries || []).join(', ') || 'Biblioteken'} skannades på ${clock(p.scan?.seconds)}${p.scan?.warnings?.length ? ` – ${p.scan.warnings.length} varningar` : ''}` };
     case 'request.new': return { title: 'Ny önskan', message: `${who} önskar ${({ show: 'serien', album: 'albumet', artist: 'artisten', ebook: 'e-boken', audiobook: 'ljudboken' })[p.request?.kind] || 'filmen'} ${p.request?.title || '?'}${p.request?.year ? ` (${p.request.year})` : ''}` };
     case 'recording.done': return { title: 'Inspelning klar', message: `${p.recording?.title || '?'}${p.recording?.subtitle ? ' – ' + p.recording.subtitle : ''}${p.recording?.channel ? ` (${p.recording.channel})` : ''} finns att titta på` };
+    case 'library.cleanup': return { title: p.action === 'deleted' ? 'Titlar raderade' : 'Raderas snart', message: `${(p.titles || []).length} ${p.action === 'deleted' ? 'raderade' : 'nya på listan'}: ${(p.titles || []).slice(0, 5).map(x => `${x.title}${x.year ? ` (${x.year})` : ''}${x.season != null ? ` säsong ${x.season}` : ''}`).join(', ')}` };
     case 'server.update': return { title: 'Ny version', message: `BraXhn TV ${p.update?.latest || ''} finns (du kör ${p.update?.current || VERSION()})` };
     case 'test': return { title: 'Test', message: 'Det fungerar! Så här ser webhooks från BraXhn TV ut.' };
   }

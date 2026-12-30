@@ -295,6 +295,8 @@ has the tools:
 
 More in [PRIVACY.md](PRIVACY.md), which is also the privacy policy for the apps.
 
+- **Clean-up of what nobody watches (optional):** under Administration → *Clean-up of movies and shows nobody watches* BraXhn TV can remove movies and whole seasons that nobody in the household has watched for e.g. 12 months. It is off to begin with, and the first time you turn it on it is set to *Only show (delete nothing)*: the list *Deleted soon* shows what would be removed and why (last watched, when it was added, how many releases Radarr/Sonarr found). A title is only deleted if Radarr (movies) or Sonarr (shows) has it, manages the file and finds at least 3 releases to download it again (torrents with at least 5 seeders) – anything that may be hard to find is never deleted. Titles in anyone's My list or Continue watching, with their own ratings, in protected collections, marked *Always keep*, recently requested or saved offline are never cleaned up, and neither is the latest season of a show that still gets new episodes. In the *Delete* mode a title is removed at the earliest 14 days after it came on the list, at most 5 per day, through Radarr/Sonarr (the title stays there, unmonitored). If someone requests it again the request is approved right away and sent to Radarr/Sonarr.
+
 ### TMDB
 
 <a href="https://www.themoviedb.org/"><img src="web/vendor/tmdb.svg" alt="TMDB" height="14"></a>

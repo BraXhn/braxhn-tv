@@ -65,6 +65,7 @@ import './routes/books.js';
 import './routes/integrations.js';
 import './routes/lidarr.js'; // Lidarr: önskningar av album/artister, webhook och nedladdningsstatus (server/lidarr.js)
 import './routes/readarr.js'; // Readarr: bokönskningar (e-böcker och ljudböcker), webhook och inställningar
+import './routes/cleanup.js'; // Rensning: filmer och säsonger som ingen tittat på tas bort när Radarr/Sonarr kan ladda ner dem igen
 import './routes/livetv.js';
 import './routes/iptv.js'; // IPTV: kanaler per profil, rutnätsguide, catch-up, VOD, källor (efter livetv.js)
 import './routes/calendar.js';

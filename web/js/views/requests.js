@@ -29,6 +29,8 @@ const POPULAR = new Map();
 
 /** Brickan på ett affischkort (samma regler som RequestsCore.badge): { text, tone, add } – add = knappen Önska */
 export function hitBadge(x, d) {
+  // Rensad här förut (server/cleanup.js): kan önskas tillbaka och godkänns då direkt
+  if (x.returning && !x.request) return { text: t('Önska tillbaka'), tone: 'add', icon: '+', add: true };
   if (x.inLibrary) return { text: t('Finns – titta'), tone: 'ok', icon: '▶' };
   if (x.request) {
     if (d) {
@@ -207,7 +209,7 @@ views.requests = async () => {
       <div class="rqd-body"><div id="rqdst" aria-live="polite">${statusHtml(x, d0)}</div>
         ${x.streaming?.length ? `<p class="rqd-svc">${t('Finns redan på {v}', { v: esc(x.streaming.join(', ')) })} – ${t('den behöver inte laddas ner')}</p>` : ''}
         ${x.overview ? `<p class="rqd-ov">${esc(x.overview)}</p>` : ''}
-        ${!x.request ? `<p class="small muted" id="rqdhint">${R.autoApprove ? t('Godkänns direkt och börjar laddas ner.') : t('En administratör tittar på önskan. Du får en notis när något händer.')}</p>` : ''}</div>`;
+        ${!x.request ? `<p class="small muted" id="rqdhint">${R.autoApprove || x.returning ? t('Godkänns direkt och börjar laddas ner.') : t('En administratör tittar på önskan. Du får en notis när något händer.')}</p>` : ''}</div>`;
     const actions = x.request ? [{ label: t('Stäng'), kind: 'ghost' }] : [{ label: t('Stäng'), kind: 'ghost' },
       { label: x.kind === 'show' ? t('Önska serien') : t('Önska filmen'), kind: 'primary', id: 'rqdadd', onClick: async (h) => {
         const b = h.$('#rqdadd'); b.textContent = t('Skickar…');
