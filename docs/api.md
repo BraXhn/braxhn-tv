@@ -146,24 +146,45 @@ anropet kom utifrån.
 | `GET /api/v1/support` | `support` | `{ server, time, count, tickets: [...] }` – bara godkända ärenden som inte är avslutade |
 | `POST /api/v1/support/:id` | `support` | Sätter status och svar. Svarar med ärendet. Det enda en nyckel kan skriva |
 
-**Fälten i `sessions[]`:**
-- `kind`: `movie`, `episode`, `music`, `audiobook` eller `podcast`.
-- `user`: profilens namn.
-- `title`: filmen, serien, låten, boken eller poddavsnittet.
-- `subtitle`: till exempel `S01E02 · Pilot`, `Artist · Album`, författaren eller podden.
+**Fälten i `sessions[]`:** varje rad har alla fält, `null` där de inte gäller.
+- `kind`:
+  - `movie`, `episode`: film och serieavsnitt.
+  - `live`: live-TV (antenn-TV och IPTV-kanaler). En rad per profil och enhet som tittar, även när flera ser samma kanal.
+  - `recording`: en inspelning, färdig eller medan den spelas in (`live: true`).
+  - `iptv`: film, serieavsnitt eller tidigare sänt program från en IPTV-källa (`iptvKind`).
+  - `music`, `musicvideo`, `clip` (ett ögonblick, även via delad länk), `audiobook`, `podcast`.
+- `user`: profilens namn (även barnprofiler). `null` för DLNA och delade länkar, se `guest`.
+- `guest`: `dlna` (smart-TV eller spelare utan inloggning) eller `share` (någon som öppnat en delad länk), annars `null`.
+- `title`: filmen, serien, programmet, inspelningen, låten, boken eller poddavsnittet. För `live` programmet som
+  sänds, eller kanalens namn när guiden saknas.
+- `subtitle`: till exempel `S01E02 · Pilot`, `Artist · Album`, författaren, podden, eller för live-TV och inspelningar
+  avsnittet, programmets undertitel och kanalen (`Kväll · SVT1 HD`).
 - `year`, `season`, `episode`.
-- `position` och `duration` i sekunder.
-- `paused`.
-- `device`, `remote` och `mode` (`direct`, `remux`, `transcode` eller `download` – en nedladdad film som spelas från
-  enheten). Gäller bara film och serier.
+- `position` och `duration` i sekunder. För `live` hur långt programmet har kommit och programmets längd. `position`
+  är `null` när spelaren inte säger var den är (till exempel en inspelning eller ett tidigare program i webben).
+- `paused`. För live-TV och annat som strömmas i segment räknas det som pausat när inga segment hämtats på 25 sekunder.
+- `channel`: `{ id, name, number }` för `live`, `recording` och tidigare program (`iptvKind: "catchup"`), annars `null`.
+- `program`: `{ title, subtitle, start, stop }` (Unix-sekunder) för samma slag, annars `null`.
+- `live`: `true` för live-TV och en inspelning som pågår, `false` för en färdig inspelning och tidigare program.
+- `iptvKind`: `movie`, `episode` eller `catchup` för `kind: "iptv"`, annars `null`.
+- `device`: enhetens namn (`Chrome`, `Android-app`, `Apple TV`, `Chromecast`, `Symfonium (Subsonic)`, `DLNA-spelare` …).
+- `remote`: tittar utanför hemmet.
+- `mode` och `quality`: `direct`, `remux`, `transcode` eller `download` (en nedladdad film som spelas från enheten).
+  Gäller bara film och serier.
 - `started`.
-- `image`: referensen till `/api/v1/image`.
+- `image`: referensen till `/api/v1/image`, eller `null`.
 
 **Hur det räknas:**
 - Film och serier kommer från uppspelningssessionerna. Framstegen från spelaren (var 10:e sekund) håller dem igång och tar
   upp dem igen om servern tappat dem.
-- Musik är det senast startade spåret per profil, så länge det inte tagit slut.
+- Live-TV, inspelningar, IPTV, musikvideor, ögonblick och DLNA räknas från strömmens förfrågningar: medan filen
+  skickas och en minut efter senaste segmentet. Efter en omstart av servern syns de igen vid nästa segment.
+- Musik: per profil låten som spelaren sa att den startade (webben och apparna, och Subsonic-appars `scrobble`, även
+  med `submission=false`) tills den tagit slut. Annars den senast hämtade låten, så att musikappar som inte säger något,
+  Chromecast, AirPlay, CarPlay och DLNA också syns. En låt som hämtas i förväg byter inte bort den som spelas.
 - Ljudböcker och poddar räknas som spelande om framsteg skickats de senaste 90 sekunderna.
+- Administratören ser samma rader med adressen (`ip`) i `GET /api/activity/streams`. Film och serier finns i
+  `GET /api/activity`, där de kan stoppas.
 
 ### Support: felrapporter för teamet
 

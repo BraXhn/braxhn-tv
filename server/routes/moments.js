@@ -12,6 +12,7 @@ import * as M from '../moments.js';
 import { originOf } from '../bookfeeds.js';
 import { route, user, share, pageLang } from '../http/router.js';
 import { allowedFor, canDownload, ctx, screenBlock } from '../http/context.js';
+import * as streams from '../streams.js';
 
 M.init();
 const allowed = (c) => (it) => allowedFor(c.user.id, it);
@@ -56,6 +57,7 @@ route('GET', '/api/moments/:mid/video', user, (c) => {
   if (m.state !== 1) return fail(c.res, 409, 'Ögonblicket är inte klart än');
   const f = M.videoFileFor(c.user.id, m);
   let st; try { st = fs.statSync(f); } catch { return fail(c.res, 404, 'Finns inte'); }
+  streams.note({ user: c.user, kind: 'clip', ref: m.id, req: c.req, res: c.res }); // Spelas nu
   streamFile(c.req, c.res, f, st.size, { 'Content-Type': 'video/mp4', 'Cache-Control': 'private, max-age=3600', 'Content-Disposition': `inline; filename="ogonblick-${m.id}.mp4"` });
 });
 route('GET', '/api/moments/:mid/thumb', user, (c) => {
@@ -125,6 +127,7 @@ route('GET', '/api/share/:token/clip\\.mp4', share, (c) => {
   const r = shareOf(c); if (!r) return;
   const f = M.fileOf(r.m.id);
   let st; try { st = fs.statSync(f); } catch { return fail(c.res, 404, 'Finns inte'); }
+  streams.note({ user: null, guest: 'share', kind: 'clip', ref: r.m.id, req: c.req, res: c.res }); // Spelas nu: den som fått länken
   streamFile(c.req, c.res, f, st.size, { 'Content-Type': 'video/mp4', ...SHARE_HEADERS });
 });
 route('GET', '/api/share/:token/thumb\\.jpg', share, (c) => {

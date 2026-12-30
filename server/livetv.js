@@ -698,6 +698,8 @@ export function serveSegment(req, res, chId, name) {
 onSessionsEnded((gone) => { for (const [id, s] of [...sessions]) if (rootsGone(s, gone)) stopLive(id); });
 export const activeLive = () => [...sessions.entries()].map(([id, s]) => ({ channelId: id, since: s.started, error: s.error }));
 export const stopChannel = stopLive;
+/** Sänds kanalen just nu (en ffmpeg för kanalen körs) */
+export const isLive = (chId) => sessions.has(+chId);
 
 // Uppdatera guiden var 12:e timme och kanallistor en gång per dygn (en källa i taget, guiden en gång efteråt)
 setInterval(() => { refreshGuide().catch(() => {}); }, 12 * 3600e3).unref();

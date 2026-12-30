@@ -16,8 +16,10 @@ import crypto from 'node:crypto';
 import { get, all, getSetting, setSetting, IMAGES } from './db.js';
 import { send, fail, streamFile, isPrivate, inCidr } from './util.js';
 import { VERSION } from './updates.js';
+import * as streams from './streams.js';
 
 const PORT = +process.env.PORT || 8420;
+const DLNA_DEVICE = 'DLNA-spelare'; // enheten i Spelas nu (DLNA-klienter loggar inte in)
 const MCAST = '239.255.255.250', SSDP_PORT = 1900, MAX_AGE = 1800;
 
 // ---------- inställningar ----------
@@ -336,12 +338,14 @@ export async function handle(req, res, url, { trusted }) {
     const it = itemAllowed(+x[1], ['movie', 'episode']);
     if (!it?.path) return fail(res, 404, 'Finns inte');
     let s; try { s = fs.statSync(it.path); } catch { return fail(res, 404, 'Filen hittades inte'); }
+    streams.note({ user: null, guest: 'dlna', kind: 'item', ref: it.id ?? +x[1], req, res, device: DLNA_DEVICE }); // Spelas nu: utan profil
     return streamFile(req, res, it.path, s.size, dlnaHeaders(mimeOf(it.path, VIDEO_MIME, 'video/mpeg')));
   }
   if ((x = /^\/dlna\/track\/(\d+)(\.[a-z0-9]{1,5})?$/.exec(p))) {
-    const t = get('SELECT path, library_id FROM tracks WHERE id=?', +x[1]);
+    const t = get('SELECT id, path, library_id, duration FROM tracks WHERE id=?', +x[1]);
     if (!t?.path || !libOk(t.library_id)) return fail(res, 404, 'Finns inte');
     let s; try { s = fs.statSync(t.path); } catch { return fail(res, 404, 'Filen hittades inte'); }
+    streams.note({ user: null, guest: 'dlna', kind: 'music', ref: t.id, req, res, device: DLNA_DEVICE, until: Math.floor(Date.now() / 1000) + Math.round(+t.duration || 0) });
     return streamFile(req, res, t.path, s.size, dlnaHeaders(mimeOf(t.path, AUDIO_MIME, 'audio/mpeg')));
   }
   let img = null;

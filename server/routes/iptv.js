@@ -21,6 +21,7 @@ import { screenBlock, ctx, allowUnrated, otherProfile } from '../http/context.js
 import { route, user, img, admin } from '../http/router.js';
 import { sendPersonal, PERSONAL_KINDS, userLang } from '../notify.js';
 import { reqLang, tr } from '../i18n.js';
+import * as streams from '../streams.js';
 
 const json = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
 // Barnprofiler: bara om någon kanal finns inom åldersgränsen (kanalens/gruppens) – annars som förut
@@ -118,13 +119,18 @@ route('GET', '/api/iptv/play/:sid/index.m3u8', playStream, async (c) => {
 route('GET', '/api/iptv/play/:sid/seg-:n.ts', playStream, (c) => {
   const s = PB.session(+c.p.sid, c.user.id); if (!s) return fail(c.res, 404, 'Finns inte');
   if (screenBlock(c)) return;
+  streams.note({ user: c.user, kind: 'iptv', ref: `${s.kind}:${s.ref}`, req: c.req }); // Spelas nu
   PB.serveSegment(c.req, c.res, s, `seg-${c.p.n}.ts`);
 });
 route('GET', '/api/iptv/play/:sid/status', user, (c) => {
   const s = PB.session(+c.p.sid, c.user.id); if (!s) return fail(c.res, 404, 'Finns inte');
   send(c.res, 200, { offset: s.offset, produced: PB.produced(s), done: s.done, error: s.error, duration: s.duration });
 });
-route('POST', '/api/iptv/play/:sid/stop', user, (c) => { if (PB.session(+c.p.sid, c.user.id)) PB.stop(+c.p.sid); send(c.res, 200, { ok: true }); });
+route('POST', '/api/iptv/play/:sid/stop', user, (c) => {
+  const s = PB.session(+c.p.sid, c.user.id);
+  if (s) { streams.stop(c.user.id, 'iptv', `${s.kind}:${s.ref}`); PB.stop(+c.p.sid); }
+  send(c.res, 200, { ok: true });
+});
 
 // ---------- filmer och serier (Xtream) ----------
 const VOD_SCOPE = 8e9, EP_SCOPE = 8.5e9;
@@ -191,6 +197,7 @@ const vodFile = { auth: true, media: true, scope: (p) => VOD_SCOPE + (+p.id) }, 
 async function serveFile(c, kind, id) {
   if (!VOD.vodAllowed(c.user) || screenBlock(c)) return c.res.headersSent || fail(c.res, 403, 'Inte tillgängligt');
   const v = VOD.playable(c.user, kind, id); if (!v) return fail(c.res, 404, 'Finns inte');
+  streams.note({ user: c.user, kind: 'iptv', ref: `${kind}:${id}`, req: c.req, res: c.res }); // Spelas nu, så länge filen skickas
   await PB.proxyFile(c.req, c.res, { url: v.url, headers: v.headers, pol: v.pol, tunerId: v.tunerId, key: `vod-${c.user.id}-${kind}-${id}` });
 }
 route('GET', '/api/iptv/vod/:id/file', vodFile, (c) => serveFile(c, 'movie', +c.p.id));
@@ -203,6 +210,7 @@ route('POST', '/api/iptv/progress', user, async (c) => {
   const kind = b.kind === 'episode' ? 'episode' : 'movie', id = +b.id;
   if (!VOD.playable(c.user, kind, id)) return fail(c.res, 404, 'Finns inte');
   VOD.saveProgress(c.user, kind, id, b.position, b.duration);
+  streams.report({ user: c.user, kind: 'iptv', ref: `${kind}:${id}`, req: c.req }, b.position); // position och paus i Spelas nu
   send(c.res, 200, { ok: true });
 });
 

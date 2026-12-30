@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **Spelas nu visar allt som strömmas från servern, från alla profiler.** Förut syntes bara filmer och serier, musik
+  från webben och apparna, ljudböcker och poddar. Nu syns även live-TV (kanal och programmet som sänds, och var och en
+  som tittar på samma kanal), inspelningar (även medan de spelas in), IPTV (filmer, serier och tidigare program),
+  musik från musikappar som Symfonium och från Chromecast, AirPlay och CarPlay, musikvideor, ögonblick, delade länkar
+  och smart-TV via DLNA. Det gäller widgeten och andra system med en API-nyckel och Spelas nu under Statistik.
 - **CarPlay i iPhone-appen: musik, poddar och ljudböcker i bilen.** Fyra flikar – Fortsätt lyssna, Musik, Poddar och
   Ljudböcker – med omslag, och CarPlays egen Spelas nu med hastighet för böcker och poddar och blanda och upprepa för
   musik. Allt spelas som i appen: kön, var du var i boken och det du laddat ner (det syns även utan nät). Video går inte

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pipeline } from 'node:stream';
 import { getSetting, setSetting, all, run, now, get, tx, RESTORE_FILE, restoreFailed } from '../db.js';
+import { nowPlaying } from '../apikeys.js';
 import { send, readJson, readJsonLoose, str, strNum, fail, isLocalReq, isHttps, clientIp, peerIp, isPrivate, localDate, lastPortForward, dockerGateway } from '../util.js';
 import { audit, weakPassword, hashPw, require2faRemote, quickConnectOn, endSessions, dropLive } from '../auth.js';
 import { autoSubs, scan } from '../scanner.js';
@@ -334,6 +335,9 @@ route('PUT', '/api/updates', admin, async (c) => { const b = await readJson(c.re
 // Spelas nu, statistik och säkerhetskopior
 // Skälen sparas på svenska (webhooks och loggen) – på listan visas de på den som tittar på listans språk
 route('GET', '/api/activity', admin, (c) => { const lang = reqLang(c.req); send(c.res, 200, act.listActive().map(a => ({ ...a, reasons: reasonsIn(lang, a.reasons) }))); });
+// Allt annat som spelas (live-TV, inspelningar, IPTV, musik, musikvideor, ögonblick, ljudböcker, poddar, DLNA och delade
+// länkar) – samma rader som /api/v1/now-playing, med adressen. Film och serier finns i /api/activity (med stoppknappen).
+route('GET', '/api/activity/streams', admin, (c) => send(c.res, 200, nowPlaying(now(), { withIp: true }).filter(r => !r.key)));
 route('POST', '/api/activity/:key/stop', admin, (c) => {
   const s = act.stopPlay(c.p.key);
   if (!s) return fail(c.res, 404, 'Uppspelningen finns inte längre');

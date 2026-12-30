@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { db, all, get, run, now } from './db.js';
 import { str } from './util.js';
 import * as act from './activity.js';
+import * as streams from './streams.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS api_keys(id INTEGER PRIMARY KEY, name TEXT NOT NULL, key_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL,
   scopes TEXT NOT NULL, home_only INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
@@ -100,41 +101,144 @@ export function check(req, scope, { trusted, ip }) {
 const pad = (n) => String(n).padStart(2, '0');
 const AUDIO_WINDOW = 90; // ljudböcker och poddar: framsteg de senaste 90 s = spelas nu (spelarna skickar oftare)
 
-/** Allt som spelas just nu: film och serier (uppspelningssessionerna), musik, ljudböcker och poddar */
-export function nowPlaying(at = now()) {
+// Samma fält på varje rad (null där de inte gäller): channel/program för live-TV, inspelningar och catch-up, live för en
+// inspelning som pågår, iptvKind för IPTV, guest för DLNA och delade länkar (user är då null)
+const row = (o) => ({ kind: o.kind, user: o.user ?? null, title: o.title ?? null, subtitle: o.subtitle ?? null, year: o.year ?? null,
+  season: o.season ?? null, episode: o.episode ?? null, position: o.position ?? null, duration: o.duration ?? null, paused: !!o.paused,
+  device: o.device ?? null, remote: o.remote ?? null, mode: o.mode ?? null, quality: o.quality ?? null, started: o.started ?? null,
+  image: o.image ?? null, channel: o.channel ?? null, program: o.program ?? null, live: o.live ?? null, iptvKind: o.iptvKind ?? null, guest: o.guest ?? null });
+const epCode = (s, e) => s != null && e != null ? `S${pad(s)}E${pad(e)}` : e != null ? `E${pad(e)}` : null;
+const chanOf = (id) => id ? get('SELECT id, name, number FROM channels WHERE id=?', id) : null;
+const chanView = (c, name = null) => c ? { id: c.id, name: c.name, number: c.number || null } : name ? { id: null, name, number: null } : null;
+const progView = (p) => p ? { title: p.title, subtitle: p.subtitle || null, start: p.start, stop: p.stop } : null;
+/** Programmet som sänds på kanalen just nu */
+const onAir = (cid, at) => get('SELECT title, subtitle, season, episode, start, stop FROM programs WHERE channel_id=? AND start<=? AND stop>? ORDER BY start DESC LIMIT 1', cid, at, at);
+/** Fälten som alla strömmar ur streams.js har */
+const who = (r) => ({ user: r.user, guest: r.guest ? (streams.GUESTS[r.guest] ? r.guest : 'dlna') : null, device: r.device, remote: r.remote, started: r.started, paused: r.paused });
+
+/** En rad ur streams.js som rad i Spelas nu (null = strömmen finns inte längre) */
+function streamRow(r, at) {
+  const base = who(r);
+  if (r.kind === 'live') {
+    const c = chanOf(+r.ref); if (!c) return null;
+    const p = onAir(c.id, at);
+    return row({ ...base, kind: 'live', title: p?.title || c.name, subtitle: p ? [epCode(p.season, p.episode), p.subtitle, c.name].filter(Boolean).join(' · ') : null,
+      season: p?.season, episode: p?.episode, position: p ? at - p.start : null, duration: p ? p.stop - p.start : null, channel: chanView(c), program: progView(p), live: true });
+  }
+  if (r.kind === 'recording') {
+    const x = get('SELECT id, channel_id, channel_name, title, subtitle, season, episode, start, stop, status, duration FROM recordings WHERE id=?', +r.ref); if (!x) return null;
+    const live = x.status === 'recording';
+    const dur = live ? x.stop - x.start : Math.round(x.duration || (x.stop - x.start));
+    return row({ ...base, kind: 'recording', title: x.title, subtitle: [epCode(x.season, x.episode), x.subtitle, x.channel_name].filter(Boolean).join(' · ') || null,
+      season: x.season, episode: x.episode, position: r.position != null ? Math.round(r.position) : null, duration: dur,
+      channel: chanView(chanOf(x.channel_id), x.channel_name), program: { title: x.title, subtitle: x.subtitle || null, start: x.start, stop: x.stop }, live });
+  }
+  if (r.kind === 'iptv') {
+    const [k, id] = r.ref.split(':'); const n = +id;
+    const pos = r.position != null ? Math.round(r.position) : null;
+    if (k === 'catchup') {
+      const p = get('SELECT p.title, p.subtitle, p.season, p.episode, p.start, p.stop, p.channel_id FROM programs p WHERE p.id=?', n); if (!p) return null;
+      const c = chanOf(p.channel_id);
+      return row({ ...base, kind: 'iptv', iptvKind: 'catchup', title: p.title, subtitle: [epCode(p.season, p.episode), p.subtitle, c?.name].filter(Boolean).join(' · ') || null,
+        season: p.season, episode: p.episode, position: pos, duration: p.stop - p.start, channel: chanView(c), program: progView(p), live: false });
+    }
+    if (k === 'episode') {
+      const e = get('SELECT e.season, e.episode, e.title, e.duration, v.name, v.year FROM iptv_episodes e JOIN iptv_vod v ON v.id=e.vod_id WHERE e.id=?', n); if (!e) return null;
+      return row({ ...base, kind: 'iptv', iptvKind: 'episode', title: e.name, subtitle: [epCode(e.season, e.episode), e.title && e.title !== e.name ? e.title : null].filter(Boolean).join(' · ') || null,
+        year: e.year, season: e.season, episode: e.episode, position: pos, duration: e.duration || null });
+    }
+    const v = get('SELECT name, year, duration FROM iptv_vod WHERE id=?', n); if (!v) return null;
+    return row({ ...base, kind: 'iptv', iptvKind: 'movie', title: v.name, year: v.year, position: pos, duration: v.duration || null });
+  }
+  if (r.kind === 'musicvideo') {
+    const v = get('SELECT v.title, v.duration, v.tag_artist, a.name AS artist FROM music_videos v LEFT JOIN artists a ON a.id=v.artist_id WHERE v.id=?', +r.ref); if (!v) return null;
+    return row({ ...base, kind: 'musicvideo', title: v.title, subtitle: v.artist || v.tag_artist || null, position: r.position != null ? Math.round(r.position) : null, duration: v.duration ? Math.round(v.duration) : null });
+  }
+  if (r.kind === 'clip') {
+    const m = get('SELECT m.title, m.dur, m.s, m.e, i.title AS item, i.kind, s.title AS show FROM moments m LEFT JOIN items i ON i.id=m.item_id LEFT JOIN items s ON s.id=i.parent_id WHERE m.id=?', +r.ref); if (!m) return null;
+    return row({ ...base, kind: 'clip', title: m.title, subtitle: (m.kind === 'episode' ? m.show : m.item) || null, duration: Math.round(m.dur || (m.e - m.s)) || null });
+  }
+  if (r.kind === 'item') { // DLNA: film eller avsnitt utan profil
+    const m = act.itemMeta(+r.ref); if (!m) return null;
+    const ep = m.kind === 'episode';
+    return row({ ...base, kind: m.kind, title: ep ? m.show_title : m.title, subtitle: ep ? `S${pad(m.season)}E${pad(m.episode)} · ${m.title}` : null,
+      year: ep ? m.show_year : m.year, season: ep ? m.season : null, episode: ep ? m.episode : null, duration: m.duration ? Math.round(m.duration) : null,
+      image: `v${ep && m.show_id ? m.show_id : m.id}` });
+  }
+  return null;
+}
+const trackRow = (id) => get(`SELECT t.id, t.title, t.duration, t.album_id, a.title AS album, ar.name AS artist FROM tracks t
+  LEFT JOIN albums a ON a.id=t.album_id LEFT JOIN artists ar ON ar.id=t.artist_id WHERE t.id=?`, id);
+const musicRow = (t, o) => {
+  const dur = Math.round(t.duration || 0);
+  return row({ ...o, kind: 'music', title: t.title, subtitle: [t.artist, t.album].filter(Boolean).join(' · ') || null,
+    position: dur ? Math.min(dur, Math.max(0, o.position)) : null, duration: dur || null, image: t.album_id ? `a${t.album_id}` : null });
+};
+
+/**
+ * Allt som spelas just nu, från alla profiler (även barnprofiler), DLNA och delade länkar: film och serier
+ * (uppspelningssessionerna), live-TV, inspelningar, IPTV, musik, musikvideor, ögonblick, ljudböcker och poddar.
+ * withIp: administratörens lista (adressen lämnas aldrig ut via API-nyckeln).
+ */
+export function nowPlaying(at = now(), { withIp = false } = {}) {
   const out = [];
   for (const s of act.listActive()) {
     const m = act.itemMeta(s.itemId);
     const ep = m?.kind === 'episode';
-    out.push({
+    out.push(row({
       kind: m?.kind || 'movie', user: s.user, title: ep ? m.show_title : m?.title || s.title,
       subtitle: ep ? `S${pad(m.season)}E${pad(m.episode)} · ${m.title}` : null, year: ep ? m.show_year ?? null : m?.year ?? null,
       season: ep ? m.season : null, episode: ep ? m.episode : null,
       position: Math.round(s.position || 0), duration: s.duration ? Math.round(s.duration) : null,
       paused: !!s.paused, device: s.device || null, remote: !!s.remote, mode: s.mode || null, quality: s.quality || null,
       started: s.started, image: m ? `v${ep && m.show_id ? m.show_id : m.id}` : null
-    });
+    }));
+    if (withIp) Object.assign(out[out.length - 1], { ip: s.ip || null, key: s.key });
   }
-  // Musik: spåret som startade senast per profil och fortfarande pågår (start + längd)
-  for (const r of all(`SELECT p.user_id, u.name AS user, p.ts, t.title, t.duration, t.album_id, a.title AS album, ar.name AS artist
-      FROM track_plays p JOIN users u ON u.id=p.user_id JOIN tracks t ON t.id=p.track_id LEFT JOIN albums a ON a.id=t.album_id LEFT JOIN artists ar ON ar.id=t.artist_id
-      WHERE p.ts > ? AND p.ts = (SELECT MAX(ts) FROM track_plays q WHERE q.user_id=p.user_id) ORDER BY p.ts DESC`, at - 4 * 3600)) {
-    const dur = Math.round(r.duration || 0);
-    if (!dur || at > r.ts + dur + 30) continue;
-    out.push({ kind: 'music', user: r.user, title: r.title, subtitle: [r.artist, r.album].filter(Boolean).join(' · ') || null, year: null, season: null, episode: null,
-      position: Math.min(dur, at - r.ts), duration: dur, paused: false, device: null, remote: null, mode: null, quality: null, started: r.ts, image: r.album_id ? `a${r.album_id}` : null });
+  const streamed = streams.list({}, at);
+  const ip = (r) => withIp ? { ip: r.ip || null } : {};
+  for (const r of streamed) {
+    if (r.kind === 'music') continue;
+    const x = streamRow(r, at);
+    if (x) out.push({ ...x, ...ip(r) });
+  }
+  // Musik: per profil det spår som spelaren själv sa att den startat (webben och apparna: /played, Subsonic: scrobble,
+  // även "spelas nu" med submission=false) och som inte tagit slut. Annars det senast hämtade spåret (Subsonic-appar
+  // som inte skickar något förrän låten spelats, DLNA, Chromecast/AirPlay med en kortlivad länk) – en spelare som
+  // hämtar nästa låt i förväg byter inte bort den som spelaren sagt att den spelar.
+  const told = new Map(); // profil -> { t (spåret), started, device, remote }
+  for (const r of all(`SELECT p.user_id, u.name AS user, p.ts, p.track_id FROM track_plays p JOIN users u ON u.id=p.user_id
+      WHERE p.ts > ? AND p.ts = (SELECT MAX(ts) FROM track_plays q WHERE q.user_id=p.user_id)`, at - 4 * 3600)) {
+    const t = trackRow(r.track_id); const dur = Math.round(t?.duration || 0);
+    if (!t || !dur || at > r.ts + dur + 30) continue;
+    told.set(r.user_id, { t, user: r.user, started: r.ts });
+  }
+  for (const r of streamed) {
+    if (r.kind !== 'music' || !r.explicit || r.userId == null) continue;
+    const prev = told.get(r.userId);
+    if (prev && prev.started >= r.started) { if (prev.t.id === +r.ref && !prev.device) Object.assign(prev, { device: r.device, remote: r.remote, ip: r.ip }); continue; }
+    const t = trackRow(+r.ref); if (t) told.set(r.userId, { t, user: r.user, started: r.started, device: r.device, remote: r.remote, ip: r.ip });
+  }
+  for (const [, x] of told) out.push({ ...musicRow(x.t, { user: x.user, started: x.started, position: at - x.started, device: x.device, remote: x.remote ?? null }), ...(withIp ? { ip: x.ip || null } : {}) });
+  const fetched = new Map(); // profil eller gäst+enhet -> senast hämtade spåret
+  for (const r of streamed) {
+    if (r.kind !== 'music' || r.explicit || (r.userId != null && told.has(r.userId))) continue;
+    const k = r.userId ?? `${r.guest}|${r.ip}|${r.device}`;
+    if (!fetched.has(k)) fetched.set(k, r); // listan är sorterad: senast startad först
+  }
+  for (const [, r] of fetched) {
+    const t = trackRow(+r.ref);
+    if (t) out.push({ ...musicRow(t, { ...who(r), paused: false, position: at - r.started }), ...ip(r) });
   }
   for (const r of all(`SELECT u.name AS user, b.id, b.title, b.author, b.duration, p.position, p.updated FROM book_progress p JOIN users u ON u.id=p.user_id JOIN books b ON b.id=p.book_id
       WHERE p.updated > ? AND p.finished=0 ORDER BY p.updated DESC`, at - AUDIO_WINDOW)) {
-    out.push({ kind: 'audiobook', user: r.user, title: r.title, subtitle: r.author || null, year: null, season: null, episode: null,
-      position: Math.round(r.position || 0), duration: r.duration ? Math.round(r.duration) : null, paused: false, device: null, remote: null, mode: null, quality: null,
-      started: null, image: `b${r.id}` });
+    out.push(row({ kind: 'audiobook', user: r.user, title: r.title, subtitle: r.author || null,
+      position: Math.round(r.position || 0), duration: r.duration ? Math.round(r.duration) : null, image: `b${r.id}` }));
   }
   for (const r of all(`SELECT u.name AS user, e.title, e.duration, c.title AS podcast, p.position FROM podcast_progress p JOIN users u ON u.id=p.user_id
       JOIN podcast_episodes e ON e.id=p.episode_id JOIN podcasts c ON c.id=e.podcast_id WHERE p.updated > ? AND p.played=0 ORDER BY p.updated DESC`, at - AUDIO_WINDOW)) {
-    out.push({ kind: 'podcast', user: r.user, title: r.title, subtitle: r.podcast || null, year: null, season: null, episode: null,
-      position: Math.round(r.position || 0), duration: r.duration ? Math.round(r.duration) : null, paused: false, device: null, remote: null, mode: null, quality: null,
-      started: null, image: null });
+    out.push(row({ kind: 'podcast', user: r.user, title: r.title, subtitle: r.podcast || null,
+      position: Math.round(r.position || 0), duration: r.duration ? Math.round(r.duration) : null }));
   }
   return out;
 }

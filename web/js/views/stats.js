@@ -14,6 +14,11 @@ views.stats = async () => {
   const hrs = (x) => Math.round(x / 3600);
   const maxDay = Math.max(1, ...S.days.map(d => d.n));
   const modeName = { direct: t('Direkt'), remux: 'Remux', transcode: t('Omkodning'), download: t('Nedladdad') };
+  // Slagen i Spelas nu utöver film och serier (samma kind som /api/v1/now-playing)
+  const kindLabel = { live: t('Live-TV'), recording: t('Inspelning'), iptv: 'IPTV', music: t('Musik'), musicvideo: t('Musikvideo'), clip: t('Klipp'),
+    audiobook: t('Ljudbok'), podcast: t('Podd'), movie: t('Film'), episode: t('Serieavsnitt') };
+  const kindName = (a) => a.kind === 'recording' && a.live ? t('Inspelning som pågår') : a.kind === 'iptv' && a.iptvKind === 'catchup' ? t('IPTV i efterhand') : kindLabel[a.kind] || a.kind;
+  const guestName = { dlna: 'DLNA', share: t('Delad länk') };
   main.innerHTML = `
   <div class="toolbar"><h1>${t('Statistik')}</h1><span class="muted">${t('Senaste 30 dagarna')}</span>${t('<a class="btn small" href="#/playstats">Tittarstatistik och historik</a><a class="btn small" href="#/wrapped/{v}">Årssammanfattning</a>', { v: new Date().getFullYear() })}</div>
   <div class="panel"><h2>${t('Spelas nu')} <span class="muted small" id="nowcount"></span></h2><div id="now">${loadingState({ kind: 'inline' })}</div></div>
@@ -91,13 +96,21 @@ views.stats = async () => {
     const seq = ++nowSeq;
     if (cancelNow) { cancelNow(); cancelNow = null; }
     try {
-      const A = await api('/activity');
+      // Film och serier (med stoppknappen) och allt annat som strömmas: live-TV, inspelningar, IPTV, musik, DLNA …
+      const [A, O] = await Promise.all([api('/activity'), api('/activity/streams').catch(e => { if (e?.aborted) throw e; return []; })]);
       if (seq !== nowSeq || !$('#now')) return;
-      $('#nowcount').textContent = A.length ? `(${A.length})` : '';
-      $('#now').innerHTML = A.length ? `<table>${A.map(a => `<tr><td><b>${esc(a.user)}</b><div class="muted small">${esc(a.device)} · ${esc(a.ip)}${a.remote ? t(' · utifrån') : ''}</div></td>
-        <td>${esc(a.title)}<div class="prog" style="max-width:260px"><i style="width:${a.duration ? Math.min(100, a.position / a.duration * 100) : 0}%"></i></div></td>
+      const n = A.length + O.length;
+      $('#nowcount').textContent = n ? `(${n})` : '';
+      const where = (a) => [a.device, a.ip].filter(Boolean).map(esc).join(' · ') + (a.remote ? t(' · utifrån') : '');
+      const bar = (a) => `<div class="prog" style="max-width:260px"><i style="width:${a.duration && a.position != null ? Math.min(100, a.position / a.duration * 100) : 0}%"></i></div>`;
+      const video = A.map(a => `<tr><td><b>${esc(a.user)}</b><div class="muted small">${where(a)}</div></td>
+        <td>${esc(a.title)}${bar(a)}</td>
         <td class="muted small">${esc(modeName[a.mode] || a.mode || '')}${a.quality && a.quality !== 'orig' ? ' · ' + esc(a.quality) + 'p' : ''}${a.paused ? t(' · pausad') : ''}<div>${esc((a.reasons || []).join(', '))}</div></td>
-        <td class="r"><button class="danger small" data-stop="${esc(a.key)}">${t('Stoppa')}</button></td></tr>`).join('')}</table>` : emptyState({ compact: true, text: t('Ingen tittar just nu.') });
+        <td class="r"><button class="danger small" data-stop="${esc(a.key)}">${t('Stoppa')}</button></td></tr>`);
+      const other = O.map(a => `<tr><td><b>${esc(a.user || guestName[a.guest] || '?')}</b><div class="muted small">${where(a)}</div></td>
+        <td>${esc(a.title || '')}${a.subtitle ? ` <span class="muted small">${esc(a.subtitle)}</span>` : ''}${bar(a)}</td>
+        <td class="muted small">${esc(kindName(a))}${a.paused ? t(' · pausad') : ''}</td><td></td></tr>`);
+      $('#now').innerHTML = n ? `<table>${video.join('')}${other.join('')}</table>` : emptyState({ compact: true, text: t('Ingen tittar just nu.') });
       $$('[data-stop]').forEach(b => b.onclick = act(async () => { if (await confirmDialog(t('Stoppa uppspelningen?'), { okLabel: t('Stoppa'), danger: true })) { await api(`/activity/${b.dataset.stop}/stop`, { method: 'POST' }); loadNow(); } }));
     } catch (e) { if (e?.aborted) return; }
     if (seq === nowSeq) cancelNow = later(loadNow, 5000);

@@ -18,6 +18,7 @@ import * as screen from '../screentime.js';
 import * as pace from '../pace.js';
 import { sendSized } from '../imgsize.js';
 import { route, user, img, audio, admin, pub } from '../http/router.js';
+import * as streams from '../streams.js';
 import { reqLang, tr, trMessage } from '../i18n.js';
 import { screenBlock, libOk, ctx, canDownload, countStream, countListen } from '../http/context.js';
 import { libraryView } from '../libpaths.js';
@@ -105,6 +106,7 @@ const serveMv = (c) => {
   fs.stat(v.path, async (e, s) => {
     if (e || !s.isFile()) return fail(c.res, 404, 'Filen finns inte längre');
     countStream(c, 'mv:' + v.id); // skärmtiden räknas medan data skickas (samma nyckel som webbens ping)
+    streams.note({ user: c.user, kind: 'musicvideo', ref: v.id, req: c.req, res: c.res }); // Spelas nu
     // I takt för profiler med skärmtid (server/pace.js, som /direct): annars räknade countStream bara hämtningstiden
     const through = screen.rulesFor(c.user.id) ? () => pace.pacer(c.user.id, { size: s.size, duration: v.duration }, { key: 'mv:' + v.id }) : null;
     if (c.q.get('mp4') === '1') { if (!await serveRemux(c.req, c.res, v.path, through)) fail(c.res, 503, 'Servern gör redan om andra filer – försök igen om en stund'); return; }
@@ -199,7 +201,11 @@ const restOf = (c, t) => {
 route('GET', '/api/music/tracks/:tid/stream', audio, (c) => {
   const t = trackRow(c); if (!t || screenBlock(c, { audio: true })) return;
   music.streamTrack(c.req, c.res, t, c.q, c.user.id);
-  if (!c.res.headersSent || c.res.statusCode < 400) countListen(c, 'm:' + t.id, restOf(c, t)); // inte om filen saknas eller servern är upptagen
+  if (!c.res.headersSent || c.res.statusCode < 400) {
+    countListen(c, 'm:' + t.id, restOf(c, t)); // inte om filen saknas eller servern är upptagen
+    // Spelas nu: låten spelar resten av sin längd (Chromecast, AirPlay och CarPlay hämtar den här med en kortlivad länk)
+    streams.note({ user: c.user, kind: 'music', ref: t.id, req: c.req, until: now() + Math.max(0, Math.round(restOf(c, t))) });
+  }
 });
 route('HEAD', '/api/music/tracks/:tid/stream', audio, (c) => { const t = trackRow(c); if (t && !screenBlock(c, { audio: true })) music.streamTrack(c.req, c.res, t, c.q, c.user.id); });
 // Kortlivad länk till ett spår (för appar, Chromecast och AirPlay)

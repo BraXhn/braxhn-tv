@@ -5221,4 +5221,10 @@ self.BX_I18N = {
   "Ogiltig version": "Invalid version",
   "Versionen hör inte till titeln – ladda om sidan och välj igen": "The version does not belong to this title – reload the page and choose again",
   "Filmen är delad i flera filer – välj en kvalitet": "The movie is split into several files – choose a quality",
+  "Podd": "Podcast",
+  "Inspelning som pågår": "Recording in progress",
+  "IPTV i efterhand": "IPTV catch-up",
+  "Delad länk": "Shared link",
+  "Klipp": "Clip",
+  "Serieavsnitt": "Episode",
 };

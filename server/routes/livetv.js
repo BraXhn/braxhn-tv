@@ -16,6 +16,7 @@ import { reqLang, tr } from '../i18n.js';
 import { channelAllowed, kidsHaveChannels } from '../iptv/channels.js';
 import { allowUnrated, screenBlock, ctx, countStream } from '../http/context.js';
 import { route, user, img, admin } from '../http/router.js';
+import * as streams from '../streams.js';
 
 // ---------- Live-TV och inspelningar ----------
 const LIVE_SCOPE = 4e9, REC_SCOPE = 5e9;
@@ -88,6 +89,7 @@ route('GET', '/api/live/:cid/live.m3u8', liveStream, async (c) => { if (liveOk(c
 route('GET', '/api/live/:cid/seg-:n.ts', liveStream, (c) => {
   if (!liveOk(c) || screenBlock(c)) return;
   screen.heartbeat(c.user.id, 'l:' + (+c.p.cid)); // live-TV räknas som tittande så länge segment hämtas
+  if (live.isLive(c.p.cid)) streams.note({ user: c.user, kind: 'live', ref: +c.p.cid, req: c.req }); // Spelas nu: kanalens session säger inte vem som tittar
   live.serveSegment(c.req, c.res, +c.p.cid, `seg-${c.p.n}.ts`);
 });
 // DVR
@@ -203,6 +205,7 @@ route('GET', '/api/dvr/recordings/:rid/stream', recStream, (c) => {
   const r = recFor(c); if (!r || screenBlock(c)) return;
   const uid = c.user.id, paced = screen.rulesFor(uid);
   if (r.status === 'done') countStream(c, 'r:' + r.id);
+  streams.note({ user: c.user, kind: 'recording', ref: r.id, req: c.req, res: c.res });
   dvr.serveRecording(c.req, c.res, r.id, paced ? (x, size) => () => pace.pacer(uid, { size, duration: x.duration }, { key: 'r:' + x.id }) : null);
 });
 route('HEAD', '/api/dvr/recordings/:rid/stream', recStream, (c) => { if (liveOk(c) && recFor(c) && !screenBlock(c)) dvr.serveRecording(c.req, c.res, +c.p.rid); });
@@ -210,6 +213,7 @@ route('GET', '/api/dvr/recordings/:rid/live.m3u8', recStream, async (c) => { if 
 route('GET', '/api/dvr/recordings/:rid/seg-:n.ts', recStream, (c) => {
   if (!liveOk(c) || !recFor(c) || screenBlock(c)) return;
   screen.heartbeat(c.user.id, 'r:' + (+c.p.rid));
+  streams.note({ user: c.user, kind: 'recording', ref: +c.p.rid, req: c.req }); // titta medan den spelas in
   dvr.serveGrowingSegment(c.req, c.res, +c.p.rid, `seg-${c.p.n}.ts`);
 });
 // Administration av källor

@@ -9,6 +9,7 @@ import * as screen from '../screentime.js';
 import { reqLang } from '../i18n.js';
 import * as follows from '../follows.js';
 import { route, user, adminAnywhere, isTrusted } from '../http/router.js';
+import * as streams from '../streams.js';
 import { allowedFor, ctx, householdRoot, canManage, listItems, itemsByIds, canDownload, dropStreams, otherProfile } from '../http/context.js';
 
 // ---------- Titta tillsammans ----------
@@ -101,6 +102,9 @@ route('POST', '/api/screentime/ping', user, async (c) => {
   const { key, position } = await readJson(c.req);
   const k = /^[a-z]{1,2}:\d{1,12}$/.test(String(key || '')) ? String(key) : 'x:0';
   const s = screen.heartbeat(c.user.id, k, position == null ? null : +position);
+  // Spelas nu: inspelningens och musikvideons position (webben skickar bara för profiler med skärmtid)
+  const kind = { r: 'recording', mv: 'musicvideo' }[k.split(':')[0]];
+  if (kind && position != null) streams.report({ user: c.user, kind, ref: +k.split(':')[1], req: c.req }, +position);
   send(c.res, 200, s ? { stop: !s.allowed, screenTime: screen.inLang(s, reqLang(c.req)) } : { stop: false });
 });
 

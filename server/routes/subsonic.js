@@ -34,6 +34,7 @@ import * as scrobble from '../scrobble.js';
 import * as screen from '../screentime.js';
 import { sendSized } from '../imgsize.js';
 import { status as scanStatus } from '../scanner.js';
+import * as streams from '../streams.js';
 
 const E = (code, msg, http) => new S.SubsonicError(code, msg, http);
 const NOT_FOUND = (what) => E(70, `${what} finns inte`);
@@ -249,6 +250,8 @@ function smartLists(c) {
 const setItems = (pid, ids, uid) => music.setPlaylistTracks(pid, uid, ids, (id) => rowOk(uid, 'tracks', id));
 const songIds = (P, key) => P.getAll(key).map(v => { const r = idOf(v, 'tr'); if (!r) throw NOT_FOUND('Låten ' + String(v).slice(0, 30)); return r.id; });
 const nowSec = () => now();
+/** Appens namn (parametern c, t.ex. Symfonium) som enhet i Spelas nu */
+const appName = (P) => `${String(P.get('c') || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 40) || 'Musikapp'} (Subsonic)`;
 
 // ---------- system ----------
 api('ping', () => ({}));
@@ -538,7 +541,13 @@ api('scrobble', (c, P) => {
   ids.forEach((v, i) => {
     const r = idOf(v, 'tr');
     if (!r || !rowOk(c.user.id, 'tracks', r.id)) throw NOT_FOUND('Låten');
-    if (!submission) { scrobble.nowPlayingOnly(c.user, r.id).catch(() => {}); return; }
+    if (!submission) {
+      scrobble.nowPlayingOnly(c.user, r.id).catch(() => {});
+      // Spelas nu i BraXhn TV: appen säger att låten startar nu
+      const dur = Math.round(+get('SELECT duration FROM tracks WHERE id=?', r.id)?.duration || 0);
+      streams.note({ user: c.user, kind: 'music', ref: r.id, req: c.req, device: appName(P), until: at + dur, explicit: true, restart: true }, at);
+      return;
+    }
     const ms = parseInt(times[i]);
     const ts = Number.isFinite(ms) && ms > 0 ? Math.min(at, Math.floor(ms / 1000)) : at;
     // En app som skickar om sin kö (offline) räknas inte två gånger
@@ -564,6 +573,8 @@ function screenCheck(c) {
 api('stream', (c, P) => {
   const t = trackFile(P, c.user.id);
   screenCheck(c);
+  // Spelas nu: många appar säger inget förrän låten spelats klart – hämtningen räcker (resten av låten från timeOffset)
+  streams.note({ user: c.user, kind: 'music', ref: t.id, req: c.req, device: appName(P), until: nowSec() + Math.max(0, Math.round((+t.duration || 0) - (parseFloat(P.get('timeOffset')) || 0))) });
   const fmt = String(P.get('format') || '').toLowerCase();
   if (fmt === 'raw') return raw(c, t, false);
   const q = new URLSearchParams();

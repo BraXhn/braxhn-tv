@@ -292,11 +292,12 @@ export function listActive() {
   }
   return out.sort((a, b) => b.started - a.started);
 }
-function deviceName(ua = '') {
+/** Enhetens namn ur User-Agent ("spelas nu", historiken och server/streams.js) */
+export function deviceName(ua = '') {
   ua = String(ua || '');
   if (/BraXhnTV-Android/i.test(ua)) return 'Android-app';
   if (/BraXhnTV-Windows/i.test(ua)) return 'Windows-app';
-  if (/AppleTV|tvOS/i.test(ua)) return 'Apple TV';
+  if (/AppleTV|tvOS|\(Apple TV;/i.test(ua)) return 'Apple TV'; // "(Apple TV; …)": AVPlayer och AirPlay till Apple TV
   if (/CFNetwork|Darwin/i.test(ua)) return 'iPhone/iPad-app';
   if (/CrKey/i.test(ua)) return 'Chromecast';
   const b = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'Webbläsare';
