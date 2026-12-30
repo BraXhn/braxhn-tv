@@ -216,8 +216,10 @@ function applyRole(uid, role, libs, p) {
 }
 function createUser(p, id, role, libs, hashPw) {
   const name = freeName(nameOf(id));
-  const uid = Number(run('INSERT INTO users(name,pass,is_admin,created,remote_allowed,max_age,libraries,email) VALUES(?,?,?,?,?,?,?,?)', name, hashPw, role === 'admin' ? 1 : 0, now(),
-    p.remoteAllowed === false ? 0 : 1, role === 'kid' ? p.kidAge ?? 11 : null, libs == null ? null : JSON.stringify(libs), id.email && id.emailVerified !== false ? String(id.email).slice(0, 200) : null).lastInsertRowid);
+  const mail = id.email && id.emailVerified !== false ? String(id.email).slice(0, 200) : null;
+  // Adressen från leverantören är kontrollerad där: räknas som bekräftad för e-post (email.js)
+  const uid = Number(run('INSERT INTO users(name,pass,is_admin,created,remote_allowed,max_age,libraries,email,email_verified) VALUES(?,?,?,?,?,?,?,?,?)', name, hashPw, role === 'admin' ? 1 : 0, now(),
+    p.remoteAllowed === false ? 0 : 1, role === 'kid' ? p.kidAge ?? 11 : null, libs == null ? null : JSON.stringify(libs), mail, mail ? 1 : 0).lastInsertRowid);
   link(p.id, id, uid, true);
   return uid;
 }
@@ -226,7 +228,7 @@ function link(pid, id, uid, managed) {
     ON CONFLICT(provider_id,subject) DO UPDATE SET user_id=excluded.user_id, managed=excluded.managed, email=excluded.email, username=excluded.username, last_login=excluded.last_login`,
     pid, id.subject, uid, managed ? 1 : 0, id.email ? String(id.email).slice(0, 200) : null, id.username ? NAME(id.username) : null, now(), now());
   // Kontot får leverantörens e-post om det saknar en (används för att hitta kontot vid nästa leverantör – alltid med bekräftelse)
-  if (id.email && id.emailVerified !== false) run('UPDATE users SET email=COALESCE(email,?) WHERE id=?', String(id.email).slice(0, 200), uid);
+  if (id.email && id.emailVerified !== false) run('UPDATE users SET email=COALESCE(email,?), email_verified=CASE WHEN email IS NULL THEN 1 ELSE email_verified END WHERE id=?', String(id.email).slice(0, 200), uid);
 }
 /** Kopplingen för en användare hos leverantören (null om ingen) */
 export const linkOf = (pid, subject) => get('SELECT * FROM sso_links WHERE provider_id=? AND subject=?', pid, subject) || null;

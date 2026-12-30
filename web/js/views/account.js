@@ -22,7 +22,9 @@ export const EVENTS = { login_ok: t('Inloggning'), login_fail: t('Misslyckad inl
   user_created: t('Användare skapad'), user_updated: t('Användare ändrad'), user_deleted: t('Användare borttagen'), settings_changed: t('Inställningar ändrade'), cleanup_deleted: t('Raderad av rensningen'),
   admin_denied: t('Admin nekad (utifrån)'), passkey_added: t('Passkey tillagd'), passkey_removed: t('Passkey borttagen'), passkey_add_fail: t('Passkey misslyckades'), acme_obtain: t('Certifikat begärt'), quickconnect_approved: t('Inloggning med kod godkänd'), quickconnect_fail: t('Fel kod för TV-inloggning'), quickconnect_denied: t('TV-inloggning nekad'), library_added: t('Bibliotek tillagt'), library_removed: t('Bibliotek borttaget'),
   sso_linked: t('Enkel inloggning kopplad'), sso_unlinked: t('Enkel inloggning bortkopplad'), sso_link_pending: t('Koppling väntar på bekräftelse'), sso_user_created: t('Konto skapat via enkel inloggning'), sso_error: t('Fel hos inloggningsleverantören'),
-  data_exported: t('Uppgifter nedladdade'), account_self_deleted: t('Konto raderat av användaren'), apikey_created: t('API-nyckel skapad'), apikey_removed: t('API-nyckel borttagen'), apikey_changed: t('API-nyckel ändrad'), profile_deleted: t('Profil borttagen') };
+  data_exported: t('Uppgifter nedladdade'), account_self_deleted: t('Konto raderat av användaren'), apikey_created: t('API-nyckel skapad'), apikey_removed: t('API-nyckel borttagen'), apikey_changed: t('API-nyckel ändrad'), profile_deleted: t('Profil borttagen'),
+  password_reset: t('Lösenord bytt med länk från e-post'), password_reset_requested: t('Länk för nytt lösenord begärd'), password_reset_invalid: t('Ogiltig länk för nytt lösenord'),
+  email_added: t('E-postadress tillagd'), email_verified: t('E-postadress bekräftad'), email_removed: t('E-postadress borttagen'), support_reply_email: t('Svar på ärende via e-post') };
 const device = (ua) => {
   ua = ua || '';
   if (/BraXhnTV-Android|Android.*Automotive/i.test(ua)) return 'Android-app';
@@ -82,7 +84,53 @@ export function aboutPanel() {
   </div>`;
 }
 
-views.account = async () => {
+// ---------- E-post (valfritt, server/routes/email.js): adress, bekräftelse och vilka mejl man vill ha ----------
+// Bara huvudkonton har en adress (profiler får mejlen på kontots). Utan e-post på servern går adressen ändå att spara,
+// och bekräftelsen skickas när administratören slagit på e-post (knappen Skicka igen).
+async function renderEmailPanel(el, data) {
+  const E = data || await api('/me/email');
+  if (!el.isConnected) return;
+  if (!E.account) { el.hidden = true; return; }
+  el.hidden = false;
+  const p = E.prefs, k = new Set(E.kinds);
+  const sw = (key, label) => k.has(key) ? `<label class="switch"><input type="checkbox" data-emp="${key}" ${p[key] ? 'checked' : ''} ${E.verified ? '' : 'disabled'}> ${label}</label>` : '';
+  el.innerHTML = `<h2>${t('E-post')}${E.verified ? ' <span class="ok-badge">' + t('Bekräftad') + '</span>' : ''}</h2>
+    <p class="muted small">${t('Valfritt. Med en e-postadress kan du få en länk om du glömt lösenordet och välja vilka mejl du vill ha. Adressen visas bara för dig och administratören.')}</p>
+    ${E.available ? '' : `<p class="muted small">${t('Servern skickar inga mejl just nu. Du kan ändå spara adressen – den bekräftas när administratören slagit på e-post.')}</p>`}
+    ${E.email ? `<p class="small">${t('Din adress: {v}', { v: `<b>${esc(E.email)}</b>` })}</p>` : ''}
+    ${E.pending ? `<p class="small" role="status">${t('Väntar på bekräftelse: {v}. Öppna länken i mejlet som skickades dit.', { v: `<b>${esc(E.pending)}</b>` })}
+      ${E.available ? ` <button type="button" class="ghost small" id="emresend">${t('Skicka igen')}</button>` : ''}</p>` : ''}
+    <form id="emaddr" class="row" style="align-items:flex-end;margin-top:6px">
+      <div style="flex:2;min-width:220px"><label for="emnew">${E.email ? t('Ny e-postadress') : t('E-postadress')}</label><input id="emnew" type="email" required autocomplete="email" maxlength="254"></div>
+      ${E.needPassword ? `<div style="flex:1;min-width:180px"><label for="empw">${t('Ditt lösenord')}</label><input id="empw" type="password" required autocomplete="current-password"></div>` : ''}
+      <button class="primary">${E.email ? t('Byt adress') : t('Lägg till')}</button>
+      ${E.email || E.pending ? `<button type="button" class="ghost" id="emdel">${t('Ta bort adressen')}</button>` : ''}</form>
+    ${E.available && k.size ? `<h3 style="font-size:.9375rem;margin:16px 0 4px">${t('Mejl jag vill ha')}</h3>
+      ${E.verified ? '' : `<p class="muted small">${t('Bekräfta adressen först.')}</p>`}
+      ${sw('support', t('Svar och ny status i mina supportärenden') + (E.receive ? ` <span class="muted small">${t('(du kan svara direkt på mejlet)')}</span>` : ''))}
+      ${sw('requests', t('När något jag önskat finns att titta på, lyssna på eller läsa'))}
+      ${sw('account', t('Viktiga händelser för mitt konto (nytt lösenord, inloggning utanför hemmet)'))}
+      ${k.has('digest') ? `<label for="emdig">${t('Nya filmer och serier')}</label><select id="emdig" ${E.verified ? '' : 'disabled'}>
+        ${[['off', t('Inget mejl')], ['daily', t('Varje dag')], ['weekly', t('Varje vecka')]].map(([v, l]) => `<option value="${v}" ${p.digest === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <p class="muted small">${t('Bara det som du får se i biblioteket. Varje mejl har en länk för att sluta få dem.')}</p>` : ''}` : ''}`;
+  const again = (d) => renderEmailPanel(el, d).catch(() => {});
+  $('#emaddr', el).onsubmit = act(async (e) => {
+    e.preventDefault();
+    const r = await api('/me/email', { method: 'PUT', body: { email: $('#emnew', el).value.trim(), password: $('#empw', el)?.value } });
+    toast(r.sent ? t('Vi har skickat ett mejl till {v} – öppna länken i det för att bekräfta', { v: r.pending }) : r.pending ? t('Adressen sparad – den bekräftas när servern kan skicka e-post') : t('Sparat'));
+    again(r);
+  });
+  if ($('#emresend', el)) $('#emresend', el).onclick = act(async () => { const r = await api('/me/email/resend', { method: 'POST' }); toast(t('Vi har skickat ett mejl till {v} – öppna länken i det för att bekräfta', { v: r.pending })); again(r); });
+  if ($('#emdel', el)) $('#emdel', el).onclick = act(async () => {
+    if (!await confirmDialog(t('Ta bort e-postadressen? Du får inga fler mejl och kan inte längre få en länk om du glömt lösenordet.'), { okLabel: t('Ta bort'), danger: true })) return;
+    again(await api('/me/email', { method: 'DELETE' }));
+  });
+  const savePrefs = act(async (body) => { again(await api('/me/email/prefs', { method: 'PUT', body })); toast(t('Sparat')); });
+  $$('[data-emp]', el).forEach(c => c.onchange = () => savePrefs({ [c.dataset.emp]: c.checked }));
+  if ($('#emdig', el)) $('#emdig', el).onchange = () => savePrefs({ digest: $('#emdig', el).value });
+}
+
+views.account = async (sec) => {
   const [tfa, sess, pks, TR] = await Promise.all([api('/me/2fa'), api('/me/sessions'), api('/me/passkeys'), api('/me/trakt')]);
   main.innerHTML = `
   <div class="panel"><h2>${t('Mitt konto – {name}', { name: esc(me.name) })}</h2>
@@ -92,6 +140,7 @@ views.account = async () => {
     <p class="muted small" style="margin:6px 0 0">${t('Minst 10 tecken med tre olika teckentyper, eller en lösenfras på minst 14 tecken. Andra enheter loggas ut och lösenord för musikappar återkallas.')}</p>
     <div class="row" style="margin-top:12px"><button class="primary">${t('Byt lösenord')}</button></div></form>
   </div>
+  <div class="panel" id="acc-email" hidden></div>
   <div class="panel" id="homeaddr" hidden></div>
   <div class="panel"><h2>${t('Logga in på TV med kod')}</h2>
     <p class="muted small">${t('Slipp skriva lösenord med fjärrkontrollen: välj <b>Logga in med kod</b> på TV:n eller i TV-appen och godkänn koden här. TV:n loggas in på den profil du använder nu.')}</p>
@@ -179,6 +228,7 @@ views.account = async () => {
   renderSubsonic($('#subsonic')).catch(e => { if (!e?.aborted && $('#subsonic')) $('#subsonic').hidden = true; });
   renderOpds($('#opds')).catch(e => { if (!e?.aborted && $('#opds')) $('#opds').hidden = true; });
   calendarFeedPanel($('#calfeed')).catch(() => {});
+  renderEmailPanel($('#acc-email')).then(() => { if (sec === 'email') $('#acc-email')?.scrollIntoView(); }).catch(() => {});
   if ($('#ssolinks')) renderSsoLinks($('#ssolinks')).catch(e => { if (!e?.aborted && $('#ssolinks')) $('#ssolinks').hidden = true; });
   renderPlaybackPrefs($('#pbprefs')).catch(e => { if (!e?.aborted && $('#pbprefs')) $('#pbprefs').hidden = true; });
   renderFamilyPrefs($('#familyprefs')).catch(e => { if (!e?.aborted && $('#familyprefs')) $('#familyprefs').hidden = true; });

@@ -12,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { get, all, run, now, tx } from './db.js';
 import { sha } from './auth.js';
 import { normLibs, normQuality, normStreams } from './perms.js';
+import { validAddress } from './mail/mime.js';
 
 export const MAX_DAYS = 30, MAX_OPEN = 50;
 /** Rättigheterna i en inbjudan (samma fält som användarens rättigheter i administrationen) */
@@ -23,18 +24,20 @@ export function normPerms(b = {}) {
   };
 }
 const parse = (s) => { try { return JSON.parse(s); } catch { return null; } };
-const shape = (r) => ({ id: r.id, created: r.created, expires: r.expires, note: r.note || null, perms: parse(r.perms),
+const shape = (r) => ({ id: r.id, created: r.created, expires: r.expires, note: r.note || null, perms: parse(r.perms), email: r.email || null,
   used: !!r.used_at, usedAt: r.used_at || null, usedName: r.used_name || null, expired: !r.used_at && r.expires <= now(), createdBy: r.created_by_name || null });
 
-/** Skapar en inbjudan. Returnerar { invite, token } – token finns bara i det här svaret. */
+/** Skapar en inbjudan. Returnerar { invite, token } – token finns bara i det här svaret. b.email = adressen den skickas till (valfri) */
 export function create(adminId, b = {}) {
   const days = Math.max(1, Math.min(MAX_DAYS, parseInt(b.days) || 7));
   const perms = normPerms(b);
   if (get('SELECT COUNT(*) AS n FROM invites WHERE used_at IS NULL AND expires > ?', now()).n >= MAX_OPEN)
     throw Object.assign(new Error(`Högst ${MAX_OPEN} öppna inbjudningar – ta bort några först`), { status: 400 });
+  const mail = String(b.email ?? '').trim().toLowerCase();
+  if (mail && !validAddress(mail)) throw Object.assign(new Error('Skriv en e-postadress som namn@example.se'), { status: 400 });
   const token = randomBytes(32).toString('hex');
-  const id = Number(run('INSERT INTO invites(token_hash,created_by,created,expires,perms,note) VALUES(?,?,?,?,?,?)',
-    sha(token), adminId, now(), now() + days * 86400, JSON.stringify(perms), String(b.note || '').trim().slice(0, 100) || null).lastInsertRowid);
+  const id = Number(run('INSERT INTO invites(token_hash,created_by,created,expires,perms,note,email) VALUES(?,?,?,?,?,?,?)',
+    sha(token), adminId, now(), now() + days * 86400, JSON.stringify(perms), String(b.note || '').trim().slice(0, 100) || null, mail || null).lastInsertRowid);
   return { invite: shape(get('SELECT * FROM invites WHERE id=?', id)), token };
 }
 export const list = () => all(`SELECT i.*, u.name AS created_by_name FROM invites i LEFT JOIN users u ON u.id=i.created_by ORDER BY i.created DESC LIMIT 200`).map(shape);
@@ -61,6 +64,8 @@ export function accept(token, name, hash) {
     // Engångs: bara den som hinner först förbrukar den (två samtidiga försök – det andra rullas tillbaka)
     if (run('UPDATE invites SET used_at=?, used_by=?, used_name=? WHERE id=? AND used_at IS NULL', now(), uid, name, r.id).changes !== 1)
       throw Object.assign(new Error('Inbjudan är ogiltig eller har gått ut'), { status: 410 });
+    // Inbjudan kom med e-post: mottagaren har visat att adressen är hens (länken kom dit) – den blir kontots bekräftade adress
+    if (r.email && validAddress(r.email)) run('UPDATE users SET email=?, email_verified=1 WHERE id=?', r.email, uid);
     return uid;
   });
 }

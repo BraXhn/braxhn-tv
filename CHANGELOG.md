@@ -15,6 +15,11 @@
   Min lista eller Fortsätt titta, har betyg, ligger i en skyddad samling eller är markerad *Behåll alltid* (knapp i listan
   och på titelsidan), och aldrig den senaste säsongen av en serie som fortfarande pågår. Den tas bort tidigast 14 dagar
   efter att den kom med i listan, högst 5 per dygn. Önskar någon titeln igen godkänns önskan direkt.
+- **E-post (valfritt).** Servern kan nu skicka mejl: en länk när någon glömt lösenordet, inbjudningar, svar och ny
+  status i supportärenden, när en önskning finns i biblioteket, en sammanfattning av nya filmer och serier varje dag
+  eller vecka och besked om viktiga händelser för kontot. Med Microsoft 365 (till exempel support@braxhn.net) går det
+  också att svara på mejlet om ett ärende, så hamnar svaret i ärendet. Slå på det under Administration → E-post, och
+  välj vilka mejl du vill ha under Mitt konto → E-post. Utan e-post fungerar allt som förut. Guide: docs/epost.md.
 
 ## 1.7.11 – 2026-12-30
 - **Spelas nu visar allt som strömmas från servern, från alla profiler.** Förut syntes bara filmer och serier, musik

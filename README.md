@@ -42,7 +42,8 @@ inte fungerar.
 - [Repots delar, bidrag och licens](#repots-delar-bidrag-och-licens)
 
 Mer i `docs/`: [alla funktioner i detalj](docs/funktioner.md), [guider](docs/guide.md) (live-TV, musikappar,
-casting, DLNA, snabbstart), [säkerhet i detalj](docs/sakerhet.md), [testresultat](docs/testat.md) och
+casting, DLNA, snabbstart), [säkerhet i detalj](docs/sakerhet.md), [testresultat](docs/testat.md),
+[e-post (valfritt: glömt lösenord, inbjudningar, supportärenden via Microsoft 365 eller SMTP)](docs/epost.md) och
 [API:t](docs/api.md).
 
 ## Installation på Unraid

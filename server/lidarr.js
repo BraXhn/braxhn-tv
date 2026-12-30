@@ -16,6 +16,7 @@ import { msg } from './i18n.js';
 import { librariesWithRoots } from './libpaths.js';
 import { mapPath } from './arr.js';
 import { itemStatus } from './arrqueue.js';
+import { requestDone as mailRequestDone } from './email.js';
 
 db.exec(`CREATE TABLE IF NOT EXISTS music_requests(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, user_name TEXT,
   kind TEXT NOT NULL CHECK(kind IN('album','artist')), mbid TEXT NOT NULL, artist_mbid TEXT, title TEXT NOT NULL, artist TEXT, year INTEGER,
@@ -261,6 +262,7 @@ export function markAvailable() {
     setStatus(r.id, 'available');
     const what = r.kind === 'artist' ? r.title : `${r.title}${r.artist ? ` – ${r.artist}` : ''}`;
     notify('request', msg('Finns nu att lyssna på'), msg('{title} som {name} önskade finns nu i musikbiblioteket.', { title: what, name: r.user_name || msg('någon') }));
+    if (r.user_id) mailRequestDone(r.user_id, { title: what, what: 'listen' }).catch(e => console.warn('[lidarr] e-post:', e.message));
   }
 }
 

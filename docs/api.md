@@ -1641,3 +1641,53 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
   a/o, amerikansk stavning) tills en exakt titel hittats, högst 8 TMDB-anrop, och svaren sparas 15 min. Ett årtal i
   `q` ("Lejonkungen (1994)") används som år. Träffarna (högst 12, samma form som förut) sorteras med exakt titel och år
   först, sedan lik titel och popularitet.
+## E-post (valfritt): `/api/password/*`, `/api/email/*`, `/api/me/email*` och `/api/admin/email*`
+
+Avstängt som standard (`provider: 'off'`) – då ändras inget i andra svar, och rutterna nedan som skickar mejl svarar 400
+med ett förklarande `error`. Guiden för administratören: [docs/epost.md](epost.md). Servern: `server/email.js`
+(inställningar, kö, mallar, token), `server/mailin.js` (svar via e-post), `server/mail/` (MIME, SMTP och Microsoft Graph).
+
+**Ändrat i befintliga svar:**
+- `GET /api/status` → nytt fält `passwordReset` (bool): webben visar *Glömt lösenordet?* när det är `true`.
+- `GET /api/users` (admin) → nya fält `email` (bekräftad adress eller `null`) och `emailPending`. `PUT /api/users/:id`
+  tar `email` (tom sträng tar bort; administratörens adress räknas som bekräftad; 400 för profiler).
+- `POST /api/invites` (admin) tar `email` (valfri) → svaret har `email` och `emailed`. Kontot som skapas med inbjudan får
+  adressen som bekräftad. `GET /api/settings` har `emailInvites` (bool).
+- Säkerhetsloggen har nya händelser: `password_reset`, `password_reset_requested`, `password_reset_invalid`,
+  `email_added`, `email_verified`, `email_removed`, `support_reply_email`.
+
+**Glömt lösenordet (utan inloggning):**
+- `POST /api/password/forgot` `{ login }` (användarnamn eller e-postadress) → alltid `{ ok: true, message }` med samma
+  text, oavsett om kontot finns. Mejlet skickas bara till huvudkonton med bekräftad adress (inte profiler, inte konton som
+  bara får logga in med enkel inloggning). Högst 5 förfrågningar per IP-adress och 15 minuter (därefter 429) och 3 mejl
+  per konto och timme (därefter tyst).
+- `POST /api/password/reset/check` `{ token }` → `{ valid, name, need2fa, expires }` eller 404.
+- `POST /api/password/reset` `{ token, password, code? }` → `{ ok }`. Länken gäller 30 minuter och en gång (bara SHA-256
+  sparas). Med tvåstegsverifiering krävs `code` (eller en reservkod): 401 `{ error, need2fa: true }`. Efter bytet loggas
+  hela hushållet ut och lösenorden för musik- och läsappar återkallas. Ingen inloggning sker – logga in med det nya
+  lösenordet. Felaktiga länkar räknas som felaktiga inloggningar (IP-spärren).
+
+**Bekräftelse och avregistrering (utan inloggning):**
+- `POST /api/email/verify` `{ token }` → `{ ok, email }`. Länken gäller 24 timmar och en gång.
+- `GET /api/email/unsubscribe/:token` → 303 till `/#/login/unsub/<token>` (ändrar inget). `POST` samma adress → slutar
+  skicka den sortens mejl (RFC 8058, `List-Unsubscribe-Post`). `GET /api/email/optout/:token` → `{ kind, name, subscribed }`.
+
+**Mitt konto:**
+- `GET /api/me/email` → `{ available, account, email, verified, pending, prefs: { support, requests, account, digest },
+  kinds, passwordReset, needPassword, receive }`. `digest` är `off`, `daily` eller `weekly`.
+- `PUT /api/me/email` `{ email, password }` → adressen väntar på bekräftelse (`pending`) och ett mejl skickas (`sent`).
+  `password` krävs utom för konton kopplade till enkel inloggning. 400 för profiler.
+- `POST /api/me/email/resend`, `DELETE /api/me/email`, `PUT /api/me/email/prefs` `{ support?, requests?, account?, digest? }`.
+
+**Administration (admin, betrott nät):** hemligheterna (klienthemligheten och SMTP-lösenordet) lämnas aldrig ut – bara
+`secretSet`/`passSet`.
+- `GET /api/admin/email` → `{ provider, from, fromName, graph: { tenant, clientId, mailbox, secretSet, secretOk },
+  smtp: { host, port, security, user, passSet, passOk, tlsVerify }, receive, receiveSupported, kinds, allKinds, missing,
+  publicUrl, status: { lastOk, lastError, lastErrorAt, sent, failed }, queued, receiving: { lastPoll, lastError, added, rejected } }`.
+- `PUT /api/admin/email` med samma fält (och `graph.secret`, `smtp.pass`; tomt behåller det sparade, `graph.clearSecret`
+  och `smtp.clearPass` tar bort). `provider`: `off`, `graph` (Microsoft 365) eller `smtp`.
+- `POST /api/admin/email/test` `{ to }` → `{ ok, read, to, view }` – skickas direkt (utan kö); `read` = om brevlådan går
+  att läsa (`true` eller felet) när svar tas emot. 502 med felet när det inte gick.
+- `POST /api/admin/email/poll` (läs svar nu), `POST /api/admin/email/retry` (försök igen med kön), `DELETE /api/admin/email/queue`.
+
+Apparna använder inget av det här: *Glömt lösenordet?* och e-postinställningarna finns i webben.

@@ -15,6 +15,7 @@ import { reqLang } from '../i18n.js';
 import { revokeHousehold as revokeSubsonicHousehold } from '../subsonic.js';
 import { revokeHousehold as revokeOpdsHousehold } from '../opds.js';
 import * as invites from '../invites.js';
+import * as email from '../email.js';
 import { kidsHaveChannels } from '../iptv/channels.js';
 import { vodAllowed } from '../iptv/vod.js';
 import { requestFormats as bookRequestFormats } from '../readarr.js';
@@ -43,6 +44,8 @@ route('GET', '/api/status', pub, (c) => { learnLocal(c); send(c.res, 200, {
   remote: c.user ? !atHomeForQuality(c.req) : undefined,
   publicUrl: getSetting('public_url', process.env.PUBLIC_URL || '') || null,
   quickConnect: quickConnectOn(), // "Logga in med kod" på inloggningssidan
+  // "Glömt lösenordet?" på inloggningssidan (nytt fält): servern kan skicka en länk med e-post (email.js)
+  passwordReset: email.kindOn('reset'),
   // Samma länk "Stöd projektet" på toppnivå – apparna läser den här (samma regler som user.donateUrl)
   donateUrl: c.user ? donateUrlFor(c.user) || undefined : undefined,
   user: c.user ? { id: c.user.id, name: c.user.name, is_admin: c.user.is_admin, totp: !!c.user.totp_enabled,
