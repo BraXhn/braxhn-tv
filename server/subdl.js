@@ -57,17 +57,20 @@ function coversEpisode(s, it) {
   return !+s.episode || +s.episode === +it.episode;
 }
 
-export async function search(it, langs) {
+/** langs = [] betyder alla språk; query (fritext från sökdialogen) ersätter tmdb-id/titeln, säsong/avsnitt behålls */
+export async function search(it, langs, { query } = {}) {
   if (!key()) throw err('Ingen Subdl-nyckel angiven (Administration → Inställningar)', { status: 400 });
-  const q = new URLSearchParams({ api_key: key(), languages: [...new Set(langs.map(toSubdl))].join(','), subs_per_page: '30', releases: '1', comment: '1' });
+  const q = new URLSearchParams({ api_key: key(), subs_per_page: '30', releases: '1', comment: '1' });
+  if (langs.length) q.set('languages', [...new Set(langs.map(toSubdl))].join(','));
   if (it.kind === 'episode') {
     const show = get('SELECT title, tmdb_id FROM items WHERE id=?', it.parent_id);
     q.set('type', 'tv');
-    if (show?.tmdb_id) q.set('tmdb_id', show.tmdb_id); else q.set('film_name', clean(show?.title || it.title));
+    if (query) q.set('film_name', clean(query)); else if (show?.tmdb_id) q.set('tmdb_id', show.tmdb_id); else q.set('film_name', clean(show?.title || it.title));
     q.set('season_number', it.season); q.set('episode_number', it.episode);
   } else {
     q.set('type', 'movie');
-    if (it.tmdb_id) q.set('tmdb_id', it.tmdb_id); else { q.set('film_name', clean(it.title)); if (it.year) q.set('year', it.year); }
+    if (query) q.set('film_name', clean(query));
+    else if (it.tmdb_id) q.set('tmdb_id', it.tmdb_id); else { q.set('film_name', clean(it.title)); if (it.year) q.set('year', it.year); }
   }
   const j = await getJson(`${api()}/subtitles?${q}`);
   // "Kan inte hitta" är ett vanligt svar utan träffar, inte ett fel

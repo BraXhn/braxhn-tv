@@ -143,6 +143,7 @@ targets:
       - path: Shared/MatchCore.swift
       - path: Shared/BitmapSubCore.swift
       - path: Shared/CarPlayCore.swift
+      - path: Shared/SubSearchCore.swift
       - path: Tests
     settings:
       base:

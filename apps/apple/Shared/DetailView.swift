@@ -38,6 +38,8 @@ struct ItemDetailView: View {
     @State private var versions: VersionsReply?
     @State private var showVersions = false
     @State private var versionError: String?
+    /// Seriesidan: ljud och undertext per avsnitt (EpisodeTrackSheet i SubSearch.swift) och arket som är öppet
+    @State private var epChoice = EpisodeChoices()
 
     var body: some View {
         GeometryReader { geo in
@@ -103,8 +105,13 @@ struct ItemDetailView: View {
         }
         .sheet(isPresented: $showTracks) {
             if let it = item {
-                TrackSheet(audioTracks: it.audio ?? [], subtitles: it.subtitles ?? [], audio: $audio, subtitle: $subtitle)
+                TrackSheet(audioTracks: it.audio ?? [], subtitles: it.subtitles ?? [], audio: $audio, subtitle: $subtitle,
+                           search: subSearchTarget(it), onGot: { await gotSubtitle($0) })
+                    .environmentObject(model)
             }
+        }
+        .sheet(item: $epChoice.sheet) { s in
+            EpisodeTrackSheet(episodeId: s.id, initial: epChoice.picks[s.id], onPick: { epChoice.picks[s.id] = $0 }).environmentObject(model)
         }
     }
 
@@ -355,14 +362,12 @@ struct ItemDetailView: View {
                 // Konton utan rätt att ladda ner (rättigheter per användare) får 403 – visa inte knappen alls
                 if model.user?.canDownload != false { DownloadButton(item: it) }
                 #endif
-                if (it.audio?.count ?? 0) > 1 || !(it.subtitles ?? []).isEmpty {
-                    IconAction(title: L("Ljud och text"), symbol: "captions.bubble") { showTracks = true }
-                }
+                IconAction(title: L("Ljud och text"), symbol: "captions.bubble") { showTracks = true }
                 // Fel titel? (bara administratörer, inte avsnitt): välj rätt film i ett ark (Match.swift)
                 MatchButton(item: it) { await load() }
             }
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
-            if (it.audio?.count ?? 0) > 1 || !(it.subtitles ?? []).isEmpty { trackRow(it) }
+            trackRow(it)
             if let o = it.overview, !o.isEmpty { ExpandableText(text: o) }
         }
         .dsPageMargin()
@@ -401,13 +406,14 @@ struct ItemDetailView: View {
         VStack(alignment: .leading, spacing: DS.Space.l) {
             if let n = it.next {
                 Button {
-                    play = PlayRequest(itemId: n.id, start: n.position ?? 0, audio: nil, subtitle: nil)
+                    play = PlayRequest(itemId: n.id, start: n.position ?? 0, audio: epChoice.picks[n.id]?.audio, subtitle: epChoice.picks[n.id]?.subtitle)
                 } label: {
                     Label(String(format: L((n.position ?? 0) > 0 ? "Fortsätt S%dE%d" : "Spela S%dE%d"), n.season ?? 0, n.episode ?? 0), systemImage: "play.fill")
                         .frame(maxWidth: compact ? .infinity : nil)
                 }
                 .dsPrimaryButton()
-                .warmOnFocus(n.id, start: n.position ?? 0)
+                .warmOnFocus(n.id, start: n.position ?? 0, audio: epChoice.picks[n.id]?.audio, subtitle: epChoice.picks[n.id]?.subtitle)
+                episodeTrackRow(n.id)
             }
             HStack(alignment: .top, spacing: DS.Space.s) {
                 watchlistButton(it)
@@ -420,12 +426,16 @@ struct ItemDetailView: View {
             LazyVStack(alignment: .leading, spacing: DS.Space.l) {
                 ForEach(eps.filter { $0.season == season }) { e in
                     Button {
-                        play = PlayRequest(itemId: e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0, audio: nil, subtitle: nil)
+                        play = PlayRequest(itemId: e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0, audio: epChoice.picks[e.id]?.audio, subtitle: epChoice.picks[e.id]?.subtitle)
                     } label: {
                         EpisodeListRow(episode: e, compact: compact)
                     }
                     .cardButton()
-                    .warmOnFocus(e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0)
+                    .warmOnFocus(e.id, start: (e.position ?? 0) > 30 ? (e.position ?? 0) : 0, audio: epChoice.picks[e.id]?.audio, subtitle: epChoice.picks[e.id]?.subtitle)
+                    // Håll inne: ljud och undertext för just det avsnittet, med Sök undertext…
+                    .contextMenu {
+                        Button { epChoice.sheet = EpisodeSheetId(id: e.id) } label: { Label(L("Ljud och undertext…"), systemImage: "captions.bubble") }
+                    }
                 }
             }
         }
@@ -625,13 +635,19 @@ struct EpisodeListRow: View {
     }
 }
 
-/// Ljud och undertext i ett ark: två listor med det valda markerat
+/// Ljud och undertext i ett ark: två listor med det valda markerat, och Sök undertext… (SubSearch.swift) för filen som
+/// spelas. onGot får svaret efter en nedladdning (titeln laddas om och den nya undertexten förväljs).
 struct TrackSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var model: AppModel
     let audioTracks: [AudioStream]
     let subtitles: [SubtitleTrack]
     @Binding var audio: Int
     @Binding var subtitle: String
+    var search: SubSearchTarget? = nil
+    var heading: String? = nil
+    var onGot: ((SubDownloadReply) async -> Void)? = nil
+    @State private var searching = false
 
     var body: some View {
         NavigationStack {
@@ -643,16 +659,33 @@ struct TrackSheet: View {
                         }
                     }
                 }
-                if !subtitles.isEmpty {
+                if !subtitles.isEmpty || search != nil {
                     Section("Undertext") {
                         row(L("Inga"), detail: nil, on: subtitle == "none" || subtitle.isEmpty) { subtitle = "none" }
                         ForEach(subtitles) { s in
                             row(s.label, detail: s.forced == true ? L("Tvingad") : nil, on: s.id == subtitle) { subtitle = s.id }
                         }
+                        if search != nil {
+                            Button { searching = true } label: {
+                                Label(L("Sök undertext…"), systemImage: "magnifyingglass").foregroundStyle(DS.accent)
+                            }
+                        }
                     }
                 }
             }
-            .navigationTitle("Ljud och undertext")
+            .navigationTitle(heading ?? L("Ljud och undertext"))
+            .navigationDestination(isPresented: $searching) {
+                if let t = search {
+                    ScrollView {
+                        SubSearchView(target: t, download: { h in
+                            let r = try await SubSearchCalls.download(model, id: t.id, h)
+                            await onGot?(r)
+                        }, done: { searching = false })
+                        .padding()
+                    }
+                    .navigationTitle(L("Sök undertext"))
+                }
+            }
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Klar") { dismiss() } } }
@@ -789,5 +822,47 @@ extension ItemDetailView {
                 await load()
             } catch { versionError = L("Valet kunde inte sparas. Försök igen.") }
         }
+    }
+}
+
+// MARK: - Sök undertext… på titelsidan
+
+// (sist i filen så att radhänvisningarna i test/contracts/apps.json står kvar)
+extension ItemDetailView {
+    /// Filen som undertexten söks och hämtas för: versionen som visas och spelas (VersionCore), annars titeln
+    @MainActor func subSearchFile(_ it: MediaItem) -> Int { versions?.version ?? it.id }
+
+    /// Vad Sök undertext… söker för: filen och titeln som fritexten förifylls med (för avsnitt seriens)
+    @MainActor func subSearchTarget(_ it: MediaItem) -> SubSearchTarget {
+        SubSearchTarget(id: subSearchFile(it), title: SubSearchCore.prefill(title: it.title, showTitle: it.showTitle, episode: it.isEpisode))
+    }
+
+    /// Efter en nedladdning: titeln laddas om och den nya undertexten förväljs, så att den används när filmen startar
+    @MainActor func gotSubtitle(_ r: SubDownloadReply) async {
+        await load()
+        guard let it = item else { return }
+        let ids = (it.subtitles ?? []).map(\.id)
+        let keys = r.id == nil ? await SubSearchCalls.keys(model, id: subSearchFile(it)) : [:]
+        if let id = SubSearchCore.preselect(reply: r, ids: ids, keys: keys) { subtitle = id }
+    }
+
+    /// Seriesidan under Spela: "Undertext: Automatisk ›" för avsnittet som Spela-knappen spelar
+    @MainActor func episodeTrackRow(_ id: Int) -> some View {
+        let pick = epChoice.picks[id]
+        return Button { epChoice.sheet = EpisodeSheetId(id: id) } label: {
+            HStack(spacing: DS.Space.m) {
+                Image(systemName: "captions.bubble").foregroundStyle(.secondary)
+                Text(String(format: L("Undertext: %@"), pick?.subtitle?.label ?? L("Automatisk"))).lineLimit(1).font(.subheadline)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+            }
+            .padding(DS.Space.m)
+            .background(DS.surface, in: RoundedRectangle(cornerRadius: DS.Radius.large, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        #if os(iOS)
+        .buttonStyle(.plain)
+        #endif
+        .accessibilityHint(Text(L("Välj undertext för avsnittet, eller sök en på nätet")))
     }
 }

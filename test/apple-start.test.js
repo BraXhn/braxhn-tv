@@ -83,8 +83,9 @@ test('ljudspåret: profilens förval på titelsidan, och förvalet skickas inte 
 
 test('förvärmning: Spela, Fortsätt, Börja om, nästa avsnitt och avsnitten (Apple TV), Spela när titelsidan öppnas (iPhone/iPad)', () => {
   assert.equal((detail.match(/\.warmOnFocus\(it\.id, start: (p|0), audio: playAudio, subtitle: selectedSubtitle\(it\)\)/g) || []).length, 3);
-  assert.match(detail, /\.warmOnFocus\(n\.id, start: n\.position \?\? 0\)/);
-  assert.match(detail, /\.cardButton\(\)\s*\.warmOnFocus\(e\.id, start: \(e\.position \?\? 0\) > 30 \? \(e\.position \?\? 0\) : 0\)/);
+  // Avsnitten: samma ljud och undertext som valts för avsnittet på seriesidan (EpisodeTrackSheet, SubSearch.swift)
+  assert.match(detail, /\.warmOnFocus\(n\.id, start: n\.position \?\? 0, audio: epChoice\.picks\[n\.id\]\?\.audio, subtitle: epChoice\.picks\[n\.id\]\?\.subtitle\)/);
+  assert.match(detail, /\.cardButton\(\)\s*\.warmOnFocus\(e\.id, start: \(e\.position \?\? 0\) > 30 \? \(e\.position \?\? 0\) : 0, audio: epChoice\.picks\[e\.id\]\?\.audio, subtitle: epChoice\.picks\[e\.id\]\?\.subtitle\)/);
   // Samma position som knappen spelar (PlayRequest bredvid)
   assert.match(detail, /PlayRequest\(itemId: e\.id, start: \(e\.position \?\? 0\) > 30 \? \(e\.position \?\? 0\) : 0,/);
   // iPhone/iPad: en gång per titelsida (load körs igen när spelaren stängs)

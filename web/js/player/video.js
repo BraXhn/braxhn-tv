@@ -220,7 +220,7 @@ export async function play(id, start = 0, opts = {}) {
   };
   // Sök undertext på OpenSubtitles utan att lämna uppspelningen (subsearch.js, samma sökning som på titelsidan);
   // den hämtade slås på direkt (player/subfetch.js) och synkas av servern om profilen valt "Synka automatiskt"
-  q('#pssearch').onclick = () => need('subsearch.js').then(m => m.subSearch(cur.pb?.version ?? it.id, {
+  q('#pssearch').onclick = () => need('subsearch.js').then(m => m.subSearch(cur.pb?.version ?? it.id, { title: it.kind === 'episode' ? it.showTitle || '' : it.title,
     onGot: (res) => need('player/subfetch.js').then(f => f.gotManual(cur, res)) })).catch(toastErr);
   if (q('#ps2')) q('#ps2').onchange = (e) => { cur.sub2 = e.target.value; store.set('sub2lang', it.subtitles.find(x => x.id === cur.sub2)?.lang || ''); setSubs(); };
   // Språkinlärningen (player/learn.js) laddas först när den slås på; valet gäller även nästa film i webbläsaren

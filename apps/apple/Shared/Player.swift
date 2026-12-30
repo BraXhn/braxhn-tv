@@ -50,28 +50,10 @@ final class PlayerClock: ObservableObject {
     @Published var waiting = false
 }
 
-/// En träff i Sök undertext… (GET /api/items/:id/subsearch, OpenSubtitles via servern)
-struct SubHit: Decodable, Identifiable, Hashable {
-    let fileId: Int
-    let name: String?
-    let lang: String?
-    let downloads: Int?
-    let hi: Bool?
-    let hashMatch: Bool?
-    var id: Int { fileId }
-}
-
 /// GET /api/items/:id/subfetch: språken som servern hämtar undertext för och titelns textundertexter
 private struct SubFetchReply: Decodable {
     let fetching: [String]?
     let subtitles: [PlaybackSubtitle]?
-}
-
-/// Svaret på POST /api/items/:id/subdownload
-private struct SubDownloadReply: Decodable {
-    let file: String?
-    let remaining: Int?
-    let syncing: Bool?
 }
 
 @MainActor
@@ -1006,11 +988,11 @@ struct PlayerVC: UIViewControllerRepresentable {
                 UIAction(title: trackName(a), state: a.index == ctrl.selectedAudio ? .on : .off) { _ in ctrl.selectAudio(a.index) }
             }))
         }
-        if !ctrl.subtitleTracks.isEmpty {
+        if !ctrl.subtitleTracks.isEmpty || ctrl.subSearchId != nil {
             let none = UIAction(title: L("Inga"), state: ctrl.selectedSubtitle == "none" ? .on : .off) { _ in ctrl.selectSubtitle("none") }
             menus.append(UIMenu(title: L("Undertexter"), image: UIImage(systemName: "captions.bubble"), options: .singleSelection, children: [none] + ctrl.subtitleTracks.map { s in
                 UIAction(title: s.label, state: s.id == ctrl.selectedSubtitle ? .on : .off) { _ in ctrl.selectSubtitle(s.id) }
-            }))
+            } + SubSearchCover.menu(ctrl)))
         }
         // Undertextens storlek (som Plex): gäller alla filmer på den här Apple TV:n
         if !ctrl.subtitleTracks.isEmpty {
@@ -1174,7 +1156,7 @@ struct PlayerContent: View {
             // inte att nå med fjärrkontrollen)
             if ctrl.error == nil && ctrl.stopNotice == nil && !cardTakesFocus {
                 PlayerVC(player: ctrl.player, skipTitle: ctrl.skipTitle, onSkip: { ctrl.skip() }, ctrl: ctrl)
-                    .ignoresSafeArea()
+                    .ignoresSafeArea().modifier(SubSearchCover(ctrl: ctrl))
             }
             #endif
             // Sovtimern: bilden mörknar de sista tio sekunderna (ljudet tonas ner i PlayerController.sleepStep)
@@ -2526,26 +2508,15 @@ extension PlayerController {
         return appLocale.localizedString(forLanguageCode: c) ?? c.uppercased()
     }
 
-    /// Sök undertext… (OpenSubtitles via servern): profilens språk, appens språk och engelska
-    func searchSubtitles() async throws -> [SubHit] {
-        guard let id = subSearchId else { throw APIError(message: L("Undertexter kan bara sökas när filmen spelas från servern.")) }
-        var langs: [String] = []
-        for l in [model.subtitleLang, Bundle.main.preferredLocalizations.first ?? "sv", "sv", "en"] {
-            let b = String(l.lowercased().prefix(2))
-            if b.count == 2, !langs.contains(b) { langs.append(b) }
-        }
-        return try await model.get("/api/items/\(id)/subsearch", [URLQueryItem(name: "lang", value: langs.prefix(3).joined(separator: ","))])
-    }
-
-    /// Hämtar träffen till servern, lägger till den i listan och slår på den
+    /// Sök undertext… (SubSearch.swift): hämtar träffen till servern (med källan), lägger till den i listan och slår på
+    /// den direkt – en textundertext byts utan att strömmen startas om
     func downloadSubtitle(_ h: SubHit) async throws {
         guard let id = subSearchId else { return }
         noteActivity()
-        let data = try await model.post("/api/items/\(id)/subdownload", ["fileId": h.fileId, "lang": h.lang ?? "und"])
-        let r = try? JSONDecoder().decode(SubDownloadReply.self, from: data)
-        let want = r?.file.map { "downloaded:" + $0 }
-        await refreshSubs(gen: generation, pick: { s in want != nil && s.key == want })
-        showSubNote(r?.syncing == true ? L("Undertexten är tillagd – den synkas mot ljudet") : L("Undertexten är tillagd"))
+        let r = try await SubSearchCalls.download(model, id: id, h)
+        let want = r.file.map { "downloaded:" + $0 }
+        await refreshSubs(gen: generation, pick: { s in want != nil && (s.key == want || (r.id != nil && s.id == r.id && s.key == nil)) })
+        showSubNote(SubSearchCalls.note(r))
     }
 
     /// Ny lista från /subfetch: textundertexterna byts ut (valet följer med via key, id kan ha flyttats), och pick
@@ -3066,5 +3037,16 @@ extension PlayerController {
         }
         let pos = start ?? (playbackBegan ? player.currentTime().seconds : mainStart)
         bitmapSubs.start(t, model: model, at: pos.isFinite ? pos : 0) { [weak self] text in self?.showSubNote(text) }
+    }
+}
+
+// MARK: - Sök undertext… (SubSearch.swift)
+
+// (sist i filen så att radhänvisningarna i test/contracts/apps.json står kvar)
+extension PlayerController {
+    /// Titeln som sökningens fritext förifylls med: filmens titel, för avsnitt seriens (servern behåller säsong/avsnitt)
+    var subSearchTitle: String {
+        guard let it = item else { return title }
+        return SubSearchCore.prefill(title: it.title, showTitle: it.showTitle, episode: it.isEpisode)
     }
 }

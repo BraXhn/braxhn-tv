@@ -6,6 +6,15 @@
   musik. Allt spelas som i appen: kön, var du var i boken och det du laddat ner (det syns även utan nät). Video går inte
   i CarPlay, Apple tillåter det inte. **Bilen visar appen först när Apple har gett appen rätten för CarPlay** – fram
   till dess fungerar appen precis som förut (se apps/apple/README.md, CarPlay).
+- **Välj undertext innan filmen startar, och sök en på nätet om den saknas** (iPhone, iPad och Apple TV), som i Plex.
+  På titelsidan finns nu alltid Ljud och text, även när filmen saknar undertexter, med Sök undertext…. För en serie
+  väljer du under Spela-knappen, eller håller inne på ett avsnitt. Undertexten du hämtar är vald när filmen startar.
+- **Sök undertext… finns nu även i spelaren på Apple TV** (i undertextmenyn). Filmen pausas medan du söker, och den
+  hämtade undertexten slås på direkt.
+- **Bättre sökning efter undertexter** i apparna och på webben: välj upp till åtta språk eller alla språk, och sök med en
+  annan titel när filmen inte hittas. Träffar som passar filen exakt (✓) visas först, och du ser varifrån undertexten
+  kommer, om den är för hörselskadade eller tvingad och bildfrekvensen. Saknas en nyckel till OpenSubtitles, eller
+  svarar tjänsten inte, står det vad du kan göra.
 
 ## 1.7.10 – 2026-12-30
 - **4K HDR-filmer startar snabbare och buffrar mindre** (iPhone, iPad och Apple TV med HDR-skärm). Räckte nätet inte

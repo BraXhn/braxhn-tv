@@ -892,3 +892,25 @@
 "Inget här ännu." = "Nothing here yet.";
 "Spelad" = "Played";
 "Ny" = "New";
+
+/* Sök undertext… (SubSearch.swift, SubSearchCore.swift, titelsidan) */
+"Ljud och undertext…" = "Audio and subtitles…";
+"Välj undertext för avsnittet, eller sök en på nätet" = "Choose subtitles for the episode, or search for some online";
+"%d nedladdningar kvar idag" = "%d downloads left today";
+"Språk (högst %d)" = "Languages (up to %d)";
+"Färre språk" = "Fewer languages";
+"Fler språk" = "More languages";
+"Alla språk" = "All languages";
+"Sök med annan titel" = "Search with another title";
+"Sök på fler språk" = "Search more languages";
+"Passar filen exakt" = "Exact match for the file";
+"Hämtar undertexten och slår på den" = "Downloads the subtitles and turns them on";
+"Söker undertexter…" = "Searching for subtitles…";
+"%@ bilder/s" = "%@ fps";
+"Ingen undertextkälla är påslagen. Lägg in en nyckel till OpenSubtitles under Administration → Inställningar → Undertexter (på webben)." = "No subtitle source is turned on. Add an OpenSubtitles key under Administration → Settings → Subtitles (on the web).";
+"Ingen undertextkälla är påslagen. Be administratören lägga in en nyckel till OpenSubtitles under Administration." = "No subtitle source is turned on. Ask the administrator to add an OpenSubtitles key under Administration.";
+"Dagens gräns för undertexter hos OpenSubtitles är nådd." = "Today's subtitle limit at OpenSubtitles has been reached.";
+"Gränsen nollställs om %@." = "The limit resets in %@.";
+"Försök igen senare, eller välj en träff från en annan källa." = "Try again later, or choose a result from another source.";
+"Undertexttjänsterna svarar inte just nu. Försök igen om en stund." = "The subtitle services aren't responding right now. Try again in a while.";
+"Något gick fel. Försök igen." = "Something went wrong. Try again.";
