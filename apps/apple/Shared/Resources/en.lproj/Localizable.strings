@@ -868,3 +868,15 @@
 "Välj vilken fil som spelas. Valet sparas för din profil." = "Choose which file is played. The choice is saved for your profile.";
 "Valet kunde inte sparas. Försök igen." = "The choice could not be saved. Try again.";
 "Automatiskt" = "Automatic";
+
+/* Fel titel? Välj rätt film eller serie (Match.swift, MatchCore.swift) */
+"Fel titel?" = "Wrong title?";
+"Välj rätt film" = "Choose the right movie";
+"Välj rätt serie" = "Choose the right show";
+"År (valfritt)" = "Year (optional)";
+"Välj den titel som filen egentligen är. Bilder, beskrivning och skådespelare hämtas om." = "Choose the title the file really is. Images, description and cast are fetched again.";
+"Matchningen är låst och ändras inte vid omskanning." = "The match is locked and won't change when the library is scanned again.";
+"Lås upp (automatisk matchning)" = "Unlock (automatic matching)";
+"Upplåst. Titeln matchas automatiskt vid nästa skanning." = "Unlocked. The title is matched automatically at the next scan.";
+"Vald nu" = "Current";
+"vald nu" = "current";

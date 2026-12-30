@@ -358,6 +358,8 @@ struct ItemDetailView: View {
                 if (it.audio?.count ?? 0) > 1 || !(it.subtitles ?? []).isEmpty {
                     IconAction(title: L("Ljud och text"), symbol: "captions.bubble") { showTracks = true }
                 }
+                // Fel titel? (bara administratörer, inte avsnitt): välj rätt film i ett ark (Match.swift)
+                MatchButton(item: it) { await load() }
             }
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             if (it.audio?.count ?? 0) > 1 || !(it.subtitles ?? []).isEmpty { trackRow(it) }
@@ -409,6 +411,7 @@ struct ItemDetailView: View {
             }
             HStack(alignment: .top, spacing: DS.Space.s) {
                 watchlistButton(it)
+                MatchButton(item: it) { await load() }
             }
             .frame(maxWidth: .infinity, alignment: compact ? .center : .leading)
             if let o = it.overview, !o.isEmpty { ExpandableText(text: o) }

@@ -204,6 +204,10 @@ before(async () => {
       r.end(JSON.stringify({ results: q.url.startsWith('/tmdb/3/search/tv')
         ? [{ id: 990001, name: 'Serien', original_name: 'Serien', first_air_date: '2020-01-01', overview: 'Om serien', poster_path: '/s.jpg' }, { id: 990002, name: 'Serien igen', first_air_date: '' }]
         : [{ id: 603, title: 'The Matrix', original_title: 'The Matrix', release_date: '1999-03-31', overview: 'Neo', poster_path: '/m.jpg', backdrop_path: '/mb.jpg' }] }));
+    } else if (q.url.startsWith('/tmdb/3/movie/990003?')) {
+      // Fel titel? (POST /api/items/:id/match): filmen som administratören väljer
+      r.writeHead(200, { 'Content-Type': 'application/json' });
+      r.end(JSON.stringify({ id: 990003, title: 'Rätt film', original_title: 'Rätt film', release_date: '2001-01-01', overview: 'Den rätta' }));
     } else if (q.url.startsWith('/tmdb/3/trending/')) {
       // Förslagen på önskningssidan (GET /api/requests/popular): veckans populära, en utan bilder
       r.writeHead(200, { 'Content-Type': 'application/json' });
@@ -292,6 +296,8 @@ before(async () => {
   const seed = movie('Fröfilm', 6);
   for (let i = 0; i < 10; i++) movie(`Komedi ${i}`, 7.5 + i / 10);
   movie('Jubilaren', 7.6, `${d.getFullYear() - 30}-${md}`);
+  // Fel titel? (POST /api/items/:id/match): en egen film som matchas om, så att inget annat prov påverkas
+  S.matchFilm = Number(insItem.run(tema, 'Matchfilm', 'matchfilm', 2001, 85 * 60, 6, JSON.stringify(['Drama']), 'Om Matchfilm', now - 400 * 86400, '2001-02-03').lastInsertRowid);
   // En TMDB-samling (Komedi 0 och 1) med affisch: samlingskortet i biblioteket (collections=1) och samlingssidan
   S.tema = tema; S.coll = 990100;
   db.prepare(`INSERT INTO collections(id,name,overview,poster,backdrop,fetched) VALUES(?,'Komedisamlingen','Två komedier',1,0,?)`).run(S.coll, now);
@@ -652,6 +658,16 @@ const CASES = {
     return [{}];
   },
   'POST /api/requests': () => [{}],
+  // Fel titel? (iOS/tvOS, administratör): sökningen i TMDB (lokala servern) för en film och en serie, och valet för en
+  // egen film (TMDB-svaret ovan), så att inget annat prov får en ny titel
+  'GET /api/items/:id/match': async () => {
+    ok(await srv.req('/api/settings', { method: 'PUT', body: { tmdbKey: 'kontrakt' } }), 'TMDB-nyckel');
+    return [{ p: { id: S.film } }, { p: { id: S.show } }];
+  },
+  'POST /api/items/:id/match': async () => {
+    ok(await srv.req('/api/settings', { method: 'PUT', body: { tmdbKey: 'kontrakt' } }), 'TMDB-nyckel');
+    return [{ p: { id: S.matchFilm } }];
+  },
   // Förslagen i Sök: TMDB (lokala servern), poddkatalogen och MusicBrainz (lokala servern) och Lidarr (inställt här)
   'GET /api/requests/suggest': async (app) => {
     ok(await srv.req('/api/settings', { method: 'PUT', body: { tmdbKey: 'kontrakt' } }), 'TMDB-nyckel');
