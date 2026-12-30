@@ -27,7 +27,7 @@ function target(name) {
 
 test('Info.plist: CarPlay-scenen finns bara i iPhone/iPad-appen, och appens vanliga fönster är kvar', () => {
   const ios = target('BraXhnTV-iOS'), tv = target('BraXhnTV-tvOS');
-  assert.match(ios, /UIApplicationSceneManifest:\n\s+UIApplicationSupportsMultipleScenes: false\n\s+UISceneConfigurations:\n\s+CPTemplateApplicationSceneSessionRoleApplication:\n\s+- UISceneClassName: CPTemplateApplicationScene\n\s+UISceneConfigurationName: CarPlay\n\s+UISceneDelegateClassName: \$\(PRODUCT_MODULE_NAME\)\.CarPlayScene/);
+  assert.match(ios, /UIApplicationSceneManifest:\n\s+UIApplicationSupportsMultipleScenes: true\n\s+UISceneConfigurations:\n\s+CPTemplateApplicationSceneSessionRoleApplication:\n\s+- UISceneClassName: CPTemplateApplicationScene\n\s+UISceneConfigurationName: CarPlay\n\s+UISceneDelegateClassName: \$\(PRODUCT_MODULE_NAME\)\.CarPlayScene/);
   // SwiftUI skapar telefonens fönster själv: ingen egen fönsterscen som skulle ta över WindowGroup
   assert.doesNotMatch(ios, /UIWindowSceneSessionRoleApplication/);
   assert.doesNotMatch(tv, /CarPlay|UIApplicationSceneManifest/);
