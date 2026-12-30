@@ -12,6 +12,7 @@ import * as trakt from '../trakt.js';
 import * as scrobble from '../scrobble.js';
 import * as streaming from '../streaming.js';
 import * as lidarr from '../lidarr.js';
+import * as cleanup from '../cleanup.js';
 import * as pods from '../podcasts.js';
 import * as musicmeta from '../musicmeta.js';
 import { musicSuggestions, mbQuery, suggestWithin } from '../songalbum.js';
@@ -63,17 +64,25 @@ route('POST', '/api/webhook/arr', pub, async (c) => {
 });
 const canRequest = arr.canRequest;
 const reqShape = (r) => ({ id: r.id, kind: r.kind, tmdbId: r.tmdb_id, title: r.title, year: r.year, poster: r.poster, overview: r.overview, status: r.status, note: r.note,
-  user: r.user_name, userId: r.user_id, created: r.created, ...arr.stepsOf(r) });
+  user: r.user_name, userId: r.user_id, created: r.created, ...arr.stepsOf(r), returning: !!r.came_back });
 // Träffarna från TMDB med det servern vet: finns i biblioteket, redan önskad, finns på en tjänst ni har
 async function requestHits(c, kind, res) {
   const mine = streaming.myProviders().length > 0;
   return Promise.all(res.map(async r => {
     const lib = { id: visibleId(c.user.id, get('SELECT id FROM items WHERE tmdb_id=? AND kind=? AND version_of IS NULL', r.id, kind)?.id) };
-    const rq = get('SELECT id, status, user_id FROM requests WHERE tmdb_id=? AND kind=?', r.id, kind);
+    let rq = get('SELECT id, status, user_id FROM requests WHERE tmdb_id=? AND kind=?', r.id, kind);
+    // Rensad här (server/cleanup.js) och inte önskad tillbaka än: kan önskas igen och godkänns då direkt. En rensad film
+    // som skanningen inte hunnit ta bort räknas inte som att den finns.
+    const back = returnOk(c.user, cleanup.returningFor(kind, r.id));
+    if (back) {
+      if (rq?.status !== 'pending') rq = null;
+      if (kind === 'movie' && lib.id && !get('SELECT 1 AS x FROM items WHERE id=? AND missing_since IS NULL', lib.id)) lib.id = null;
+    }
     // Finns den redan på en tjänst ni har? Då behöver den inte laddas ner.
     const streams = mine && !lib.id ? (await streaming.providersFor(kind, r.id, r.title).catch(() => null))?.onMine || [] : [];
     // requestId (nytt): bara för den egna önskan (administratören: alla) – nedladdningsstatusen hämtas med /api/requests/progress
-    return { ...r, kind, inLibrary: lib?.id || null, request: rq?.status || null, requestId: rq && seesRequest(c.user, rq) ? rq.id : null, streaming: streams };
+    return { ...r, kind, inLibrary: lib?.id || null, request: rq?.status || null, requestId: rq && seesRequest(c.user, rq) ? rq.id : null, streaming: streams,
+      ...(back ? { returning: true, returningSeasons: back.seasons } : {}) };
   }));
 }
 route('GET', '/api/requests/search', user, async (c) => {
@@ -134,12 +143,25 @@ route('GET', '/api/requests/suggest', user, async (c) => {
   Object.assign(out, { movies, shows, podcasts: pl, music: mu?.items ?? null, musicNote: mu?.note ?? null });
   send(c.res, 200, out);
 });
-async function sendRequest(row) {
+// Får titeln, som rensats här, önskas tillbaka och godkännas direkt av den här användaren? Användaren måste få önska alls
+// (canRequest), se biblioteket den låg i och klara åldersgränsen. Annars gäller de vanliga reglerna.
+function returnOk(u, back) {
+  if (!back || !canRequest(u)) return null;
+  if (back.libraryId != null && get('SELECT 1 AS x FROM libraries WHERE id=?', back.libraryId) && !libOk(u.id, back.libraryId)) return null;
+  if (u.max_age != null && back.age != null && back.age > u.max_age) return null;
+  return back;
+}
+async function sendRequest(row, back = null) {
   if (!arr.configured(row.kind)) { arr.setStatus(row.id, 'approved', 'Godkänd – lägg till manuellt (Radarr/Sonarr är inte inställt)'); return; }
   try {
-    const r = await arr.send(row, tvdbOf);
+    // TVDB-id för en rensad serie finns sparat (Sonarr behöver det, och TMDB behövs då inte)
+    const r = await arr.send(row, back?.tvdb ? async () => back.tvdb : tvdbOf);
     arr.setArrId(row.id, r.id);
-    arr.setStatus(row.id, 'sent', r.already ? 'Fanns redan i ' + (row.kind === 'movie' ? 'Radarr' : 'Sonarr') : null);
+    // Säsonger som rensningen tog bort: serien finns kvar i Sonarr med säsongerna obevakade – bevaka och sök dem
+    if (back && row.kind === 'show' && back.seasons.length && r.id && !r.searched) await arr.restoreSeasons(r.id, back.seasons);
+    const note = back ? 'Godkänd direkt – den fanns här förut' : r.already ? 'Fanns redan i ' + (row.kind === 'movie' ? 'Radarr' : 'Sonarr') : null;
+    arr.setStatus(row.id, 'sent', note);
+    if (back) cleanup.markRestored(back.ids);
     arr.clearStatusCache();
   }
   catch (e) { arr.setStatus(row.id, 'failed', e.message); throw e; }
@@ -177,17 +199,25 @@ route('POST', '/api/requests', user, async (c) => {
   if (poster && !/^https:\/\/image\.tmdb\.org\//.test(poster)) return fail(c.res, 400, 'Ogiltig bild');
   const open = get("SELECT COUNT(*) AS n FROM requests WHERE user_id=? AND status='pending'", c.user.id).n;
   if (open >= 20 && !c.user.is_admin) return fail(c.res, 429, 'Du har redan 20 obesvarade önskemål');
-  const { row, existing } = arr.create(c.user, { kind, tmdbId: +tmdbId, title, year: +year || null, poster, overview });
+  // Titeln fanns här förut och rensades (server/cleanup.js): önskan godkänns direkt, oavsett om användaren annars behöver
+  // godkännande. En gammal önskan av samma titel (t.ex. "finns") används igen för den nya.
+  const back = returnOk(c.user, cleanup.returningFor(kind, +tmdbId));
+  let { row, existing } = arr.create(c.user, { kind, tmdbId: +tmdbId, title, year: +year || null, poster, overview });
+  if (existing && back) {
+    run("UPDATE requests SET user_id=?, user_name=?, status='pending', note=NULL, created=?, updated=NULL, pushed=NULL, delivered=NULL WHERE id=?", c.user.id, c.user.name, Math.floor(Date.now() / 1000), row.id);
+    row = get('SELECT * FROM requests WHERE id=?', row.id); existing = false;
+  }
   if (existing) return send(c.res, 200, mineOnly(c, reqShape(row)));
-  audit('request_created', { ...ctx(c), detail: `${title} (${kind})` });
+  if (back) run('UPDATE requests SET came_back=1 WHERE id=?', row.id);
+  audit('request_created', { ...ctx(c), detail: `${title} (${kind})${back ? ' – fanns här förut, godkänd direkt' : ''}` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind, title, year: +year || null, tmdbId: +tmdbId, status: row.status || 'pending' } }, { userId: c.user.id });
-  if (trustedRequests(c.user)) { try { await sendRequest(row); } catch (e) { return fail(c.res, 502, e.message); } }
+  if (back || trustedRequests(c.user)) { try { await sendRequest(row, back); } catch (e) { return fail(c.res, 502, e.message); } }
   else notifier.notify('request', msg('Ny önskan'), msg(kind === 'movie' ? '{name} önskar filmen {title}.' : '{name} önskar serien {title}.', { name: c.user.name, title: `${title}${year ? ` (${year})` : ''}` }));
   send(c.res, 200, reqShape(get('SELECT * FROM requests WHERE id=?', row.id)));
 });
 route('POST', '/api/requests/:rid/approve', admin, async (c) => {
   const row = get('SELECT * FROM requests WHERE id=?', +c.p.rid); if (!row) return fail(c.res, 404, 'Finns inte');
-  try { await sendRequest(row); arr.pushRequester(row, 'approved', { actor: c.user.id }); audit('request_approved', { ...ctx(c), detail: row.title }); send(c.res, 200, reqShape(get('SELECT * FROM requests WHERE id=?', row.id))); }
+  try { await sendRequest(row, row.came_back ? cleanup.returningFor(row.kind, row.tmdb_id) : null); arr.pushRequester(row, 'approved', { actor: c.user.id }); audit('request_approved', { ...ctx(c), detail: row.title }); send(c.res, 200, reqShape(get('SELECT * FROM requests WHERE id=?', row.id))); }
   catch (e) { fail(c.res, 502, e.message); }
 });
 route('POST', '/api/requests/:rid/decline', admin, async (c) => {

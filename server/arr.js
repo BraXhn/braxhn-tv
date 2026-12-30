@@ -86,7 +86,15 @@ export async function send(reqRow, tvdbOf) {
   const c = conf(reqRow.kind);
   if (reqRow.kind === 'movie') {
     const m = await arr('movie', `/movie/lookup/tmdb?tmdbId=${+reqRow.tmdb_id}`);
-    if (m.id) return { already: true, id: m.id };
+    if (m.id) {
+      // Filmen finns i Radarr men är obevakad och saknar fil (t.ex. borttagen av rensningen, server/cleanup.js): bevaka och
+      // sök, annars händer ingenting med önskan
+      const cur = await arr('movie', `/movie/${+m.id}`).catch(() => m);
+      if (cur.hasFile || cur.monitored) return { already: true, id: m.id };
+      await arr('movie', '/movie/editor', { method: 'PUT', body: { movieIds: [+m.id], monitored: true } });
+      await arr('movie', '/command', { method: 'POST', body: { name: 'MoviesSearch', movieIds: [+m.id] } });
+      return { added: true, id: m.id, searched: true };
+    }
     const profile = c.profile || (await arr('movie', '/qualityprofile'))[0]?.id;
     const root = c.root || (await arr('movie', '/rootfolder'))[0]?.path;
     if (!profile || !root) throw new Error('Välj kvalitetsprofil och rotmapp för Radarr');
@@ -123,6 +131,63 @@ export function seasonPlan(seasons) {
 }
 /** Behöver en serie som redan finns i Sonarr bevakas för att önskan ska ge något? (serien eller alla säsonger obevakade) */
 export const needsSeasons = (series) => !series?.monitored || !(Array.isArray(series.seasons) ? series.seasons : []).some(x => x.monitored && (x.seasonNumber > 0 || !series.seasons.some(y => y.seasonNumber > 0)));
+
+// ---------- rensning av gamla titlar (server/cleanup.js) ----------
+// Bara det rensningen behöver: hitta titeln, se vilka filer Radarr/Sonarr hanterar, sök utgåvor (interaktiv sökning,
+// ingen nedladdning) och ta bort filerna. Filmen/serien blir kvar i Radarr/Sonarr men obevakad.
+const RELEASE_TIMEOUT = 180e3; // en interaktiv sökning frågar alla indexerare och kan ta flera minuter
+const arrList = (j) => Array.isArray(j) ? j : Array.isArray(j?.records) ? j.records : [];
+/** Filmen i Radarr (TMDB-id, annars sökvägen till filen). null = finns inte där. */
+export async function radarrMovie({ tmdbId, path: file }) {
+  let m = tmdbId ? arrList(await arr('movie', `/movie?tmdbId=${+tmdbId}`)).find(x => x.tmdbId === +tmdbId) : null;
+  if (!m && file) m = arrList(await arr('movie', '/movie')).find(x => under(x.path || x.folderPath, file)) || null;
+  return m || null;
+}
+/** Serien i Sonarr (TMDB-id, TVDB-id eller sökvägen till ett avsnitt). null = finns inte där. */
+export async function sonarrSeries({ tmdbId, tvdbId, path: file }) {
+  const list = arrList(await arr('show', '/series'));
+  return list.find(x => (tmdbId && x.tmdbId === +tmdbId) || (tvdbId && x.tvdbId === +tvdbId)) || (file ? list.find(x => under(x.path, file)) : null) || null;
+}
+/** Sökvägen (här, efter arr_path_map) till en fil som Radarr/Sonarr hanterar */
+export const arrFilePath = (f, folder) => mapPath(f?.path || (folder && f?.relativePath ? path.posix.join(folder, f.relativePath) : null));
+/** Avsnittsfilerna för en serie i Sonarr */
+export const sonarrEpisodeFiles = async (seriesId) => arrList(await arr('show', `/episodefile?seriesId=${+seriesId}`));
+/** Utgåvor som Radarr (film) eller Sonarr (säsong) hittar just nu – interaktiv sökning, inget laddas ner */
+export async function releases(kind, { movieId, seriesId, season }) {
+  const p = kind === 'movie' ? `/release?movieId=${+movieId}` : `/release?seriesId=${+seriesId}&seasonNumber=${+season}`;
+  return arrList(await arr(kind, p, { timeout: RELEASE_TIMEOUT }));
+}
+/** Ta bort filmens fil i Radarr och sluta bevaka filmen (filmen blir kvar i Radarr) */
+export async function deleteMovieFile(movie) {
+  await arr('movie', '/movie/editor', { method: 'PUT', body: { movieIds: [+movie.id], monitored: false } });
+  const fileId = movie.movieFile?.id || movie.movieFileId;
+  if (fileId) await arr('movie', `/moviefile/${+fileId}`, { method: 'DELETE' });
+  clearStatusCache();
+  return { files: fileId ? 1 : 0 };
+}
+/** Ta bort en säsongs avsnittsfiler i Sonarr och sluta bevaka säsongen och dess avsnitt (serien blir kvar i Sonarr) */
+export async function deleteSeasonFiles(seriesId, season, fileIds) {
+  const cur = await arr('show', `/series/${+seriesId}`);
+  const seasons = (cur.seasons || []).map(x => x.seasonNumber === +season ? { ...x, monitored: false } : x);
+  await arr('show', `/series/${+seriesId}`, { method: 'PUT', body: { ...cur, seasons } });
+  const eps = arrList(await arr('show', `/episode?seriesId=${+seriesId}`)).filter(e => e.seasonNumber === +season && e.monitored).map(e => e.id);
+  if (eps.length) await arr('show', '/episode/monitor', { method: 'PUT', body: { episodeIds: eps, monitored: false } });
+  for (const id of fileIds) await arr('show', `/episodefile/${+id}`, { method: 'DELETE' });
+  clearStatusCache();
+  return { files: fileIds.length };
+}
+/** En ny önskan av säsonger som rensningen tagit bort: bevaka dem igen och sök (serien finns kvar i Sonarr) */
+export async function restoreSeasons(seriesId, seasonList) {
+  const want = new Set(seasonList.map(Number));
+  if (!want.size) return { searched: 0 };
+  const cur = await arr('show', `/series/${+seriesId}`);
+  await arr('show', `/series/${+seriesId}`, { method: 'PUT', body: { ...cur, monitored: true, seasons: (cur.seasons || []).map(x => want.has(x.seasonNumber) ? { ...x, monitored: true } : x) } });
+  const eps = arrList(await arr('show', `/episode?seriesId=${+seriesId}`)).filter(e => want.has(e.seasonNumber) && !e.monitored).map(e => e.id);
+  if (eps.length) await arr('show', '/episode/monitor', { method: 'PUT', body: { episodeIds: eps, monitored: true } });
+  for (const n of want) await arr('show', '/command', { method: 'POST', body: { name: 'SeasonSearch', seriesId: +seriesId, seasonNumber: n } });
+  clearStatusCache();
+  return { searched: want.size };
+}
 
 // ---------- kalender och saknade avsnitt (server/calendar.js) ----------
 /** Sonarrs kalender för perioden (YYYY-MM-DD), med serieinformation */

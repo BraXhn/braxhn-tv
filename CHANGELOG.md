@@ -1,6 +1,13 @@
 # Ändringar
 
 ## Ej utgiven
+- **Rensning av filmer och serier som ingen tittar på (frivilligt).** Under Administration finns ett nytt avsnitt där du
+  kan låta servern ta bort filmer och hela säsonger som ingen i hushållet tittat på på ett antal månader. Det är avstängt
+  från början och visar först bara listan *Raderas snart* – inget raderas förrän du väljer *Radera*. En titel tas bara
+  bort om Radarr eller Sonarr kan ladda ner den igen (minst 3 utgåvor de själva godkänner), aldrig om den finns i någons
+  Min lista eller Fortsätt titta, har betyg, ligger i en skyddad samling eller är markerad *Behåll alltid* (knapp i listan
+  och på titelsidan), och aldrig den senaste säsongen av en serie som fortfarande pågår. Den tas bort tidigast 14 dagar
+  efter att den kom med i listan, högst 5 per dygn. Önskar någon titeln igen godkänns önskan direkt.
 
 ## 1.7.11 – 2026-12-30
 - **Spelas nu visar allt som strömmas från servern, från alla profiler.** Förut syntes bara filmer och serier, musik

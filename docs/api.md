@@ -1497,6 +1497,60 @@ hinner musiken inte blir `music` tom och `musicNote` `slow`.
 bevakas nu alla säsonger utom specialavsnitten och Sonarr söker hela serien (förut: `Fanns redan i Sonarr`, inget
 hände). Nya serier läggs till som förut: alla säsonger utom säsong 0 bevakas och alla saknade avsnitt söks.
 
+## Rensning av titlar som ingen tittar på: `/api/admin/cleanup*`
+
+Administration (betrott nät). Avstängd som standard. Servern: `server/cleanup.js`, routes i `server/routes/cleanup.js`.
+
+| Anrop | Svar |
+|---|---|
+| `GET /api/admin/cleanup` | `{ settings, radarr, sonarr, state: { running, lastRun, lastError, deletedToday }, libraries: [{ id, name, type }], collections: [{ id, name, shared, protected }], list, kept: [{ itemId, title, year, kind, at, user }], deleted: [{ id, kind, tmdbId, title, year, seasons, size, deletedAt, reason, releases, restored }] }` |
+| `PUT /api/admin/cleanup` | Ändrar `settings` (fälten nedan, alla valfria) och räknar om listan. Svarar som `GET`. Första gången funktionen slås på blir `mode` alltid `preview`. |
+| `POST /api/admin/cleanup/run` | 202 `{ running: true }`: räknar om listan, kontrollerar titlar mot Radarr/Sonarr och raderar det som är klart (bara med `mode: 'delete'`). Fortsätter i bakgrunden; läs läget med `GET`. 400 när funktionen är avstängd. |
+| `POST /api/admin/cleanup/keep` | `{ itemId, keep }` – *Behåll alltid* för en film eller serie (ett avsnitt gäller serien). Svarar som `GET …/items/:id`. |
+| `GET /api/admin/cleanup/items/:id` | `{ enabled, itemId, keep, listed }` för titelsidan. |
+| `PUT /api/admin/cleanup/collections/:id` | `{ protected }` – titlarna i en egen samling (delad eller administratörens) rensas aldrig. |
+
+`settings` = `{ enabled (false), mode ('preview' = bara visa, 'delete'), months (12, 6–36), minAddedMonths (6, 1–60),
+libraries (null = alla film- och seriebibliotek utom hemvideor, annars id:n), movies (true), shows (true), minReleases (3, 1–20),
+minSeeders (5, 1–100), noticeDays (14, 3–90), maxPerDay (5, 1–50) }`.
+
+`list` = listan *Raderas snart*: `[{ key, kind: 'movie'|'season', itemId, season, title, year, size, added, lastSeen,
+library, firstListed, deleteFrom, checked, releases, canRedownload, note }]`. `lastSeen` null = aldrig sedd.
+`deleteFrom` = `firstListed + noticeDays` dygn. `canRedownload` = senaste kontrollen mot Radarr/Sonarr lyckades;
+annars säger `note` varför titeln inte raderas (inte kopplat, finns inte där, filen hanteras inte av dem, för få utgåvor,
+senaste säsongen av en pågående serie, fel).
+
+Villkoren: ingen profil har tittat (uppspelning i `plays`, framsteg och sedd i `progress`, vilket också täcker Trakt,
+importer och uppspelning utan nät när den lämnas in) under `months` kalendermånader, räknat från när titeln lades till om
+den aldrig setts, och den lades till för minst `minAddedMonths` sedan. Serier rensas per säsong. Aldrig: Min lista,
+påbörjade titlar (Fortsätt titta), egna betyg och omdömen, följda serier, skyddade samlingar, *Behåll alltid*, titlar
+önskade under perioden, titlar sparade för offline (cachen i `offline.js`), specialavsnitt och den senaste säsongen av en
+serie som inte är avslutad (TMDB-status i `calendar_shows`, och Sonarrs `status` vid kontrollen).
+
+Kontrollen (högst ett dygn gammal när titeln raderas): filmen/serien finns i Radarr/Sonarr (TMDB-id, TVDB-id eller
+sökvägen), varje fil i biblioteket är filen som Radarr/Sonarr hanterar (`movieFile`, `/episodefile`, efter
+`arr_path_map`), och en interaktiv sökning (`GET /api/v3/release?movieId=` respektive `?seriesId=&seasonNumber=`, inget
+laddas ner) ger minst `minReleases` utgåvor som Radarr/Sonarr godkänner. En utgåva som bara avvisas för att filen redan
+finns (*existing file*, *cutoff*, *not an upgrade*) räknas; torrent kräver minst `minSeeders` delare; för en säsong räknas
+bara hela säsongspaket (`fullSeason`).
+
+Radering: filmen avbevakas (`PUT /movie/editor`) och filen tas bort (`DELETE /moviefile/:id`); för en säsong avbevakas
+säsongen och avsnitten och avsnittsfilerna tas bort (`DELETE /episodefile/:id`). Titeln blir kvar i Radarr/Sonarr,
+obevakad – då lägger import-listor inte till den igen och historiken finns kvar. Rader i biblioteket vars fil är borta tas
+bort vid skanningen direkt. En rad i `deleted_titles` och i säkerhetsloggen (`cleanup_deleted`) per titel.
+
+Notiser: händelsen `cleanup` i Notiser (nya titlar på listan, raderade titlar) och webhook-händelsen `library.cleanup`
+(`{ action: 'listed'|'deleted', mode, titles: [{ kind, title, year, season, tmdbId, size }] }`). Andra kanaler (t.ex.
+e-post) kan haka på `hooks.listed`/`hooks.deleted` i `server/cleanup.js`.
+
+Önskningar: `POST /api/requests` av en titel (eller en serie med säsonger) i `deleted_titles` som inte önskats tillbaka
+godkänns direkt och skickas till Radarr/Sonarr, även om profilen annars behöver godkännande – men bara om profilen får
+önska, ser biblioteket titeln låg i och klarar åldersgränsen. En gammal önskan av samma titel används igen. Radarr: en
+obevakad film utan fil bevakas och söks (`MoviesSearch`) – gäller alla önskningar. Sonarr: de rensade säsongerna bevakas
+och söks (`SeasonSearch`). Önskan har `returning: true` och `note` *Godkänd direkt – den fanns här förut*. Tillägg i
+`GET /api/requests/search`, `/popular` och `/suggest`: `returning: true` och `returningSeasons` för en rensad titel
+(`request` är då null om den gamla önskan inte väntar på svar, och webben visar *Önska tillbaka*).
+
 ## Kontraktstestet
 
 `test/contracts/apps.json` beskriver för varje endpoint vad varje app skickar och vilka fält den avkodar, med

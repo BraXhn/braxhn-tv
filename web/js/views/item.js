@@ -18,6 +18,10 @@ import { playTheme } from '../ui/thememusic.js';
 import { missingBox } from './calendar.js';
 import { downloadEpisodes, downloadItem, stateOf, supported as offlineOk } from '../offline.js';
 
+// Rensning (views/admin-cleanup.js): Behåll alltid för administratören, bara när rensningen är påslagen
+const keepBox = () => me.adminHere ? '<div class="row" id="clkeep" style="margin-top:10px"></div>' : '';
+const keepButton = (it) => { const b = $('#clkeep'); if (b) need('views/admin-cleanup.js').then(m => m.cleanupItemButton(b, it.id)).catch(() => {}); };
+
 // ---------- "Finns även på" (streamingtjänster för titeln) ----------
 // Här och inte i views/streaming.js: den vyn laddas först när den öppnas, men rutan syns på varje titelsida
 const provLinks = (list) => list.map(p => `<a class="prov${p.mine ? ' mine' : ''}" href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="${t('Öppna i {name}', { name: esc(p.name) })}">${p.logo ? `<img src="${esc(tmdbImg(p.logo))}" alt="">` : ''}<span>${esc(p.name)}</span></a>`).join('');
@@ -99,7 +103,7 @@ views.item = async (id, season) => {
   const versions = it.versions ? `<div class="row verpick" style="margin-top:10px"><label class="muted small" for="ver">Version</label>
     <select id="ver" aria-describedby="verhelp"><option value="">${t('Automatiskt')}</option>${it.versions.map(v => `<option value="${v.id}">${esc(versionText(v))}</option>`).join('')}</select>
     <span class="muted small" id="verhelp">${t('Välj vilken fil som spelas. Valet sparas för din profil.')}</span></div>` : '';
-  main.innerHTML = heroHtml(it, back + actions + ratingHtml(it) + versions) + `<div class="tech">
+  main.innerHTML = heroHtml(it, back + actions + keepBox() + ratingHtml(it) + versions) + `<div class="tech">
     <span>${t('Fil')}</span><b>${esc(it.file)}</b><span>${t('Storlek')}</span><b>${fmtSize(it.size)}</b>
     <span>Video</span><b>${esc(it.vcodec || '–')} ${it.width ? it.width + '×' + it.height : ''}</b>
     <span>${t('Ljud')}</span><b>${it.audio.map(a => esc(audioLabel(a, { title: false }))).join(', ') || '–'}</b>
@@ -140,6 +144,7 @@ views.item = async (id, season) => {
   if (it.collectionInfo && it.collectionInfo.items.length > 1) main.insertAdjacentHTML('beforeend', shelf(t('Del av {name}', { name: it.collectionInfo.name }), it.collectionInfo.items, false, `${t('<a href="#/collection/{id}">Visa samlingen</a>', { id: it.collectionInfo.id })}`));
   main.insertAdjacentHTML('beforeend', shelf(t('Liknande'), it.similar));
   if ($('#markers')) $('#markers').onclick = () => editMarkers(it);
+  keepButton(it);
   $$('[data-play]').forEach(b => b.onclick = () => startPlay(b, it.id, +b.dataset.play, verSel ? { version: verSel } : {}));
   $('#playon').onclick = (e) => openRemotePicker(e.currentTarget, { item: it.id, title: it.title, position: resume ? it.position : 0 });
   $('#seen').onclick = act(async () => { await api(`/items/${it.id}/watched`, { method: 'POST', body: { watched: !it.watched } }); route(); });
@@ -178,7 +183,7 @@ function showView(it, season) {
     <button class="ghost" id="follow" title="${t('Få besked när nya avsnitt kommer')}">${it.following ? t('🔔 Följer') : t('🔕 Följ')}</button>
     <select id="fsync" title="${t('Håll nästa osedda avsnitt nedladdade i appen')}" ${it.following ? '' : 'hidden'}>${[['', t('Appen: standard')], ['0', t('Appen: ladda inte ner')], ...[1, 2, 3, 5].map(n => [String(n), t('Appen: håll {n} nedladdade', { n })])].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     ${me.curateHere || me.adminHere ? `<button class="ghost" id="refresh">${t('Uppdatera metadata')}</button>${it.kind !== 'episode' ? t('<button class="ghost" id="match">Fel titel?</button>') : ''}<button class="ghost" id="edit">${t('Redigera')}</button>` : me.curateBlocked ? `<button class="ghost" id="curatehelp">${t('Uppdatera metadata')}</button>` : ''}</div>`;
-  main.innerHTML = heroHtml(it, actions + ratingHtml(it) + '<div id="missing" hidden></div><div id="reqdl" hidden aria-live="polite"></div>') + tabsHtml({ id: 'tabs', label: t('Säsonger'), panel: 'eps', current: cur,
+  main.innerHTML = heroHtml(it, actions + keepBox() + ratingHtml(it) + '<div id="missing" hidden></div><div id="reqdl" hidden aria-live="polite"></div>') + tabsHtml({ id: 'tabs', label: t('Säsonger'), panel: 'eps', current: cur,
     items: seasons.map(s => ({ key: s, label: s === 0 ? t('Specialavsnitt') : t('Säsong ') + s })) }) + '<div id="eps" role="tabpanel"></div>';
   const renderEps = () => {
     const eps = it.children.filter(e => e.season === cur);
@@ -212,6 +217,7 @@ function showView(it, season) {
   bindTabs($('#tabs'), (key, tab) => { cur = +key; store.set('season.' + it.id, cur); $('#eps').setAttribute('aria-label', tab.textContent); renderEps(); });
   if (nx) $('#playnext').onclick = (e) => startPlay(e.currentTarget, nx.id, nx.position);
   if ($('#shuffle')) $('#shuffle').onclick = shuffleShow(it);
+  keepButton(it);
   if (nx) need('player/recap.js').then(m => m.recapButton(it)).catch(() => {}); // "Det här har hänt" när något är sett
   $('#seen').onclick = act(async () => { await api(`/items/${it.id}/watched`, { method: 'POST', body: { watched: !it.watched } }); route(); });
   curateHelp();
