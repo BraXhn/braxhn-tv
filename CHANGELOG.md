@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.12 – 2026-12-30
 - **Matchning i Administration: sidan stannar där du var** (ärende #9). Efter Matcha eller Fel titel? laddas bara
   listan om, inte hela sidan, så du slipper rulla ner igen.
 - **Matchningen: "Visa filen" och en sökning som förlåter stavfel** (ärende #10). Under Omatchade titlar och Osäkra
