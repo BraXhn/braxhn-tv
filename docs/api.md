@@ -1427,6 +1427,8 @@ inspelningar → releasegrupp: i första hand ett album, som reserv en singel el
 `single` (true = reserven). Önska med `POST /api/music-requests { kind, mbid }`. `musicNote`: `noAlbum` (låten finns
 men inte på något som går att önska), `notInLidarr` (albumet finns inte i Lidarr) eller null. 403 när profilen varken
 får önska filmer/serier eller musik (barnprofiler alltid). `q` kortare än 2 tecken ger bara `null`.
+`?only=movies|shows|podcasts|music` söker bara den sorten (övriga blir `null`). Varje tjänst har en tidsgräns (15 s, musiken 22 s);
+hinner musiken inte blir `music` tom och `musicNote` `slow`.
 `GET /api/lidarr/cover` och `GET /api/podcasts/search/art` tar nu också bildtoken (`?t=`), som övriga bilder.
 
 Ändrat beteende: önskas en serie som redan finns i Sonarr men inte bevakas (serien eller alla säsonger obevakade)

@@ -86,3 +86,9 @@ export async function musicSuggestions(q, deps, { albums: maxAlbums = 8, artists
   if (!items.length && (recs || []).length) note = songs.length ? 'notInLidarr' : 'noAlbum';
   return { items, note };
 }
+
+/** Löftet, eller reserven när det tar längre än ms (förslagen i Önska ska svara inom appens tidsgräns) */
+export function suggestWithin(p, ms, fallback) {
+  let timer;
+  return Promise.race([p, new Promise(res => { timer = setTimeout(() => res(fallback), ms); timer.unref?.(); })]).finally(() => clearTimeout(timer));
+}

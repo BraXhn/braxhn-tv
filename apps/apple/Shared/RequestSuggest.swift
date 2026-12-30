@@ -7,8 +7,8 @@ import SwiftUI
 // knappen Önska till hela sidan Önskningar. Reglerna: RequestSuggestCore.swift.
 
 extension AppModel {
-    func requestSuggestions(_ query: String) async throws -> RequestSuggestCore.Reply {
-        try await get("/api/requests/suggest", [URLQueryItem(name: "q", value: query)])
+    func requestSuggestions(_ query: String, only: RequestSuggestCore.Section? = nil) async throws -> RequestSuggestCore.Reply {
+        try await get("/api/requests/suggest", [URLQueryItem(name: "q", value: query)] + (only.map { [URLQueryItem(name: "only", value: $0.rawValue)] } ?? []))
     }
 
     /// Önska ett album eller en artist (Lidarr) → önskans status
@@ -54,6 +54,9 @@ struct RequestSuggestions: View {
     @State private var selectedPodcast: RequestSuggestCore.Podcast?
     @State private var sending: Set<String> = []
     @State private var errors: [String: String] = [:]
+    /// Sökningen gick inte (visas när bara en sort söks, t.ex. Poddar på sidan Önskningar)
+    @State private var failure: String?
+    @State private var retry = 0
 
     private var cardWidth: CGFloat {
         #if os(tvOS)
@@ -68,10 +71,17 @@ struct RequestSuggestions: View {
             if let r = reply {
                 let list = RequestSuggestCore.sections(r).filter { only == nil || $0 == only }
                 ForEach(list, id: \.self) { s in section(s, r) }
-                if list.isEmpty && only != nil {
+                if list.isEmpty && only == .music && r.music == nil {
+                    // Servern har ingen musiktjänst inställd (eller profilen får inte önska musik)
+                    EmptyState(symbol: "music.note", title: L("Musik går inte att önska här"),
+                               message: L("Den som sköter servern kan slå på musikönskningar under Administration."))
+                        .tvFocusable()
+                } else if list.isEmpty && only != nil {
                     EmptyState(symbol: "magnifyingglass", title: L("Inga träffar"), message: L("Prova en annan stavning eller ett annat namn."))
                         .tvFocusable()
                 }
+            } else if only != nil, let f = failure {
+                ErrorState(message: f) { retry += 1 }
             } else if loading {
                 HStack(spacing: DS.Space.s) {
                     ProgressView()
@@ -81,7 +91,7 @@ struct RequestSuggestions: View {
             }
             if showPrompt { RequestsPrompt(query: query) }
         }
-        .task(id: query) { await load() }
+        .task(id: "\(query)|\(retry)") { await load() }
         .task { autoApprove = (try? await model.requestsOverview())?.autoApprove ?? false }
         .sheet(item: $selectedHit) { h in
             let live = currentHit(h)
@@ -179,15 +189,21 @@ struct RequestSuggestions: View {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         reply = nil
         errors = [:]
+        failure = nil
         guard q.count >= 2 else { return }
         try? await Task.sleep(nanoseconds: UInt64(RequestSuggestCore.delay * 1_000_000_000))
         if Task.isCancelled { return }
         loading = true
         defer { loading = false }
-        // Ett fel ger inga förslag (vägen till Önskningar finns kvar)
-        let r = try? await model.requestSuggestions(q)
-        if Task.isCancelled { return }
-        reply = r
+        // I Sök ger ett fel bara inga förslag (vägen till Önskningar finns kvar); med en sort vald visas felet
+        do {
+            let r = try await model.requestSuggestions(q, only: only)
+            if Task.isCancelled { return }
+            reply = r
+        } catch {
+            if Task.isCancelled || isCancellation(error) { return }
+            failure = requestError(error, .load)
+        }
     }
 
     private func send(_ h: RequestsCore.Hit) async {

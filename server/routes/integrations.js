@@ -14,7 +14,7 @@ import * as streaming from '../streaming.js';
 import * as lidarr from '../lidarr.js';
 import * as pods from '../podcasts.js';
 import * as musicmeta from '../musicmeta.js';
-import { musicSuggestions, mbQuery } from '../songalbum.js';
+import { musicSuggestions, mbQuery, suggestWithin } from '../songalbum.js';
 import { route, user, admin, pub, adminHere } from '../http/router.js';
 import { ctx, allowedFor, mineOnly, libOk } from '../http/context.js';
 
@@ -107,6 +107,10 @@ route('GET', '/api/requests/suggest', user, async (c) => {
   const q = String(c.q.get('q') || '').normalize('NFC').trim().slice(0, 100);
   const out = { movies: null, shows: null, podcasts: null, music: null, musicNote: null };
   if (q.length < 2) return send(c.res, 200, out);
+  // ?only=movies|shows|podcasts|music: bara den sorten (sidan Önskningar med Poddar eller Musik vald) – en podd ska inte
+  // vänta på Lidarr och MusicBrainz
+  const only = ['movies', 'shows', 'podcasts', 'music'].includes(c.q.get('only')) ? c.q.get('only') : null;
+  const want = (k) => !only || only === k;
   const tmdb = media && hasTmdb();
   const hits = (kind) => tmdbSearch(kind, q, null).then(r => requestHits(c, kind, r.slice(0, 8))).catch(() => []);
   const podcasts = () => pods.search(q).then(list => list.slice(0, 8).map(p => ({ ...p,
@@ -120,7 +124,13 @@ route('GET', '/api/requests/suggest', user, async (c) => {
     const lib = lidarr.inLibrary({ ...x, path: rq?.path || null }, (libId) => libOk(c.user.id, libId));
     return { ...x, poster: lidarr.coverUrl(x.poster), inLibrary: lib ? (lib.albumId ? { album: lib.albumId } : { artist: lib.artistId }) : null, request: rq?.status || null };
   }) })).catch(() => ({ note: null, items: [] }));
-  const [movies, shows, pl, mu] = await Promise.all([tmdb ? hits('movie') : null, tmdb ? hits('show') : null, podcasts(), music ? songs() : null]);
+  // Varje tjänst får en egen tidsgräns (suggestWithin), så att svaret hinner fram innan appen ger upp. Musiken kan ta
+  // länge (Lidarr söker hos MusicBrainz): hinner den inte blir listan tom med förklaringen "slow".
+  const [movies, shows, pl, mu] = await Promise.all([
+    tmdb && want('movies') ? suggestWithin(hits('movie'), 15000, []) : null,
+    tmdb && want('shows') ? suggestWithin(hits('show'), 15000, []) : null,
+    want('podcasts') ? suggestWithin(podcasts(), 15000, []) : null,
+    music && want('music') ? suggestWithin(songs(), 22000, { note: 'slow', items: [] }) : null]);
   Object.assign(out, { movies, shows, podcasts: pl, music: mu?.items ?? null, musicNote: mu?.note ?? null });
   send(c.res, 200, out);
 });

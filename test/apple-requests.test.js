@@ -149,5 +149,5 @@ test('förslagen i Sök: ren kärna i CoreTests, samma fält som servern, anrope
   }
   // Bara profiler som får önska: SearchView visar förslagen bara när canRequest, servern svarar 403 annars
   assert.match(srv, /if \(!media && !music\) return fail\(c\.res, 403/);
-  assert.match(sv, /model\.requestSuggestions\(q\)/);
+  assert.match(sv, /model\.requestSuggestions\(q, only: only\)/);
 });

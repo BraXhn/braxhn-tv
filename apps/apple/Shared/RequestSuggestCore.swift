@@ -189,6 +189,7 @@ enum RequestSuggestCore {
         switch note {
         case "noAlbum": return tr("Låten finns inte på något album eller någon singel som går att önska. Prova att söka på artisten i stället.")
         case "notInLidarr": return tr("Albumet med låten går inte att önska just nu. Prova att söka på albumets eller artistens namn.")
+        case "slow": return tr("Musiksökningen tog för lång tid. Försök igen om en stund.")
         default: return nil
         }
     }

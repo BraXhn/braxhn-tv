@@ -868,3 +868,8 @@
 "Välj vilken fil som spelas. Valet sparas för din profil." = "Choose which file is played. The choice is saved for your profile.";
 "Valet kunde inte sparas. Försök igen." = "The choice could not be saved. Try again.";
 "Automatiskt" = "Automatic";
+
+/* Önska: fel och tomma svar för poddar och musik (RequestSuggest.swift) */
+"Musiksökningen tog för lång tid. Försök igen om en stund." = "The music search took too long. Try again in a moment.";
+"Musik går inte att önska här" = "Music can't be requested here";
+"Den som sköter servern kan slå på musikönskningar under Administration." = "Whoever runs the server can turn on music requests under Administration.";

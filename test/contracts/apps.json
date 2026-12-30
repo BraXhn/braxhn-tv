@@ -1138,7 +1138,7 @@
     "POST /api/requests": {
       "ios": { "källa": "apps/apple/Shared/Requests.swift:38 (Önska vid en sökträff, kroppen RequestsCore.body)", "body": { "kind": "movie", "tmdbId": 603, "title": "The Matrix", "year": 1999, "poster": "https://image.tmdb.org/t/p/w154/m.jpg", "overview": "Neo" }, "svar": "@RequestItem.ios" } },
     "GET /api/requests/suggest": {
-      "ios": { "källa": "apps/apple/Shared/RequestSuggest.swift:11 (förslag att önska under träffarna i Sök; ett fel ger inga förslag)", "query": [{ "q": "Låten" }], "svar": "@RequestSuggest.ios" } },
+      "ios": { "källa": "apps/apple/Shared/RequestSuggest.swift:11 (förslag att önska under träffarna i Sök, ett fel ger inga förslag; ?only= på sidan Önskningar, där ett fel visas)", "query": [{ "q": "Låten" }], "svar": "@RequestSuggest.ios" } },
     "POST /api/music-requests": {
       "ios": { "källa": "apps/apple/Shared/RequestSuggest.swift:16 (Önska albumet/artisten i Sök, kroppen RequestSuggestCore.body; status läses)", "body": { "kind": "album", "mbid": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }, "svar": null } },
     "POST /api/podcasts": {

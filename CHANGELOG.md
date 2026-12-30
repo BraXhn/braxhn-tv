@@ -1,6 +1,9 @@
 # Ändringar
 
 ## Ej utgiven
+- **Sökningen efter poddar och musik i Önska ger svar igen** (Apple TV, iPhone och iPad). Den väntade på musiktjänsten
+  även när du sökte efter en podd och hann inte svara, och då blev sidan tom. Nu söks bara det du valt, och går
+  sökningen inte visas varför, med Försök igen.
 
 ## 1.7.8 – 2026-12-29
 - **Dolby-ljud på iPhone och iPad även i MKV-filer med H.264.** Förut blev Dolby Digital, Dolby Digital Plus och Atmos
