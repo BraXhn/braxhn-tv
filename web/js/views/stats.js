@@ -13,7 +13,7 @@ views.stats = async () => {
   const gb = (b) => b > 1e12 ? (b / 1e12).toFixed(1) + ' TB' : (b / 1e9).toFixed(0) + ' GB';
   const hrs = (x) => Math.round(x / 3600);
   const maxDay = Math.max(1, ...S.days.map(d => d.n));
-  const modeName = { direct: t('Direkt'), remux: 'Remux', transcode: t('Omkodning') };
+  const modeName = { direct: t('Direkt'), remux: 'Remux', transcode: t('Omkodning'), download: t('Nedladdad') };
   main.innerHTML = `
   <div class="toolbar"><h1>${t('Statistik')}</h1><span class="muted">${t('Senaste 30 dagarna')}</span>${t('<a class="btn small" href="#/playstats">Tittarstatistik och historik</a><a class="btn small" href="#/wrapped/{v}">Årssammanfattning</a>', { v: new Date().getFullYear() })}</div>
   <div class="panel"><h2>${t('Spelas nu')} <span class="muted small" id="nowcount"></span></h2><div id="now">${loadingState({ kind: 'inline' })}</div></div>
@@ -96,7 +96,7 @@ views.stats = async () => {
       $('#nowcount').textContent = A.length ? `(${A.length})` : '';
       $('#now').innerHTML = A.length ? `<table>${A.map(a => `<tr><td><b>${esc(a.user)}</b><div class="muted small">${esc(a.device)} · ${esc(a.ip)}${a.remote ? t(' · utifrån') : ''}</div></td>
         <td>${esc(a.title)}<div class="prog" style="max-width:260px"><i style="width:${a.duration ? Math.min(100, a.position / a.duration * 100) : 0}%"></i></div></td>
-        <td class="muted small">${esc(modeName[a.mode] || a.mode)}${a.quality && a.quality !== 'orig' ? ' · ' + esc(a.quality) + 'p' : ''}${a.paused ? t(' · pausad') : ''}<div>${esc((a.reasons || []).join(', '))}</div></td>
+        <td class="muted small">${esc(modeName[a.mode] || a.mode || '')}${a.quality && a.quality !== 'orig' ? ' · ' + esc(a.quality) + 'p' : ''}${a.paused ? t(' · pausad') : ''}<div>${esc((a.reasons || []).join(', '))}</div></td>
         <td class="r"><button class="danger small" data-stop="${esc(a.key)}">${t('Stoppa')}</button></td></tr>`).join('')}</table>` : emptyState({ compact: true, text: t('Ingen tittar just nu.') });
       $$('[data-stop]').forEach(b => b.onclick = act(async () => { if (await confirmDialog(t('Stoppa uppspelningen?'), { okLabel: t('Stoppa'), danger: true })) { await api(`/activity/${b.dataset.stop}/stop`, { method: 'POST' }); loadNow(); } }));
     } catch (e) { if (e?.aborted) return; }

@@ -57,6 +57,7 @@ function saveRow(s, at) {
 export function startPlay({ user, item, mode, quality, ip, remote, ua, reasons, start = 0, kbps = null }, at = now()) {
   const key = keyOf(user.id, item.id);
   stopped.delete(key);
+  closedAt.delete(key);
   const prev = active.get(key);
   if (prev && !expired(prev, at)) {
     // Samma uppspelning (ny kvalitet, nytt ljudspår, stopp och start i apparna): ingen ny händelse
@@ -125,6 +126,28 @@ export function progress(userId, itemId, position, at = now()) {
   if (!s.scrobbled && dur && position / dur >= 0.9) { s.scrobbled = true; fire('media.scrobble', s); }
   saveRow(s, at);
 }
+/**
+ * Framsteg från spelaren (POST /api/items/:id/progress) – sessionen lever, och finns den inte tar framsteget upp den igen.
+ * Utan det försvann en uppspelning för gott ur "spelas nu" och statistiken när servern tappat sessionen medan filmen
+ * spelade vidare: servern startades om (uppdatering), pausen var längre än 15 min, trailers spelades först i bio-läget
+ * (inga framsteg för filmen i flera minuter), ett stopp av en ersatt ström hann före – och en nedladdad film i iPhone-,
+ * iPad- och Android-appen anropar aldrig /playback, så den räknades inte alls fast framstegen kom var 10:e sekund.
+ * Inte efter administratörens stopp, och inte strax efter spelarens eget stopp (det sista framsteget kommer ofta efter
+ * stoppet) om inte strömmen hämtats på nytt sedan dess. Samma titel inom 30 min fortsätter på samma rad i plays (med
+ * radens läge); finns ingen rad och ingen ström spelas filen från enheten (läget download).
+ */
+export function reported({ user, itemId, position, ua, ip, remote }, at = now()) {
+  const key = keyOf(user.id, itemId);
+  if (active.has(key)) return progress(user.id, itemId, position, at);
+  if (isStopped(user.id, itemId)) return;
+  const c = closedAt.get(key);
+  if (c != null && at - c < REVIVE_AFTER_STOP && !streamedSince(key, c)) return;
+  const last = get('SELECT mode, quality, kbps FROM plays WHERE user_id=? AND item_id=? AND COALESCE(ended, ts) > ? ORDER BY ts DESC LIMIT 1', user.id, itemId, at - 1800);
+  const mode = last?.mode || (streamedSince(key, at - PLAYER_IDLE) ? null : 'download');
+  const pos = Math.max(0, +position || 0);
+  startPlay({ user, item: { id: itemId }, mode, quality: last?.quality ?? null, kbps: last?.kbps ?? null, ip, remote, ua, reasons: [], start: pos }, at);
+  progress(user.id, itemId, pos, at);
+}
 /** Strömmen hämtas (segment, direktfil) eller framsteg kom – sessionen lever. position: se progress() */
 export function touch(userId, itemId, position = null, at = now()) {
   if (position != null) return progress(userId, itemId, position, at);
@@ -143,7 +166,16 @@ function end(s, at = now()) {
 // samma barnprofil) delar sessionen ovan, men ett stopp från den ena ska inte avsluta den andras. Strömmens förfrågningar
 // (http/context.js mediaItem) anmäler sig med notePlayer; en uppspelning räknas som igång medan ett svar till den pågår
 // (originalfilen är ett långt svar) och PLAYER_IDLE sekunder efter det senaste (HLS-segmenten, en spelare med full buffert).
-const players = new Map(); // `${userId}-${itemId}` -> Map(pid -> { ip, t, open })
+const players = new Map(); // `${userId}-${itemId}` -> Map(pid -> { ip, t, req, open })
+// Spelarens eget stopp (clientStop) per titel: ett framsteg strax efter tar inte upp uppspelningen igen (reported)
+const closedAt = new Map(); // `${userId}-${itemId}` -> tidpunkt
+export const REVIVE_AFTER_STOP = 60;
+/** Har strömmen hämtats (en ny förfrågan, eller ett svar som pågår) efter tidpunkten t? */
+function streamedSince(key, t) {
+  const m = players.get(key);
+  if (m) for (const p of m.values()) if (p.open > 0 || p.req > t) return true;
+  return false;
+}
 /** Samma tid som stream.js använder för en annan enhets omkodning vid stopp utan pid (OTHER_DEVICE_MS) */
 export const PLAYER_IDLE = 60;
 /** En förfrågan till titelns ström från uppspelningen pid (adress ip). res: svaret – uppspelningen är igång tills det stängs. */
@@ -153,9 +185,20 @@ export function notePlayer(userId, itemId, pid, ip, res = null, at = now()) {
   let m = players.get(key);
   if (!m) { m = new Map(); players.set(key, m); if (players.size > 2000) players.delete(players.keys().next().value); }
   let p = m.get(pid);
-  if (!p) { p = { ip: ip || '', t: at, open: 0 }; m.set(pid, p); if (m.size > 20) m.delete(m.keys().next().value); }
-  p.t = Math.max(p.t, at); if (ip) p.ip = ip;
+  if (!p) { p = { ip: ip || '', t: at, req: at, open: 0 }; m.set(pid, p); if (m.size > 20) m.delete(m.keys().next().value); }
+  p.t = Math.max(p.t, at); p.req = Math.max(p.req, at); if (ip) p.ip = ip;
   if (res) { p.open++; res.once('close', () => { p.open = Math.max(0, p.open - 1); p.t = Math.max(p.t, now()); }); }
+}
+/**
+ * Enheten ur spelarens egen förfrågan: Apple-appens anrop (URLSession) har samma User-Agent på iPhone, iPad och Apple TV
+ * ("…CFNetwork/… Darwin/…"), men AVPlayer på Apple TV skriver "(Apple TV; …)". Annars stod Apple TV som iPhone/iPad-app
+ * i "spelas nu", statistiken och widgeten.
+ */
+export function noteStreamDevice(userId, itemId, ua = '') {
+  const s = active.get(keyOf(userId, itemId));
+  if (!s || s.device !== 'iPhone/iPad-app' || !/\(Apple TV;|AppleTV/.test(String(ua || ''))) return;
+  s.device = 'Apple TV';
+  if (s.playId) { try { later('UPDATE plays SET device=? WHERE id=?', [s.device, s.playId]); } catch {} }
 }
 /** Uppspelningen pid används inte längre (stoppad, eller ersatt av en ny efter en spolning – /playback med prev=) */
 export function dropPlayer(userId, itemId, pid) {
@@ -187,7 +230,10 @@ function othersPlaying(userId, itemId, { pid = '', ip = '' } = {}, at = now()) {
  */
 export function clientStop(userId, itemId, at = now(), from = {}) {
   if (othersPlaying(userId, itemId, from, at)) return false;
-  const s = active.get(keyOf(userId, itemId));
+  const key = keyOf(userId, itemId);
+  closedAt.set(key, at);
+  if (closedAt.size > 2000) closedAt.delete(closedAt.keys().next().value);
+  const s = active.get(key);
   if (!s || s.stopTimer) return true;
   s.last = at;
   if (stopGrace() <= 0) { end(s, at); return true; }
@@ -226,7 +272,10 @@ export function householdStreams(root, exceptItem = null) {
   return n;
 }
 // Stopp-markeringar behövs bara i två minuter – rensa gamla så att kartan inte växer
-setInterval(() => { for (const [k, t] of stopped) if (now() - t > 86400) stopped.delete(k); }, 3600e3).unref();
+setInterval(() => {
+  for (const [k, t] of stopped) if (now() - t > 86400) stopped.delete(k);
+  for (const [k, t] of closedAt) if (now() - t > REVIVE_AFTER_STOP) closedAt.delete(k);
+}, 3600e3).unref();
 // Uppspelningar som inte hämtat något på länge (ingen stoppade dem) – så att kartan inte växer
 setInterval(() => {
   const at = now();

@@ -154,12 +154,14 @@ anropet kom utifrån.
 - `year`, `season`, `episode`.
 - `position` och `duration` i sekunder.
 - `paused`.
-- `device`, `remote` och `mode` (`direct`, `remux` eller `transcode`). Gäller bara film och serier.
+- `device`, `remote` och `mode` (`direct`, `remux`, `transcode` eller `download` – en nedladdad film som spelas från
+  enheten). Gäller bara film och serier.
 - `started`.
 - `image`: referensen till `/api/v1/image`.
 
 **Hur det räknas:**
-- Film och serier kommer från uppspelningssessionerna.
+- Film och serier kommer från uppspelningssessionerna. Framstegen från spelaren (var 10:e sekund) håller dem igång och tar
+  upp dem igen om servern tappat dem.
 - Musik är det senast startade spåret per profil, så länge det inte tagit slut.
 - Ljudböcker och poddar räknas som spelande om framsteg skickats de senaste 90 sekunderna.
 
@@ -914,6 +916,14 @@ Bara tillägg – apparna påverkas inte.
   annars sparas positionen med `updated = at`. Ett `at` i framtiden räknas som nu, och `0`, negativa tal eller text som
   inget `at`. Anrop med `at` räknas inte som "spelas nu" eller skärmtid – tiden lämnas in med
   `POST /api/screentime/offline` (nedan).
+- `POST /api/items/:id/progress` utan `at` håller uppspelningen igång i "spelas nu" och historiken (`plays`), och tar upp
+  den igen om servern inte har någon: efter en omstart, en paus på över 15 minuter, trailers före filmen, eller när en
+  nedladdad film spelas från enheten (apparna anropar inte `/playback` för den). Samma titel inom 30 minuter fortsätter på
+  samma rad i historiken med radens läge; utan rad och utan ström blir läget `download` (filtret `mode=download` i
+  `/api/playstats*`, `mode` i `/api/v1/now-playing`). Inte efter administratörens stopp, och inte inom 60 s efter
+  spelarens eget stopp (`POST /api/stream/:id/stop`) om strömmen inte hämtats igen sedan dess. Förvärmningen (`warm=1`)
+  och `info=1` räknas fortfarande aldrig. Enheten *Apple TV* känns igen på AVPlayers förfrågan till strömmen (appens
+  egna anrop har samma User-Agent på iPhone, iPad och Apple TV).
 - `uid` (tillägg, bakåtkompatibelt) i `POST /api/items/:id/progress`, `POST /api/audiobooks/book/:id/progress`,
   `POST /api/podcasts/episodes/:eid/progress`, `POST /api/ebooks/:id/progress` och `POST /api/iptv/progress`: profilen
   som spelar. Är det någon annan än den inloggade svarar servern **409** `{ error, code: 'other_profile' }` och sparar
