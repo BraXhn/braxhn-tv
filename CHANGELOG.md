@@ -18,6 +18,8 @@
 - **Android-appen kan läggas upp på Google Play för bilen.** Appen byggs nu för Android 16, som Google Play kräver, och
   det byggs en särskild fil för bilar med Android Automotive OS (som Polestar 4). Nyckeln som Google Play kräver kan
   skapas direkt i GitHub, utan dator. Steg för steg med bara en iPhone står i `apps/automotive/README.md`.
+- **Stäng syns igen medan en film laddar** (iPhone/iPad). Titelns bakgrundsbild gjorde spelaren bredare än skärmen,
+  så att Stäng och tidslinjens kanter hamnade utanför och spelaren inte gick att stänga utan att starta om appen.
 
 ## 1.7.10 – 2026-12-30
 - **4K HDR-filmer startar snabbare och buffrar mindre** (iPhone, iPad och Apple TV med HDR-skärm). Räckte nätet inte

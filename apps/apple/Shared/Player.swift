@@ -1141,11 +1141,17 @@ struct PlayerContent: View {
             VideoSurface(ctrl: ctrl, fill: fill).ignoresSafeArea()
             // Medan strömmen förbereds: titelns bakgrund, dämpad
             if ctrl.preparing, ctrl.prerollTitle == nil, ctrl.error == nil, let it = ctrl.artItem, let u = model.backdropURL(it) ?? model.imageURL(it, landscape: true) {
-                AsyncImage(url: u) { ph in
-                    if let img = ph.image { img.resizable().scaledToFill() } else { Color.black }
-                }
-                .opacity(0.35)
-                .ignoresSafeArea()
+                // Bilden läggs i en färgyta som tar skärmens storlek: en scaledToFill-bild direkt i ZStacken gjorde hela
+                // spelaren bredare än skärmen, så att Stäng och tidslinjens kanter hamnade utanför (gick inte att stänga)
+                Color.black.opacity(0.65)
+                    .overlay {
+                        AsyncImage(url: u) { ph in
+                            if let img = ph.image { img.resizable().scaledToFill() } else { Color.black }
+                        }
+                        .opacity(0.35)
+                    }
+                    .clipped()
+                    .ignoresSafeArea()
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .transition(.opacity)
