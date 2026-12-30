@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.9 – 2026-12-30
 - **Sökningen efter poddar och musik i Önska ger svar igen** (Apple TV, iPhone och iPad). Den väntade på musiktjänsten
   även när du sökte efter en podd och hann inte svara, och då blev sidan tom. Nu söks bara det du valt, och går
   sökningen inte visas varför, med Försök igen.
