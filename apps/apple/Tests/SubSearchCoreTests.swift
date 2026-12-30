@@ -14,7 +14,7 @@ final class SubSearchCoreTests: XCTestCase {
         [{"fileId": 123, "name": "Film.2020", "lang": "sv", "downloads": 50, "hi": true, "hashMatch": true, "fps": 23.976, "source": "opensubtitles", "sourceName": "OpenSubtitles.com"},
          {"fileId": "/subtitle/1-2.zip", "lang": "en", "source": "subdl", "sourceName": "Subdl", "forced": true, "fps": null},
          {"name": "utan fileId"},
-         "skräp",
+         "skräp", null,
          {"fileId": "AbC1", "downloads": "många", "source": "podnapisi"}]
         """
         let r = try JSONDecoder().decode(SubHitList.self, from: Data(json.utf8)).hits

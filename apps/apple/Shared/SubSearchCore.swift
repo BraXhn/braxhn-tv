@@ -58,7 +58,9 @@ struct SubHitList: Decodable {
         var c = try decoder.unkeyedContainer()
         var out: [SubHit] = []
         while !c.isAtEnd {
-            if let h = try? c.decode(SubHit.self) { out.append(h) } else { _ = try? c.decode(SkipValue.self) }
+            if (try? c.decodeNil()) == true { continue }
+            if let h = try? c.decode(SubHit.self) { out.append(h) }
+            else if (try? c.decode(SkipValue.self)) == nil { break }
         }
         hits = out
     }
@@ -154,7 +156,7 @@ enum SubSearchCore {
 
     /// Frågan till subsearch: lang (eller all) och q
     static func query(langs: [String], all: Bool, text: String, prefilled: String) -> [URLQueryItem] {
-        let ls = langs.compactMap(normalize).prefix(maxLangs)
+        let ls = langs.compactMap { normalize($0) }.prefix(maxLangs)
         var q = [URLQueryItem(name: "lang", value: all ? "all" : (ls.isEmpty ? "sv" : ls.joined(separator: ",")))]
         if let t = freeText(text, prefilled: prefilled) { q.append(URLQueryItem(name: "q", value: t)) }
         return q

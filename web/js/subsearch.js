@@ -50,7 +50,7 @@ export async function subSearch(id, { onGot, onClose, title = '', langs } = {}) 
   const h = openDialog({ title: t('Sök undertexter'), size: 'wide', body: `<fieldset class="sslangs" style="border:0;padding:0;margin:0 0 8px"><legend class="muted small">${t('Språk (högst {n})', { n: MAX_LANGS })}</legend>
       <div class="row" id="ssl" style="flex-wrap:wrap;gap:6px">${quick.map(box).join('')}</div>
       <div class="row" style="gap:8px;margin-top:6px;align-items:center"><label for="ssmore" class="muted small">${t('Fler språk')}</label>
-        <select id="ssmore"><option value="">${t('Välj…')}</option>${MORE.filter(l => !quick.includes(l)).map(l => `<option value="${esc(l)}">${esc(langName(l))}</option>`).join('')}</select>
+        <select id="ssmore" style="width:auto;flex:0 1 auto"><option value="">${t('Välj…')}</option>${MORE.filter(l => !quick.includes(l)).map(l => `<option value="${esc(l)}">${esc(langName(l))}</option>`).join('')}</select>
         <label class="small"><input type="checkbox" id="ssall"> ${t('Alla språk')}</label></div></fieldset>
     <form id="ssf" class="row" style="gap:8px;margin-bottom:8px"><label for="ssq" class="sr-only">${t('Sök med annan titel')}</label>
       <input id="ssq" style="flex:1" placeholder="${t('Sök med annan titel')}" value="${esc(title)}" maxlength="120"><button class="primary small" type="submit">${t('Sök')}</button></form>
@@ -101,9 +101,9 @@ export async function subSearch(id, { onGot, onClose, title = '', langs } = {}) 
     // Högst 60 träffar, men varje källa får synas (OpenSubtitles kan annars fylla hela listan)
     const shown = [], per = {};
     for (const x of r) { const k = x.source || 'opensubtitles'; if (shown.length < 60 && (per[k] = (per[k] || 0) + 1) <= 25) shown.push(x); }
-    const notes = (x) => [x.hi ? t('För hörselskadade') : '', x.forced ? t('Tvingad') : '', x.fps ? t('{fps} bilder/s', { fps: x.fps }) : ''].filter(Boolean).map(esc).join(' · ');
-    $('#ssr', d).innerHTML = `<table>${shown.map((x, i) => `<tr><td>${x.hashMatch ? '✓ ' : ''}<b title="${esc(langName(x.lang || ''))}">${esc(x.lang)}</b></td><td style="word-break:break-all">${esc(x.name)}${notes(x) ? ` <span class="muted small">${notes(x)}</span>` : ''}</td>
-      <td class="muted small">${esc(x.sourceName || 'OpenSubtitles.com')}</td><td class="muted">${x.downloads ? esc(x.downloads) : ''}</td><td class="r"><button class="primary small" data-i="${i}" aria-label="${t('Hämta {name} från {src}', { name: esc(x.name || x.lang), src: esc(x.sourceName || 'OpenSubtitles.com') })}">${t('Hämta')}</button></td></tr>`).join('')}</table>`;
+    const notes = (x) => [x.hi ? t('För hörselskadade') : '', x.forced ? t('Tvingad') : '', x.fps ? t('{fps} bilder/s', { fps: Number(x.fps).toLocaleString(uiLang) }) : ''].filter(Boolean).map(esc).join(' · ');
+    $('#ssr', d).innerHTML = `<table>${shown.map((x, i) => `<tr><td>${x.hashMatch ? '✓ ' : ''}<b title="${esc(langName(x.lang || ''))}">${esc(x.lang)}</b></td><td><span style="word-break:break-all">${esc(x.name)}</span>${notes(x) ? `<div class="muted small">${notes(x)}</div>` : ''}</td>
+      <td class="muted small" style="white-space:nowrap">${esc(x.sourceName || 'OpenSubtitles.com')}</td><td class="muted" style="white-space:nowrap">${x.downloads ? esc(x.downloads) : ''}</td><td class="r"><button class="primary small" data-i="${i}" aria-label="${t('Hämta {name} från {src}', { name: esc(x.name || x.lang), src: esc(x.sourceName || 'OpenSubtitles.com') })}">${t('Hämta')}</button></td></tr>`).join('')}</table>`;
     $$('[data-i]', d).forEach(b => b.onclick = async () => {
       const x = shown[+b.dataset.i]; b.disabled = true; b.textContent = '…';
       try {
