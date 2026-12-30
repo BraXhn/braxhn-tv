@@ -348,7 +348,7 @@ export async function editItem(it, tab = 'general') {
 
 // ---------- undertexter online (subsearch.js, samma sökning som under ⚙ i spelaren) ----------
 // Stängs dialogen: ladda bara om sidan om något faktiskt hämtades
-const subSearch = (it) => need('subsearch.js').then(m => m.subSearch(it.id, {
+const subSearch = (it) => need('subsearch.js').then(m => m.subSearch(it.version ?? it.id, { title: it.kind === 'episode' ? it.showTitle || '' : it.title,
   onClose: (got, v) => { if (got && v !== 'route' && !curPlayer() && !liveOpen()) route(); } })).catch(toastErr);
 
 function editMarkers(it) {

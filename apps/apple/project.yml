@@ -130,6 +130,7 @@ targets:
       - path: Shared/VersionCore.swift
       - path: Shared/MatchCore.swift
       - path: Shared/BitmapSubCore.swift
+      - path: Shared/SubSearchCore.swift
       - path: Tests
     settings:
       base:

@@ -101,16 +101,16 @@ export async function download(it, sourceId, fileId, lang) {
 /**
  * Sökdialogen: alla påslagna källor, OpenSubtitles först (exakta träffar överst där), sedan Subdl och Podnapisi.
  * Varje träff får source (id) och sourceName. En pausad källa hoppas över. Kastar bara om ingen källa är påslagen
- * eller alla som frågades misslyckades utan träffar.
+ * eller alla som frågades misslyckades utan träffar. langs = [] = alla språk; opts.query = fritext-titel (parseSearch).
  */
-export async function searchAll(it, langs) {
+export async function searchAll(it, langs, opts = {}) {
   const on = enabledSources();
   if (!on.length) throw Object.assign(new Error('Ingen undertextkälla är påslagen – lägg in en OpenSubtitles- eller Subdl-nyckel eller slå på Podnapisi (Administration → Inställningar)'), { status: 400 });
   const results = await Promise.all(on.map(async (s) => {
     const w = waitOf(s);
-    if (w) return { s, hits: [], error: `${s.name} har bett om en paus – försöker igen om ${Math.ceil(w / 60e3)} min` };
-    try { const hits = await s.mod.search(it, langs); answered(s); return { s, hits }; }
-    catch (e) { failed(s, e); return { s, hits: [], error: e.message }; }
+    if (w) return { s, hits: [], error: `${s.name} har bett om en paus – försöker igen om ${Math.ceil(w / 60e3)} min`, quota: true };
+    try { const hits = await s.mod.search(it, langs, opts); answered(s); return { s, hits }; }
+    catch (e) { failed(s, e); return { s, hits: [], error: e.message, quota: isQuota(e) }; }
   }));
   const out = results.flatMap(({ s, hits }) => hits.map(h => {
     const { pack, titleOk, ...rest } = h;
@@ -118,7 +118,22 @@ export async function searchAll(it, langs) {
   }));
   if (!out.length) {
     const errs = results.filter(r => r.error);
-    if (errs.length === results.length) throw Object.assign(new Error(errs[0].error), { status: 502 });
+    if (errs.length === results.length) throw Object.assign(new Error(errs[0].error), { status: 502, rateLimited: errs.some(r => r.quota) });
   }
   return out;
+}
+
+/** Högst så många språk i en sökning (sökdialogen; lang=all = alla språk) */
+export const MAX_LANGS = 8;
+/**
+ * Sökdialogens parametrar (GET /api/items/:id/subsearch): lang = kommaseparerade språkkoder (högst MAX_LANGS, standard
+ * sv,en) eller "all" (alla språk → langs = []), q = fritext-titel som ersätter titeln/tmdb-sökningen (säsong och avsnitt
+ * behålls för avsnitt). Utan de nya parametrarna som förut. → { langs, query } (query null = titelns vanliga sökning)
+ */
+export function parseSearch(params) {
+  const raw = String(params.get('lang') ?? '').trim().toLowerCase();
+  const query = String(params.get('q') ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) || null;
+  if (raw === 'all') return { langs: [], query };
+  const langs = [...new Set((raw || 'sv,en').split(',').map(x => x.trim()).filter(x => /^[a-z]{2}(-[a-z]{2})?$/.test(x)))].slice(0, MAX_LANGS);
+  return { langs: langs.length ? langs : ['sv'], query };
 }

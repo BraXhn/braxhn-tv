@@ -60,18 +60,20 @@ export function movieHash(file) {
   } finally { fs.closeSync(fd); }
 }
 
-export async function search(it, langs) {
+/** langs = [] betyder alla språk. query (sökdialogens "Sök med annan titel") ersätter tmdb-id/titeln; för avsnitt
+ *  behålls säsong och avsnitt. */
+export async function search(it, langs, { query } = {}) {
   if (!key()) throw Object.assign(new Error('Ingen OpenSubtitles-nyckel angiven (Administration → Inställningar)'), { status: 400 });
-  const q = new URLSearchParams({ languages: langs.join(',') });
+  const q = new URLSearchParams();
+  if (langs.length) q.set('languages', langs.join(','));
   // Film i flera delar (stacks.js): filhashen gäller bara del 1 – den ger undertexter för en del, inte hela filmen
   if (!(it.parts?.length > 1) && it.part == null) try { const h = movieHash(it.path); if (h) q.set('moviehash', h); } catch {}
   if (it.kind === 'episode') {
     const show = get('SELECT title, tmdb_id FROM items WHERE id=?', it.parent_id);
-    if (show?.tmdb_id) q.set('parent_tmdb_id', show.tmdb_id); else q.set('query', show?.title || it.title);
+    if (query) q.set('query', query); else if (show?.tmdb_id) q.set('parent_tmdb_id', show.tmdb_id); else q.set('query', show?.title || it.title);
     q.set('season_number', it.season); q.set('episode_number', it.episode);
-  } else {
-    if (it.tmdb_id) q.set('tmdb_id', it.tmdb_id); else { q.set('query', it.title); if (it.year) q.set('year', it.year); }
-  }
+  } else if (query) q.set('query', query);
+  else if (it.tmdb_id) q.set('tmdb_id', it.tmdb_id); else { q.set('query', it.title); if (it.year) q.set('year', it.year); }
   // API:t kräver sorterade parametrar för att undvika omdirigering
   const sorted = new URLSearchParams([...q.entries()].sort(([a], [b]) => a.localeCompare(b)));
   const j = await call('/subtitles?' + sorted.toString());

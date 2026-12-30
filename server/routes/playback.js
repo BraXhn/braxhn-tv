@@ -533,9 +533,10 @@ route('POST', '/api/stream/:id/opengop', user, async (c) => {
 // alltid via servern (webbläsaren kontaktar aldrig källorna); source saknas = OpenSubtitles (äldre klienter).
 route('GET', '/api/items/:id/subsearch', user, async (c) => {
   const it = mediaItem(c); if (!it) return;
-  const langs = (c.q.get('lang') || 'sv,en').split(',').map(x => x.trim().toLowerCase()).filter(x => /^[a-z]{2}(-[a-z]{2})?$/.test(x)).slice(0, 5);
-  try { send(c.res, 200, await subsources.searchAll(it, langs.length ? langs : ['sv'])); }
-  catch (e) { fail(c.res, e.status || 502, e.message); }
+  // lang (högst 8 språk, eller all) och q (fritext-titel) – subsources.parseSearch
+  const { langs, query } = subsources.parseSearch(c.q);
+  try { send(c.res, 200, await subsources.searchAll(it, langs, { query })); }
+  catch (e) { subFail(c, e); }
 });
 route('POST', '/api/items/:id/subdownload', user, async (c) => {
   const it = mediaItem(c); if (!it) return;
@@ -547,9 +548,18 @@ route('POST', '/api/items/:id/subdownload', user, async (c) => {
     // Synka direkt i bakgrunden (Mitt konto → Uppspelning) – klart när filmen startas
     const sub = st.subtitlesOf(it).find(s => s.source === 'downloaded' && path.basename(s.file) === r.file);
     if (sub && pp.getPrefs(c.user.id).autoSync) { startSync(it, sub, null); r.syncing = true; }
+    // Tillägg: undertextens id (d0, d1 …) så att titelsidan kan förvälja den vid start
+    if (sub) r.id = sub.id;
     send(c.res, 200, r);
-  } catch (e) { fail(c.res, e.status || 502, e.message); }
+  } catch (e) { subFail(c, e); }
 });
+// Fel från undertextkällorna: code (tillägg) säger vad apparna ska förklara – no_source = ingen källa påslagen (400),
+// quota = dagens gräns eller för många anrop, unavailable = källorna svarar inte (502)
+function subFail(c, e) {
+  const status = e.status === 400 || e.status === 404 ? e.status : 502;
+  const code = status === 400 && !subsources.enabledSources().length ? 'no_source' : subsources.isQuota(e) ? 'quota' : status === 502 ? 'unavailable' : undefined;
+  send(c.res, status, { error: e.message, ...(code ? { code } : {}) });
+}
 // Automatisk synk av en undertextfil mot ljudet (server/subsync.js). audio = ljudspårets index (spelarens val),
 // annars filens standardspår.
 const defAudioOf = (it) => { const a = st.streamsOf(it).filter(s => s.type === 'audio'); return (a.find(x => x.default) || a[0])?.index ?? null; };

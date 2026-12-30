@@ -914,74 +914,16 @@ struct InfoPanel: View {
     }
 }
 
-/// Sök undertext… på OpenSubtitles (via servern): träffarna, och Hämta lägger till och slår på undertexten
+/// Sök undertext… (SubSearch.swift, samma vy som på Apple TV och titelsidan): Hämta lägger till och slår på undertexten
 struct SubSearchPanel: View {
     @ObservedObject var ctrl: PlayerController
     let done: () -> Void
-    @State private var hits: [SubHit]?
-    @State private var error: String?
-    @State private var busy: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if let e = error {
-                Text(verbatim: e).font(.subheadline).foregroundStyle(PlayerContent.lowTime)
-            }
-            if let h = hits {
-                if h.isEmpty {
-                    Text("Inga träffar.").foregroundStyle(.white.opacity(0.7))
-                } else {
-                    Text("✓ = passar din fil exakt").font(.caption).foregroundStyle(.white.opacity(0.6))
-                }
-                ForEach(h.prefix(40)) { x in
-                    Button { Task { await get(x) } } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Text(verbatim: (x.hashMatch == true ? "✓ " : "") + (x.lang ?? "").uppercased())
-                                .font(.subheadline.weight(.bold)).foregroundStyle(x.hashMatch == true ? Color.accentColor : .white)
-                                .frame(width: 52, alignment: .leading)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(verbatim: x.name ?? "").font(.subheadline).foregroundStyle(.white).lineLimit(2)
-                                Text(verbatim: details(x)).font(.caption).foregroundStyle(.white.opacity(0.6))
-                            }
-                            Spacer(minLength: 4)
-                            if busy == x.fileId { ProgressView().tint(.white) }
-                            else { Image(systemName: "arrow.down.circle").foregroundStyle(Color.accentColor) }
-                        }
-                        .padding(.vertical, 8)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(busy != nil)
-                }
-            } else if error == nil {
-                HStack(spacing: 10) {
-                    ProgressView().tint(.white)
-                    Text("Söker på OpenSubtitles…").foregroundStyle(.white.opacity(0.8))
-                }
-            }
-        }
-        .task {
-            do { hits = try await ctrl.searchSubtitles() } catch { self.error = error.localizedDescription }
-        }
-    }
-
-    private func details(_ x: SubHit) -> String {
-        var p: [String] = []
-        if let d = x.downloads { p.append(String(format: L("%d nedladdningar"), d)) }
-        if x.hi == true { p.append(L("För hörselskadade")) }
-        return p.joined(separator: " · ")
-    }
-
-    private func get(_ x: SubHit) async {
-        busy = x.fileId
-        error = nil
-        do {
-            try await ctrl.downloadSubtitle(x)
-            busy = nil
-            done()
-        } catch {
-            busy = nil
-            self.error = error.localizedDescription
+        if let id = ctrl.subSearchId {
+            SubSearchView(target: SubSearchTarget(id: id, title: ctrl.subSearchTitle), download: { try await ctrl.downloadSubtitle($0) }, done: done)
+        } else {
+            Text("Undertexter kan bara sökas när filmen spelas från servern.").foregroundStyle(.white.opacity(0.7))
         }
     }
 }

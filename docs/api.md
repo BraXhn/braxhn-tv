@@ -427,9 +427,14 @@ lang, downloads, hi, hashMatch, fps, rating, ai, forced }`; tillägg: `source` (
 sant för OpenSubtitles. En källa som är pausad eller svarar fel hoppas över; **400** om ingen källa är påslagen, **502**
 om alla som frågades misslyckades.
 
+Valfria tillägg (utan dem som förut): `lang` tar högst **8** språk (förut 5), och `lang=all` söker på alla språk (ingen
+språkparameter till källorna). `q=<titel>` (högst 120 tecken) är en fritext-titel som ersätter titelns vanliga sökning
+(tmdb-id, titel och år); för avsnitt behålls säsong och avsnitt. Felsvaren har (tillägg) `code`: `no_source` (400, ingen
+källa påslagen), `quota` (502, dagens gräns eller för många anrop – `error` är källans egen text) eller `unavailable` (502).
+
 `POST /api/items/:id/subdownload` med `{ fileId, lang, source? }` laddar ner träffen till servern (`source` saknas =
-`opensubtitles`, som förut). Svar `{ file, remaining, syncing? }` (`remaining` = nedladdningar kvar idag, bara
-OpenSubtitles). Webbläsaren kontaktar aldrig källorna, och ingen nyckel finns i `fileId`.
+`opensubtitles`, som förut). Svar `{ file, remaining, syncing?, id? }` (`remaining` = nedladdningar kvar idag, bara
+OpenSubtitles; `id` (tillägg) = undertextens id i `/api/items/:id` och `/playback`, så att titelsidan kan förvälja den). Webbläsaren kontaktar aldrig källorna, och ingen nyckel finns i `fileId`.
 
 ## Repliksökning: `/api/search/lines`
 

@@ -37,13 +37,14 @@ async function call(p, accept = 'application/json') {
 
 const sameTitle = (a, b) => { const x = normTitle(a), y = normTitle(b); return !!x && (x === y || x.replace(/^the /, '') === y.replace(/^the /, '')); };
 
-export async function search(it, langs) {
+/** langs = [] betyder alla språk; query (fritext från sökdialogen) ersätter titeln, säsong/avsnitt behålls */
+export async function search(it, langs, { query } = {}) {
   const show = it.kind === 'episode' ? get('SELECT title, year FROM items WHERE id=?', it.parent_id) : null;
-  const title = show?.title || it.title;
+  const title = query || show?.title || it.title;
   const q = new URLSearchParams({ keywords: title });
   for (const l of [...new Set(langs.map(l => l.split('-')[0]))]) q.append('language', l);
   if (it.kind === 'episode') { q.append('movie_type', 'tv-series'); q.append('movie_type', 'mini-series'); q.set('seasons', it.season); q.set('episodes', it.episode); }
-  else { q.set('movie_type', 'movie'); if (it.year) q.set('year', it.year); }
+  else { q.set('movie_type', 'movie'); if (it.year && !query) q.set('year', it.year); }
   const r = await call('/search/advanced?' + q);
   if (!r.ok) { await r.body?.cancel(); throw err(`Podnapisi svarade ${r.status}`, { status: r.status }); }
   let j; try { j = JSON.parse((await readLimited(r, 4 << 20)).toString('utf8')); } catch (e) { throw err(e.badFile ? 'Podnapisi: för stort svar' : 'Podnapisi svarade inte med JSON'); }
