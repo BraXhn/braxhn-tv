@@ -15,6 +15,7 @@ import { bindTabs, tabsHtml } from '../ui/tabs.js';
 import { audioLabel, subLabel } from '../ui/tracklabel.js';
 import { versionText } from '../ui/versionlabel.js';
 import { playTheme } from '../ui/thememusic.js';
+import { closePeek, togglePeek } from '../ui/peek.js';
 import { missingBox } from './calendar.js';
 import { downloadEpisodes, downloadItem, stateOf, supported as offlineOk } from '../offline.js';
 
@@ -312,14 +313,18 @@ export async function refreshMeta(it) {
 export function matchItem(it, done = null) {
   const h = openDialog({ title: t('Välj rätt {v}', { v: it.kind === 'show' ? t('serie') : t('film') }), size: 'wide',
     body: `<form id="mf" class="row" style="align-items:flex-end"><div style="flex:1;min-width:180px"><label for="mq">${t('Sök')}</label><input id="mq" value="${esc(it.title)}"></div>
-    <div><label for="my">${t('År')}</label><input id="my" type="number" value="${it.year || ''}" style="width:100px"></div><button class="primary">${t('Sök')}</button></form>
-    <div id="mres" class="matchgrid" aria-live="polite">${loadingState({ kind: 'inline', label: t('Söker…') })}</div>
+    <div><label for="my">${t('År')}</label><input id="my" type="number" value="${it.year || ''}" style="width:100px"></div><button class="primary">${t('Sök')}</button>
+    ${me.is_admin ? `<button type="button" class="ghost" id="mpeekb" aria-expanded="false" aria-controls="mpeek">${t('Visa filen')}</button>` : ''}</form>
+    <div class="matchwrap"><div id="mres" class="matchgrid" aria-live="polite">${loadingState({ kind: 'inline', label: t('Söker…') })}</div>
+    <div id="mpeek" class="peek-host" hidden></div></div>
     <p class="muted small" id="mlock"></p>`,
     actions: [{ label: t('Lås upp (automatisk matchning)'), id: 'munlock', onClick: async () => {
       await api(`/items/${it.id}/match`, { method: 'POST', body: { unlock: true }, bg: true }); toast(t('Upplåst – matchas automatiskt vid nästa skanning'));
     } }, { label: t('Stäng') }] });
   const d = h.el, close = () => h.close();
   $('#munlock', d).hidden = true;
+  // "Visa filen": ett kort klipp ur filen bredvid förslagen (ui/peek.js) – strömmen stängs med dialogen
+  if ($('#mpeekb', d)) { $('#mpeekb', d).onclick = () => togglePeek($('#mpeek', d), it.id, $('#mpeekb', d)); h.closed.then(() => closePeek($('#mpeek', d))); }
   // Första sökningen utan sökord: servern söker på mappens/filens titel och år (inte på det kanske felaktiga namnet)
   // och fyller i fälten med det
   const search = async (first = false) => {

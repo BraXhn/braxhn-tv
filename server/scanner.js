@@ -16,6 +16,7 @@ import { extraOf, isLegacy, syncExtras, syncThemes, THEME, pickYoutube } from '.
 import { groupVersions, promoteVersions, moveImages, mergeInto, versionKey } from './versions.js';
 import * as stacks from './stacks.js';
 import { matchDetail, similarity, GOOD } from './match.js';
+import { createMatchSearch } from './matchsearch.js';
 import { parseMovie, parseEpisode, discRoot, idsIn, clean, showName, movieFolderTitle } from './parse.js';
 import { searchKey, compactKey } from './searchkey.js';
 import { dropVariants } from './imgsize.js';
@@ -921,6 +922,15 @@ export async function tmdbSearch(kind, query, year) {
   const tv = kind === 'show';
   const s = await tmdb(tv ? '/search/tv' : '/search/movie', { query, ...(year ? (tv ? { first_air_date_year: year } : { year }) : {}) });
   return (s.results || []).slice(0, 12).map(tmdbHit);
+}
+
+/** Förlåtande sökning för dialogen "Matcha" / "Fel titel?" (matchsearch.js): som tmdbSearch, men med varianter av sökordet
+ *  ("Lejon Kungen" → "Lejonkungen"), på svenska och engelska, när det inskrivna inte ger någon exakt träff */
+const forgiving = createMatchSearch((kind, query, year, lang) => tmdb(kind === 'show' ? '/search/tv' : '/search/movie',
+  { query, ...(year ? (kind === 'show' ? { first_air_date_year: year } : { year }) : {}), ...(lang === 'en' ? { language: 'en-US' } : {}) })
+  .then(s => s.results || []));
+export async function tmdbMatchSearch(kind, query, year) {
+  return (await forgiving(kind, query, year)).results.slice(0, 12).map(tmdbHit);
 }
 
 /** Veckans populära filmer eller serier hos TMDB (förslagen på önskningssidan), samma form som tmdbSearch */

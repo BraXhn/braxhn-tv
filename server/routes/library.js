@@ -5,7 +5,7 @@ import path from 'node:path';
 import { all, run, later, get, now, tx, getSetting, IMAGES } from '../db.js';
 import { send, readJson, readJsonLoose, str, fail, streamFile, MIME, clientIp, syncAt } from '../util.js';
 import { audit, createSession } from '../auth.js';
-import { scan, removeImages, status as scanStatus, refreshItem, extractThumb, tmdbSearch, tmdb, hasTmdb, forgetFolder, parseMovie, matchQuery } from '../scanner.js';
+import { scan, removeImages, status as scanStatus, refreshItem, extractThumb, tmdbMatchSearch, tmdb, hasTmdb, forgetFolder, parseMovie, matchQuery } from '../scanner.js';
 import { titleHints } from '../match.js';
 import { rootsOf, setRoots, nested, MAX_ROOTS, relOf, libraryView } from '../libpaths.js';
 import { imageFile, seasonPosters, hasLocal } from '../localmeta.js';
@@ -13,6 +13,7 @@ import * as itemmeta from '../itemmeta.js';
 import * as st from '../stream.js';
 import * as act from '../activity.js';
 import * as trick from '../trickplay.js';
+import * as peek from '../peek.js';
 import * as trakt from '../trakt.js';
 import * as people from '../people.js';
 import * as trailers from '../trailers.js';
@@ -471,8 +472,17 @@ route('GET', '/api/items/:id/match', curate, async (c) => {
     hint = { q: String(t || it.title).slice(0, 200), year: mq.year || null };
   }
   const q = hint ? hint.q : String(c.q.get('q')).slice(0, 200), year = hint ? hint.year : parseInt(c.q.get('year')) || null;
-  try { send(c.res, 200, { current: it.tmdb_id, locked: !!it.match_locked, query: { q, year }, results: await tmdbSearch(it.kind, q, year) }); }
+  try { send(c.res, 200, { current: it.tmdb_id, locked: !!it.match_locked, query: { q, year }, results: await tmdbMatchSearch(it.kind, q, year) }); }
   catch (e) { fail(c.res, 502, 'TMDB: ' + e.message); }
+});
+// Förhandsvisning vid matchningen: ett kort klipp (peek.mp4) eller en bild (peek.jpg) ur filen, p = procent in
+// (standard 10). Bara för administratörer och ingen uppspelning: inget i Spelas nu, statistiken eller Fortsätt titta (peek.js).
+for (const [ext, kind] of [['mp4', 'clip'], ['jpg', 'frame']]) route('GET', `/api/items/:id/peek.${ext}`, curate, (c) => {
+  const it = get('SELECT * FROM items WHERE id=?', c.p.id);
+  if (!it) return fail(c.res, 404, 'Finns inte');
+  const src = peek.peekSource(it);
+  const err = peek.servePeek(c.req, c.res, src, peek.peekAt(src?.duration || 0, c.q.get('p')), kind);
+  if (err) fail(c.res, err.code, err.error);
 });
 route('POST', '/api/items/:id/match', curate, async (c) => {
   const it = get('SELECT * FROM items WHERE id=?', c.p.id);

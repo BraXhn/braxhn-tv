@@ -540,6 +540,20 @@ dialog.wide{width:min(760px,94vw)}
 .matchgrid .mcard img,.matchgrid .mcard .ph{width:62px;height:93px;object-fit:cover;border-radius:6px;flex:0 0 62px;background:#222}
 .matchgrid .mcard img.sq,.matchgrid .mcard .ph.sq{height:62px;flex-basis:62px}
 .matchgrid .mrov{display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* "Visa filen" vid matchningen (ui/peek.js): liten spelare under raden i Administration, bredvid förslagen i dialogen */
+.peek{margin-top:8px;max-width:560px;background:#000;border-radius:10px;overflow:hidden}
+.peek video{display:block;width:100%;aspect-ratio:16/9;background:#000}
+.peek-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:var(--panel2,rgba(255,255,255,.04))}
+.peek-bar [data-pk-at]{flex:1;text-align:center;min-width:90px}
+.peek-note{margin:0;padding:0 8px 8px}
+.unm-list>li{flex-wrap:wrap!important}
+.unm-list>li>div:first-child{flex:1}
+.unm-list>li>.peek-host{flex:0 0 100%}
+.matchwrap{display:flex;gap:12px;align-items:flex-start}
+.matchwrap>.matchgrid{flex:1;min-width:0}
+.matchwrap>.peek-host{flex:0 0 min(420px,45%);position:sticky;top:0}
+.matchwrap>.peek-host .peek{margin-top:12px}
+@media (max-width:760px){.matchwrap{flex-direction:column-reverse}.matchwrap>.peek-host{flex-basis:auto;width:100%;position:static}}
 /* Önska en bok (js/bookrequest.js): bokens beskrivning högst tre rader */
 .bookreq-ov{display:-webkit-box;-webkit-line-clamp:3;line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .pgs{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}

@@ -16,6 +16,7 @@ import { confirmDialog, openDialog, promptDialog } from '../ui/dialog.js';
 import { adminInvites, editPerms, permsSummary } from './admin-users.js';
 import { emptyState, errorState, loadingState } from '../ui/states.js';
 import { matchItem } from './item.js';
+import { bindPeeks, peekButton } from '../ui/peek.js';
 import { sonicAdmin } from '../sonic.js';
 import { musicMetaAdmin } from '../musicinfo.js';
 import { renderFamilyAdmin } from '../familyprefs.js';
@@ -118,8 +119,11 @@ async function unsureAdmin(panel) {
         <div class="muted small">${esc(x.library)} · ${x.kind === 'show' ? t('Serie') : t('Film')} · ${t('tolkat som {title}', { title: esc(x.parsed.title) })}</div>
         <div class="muted small" style="overflow-wrap:anywhere">${esc(x.file || '')}</div></div>
         <div class="row" style="flex-wrap:nowrap;gap:6px"><button class="primary small" data-uok="${i}" aria-label="${t('Godkänn {title}', { title: esc(x.title) })}">${t('Godkänn')}</button>
-        <button class="ghost small" style="white-space:nowrap" data-uwrong="${i}"${r.tmdb ? '' : ' disabled'} aria-label="${t('Fel titel för {title}', { title: esc(x.title) })}">${t('Fel titel?')}</button></div></div>
-      ${x.suggestions.length ? `<div class="row small" style="gap:6px;margin-top:6px"><span class="muted">${t('Andra förslag:')}</span> ${suggestionButtons(x, i)}</div>` : ''}</li>`).join('')}</ul>`;
+        <button class="ghost small" style="white-space:nowrap" data-uwrong="${i}"${r.tmdb ? '' : ' disabled'} aria-label="${t('Fel titel för {title}', { title: esc(x.title) })}">${t('Fel titel?')}</button>
+        ${peekButton(x.id, x.title)}</div></div>
+      ${x.suggestions.length ? `<div class="row small" style="gap:6px;margin-top:6px"><span class="muted">${t('Andra förslag:')}</span> ${suggestionButtons(x, i)}</div>` : ''}
+      <div class="peek-host" hidden></div></li>`).join('')}</ul>`;
+  bindPeeks(box);
   $$('[data-uok]', box).forEach(b => b.onclick = act(async () => {
     const x = r.items[+b.dataset.uok];
     await api(`/matches/${x.id}/approve`, { method: 'POST', body: {} });
@@ -149,7 +153,10 @@ async function unmatchedAdmin(panel) {
         <div class="muted small">${esc(x.library)} · ${x.kind === 'show' ? t('Serie') : t('Film')}</div>
         <div class="muted small" style="overflow-wrap:anywhere">${esc(x.file || x.title)}</div>
         ${x.suggestions?.length ? `<div class="row small" style="gap:6px;margin-top:6px"><span class="muted">${t('Förslag:')}</span> ${suggestionButtons(x, i)}</div>` : ''}</div>
-      <button class="primary small" data-um="${i}"${r.tmdb ? '' : ' disabled'} aria-label="${t('Matcha {title}', { title: esc(x.parsed.title) })}">${t('Matcha')}</button></li>`).join('')}</ul>`;
+      <div class="row" style="flex-wrap:nowrap;gap:6px;align-self:flex-start"><button class="primary small" data-um="${i}"${r.tmdb ? '' : ' disabled'} aria-label="${t('Matcha {title}', { title: esc(x.parsed.title) })}">${t('Matcha')}</button>
+        ${peekButton(x.id, x.parsed.title)}</div>
+      <div class="peek-host" hidden></div></li>`).join('')}</ul>`;
+  bindPeeks(box);
   $$('[data-um]', box).forEach(b => b.onclick = () => { const x = r.items[+b.dataset.um]; matchItem({ id: x.id, kind: x.kind, title: x.parsed.title, year: x.parsed.year }, () => unmatchedAdmin(panel)); });
   bindSuggestions(box, r.items, () => unmatchedAdmin(panel));
   $('#unm-retry', box).onclick = act(async () => {

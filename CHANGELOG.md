@@ -3,6 +3,11 @@
 ## Ej utgiven
 - **Matchning i Administration: sidan stannar där du var** (ärende #9). Efter Matcha eller Fel titel? laddas bara
   listan om, inte hela sidan, så du slipper rulla ner igen.
+- **Matchningen: "Visa filen" och en sökning som förlåter stavfel** (ärende #10). Under Omatchade titlar och Osäkra
+  matchningar och i dialogen Matcha/Fel titel? finns knappen *Visa filen*: ett kort klipp ur filen, en bit in, spelas
+  tyst bredvid raden eller förslagen, och du kan hoppa framåt och bakåt för att se vilken film det är. Det räknas inte
+  som att någon tittat. Sökningen hittar nu även titlar som skrivits isär ("Lejon Kungen" hittar Lejonkungen), utan å,
+  ä och ö, med skiljetecken eller fel år, och söker på både svenska och engelska.
 
 ## 1.7.11 – 2026-12-30
 - **Spelas nu visar allt som strömmas från servern, från alla profiler.** Förut syntes bara filmer och serier, musik

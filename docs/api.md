@@ -1574,3 +1574,16 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
 - `GET /api/pi/agent` (ingen inloggning): `{ agent: "1.0.0", files: [{ name, size, sha256 }] }` – Pi-skärmens
   program som det ser ut i den här serverversionen. `GET /api/pi/agent/<fil>` lämnar ut en av filerna. Startaren
   (`launcher.py`) lämnas aldrig ut. Filerna är desamma som i förrådet och innehåller inget hemligt.
+
+## Matchningen: förhandsvisning och förlåtande sökning (`/api/items/:id/peek.*`, `/api/items/:id/match`)
+
+- `GET /api/items/:id/peek.mp4?p=<procent>` (administratör, samma krav som matchningen): ett klipp på 20 s ur filen
+  (fragmenterad MP4, H.264 360p och första ljudspåret i AAC), `p` procent in (0–95, standard 10; okänd längd: `p` × 6 s).
+  För en serie används första avsnittet. `GET /api/items/:id/peek.jpg?p=` ger en bild (270p) från samma ställe.
+  Ingen uppspelning: inget i Spelas nu, historiken (`plays`), Fortsätt titta eller hushållets gräns för samtidiga
+  strömmar. ffmpeg stoppas när anslutningen stängs. 404 om titeln saknar fil, 429 när tre förhandsvisningar redan pågår.
+- `GET /api/items/:id/match?q=&year=` söker nu förlåtande (`server/matchsearch.js`): först som skrivet på serverns språk
+  och på engelska, sedan med varianter (ihopskrivet, isärskrivet, utan skiljetecken och artikel, utan år, å/ä/ö som
+  a/o, amerikansk stavning) tills en exakt titel hittats, högst 8 TMDB-anrop, och svaren sparas 15 min. Ett årtal i
+  `q` ("Lejonkungen (1994)") används som år. Träffarna (högst 12, samma form som förut) sorteras med exakt titel och år
+  först, sedan lik titel och popularitet.
