@@ -1,6 +1,11 @@
 # Ändringar
 
 ## Ej utgiven
+- **CarPlay i iPhone-appen: musik, poddar och ljudböcker i bilen.** Fyra flikar – Fortsätt lyssna, Musik, Poddar och
+  Ljudböcker – med omslag, och CarPlays egen Spelas nu med hastighet för böcker och poddar och blanda och upprepa för
+  musik. Allt spelas som i appen: kön, var du var i boken och det du laddat ner (det syns även utan nät). Video går inte
+  i CarPlay, Apple tillåter det inte. **Bilen visar appen först när Apple har gett appen rätten för CarPlay** – fram
+  till dess fungerar appen precis som förut (se apps/apple/README.md, CarPlay).
 
 ## 1.7.10 – 2026-12-30
 - **4K HDR-filmer startar snabbare och buffrar mindre** (iPhone, iPad och Apple TV med HDR-skärm). Räckte nätet inte

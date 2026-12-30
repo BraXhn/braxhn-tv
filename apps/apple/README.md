@@ -260,6 +260,52 @@ Raden *Stöd projektet* under Inställningar finns därför bara när appen bygg
 `donateUrl` i `/api/status` och visas bara om den är `https://` till paypal.com eller paypal.me – aldrig för
 barnprofiler, aldrig på Apple TV och aldrig som en ruta. Sätt inte flaggan i ett bygge som skickas till App Store eller TestFlight.
 
+## CarPlay (musik, poddar och ljudböcker i bilen)
+
+iPhone-appen har en CarPlay-app (`Shared/CarPlay.swift`, reglerna i `Shared/CarPlayCore.swift` med XCTest i
+`Tests/CarPlayCoreTests.swift`, statiska kontroller i `test/apple-carplay.test.js`). Fyra flikar:
+
+- **Fortsätt lyssna**: det som ligger i spelaren först, sedan påbörjade ljudböcker och poddavsnitt (`listening` i
+  `/api/home`, samma som startsidans hylla).
+- **Musik**: Album, Artister, Spellistor (egna och smarta), Favoriter och Nedladdat, och under dem *Spelat nyligen*
+  och *Nytt* (`/api/music/:lib/home`). Albumet, artisten och listan visar låtarna med *Blanda* först.
+- **Poddar**: *Senaste avsnitten* och prenumerationerna; podden visar avsnitten nyaste först med *Ny*, *Spelad* eller
+  tiden kvar. Finns inte för barnprofiler (som i appen).
+- **Ljudböcker**: *Fortsätt lyssna* och *Alla böcker*; en bok spelas från där man var.
+
+Raderna har omslag (appens bildhämtning med bildtoken, eller omslaget som sparades med en nedladdning) och högst så
+många rader och avsnitt som bilen tillåter (`CPListTemplate.maximumItemCount` och `maximumSectionCount`). Ett tryck
+spelar i appens egna spelare (`MusicPlayer` och `SpokenPlayer`), så kön, Fortsätt lyssna, framstegen till servern,
+nedladdade filer, låsskärmen och knapparna fungerar som i appen. *Spelas nu* är CarPlays egen (`CPNowPlayingTemplate`)
+med hastighet för ljudböcker och poddar, blanda och upprepa för musik och *Kö* för låtarna som kommer. Svarar inte
+servern visar flikarna det som är nedladdat (böcker, avsnitt och album). Är appen inte inloggad står *Öppna BraXhn TV på
+telefonen och logga in.* i bilen. Video finns inte i CarPlay: Apple tillåter det inte (en film kan bara visas med
+AirPlay när bilen står parkerad och bara om biltillverkaren har slagit på det).
+
+**Bilen visar appen först när Apple har gett rätten `com.apple.developer.carplay-audio`.** Utan rätten fungerar appen som
+förut – CarPlay-scenen finns i Info.plist men syns inte i bilen. Rätten får inte finnas i signeringen innan Apple gett
+den (då stoppar exporten till App Store Connect), så den läggs bara till när repots variabel `CARPLAY_AUDIO` är `1`.
+Gör så här:
+
+1. Ansök på <https://developer.apple.com/contact/carplay/> (inloggad med utvecklarkontot): välj **Audio** som typ av
+   app och beskriv att BraXhn TV spelar musik, poddar och ljudböcker från ens egen server. Apple svarar via e-post,
+   ofta efter några dagar eller veckor.
+2. När Apple godkänt: gå till <https://developer.apple.com/account/resources/identifiers/list>, öppna app-id:t
+   `net.braxhn.tv`, fliken **Additional Capabilities** (eller *Capabilities*), bocka i **CarPlay Audio App** och spara.
+3. Sätt variabeln: GitHub → repot → *Settings → Secrets and variables → Actions → Variables → New repository variable*,
+   namn `CARPLAY_AUDIO`, värde `1`.
+4. Kör `apple-release.yml` som vanligt. Arkivet signeras då med rätten (raden `com.apple.developer.carplay-audio` läggs
+   till i `iOS/BraXhnTV.entitlements` i byggsteget), och exporten skapar en App Store-profil som har den. `apple.yml`
+   (jobbet *Arkiv för iPhone/iPad med push-rätten*) kontrollerar att rätten finns när variabeln är `1` och saknas annars.
+   Rätten följer med samma signering som push-notiserna, så Push Notifications behöver vara påslaget på app-id:t (det
+   slår släppflödet på själv).
+5. Prova i bilen med TestFlight-bygget: anslut iPhonen till CarPlay, så syns BraXhn TV bland ljudapparna.
+
+I ett eget Xcode-bygge (t.ex. för CarPlay-simulatorn: *I/O → External Displays → CarPlay* i iPhone-simulatorn) lägger
+du till `com.apple.developer.carplay-audio: true` under `entitlements: properties:` i `project.yml` lokalt och kör
+`xcodegen generate` – checka inte in raden, variabeln ovan sköter släppflödet. På en riktig iPhone kräver även ett eget
+bygge att rätten är påslagen för ditt app-id.
+
 ## Om Apples signering
 
 | Konto | Kostnad | Giltighet |

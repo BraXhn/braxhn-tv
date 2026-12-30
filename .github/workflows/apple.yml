@@ -52,7 +52,8 @@ jobs:
           grep -E "error:" test.log | sort -u | head -30 | while IFS= read -r line; do echo "::error::${line}"; done
           exit $code
   # Samma arkiv som släppflödet (apple-release.yml, osignerat för en riktig iPhone) och samma lokala signering med
-  # iOS/BraXhnTV.entitlements: rätten för push-notiser (aps-environment) ska finnas i arkivet när exporten tar över.
+  # iOS/BraXhnTV.entitlements: rätten för push-notiser (aps-environment) ska finnas i arkivet när exporten tar över,
+  # och CarPlay-rätten bara när repots variabel CARPLAY_AUDIO är 1.
   arkiv:
     name: Arkiv för iPhone/iPad med push-rätten
     runs-on: macos-15
@@ -64,6 +65,9 @@ jobs:
         run: xcodegen generate
       - name: Arkivera osignerat och signera lokalt med rättigheterna
         working-directory: apps/apple
+        env:
+          # CarPlay (Shared/CarPlay.swift): rätten finns bara när repots variabel CARPLAY_AUDIO är 1 (README.md, CarPlay)
+          CARPLAY_AUDIO: ${{ vars.CARPLAY_AUDIO }}
         run: |
           set +e
           xcodebuild -project BraXhnTV.xcodeproj -scheme BraXhnTV-iOS -destination 'generic/platform=iOS' -configuration Release \
@@ -74,7 +78,14 @@ jobs:
           [ $code -eq 0 ] || exit $code
           set -e
           APP=$(ls -d "$RUNNER_TEMP/app.xcarchive/Products/Applications/"*.app | head -1)
+          # CarPlay-scenen finns i arkivets Info.plist (bilen visar den bara med rätten nedan)
+          /usr/libexec/PlistBuddy -c 'Print :UIApplicationSceneManifest:UISceneConfigurations:CPTemplateApplicationSceneSessionRoleApplication:0:UISceneDelegateClassName' "$APP/Info.plist" | grep -q 'CarPlayScene$' \
+            || { echo "::error::CarPlay-scenen saknas i Info.plist (UIApplicationSceneManifest i project.yml)"; exit 1; }
+          if [ "$CARPLAY_AUDIO" = "1" ]; then /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.carplay-audio bool true' iOS/BraXhnTV.entitlements; fi
           codesign --force --sign - --timestamp=none --entitlements iOS/BraXhnTV.entitlements "$APP"
           codesign -d --entitlements - "$APP" 2>/dev/null | tee ent.txt
           grep -q aps-environment ent.txt || { echo "::error::aps-environment saknas i arkivet"; exit 1; }
+          # Utan variabeln får rätten inte finnas (signeringen till App Store skulle stoppa tills Apple gett den)
+          if [ "$CARPLAY_AUDIO" = "1" ]; then grep -q carplay-audio ent.txt || { echo "::error::CarPlay-rätten saknas i arkivet"; exit 1; }
+          elif grep -q carplay-audio ent.txt; then echo "::error::CarPlay-rätten finns i arkivet fast CARPLAY_AUDIO inte är 1"; exit 1; fi
           codesign --verify --deep --strict "$APP"

@@ -106,6 +106,8 @@ jobs:
           KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
           ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
           P8: ${{ secrets.APPSTORE_KEY_P8 }}
+          # CarPlay (Shared/CarPlay.swift): 1 först när Apple gett rätten och den är påslagen för app-id:t (README.md, CarPlay)
+          CARPLAY_AUDIO: ${{ vars.CARPLAY_AUDIO }}
         run: |
           set -euo pipefail
           # Version från servern (package.json), byggnummer som stiger vid varje körning
@@ -152,9 +154,18 @@ jobs:
           # Det osignerade arkivet saknar rättigheterna (entitlements), och exporten tar dem från arkivets signatur. iPhone/iPad-
           # appen signeras därför lokalt (ad hoc, "-") med iOS/BraXhnTV.entitlements, så att aps-environment (push) följer
           # med; exporten signerar om med distributionscertifikatet och sätter production efter App Store-profilen.
+          # CarPlay-rätten (com.apple.developer.carplay-audio) följer med bara när repots variabel CARPLAY_AUDIO är 1:
+          # utan Apples godkännande saknar App Store-profilen den, och då stoppar exporten.
+          if [ "${{ matrix.namn }}" = "iOS" ] && [ "${CARPLAY_AUDIO:-}" = "1" ]; then
+            /usr/libexec/PlistBuddy -c 'Add :com.apple.developer.carplay-audio bool true' iOS/BraXhnTV.entitlements
+            [ "${{ steps.push.outputs.pa }}" = "1" ] || echo "::warning::CarPlay-rätten följer bara med när Push Notifications är påslaget på app-id:t (samma signering)."
+          fi
           if [ "${{ matrix.namn }}" = "iOS" ] && [ "${{ steps.push.outputs.pa }}" = "1" ]; then
             codesign --force --sign - --timestamp=none --entitlements iOS/BraXhnTV.entitlements "$APP"
             codesign -d --entitlements - "$APP" 2>/dev/null | grep -q aps-environment || { echo "::error::aps-environment saknas i arkivet (iOS/BraXhnTV.entitlements)"; exit 1; }
+            if [ "${CARPLAY_AUDIO:-}" = "1" ]; then
+              codesign -d --entitlements - "$APP" 2>/dev/null | grep -q carplay-audio || { echo "::error::CarPlay-rätten saknas i arkivet"; exit 1; }
+            fi
           fi
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
             -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" > export.log 2>&1

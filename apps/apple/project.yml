@@ -57,6 +57,17 @@ targets:
         # (LocalPick.swift) och skickar inloggningen bara till den sparade eller en bekräftad hemadress.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+        # CarPlay (Shared/CarPlay.swift): musik, poddar och ljudböcker i bilen, i en egen scen bredvid appens vanliga
+        # fönster (SwiftUI skapar det själv, så bara CarPlay-scenen står här). Bilen visar appen först när den har
+        # rätten com.apple.developer.carplay-audio – den läggs bara till när repots variabel CARPLAY_AUDIO är 1
+        # (apple-release.yml, apple.yml); utan den fungerar appen som förut. Se README.md, CarPlay.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneClassName: CPTemplateApplicationScene
+                UISceneConfigurationName: CarPlay
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlayScene
     # Push-notiser (APNs via BraXhn Relay, Shared/Push.swift). "development" här: Xcode-byggen får sandbox-token, och
     # exporten till App Store Connect (apple-release.yml) byter till "production" efter distributionsprofilen – TestFlight
     # och App Store använder alltid production. App-id:t måste ha förmågan Push Notifications (släppflödet slår på den).
@@ -130,6 +141,7 @@ targets:
       - path: Shared/VersionCore.swift
       - path: Shared/MatchCore.swift
       - path: Shared/BitmapSubCore.swift
+      - path: Shared/CarPlayCore.swift
       - path: Tests
     settings:
       base:

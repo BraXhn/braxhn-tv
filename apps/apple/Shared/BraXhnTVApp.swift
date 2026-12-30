@@ -5,7 +5,7 @@ import UserNotifications
 
 @main
 struct BraXhnTVApp: App {
-    @StateObject private var model = AppModel()
+    @StateObject private var model = AppModel.shared
     /// Notiser och siffran för egna feedbackärenden (SupportWatch.swift)
     @StateObject private var supportWatch = SupportWatch.shared
     /// Ett tryck på en push om en egen önskan (Requests.swift)

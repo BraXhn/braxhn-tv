@@ -885,3 +885,10 @@
 "Vald nu" = "Current";
 "vald nu" = "current";
 "Undertexten kunde inte läsas" = "The subtitles could not be read";
+/* CarPlay (CarPlay.swift, CarPlayCore.swift) */
+"Öppna BraXhn TV på telefonen och logga in." = "Open BraXhn TV on your phone and sign in.";
+"Ingen kontakt med servern – visar det som är nedladdat." = "No contact with the server – showing what's downloaded.";
+"Inget nedladdat att spela utan nät." = "Nothing downloaded to play offline.";
+"Inget här ännu." = "Nothing here yet.";
+"Spelad" = "Played";
+"Ny" = "New";

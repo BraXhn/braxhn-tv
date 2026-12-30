@@ -700,3 +700,12 @@ extension AppModel {
         return url("/api/collection-image/\(id)/\(type)", [URLQueryItem(name: "t", value: tok)])
     }
 }
+
+// MARK: - En modell för appens fönster och CarPlay
+
+// (sist i filen av samma skäl som ovan)
+extension AppModel {
+    /// Bilen kan starta appen utan telefonens fönster (CarPlay.swift): fönstret (BraXhnTVApp.swift) och CarPlay
+    /// använder samma modell, så inloggningen, bildtoken och spelarna är desamma
+    static let shared = AppModel()
+}
