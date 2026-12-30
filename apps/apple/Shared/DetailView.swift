@@ -413,7 +413,7 @@ struct ItemDetailView: View {
                 }
                 .dsPrimaryButton()
                 .warmOnFocus(n.id, start: n.position ?? 0, audio: epChoice.picks[n.id]?.audio, subtitle: epChoice.picks[n.id]?.subtitle)
-                episodeTrackRow(n)
+                episodeTrackRow(n.id)
             }
             HStack(alignment: .top, spacing: DS.Space.s) {
                 watchlistButton(it)
@@ -847,9 +847,9 @@ extension ItemDetailView {
     }
 
     /// Seriesidan under Spela: "Undertext: Automatisk ›" för avsnittet som Spela-knappen spelar
-    @MainActor func episodeTrackRow(_ e: MediaItem) -> some View {
-        let pick = epChoice.picks[e.id]
-        return Button { epChoice.sheet = EpisodeSheetId(id: e.id) } label: {
+    @MainActor func episodeTrackRow(_ id: Int) -> some View {
+        let pick = epChoice.picks[id]
+        return Button { epChoice.sheet = EpisodeSheetId(id: id) } label: {
             HStack(spacing: DS.Space.m) {
                 Image(systemName: "captions.bubble").foregroundStyle(.secondary)
                 Text(String(format: L("Undertext: %@"), pick?.subtitle?.label ?? L("Automatisk"))).lineLimit(1).font(.subheadline)
