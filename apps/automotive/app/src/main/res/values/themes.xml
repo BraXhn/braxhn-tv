@@ -2,8 +2,8 @@
 <resources>
     <style name="Theme.BraXhnTV" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
-        <item name="android:navigationBarColor">@color/bg</item>
+        <!-- Fälten färgas inte här: targetSdk 35+ ritar edge-to-edge, och MainActivity gör dem genomskinliga
+             (enableEdgeToEdge) och lägger innehållet innanför dem med insets -->
         <!-- AAOS-krav: använd aldrig DEFAULT/SHORT_EDGES för utskärningar -->
         <item name="android:windowLayoutInDisplayCutoutMode">never</item>
     </style>

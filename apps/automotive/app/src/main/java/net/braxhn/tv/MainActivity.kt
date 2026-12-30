@@ -3,6 +3,8 @@ package net.braxhn.tv
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -93,6 +95,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // targetSdk 35+ ritar alltid under system- och bilens fält (edge-to-edge). Fälten blir genomskinliga över
+        // appens mörka bakgrund, och allt innehåll läggs innanför dem med safeDrawingPadding nedan, som förut.
+        enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         // Startad från Google TV:s Fortsätt titta: öppna titeln
         if (savedInstanceState == null) DeepLink.from(intent)
         // Tillbaka från enkel inloggning i webbläsaren (net.braxhn.tv://sso)
@@ -100,7 +105,9 @@ class MainActivity : ComponentActivity() {
         addOnPictureInPictureModeChangedListener { info -> Pip.active.value = info.isInPictureInPictureMode }
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Bg, onPrimary = Color.Black)) {
-                Surface(Modifier.fillMaxSize(), color = Bg) { AppRoot() }
+                // Bakgrunden går ut under fälten; menyer, knappar och videon hålls innanför statusfältet, navigeringsfältet,
+                // bilens fält (kan ligga till vänster, höger eller nertill), skärmens urtag och tangentbordet
+                Surface(Modifier.fillMaxSize(), color = Bg) { Box(Modifier.fillMaxSize().safeDrawingPadding()) { AppRoot() } }
             }
         }
     }

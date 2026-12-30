@@ -1,4 +1,12 @@
 name: Android-app för bil och Google TV (APK)
+# Bygger två varianter av samma app (se apps/automotive/README.md, avsnitten Bygga och Google Play):
+#   vanlig  APK och AAB för Google TV, telefon och surfplatta (och bilen via adb)
+#   bil     AAB för Google Plays eget spår för Android Automotive OS (kräver bil)
+#
+# Signering: med hemligheterna BRAXHN_KEYSTORE_B64 och BRAXHN_KEYSTORE_PASSWORD (skapas med
+# android-uppladdningsnyckel.yml) signeras allt med uppladdningsnyckeln. Utan någon av dem debug-signeras allt som
+# förut, så att bygget på grenar fungerar. Finns bara den ena stoppas bygget: Google Play avvisar en debug-signerad AAB.
+# BRAXHN_KEY_ALIAS och BRAXHN_KEY_PASSWORD behövs inte (alias braxhn och samma lösenord som nyckelfilen).
 on:
   push:
     branches: [main]
@@ -9,29 +17,70 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      HAS_KEY: ${{ secrets.BRAXHN_KEYSTORE_B64 != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with: { distribution: temurin, java-version: '17' }
-      # Android SDK finns förinstallerat på ubuntu-latest (ANDROID_HOME)
+      # Android SDK finns förinstallerat på ubuntu-latest (ANDROID_HOME); plattform 36 hämtas av bygget om den saknas.
+      # AGP 8.13 kräver Gradle 8.13 eller senare.
       - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with: { gradle-version: '8.9' }
-      # Valfritt: egen signeringsnyckel via repo-hemligheter (annars debug-signerad)
+        with: { gradle-version: '8.14.3' }
+      # Hemligheterna går bara via env, aldrig in i själva kommandot, och skrivs aldrig ut
       - name: Signeringsnyckel
-        if: env.HAS_KEY == 'true'
-        run: echo "${{ secrets.BRAXHN_KEYSTORE_B64 }}" | base64 -d > $RUNNER_TEMP/release.jks && echo "BRAXHN_KEYSTORE=$RUNNER_TEMP/release.jks" >> $GITHUB_ENV
-      - name: Bygg APK och AAB
+        env:
+          KEYSTORE_B64: ${{ secrets.BRAXHN_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.BRAXHN_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] && [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::warning::Ingen uppladdningsnyckel i repots hemligheter: allt debug-signeras. Google Play tar inte emot den här AAB:n. Se apps/automotive/README.md, avsnittet Google Play."
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_B64" ]; then echo "::error::Hemligheten BRAXHN_KEYSTORE_B64 saknas. Kör jobbet Android-app: skapa uppladdningsnyckel och lägg in textfilens innehåll som BRAXHN_KEYSTORE_B64 (se apps/automotive/README.md)."; exit 1; fi
+          if [ -z "$KEYSTORE_PASSWORD" ]; then echo "::error::Hemligheten BRAXHN_KEYSTORE_PASSWORD saknas. Lägg in samma lösenord som när nyckeln skapades (se apps/automotive/README.md)."; exit 1; fi
+          printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n' | base64 -d > "$RUNNER_TEMP/release.p12" 2>/dev/null || { echo "::error::BRAXHN_KEYSTORE_B64 går inte att avkoda. Kopiera hela innehållet i textfilen från nyckeljobbet, utan något annat."; exit 1; }
+          if ! keytool -list -keystore "$RUNNER_TEMP/release.p12" -storepass:env KEYSTORE_PASSWORD > /dev/null 2>&1; then
+            echo "::error::Nyckelfilen går inte att öppna med BRAXHN_KEYSTORE_PASSWORD. Kontrollera att lösenordet är samma som när nyckeln skapades."; exit 1
+          fi
+          echo "BRAXHN_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          echo "MED_NYCKEL=1" >> "$GITHUB_ENV"
+      - name: Testa och bygg APK och AAB (vanlig och bil)
         working-directory: apps/automotive
         env:
           BRAXHN_KEYSTORE_PASSWORD: ${{ secrets.BRAXHN_KEYSTORE_PASSWORD }}
           BRAXHN_KEY_ALIAS: ${{ secrets.BRAXHN_KEY_ALIAS }}
           BRAXHN_KEY_PASSWORD: ${{ secrets.BRAXHN_KEY_PASSWORD }}
-        run: gradle --no-daemon testReleaseUnitTest assembleRelease bundleRelease
+        run: gradle --no-daemon testVanligReleaseUnitTest assembleVanligRelease bundleVanligRelease bundleBilRelease
+      # Bil-AAB:n ska kräva bil, och med nyckel får den aldrig vara debug-signerad
+      - name: Kontrollera bilens AAB
+        working-directory: apps/automotive/app/build
+        run: |
+          aab=$(ls outputs/bundle/bilRelease/*.aab)
+          # Den sammanslagna manifesten för bilen: android.hardware.type.automotive ska ha required="true"
+          man=$(find intermediates -path '*merged_manifest*' -path '*bilRelease*' -name AndroidManifest.xml | head -1)
+          [ -n "$man" ] || { echo "::error::Hittade inte bilens sammanslagna manifest."; exit 1; }
+          python3 - "$man" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          A = '{http://schemas.android.com/apk/res/android}'
+          f = [e for e in ET.parse(sys.argv[1]).getroot().iter('uses-feature') if e.get(A + 'name') == 'android.hardware.type.automotive']
+          if not f or f[0].get(A + 'required', 'true') != 'true':
+              print('::error::Bilens AAB kräver inte android.hardware.type.automotive. Google Plays bilspår kräver required="true".'); sys.exit(1)
+          bad = [e.get(A + 'name') for e in ET.parse(sys.argv[1]).getroot().iter('uses-feature') if e.get(A + 'name') != 'android.hardware.type.automotive' and e.get(A + 'required', 'true') == 'true']
+          if bad:
+              print('::error::Bilens AAB kräver funktioner som bilar kan sakna: ' + ', '.join(bad)); sys.exit(1)
+          print('Bilens manifest: kräver bil, inga andra funktioner krävs')
+          PY
+          cert=$(keytool -printcert -jarfile "$aab" 2>/dev/null || true)
+          if [ "$MED_NYCKEL" = "1" ] && { [ -z "$cert" ] || printf '%s' "$cert" | grep -q 'CN=Android Debug'; }; then
+            echo "::error::Bilens AAB blev debug-signerad trots att nyckeln finns. Google Play skulle avvisa den. Kontrollera hemligheterna BRAXHN_KEYSTORE_B64 och BRAXHN_KEYSTORE_PASSWORD."; exit 1
+          fi
+          echo "Bilens AAB: $(basename "$aab")"
+      - name: Ta bort nyckelfilen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: braxhn-tv-automotive
           path: |
-            apps/automotive/app/build/outputs/apk/release/*.apk
-            apps/automotive/app/build/outputs/bundle/release/*.aab
+            apps/automotive/app/build/outputs/apk/vanlig/release/*.apk
+            apps/automotive/app/build/outputs/bundle/vanligRelease/*.aab
+            apps/automotive/app/build/outputs/bundle/bilRelease/*.aab
