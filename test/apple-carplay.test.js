@@ -122,5 +122,6 @@ test('kärnan är ren och provas i CoreTests; texterna finns på engelska', () =
   // Kärnans texter går genom L i appen
   const untranslated = carplay.split('\n').filter(l => /CarPlayCore\.(loginTitle|offlineNote|emptyText|resumeDetail|episodeDetail|bookDetail|podcastDetail|tracksText|title)\(/.test(l) && !/tr: L\)/.test(l));
   assert.deepEqual(untranslated, []);
-  assert.match(read('CHANGELOG.md').split('\n## 1.')[0], /CarPlay[\s\S]*Apple/);
+  // Ändringsloggen nämner CarPlay och Apples rättighet (under Ej utgiven eller i en utgiven version)
+  assert.match(read('CHANGELOG.md'), /CarPlay[\s\S]*Apple/);
 });
