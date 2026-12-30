@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.11 – 2026-12-30
 - **Spelas nu visar allt som strömmas från servern, från alla profiler.** Förut syntes bara filmer och serier, musik
   från webben och apparna, ljudböcker och poddar. Nu syns även live-TV (kanal och programmet som sänds, och var och en
   som tittar på samma kanal), inspelningar (även medan de spelas in), IPTV (filmer, serier och tidigare program),
