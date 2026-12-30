@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.10 – 2026-12-30
 - **4K HDR-filmer startar snabbare och buffrar mindre** (iPhone, iPad och Apple TV med HDR-skärm). Räckte nätet inte
   riktigt för 4K bytte spelaren till en version i 1080p som servern måste koda om, och den omkodningen gick
   långsammare än filmen spelas. Nu skickas filmen orörd, som i Plex.
