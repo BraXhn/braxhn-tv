@@ -126,7 +126,7 @@ async function unsureAdmin(panel) {
     toast(t('{title} godkändes', { title: x.title }));
     reload();
   }));
-  $$('[data-uwrong]', box).forEach(b => b.onclick = () => { const x = r.items[+b.dataset.uwrong]; matchItem({ id: x.id, kind: x.kind, title: x.parsed.title, year: x.parsed.year }); });
+  $$('[data-uwrong]', box).forEach(b => b.onclick = () => { const x = r.items[+b.dataset.uwrong]; matchItem({ id: x.id, kind: x.kind, title: x.parsed.title, year: x.parsed.year }, reload); });
   bindSuggestions(box, r.items, reload);
   $('#uns-retry', box).onclick = act(async () => {
     const res = await api('/unmatched/retry', { method: 'POST', body: { unsure: true } });
@@ -150,7 +150,7 @@ async function unmatchedAdmin(panel) {
         <div class="muted small" style="overflow-wrap:anywhere">${esc(x.file || x.title)}</div>
         ${x.suggestions?.length ? `<div class="row small" style="gap:6px;margin-top:6px"><span class="muted">${t('Förslag:')}</span> ${suggestionButtons(x, i)}</div>` : ''}</div>
       <button class="primary small" data-um="${i}"${r.tmdb ? '' : ' disabled'} aria-label="${t('Matcha {title}', { title: esc(x.parsed.title) })}">${t('Matcha')}</button></li>`).join('')}</ul>`;
-  $$('[data-um]', box).forEach(b => b.onclick = () => { const x = r.items[+b.dataset.um]; matchItem({ id: x.id, kind: x.kind, title: x.parsed.title, year: x.parsed.year }); });
+  $$('[data-um]', box).forEach(b => b.onclick = () => { const x = r.items[+b.dataset.um]; matchItem({ id: x.id, kind: x.kind, title: x.parsed.title, year: x.parsed.year }, () => unmatchedAdmin(panel)); });
   bindSuggestions(box, r.items, () => unmatchedAdmin(panel));
   $('#unm-retry', box).onclick = act(async () => {
     const res = await api('/unmatched/retry', { method: 'POST' });

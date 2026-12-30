@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+- **Matchning i Administration: sidan stannar där du var** (ärende #9). Efter Matcha eller Fel titel? laddas bara
+  listan om, inte hela sidan, så du slipper rulla ner igen.
 
 ## 1.7.11 – 2026-12-30
 - **Spelas nu visar allt som strömmas från servern, från alla profiler.** Förut syntes bara filmer och serier, musik

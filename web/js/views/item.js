@@ -307,7 +307,9 @@ export async function refreshMeta(it) {
   try { await api(`/items/${it.id}/refresh`, { method: 'POST', body: {}, bg: true }); toast(t('Klart')); route(); }
   catch (e) { toastErr(e); }
 }
-export function matchItem(it) {
+/** done: anropas efter en lyckad matchning i stället för att hela sidan ritas om (Administration: bara listan, så att
+ *  man stannar där man var – ärende #9) */
+export function matchItem(it, done = null) {
   const h = openDialog({ title: t('Välj rätt {v}', { v: it.kind === 'show' ? t('serie') : t('film') }), size: 'wide',
     body: `<form id="mf" class="row" style="align-items:flex-end"><div style="flex:1;min-width:180px"><label for="mq">${t('Sök')}</label><input id="mq" value="${esc(it.title)}"></div>
     <div><label for="my">${t('År')}</label><input id="my" type="number" value="${it.year || ''}" style="width:100px"></div><button class="primary">${t('Sök')}</button></form>
@@ -333,7 +335,7 @@ export function matchItem(it) {
         <div class="small muted">${esc(x.overview)}</div></div></button>`).join('') || emptyState({ compact: true, title: t('Inga träffar'), text: t('Prova en annan stavning eller originaltiteln.') });
       $$('[data-tid]', d).forEach(b => b.onclick = async () => {
         b.disabled = true;
-        try { await api(`/items/${it.id}/match`, { method: 'POST', body: { tmdbId: +b.dataset.tid }, bg: true }); toast(t('Matchat')); close(); route(); }
+        try { await api(`/items/${it.id}/match`, { method: 'POST', body: { tmdbId: +b.dataset.tid }, bg: true }); toast(t('Matchat')); close(); if (done) done(); else route(); }
         catch (e) { toastErr(e); b.disabled = false; }
       });
     } catch (e) { if (d.isConnected) $('#mres', d).innerHTML = errorState(e, { compact: true }); }
