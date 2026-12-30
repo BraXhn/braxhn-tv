@@ -370,6 +370,7 @@ export const mediaItem = (c) => {
     act.touch(c.user.id, ver.mainIdOf(it));
     // Uppspelningen (pid i strömmens adress) och enheten: ett stopp från en annan enhet med samma profil gäller inte den här
     if (STREAM_DATA.test(p) && c.req.method !== 'HEAD') act.notePlayer(c.user.id, ver.mainIdOf(it), /^[0-9a-f]{8}$/.test(c.q.get('pid') || '') ? c.q.get('pid') : '', clientIp(c.req), c.res);
+    if (STREAM_DATA.test(p) && c.req.method !== 'HEAD') act.noteStreamDevice(c.user.id, ver.mainIdOf(it), c.req.headers['user-agent']);
     // Skärmtiden räknas även här (som för live-TV): en klient som inte rapporterar framsteg ska inte kunna titta utan att tiden går
     if (STREAM_DATA.test(p)) countStream(c, 'i:' + ver.mainIdOf(it));
   }

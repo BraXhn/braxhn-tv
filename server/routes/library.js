@@ -30,6 +30,7 @@ import { sendSized } from '../imgsize.js';
 import { reqLang, subsIn, tr } from '../i18n.js';
 import { isWatched, startedSql, correctedDuration } from '../resume.js';
 import * as photos from '../photos.js';
+import { atHomeForQuality } from '../homewan.js';
 import * as ebooks from '../ebooks.js';
 import * as prestart from '../prestart.js';
 import { route, user, admin, img, adminAnywhere, isTrusted, curate } from '../http/router.js';
@@ -424,7 +425,8 @@ route('POST', '/api/items/:id/progress', user, async (c) => {
   // Smakprofilen påverkas bara när titeln blir sedd eller passerar 5 minuter
   if ((watched && !wasWatched) || (pos > 300 && !((prev?.position || 0) > 300))) invalidateProfile(c.user.id);
   if (at) return send(c.res, 200, { watched: !!watched, stop: false });
-  act.touch(c.user.id, it.id, rawPos);
+  // Spelas nu och historiken: tar upp uppspelningen igen om servern tappat den (nedladdad film, omstart, lång paus)
+  act.reported({ user: c.user, itemId: it.id, position: rawPos, ua: c.req.headers['user-agent'], ip: clientIp(c.req), remote: !atHomeForQuality(c.req) });
   const sc = screen.heartbeat(c.user.id, 'i:' + it.id, rawPos);
   send(c.res, 200, { watched: !!watched, stop: act.isStopped(c.user.id, it.id) || (!!sc && !sc.allowed), ...(sc ? { screenTime: screen.inLang(sc, reqLang(c.req)) } : {}) });
 });

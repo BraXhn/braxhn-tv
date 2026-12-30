@@ -139,6 +139,10 @@ test('köade skrivningar: i ordning, en vanlig skrivning tömmer kön först', a
 
 test('uppspelningens historik under låset: raden skapas när låset släpps och får det som hänt sedan dess', async () => {
   const act = await import('../server/activity.js');
+  // Framstegen i det första testet (utan /playback) blev en uppspelning (activity.js reported): den avslutas och raden tas
+  // bort, så att startPlay här gör en ny rad i stället för att fortsätta på den
+  act.sweep(Math.floor(Date.now() / 1000) + 3600);
+  D.run('DELETE FROM plays WHERE user_id=? AND item_id=?', U, item);
   const n0 = D.get('SELECT COUNT(*) AS n FROM plays').n;
   const lock = holdLock(1000);
   await lock;

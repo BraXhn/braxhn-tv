@@ -612,6 +612,7 @@ self.BX_I18N = {
   "Förbereder…": "Preparing…",
   "Direkt": "Direct",
   "Omkodning": "Transcoding",
+  "Nedladdad": "Downloaded",
   "· utanför hemmet": "· away from home",
   "Kunde inte ladda HLS-spelaren": "Could not load the HLS player",
   "{label}{vcl} · {height}p (anpassas){v}": "{label}{vcl} · {height}p (adaptive){v}",

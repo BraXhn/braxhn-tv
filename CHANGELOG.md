@@ -20,6 +20,11 @@
   skapas direkt i GitHub, utan dator. Steg för steg med bara en iPhone står i `apps/automotive/README.md`.
 - **Stäng syns igen medan en film laddar** (iPhone/iPad). Titelns bakgrundsbild gjorde spelaren bredare än skärmen,
   så att Stäng och tidslinjens kanter hamnade utanför och spelaren inte gick att stänga utan att starta om appen.
+- **Filmer och avsnitt från apparna syns i Spelas nu, statistiken och widgeten även när servern tappat bort dem.** Startades
+  servern om, var pausen längre än en kvart eller spelades trailers först, försvann filmen ur Spelas nu för resten av
+  tittandet fast den spelade vidare, och tiden räknades inte. Nedladdade filmer i appen på iPhone, iPad och Android räknades
+  inte alls. Nu tar servern upp uppspelningen igen så fort appen rapporterar var den är, och nedladdade filmer står som
+  *Nedladdad*. Apple TV står nu som Apple TV i stället för iPhone/iPad-app. Gäller appar som redan är installerade.
 
 ## 1.7.10 – 2026-12-30
 - **4K HDR-filmer startar snabbare och buffrar mindre** (iPhone, iPad och Apple TV med HDR-skärm). Räckte nätet inte

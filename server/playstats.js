@@ -24,7 +24,7 @@ function day(s) {
   return Number.isFinite(t) ? Math.floor(t / 1000) : null;
 }
 /**
- * Filter ur frågesträngen: user, library, kind (movie|episode), mode (direct|remux|transcode), remote (0|1), item (titel eller
+ * Filter ur frågesträngen: user, library, kind (movie|episode), mode (direct|remux|transcode|download), remote (0|1), item (titel eller
  * serie), q (sökning i titel/serie/profil/enhet), days (senaste N dagar) eller from/to (YYYY-MM-DD, to tas med).
  * viewer = den som frågar. Bara everyone (administratörens routes) ger alla profilers rader – annars bara de egna.
  */
@@ -39,7 +39,7 @@ export function filters(q, viewer, { everyone = false, at = now() } = {}) {
   if (libs) { w.push('COALESCE(i.library_id, p.library_id) IN (SELECT value FROM json_each(?))'); p.push(JSON.stringify(libs)); }
   const lib = parseInt(g('library')); if (lib) { w.push('COALESCE(i.library_id, p.library_id)=?'); p.push(lib); }
   const kind = g('kind'); if (['movie', 'episode'].includes(kind)) { w.push(`${KIND}=?`); p.push(kind); }
-  const mode = g('mode'); if (['direct', 'remux', 'transcode'].includes(mode)) { w.push('p.mode=?'); p.push(mode); }
+  const mode = g('mode'); if (['direct', 'remux', 'transcode', 'download'].includes(mode)) { w.push('p.mode=?'); p.push(mode); }
   const remote = g('remote'); if (remote === '0' || remote === '1') { w.push('COALESCE(p.remote,0)=?'); p.push(+remote); }
   const item = parseInt(g('item')); if (item) { w.push('(p.item_id=? OR p.show_id=? OR i.parent_id=?)'); p.push(item, item, item); }
   let from = day(g('from')), to = day(g('to'));
@@ -157,7 +157,7 @@ const cell = (v) => {
   return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const iso = (t) => { if (!t) return ''; const d = new Date(t * 1000), p = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-const MODE = { direct: 'Direkt', remux: 'Remux', transcode: 'Omkodning' };
+const MODE = { direct: 'Direkt', remux: 'Remux', transcode: 'Omkodning', download: 'Nedladdad' };
 export function csv(f) {
   const rows = all(`${SELECT} ${FROM}${f.sql} ORDER BY p.ts DESC LIMIT 200000`, ...f.params).map(r => rowOut(r, f.admin));
   const head = ['Start', 'Slut', ...(f.admin ? ['Profil'] : []), 'Titel', 'Typ', 'År', 'Bibliotek', 'Sett (min)', 'Position (min)', 'Längd (min)', 'Procent',

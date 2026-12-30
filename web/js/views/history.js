@@ -8,7 +8,7 @@ import { emptyState, errorState, bindRetry, loadingState } from '../ui/states.js
 import { tabsHtml, bindTabs } from '../ui/tabs.js';
 import { iconButton } from '../ui/buttons.js';
 
-const MODE = { direct: t('Direkt'), remux: 'Remux', transcode: t('Omkodning') };
+const MODE = { direct: t('Direkt'), remux: 'Remux', transcode: t('Omkodning'), download: t('Nedladdad') };
 const PERIODS = [['7', t('7 dagar')], ['30', t('30 dagar')], ['90', t('3 månader')], ['365', t('1 år')], ['0', t('Allt')]];
 const WEEKDAYS = [t('mån'), t('tis'), t('ons'), t('tor'), t('fre'), t('lör'), t('sön')];
 const hours = (s) => (s / 3600).toLocaleString(locale, { maximumFractionDigits: s < 36000 ? 1 : 0 });
@@ -92,7 +92,7 @@ function filterBar(F, { admin, users = [] }) {
     ${sel('fkind', t('Typ'), [['', t('Filmer och serier')], ['movie', t('Filmer')], ['episode', t('Avsnitt')]], F.kind)}
     ${admin ? sel('fuser', t('Profil'), [['', t('Alla')], ...users.map(u => [u.id, u.name])], F.user) : ''}
     ${admin && videoLibs.length > 1 ? sel('flib', t('Bibliotek'), [['', t('Alla')], ...videoLibs.map(l => [l.id, l.name])], F.library) : ''}
-    ${admin ? sel('fmode', t('Uppspelning'), [['', t('Alla')], ['direct', t('Direkt')], ['remux', 'Remux'], ['transcode', t('Omkodning')]], F.mode) : ''}
+    ${admin ? sel('fmode', t('Uppspelning'), [['', t('Alla')], ['direct', t('Direkt')], ['remux', 'Remux'], ['transcode', t('Omkodning')], ['download', t('Nedladdad')]], F.mode) : ''}
     ${admin ? sel('fremote', t('Plats'), [['', t('Alla')], ['0', t('Hemma')], ['1', t('Utifrån')]], F.remote) : ''}
   </div>`;
 }
