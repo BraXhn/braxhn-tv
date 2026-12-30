@@ -1051,13 +1051,13 @@
     "PUT /api/items/:id/rating": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:104 (stjärnorna: :126-150, titelsidan MainActivity.kt)", "body": { "rating": 4.5 }, "svar": null } },
     "GET /api/items/:id/subfetch": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2505 (refreshSubs: när servern hämtar en undertext, subsFetching i /playback, och efter Sök undertext…; adresserna utan token hämtas med inloggningen, loadCues)",
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2511 (refreshSubs: när servern hämtar en undertext, subsFetching i /playback, och efter Sök undertext…; adresserna utan token hämtas med inloggningen, loadCues)",
         "svar": { "optional": { "fetching": ["string"], "subtitles": ["@PlaybackSubtitle.ios"] } } } },
     "GET /api/items/:id/trickplay": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:1652 (bara när titeln har trickplay; förhandsbilden efter en spolning, TrickCore.swift)", "svar": "@TrickInfo.ios" },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:1658 (bara när titeln har trickplay; förhandsbilden efter en spolning, TrickCore.swift)", "svar": "@TrickInfo.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:697 (bara när titeln har trickplay; förhandsbilden ovanför tidslinjen, TrickCore.kt)", "svar": "@TrickInfo.android" } },
     "GET /api/items/:id/trickplay/:n": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:1695 (arket med bildtoken ?t=, utan inloggningen i headern; rutan klipps ut med TrickCore.tile)", "svar": { "media": "^image/jpeg" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:1701 (arket med bildtoken ?t=, utan inloggningen i headern; rutan klipps ut med TrickCore.tile)", "svar": { "media": "^image/jpeg" } },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/PlayerScreen.kt:714 (Coil med bildtoken ?t=, utan inloggningen i headern; rutan ritas med TrickCore.tile)", "svar": { "media": "^image/jpeg" } } },
     "GET /api/items/:id/theme": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:210 (Bearer i header, låg volym)", "svar": { "media": "^audio/" } } },
@@ -1068,13 +1068,13 @@
     "GET /api/search/lines": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:243", "query": { "q": "$replik", "limit": "40" }, "svar": "@LinesResult.android" } },
     "POST /api/items/:id/subs/:sid/sync": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2729 (syncStart: av sig själv när en nedladdad undertext utan synk slås på och subAutoSync är på, eller Synka automatiskt i panelen; barnprofiler får 403)", "body": { "audio": 1, "force": false }, "svar": "@SubSyncStatus.ios" },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2735 (syncStart: av sig själv när en nedladdad undertext utan synk slås på och subAutoSync är på, eller Synka automatiskt i panelen; barnprofiler får 403)", "body": { "audio": 1, "force": false }, "svar": "@SubSyncStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:110 (Synka automatiskt i undertextmenyn, PlayerScreen.kt)", "body": { "audio": 1 }, "svar": "@SubSyncStatus.android" } },
     "GET /api/items/:id/subs/:sid/sync": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2701 (syncCheck när en undertextfil slås på: följ en synk som pågår; syncFollow :2690 frågar om förloppet varje sekund)", "svar": "@SubSyncStatus.ios" },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2707 (syncCheck när en undertextfil slås på: följ en synk som pågår; syncFollow :2690 frågar om förloppet varje sekund)", "svar": "@SubSyncStatus.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Features.kt:115 (väntar tills jobbet är klart)", "svar": "@SubSyncStatus.android" } },
     "PUT /api/items/:id/subs/:sid/sync": {
-      "ios": { "källa": "apps/apple/Shared/Player.swift:2820 (syncPut: Spara justeringen och Ångra i panelen Ljud och undertexter; barnprofiler får 403)", "body": { "offset": 0, "ratio": 1 }, "svar": "@SubSyncStatus.ios" } },
+      "ios": { "källa": "apps/apple/Shared/Player.swift:2826 (syncPut: Spara justeringen och Ångra i panelen Ljud och undertexter; barnprofiler får 403)", "body": { "offset": 0, "ratio": 1 }, "svar": "@SubSyncStatus.ios" } },
     "GET /api/iptv/channels": {
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Guide.kt:100", "svar": "@IptvChannels.android" } },
     "GET /api/iptv/epg": {

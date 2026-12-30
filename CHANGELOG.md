@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+- **Stäng syns igen medan en film laddar** (iPhone/iPad). Titelns bakgrundsbild gjorde spelaren bredare än skärmen,
+  så att Stäng och tidslinjens kanter hamnade utanför och spelaren inte gick att stänga utan att starta om appen.
 
 ## 1.7.10 – 2026-12-30
 - **4K HDR-filmer startar snabbare och buffrar mindre** (iPhone, iPad och Apple TV med HDR-skärm). Räckte nätet inte
