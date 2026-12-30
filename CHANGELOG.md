@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+- **Stäng går alltid att nå medan en film laddar** (iPhone och iPad): knappen ligger kvar uppe till vänster även när
+  reglagen är dolda, så att en start som dröjer går att avbryta direkt.
 
 ## 1.7.9 – 2026-12-30
 - **Sökningen efter poddar och musik i Önska ger svar igen** (Apple TV, iPhone och iPad). Den väntade på musiktjänsten

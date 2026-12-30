@@ -137,6 +137,19 @@ struct PlayerControls: View {
                     .padding(.trailing, 16)
                     .padding(.bottom, shown ? 128 : 20)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                // Medan filmen laddar finns alltid Stäng uppe till vänster, även när reglagen är dolda: en start som
+                // dröjer ska gå att avbryta direkt, utan att först leta fram reglagen
+                if loading && !shown {
+                    VStack {
+                        HStack {
+                            PlayerIconButton(system: "xmark", label: L("Stäng")) { close() }
+                            Spacer()
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 6)
+                }
                 flashView
                 swipeView
                 if ctrl.pipActive { pipNote }
