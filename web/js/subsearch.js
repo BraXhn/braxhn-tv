@@ -19,8 +19,10 @@ const langName = (c) => {
   try { names ||= new Intl.DisplayNames([uiLang], { type: 'language' }); return names.of(c) || c; } catch { return c; }
 };
 
-/** Träffarna: exakt filmatchning först, sedan flest nedladdningar (källornas ordning behålls vid lika) */
-export const sortHits = (r) => r.map((x, i) => [x, i]).sort(([a, i], [b, j]) => (!!b.hashMatch - !!a.hashMatch) || ((b.downloads || 0) - (a.downloads || 0)) || i - j).map(([x]) => x);
+/** Träffarna: de valda språken i ordning (annars hamnar svenska sist, engelska har alltid fler nedladdningar), sedan exakt
+ *  filmatchning och flest nedladdningar (källornas ordning behålls vid lika). langs = [] = ingen språkordning. */
+const langRank = (x, langs) => { const c = String(x.lang || '').toLowerCase(), i = langs.indexOf(c); if (i >= 0) return i; const j = langs.indexOf(c.split('-')[0]); return j < 0 ? langs.length : j; };
+export const sortHits = (r, langs = []) => r.map((x, i) => [x, i]).sort(([a, i], [b, j]) => (langRank(a, langs) - langRank(b, langs)) || (!!b.hashMatch - !!a.hashMatch) || ((b.downloads || 0) - (a.downloads || 0)) || i - j).map(([x]) => x);
 
 /** Felet på vanlig svenska: ingen källa påslagen (400), källorna svarar inte eller dagens gräns (502) */
 function errText(e) {
@@ -41,7 +43,7 @@ function errText(e) {
  */
 export async function subSearch(id, { onGot, onClose, title = '', langs } = {}) {
   let got = false;
-  const pre = new Set();
+  const pre = new Set([String(uiLang).toLowerCase()]); // sidans språk först (svenska), sedan profilens – träffarna visas i den ordningen
   if (!langs) try { (await api('/me/playback-prefs', { bg: true }))?.subLangs?.forEach(l => l && pre.add(String(l).toLowerCase())); } catch {}
   for (const l of langs || [uiLang, 'sv', 'en']) pre.add(String(l).toLowerCase());
   const chosen = new Set([...pre].filter(l => /^[a-z]{2}(-[a-z]{2})?$/.test(l)).slice(0, MAX_LANGS));
@@ -81,7 +83,7 @@ export async function subSearch(id, { onGot, onClose, title = '', langs } = {}) 
     try {
       const r = await api(`/items/${id}/subsearch?${p}`, { bg: true });
       if (!d.isConnected || my !== seq) return;
-      show(sortHits(r || []), all);
+      show(sortHits(r || [], all ? [] : ls), all);
     } catch (e) {
       if (!d.isConnected || my !== seq) return;
       $('#ssm', d).textContent = errText(e);

@@ -280,7 +280,7 @@ struct SubSearchView: View {
         do {
             let r: SubHitList = try await model.get("/api/items/\(target.id)/subsearch", q)
             guard g == gen else { return }
-            hits = SubSearchCore.sorted(r.hits)
+            hits = SubSearchCore.sorted(r.hits, langs: all ? [] : langs)
         } catch {
             guard g == gen, !isCancellation(error) else { return }
             hits = nil

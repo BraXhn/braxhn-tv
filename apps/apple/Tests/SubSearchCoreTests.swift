@@ -33,7 +33,8 @@ final class SubSearchCoreTests: XCTestCase {
 
     func testDefaultLangs() {
         XCTAssertEqual(SubSearchCore.defaultLangs(profile: [], app: "sv"), ["sv", "en"])
-        XCTAssertEqual(SubSearchCore.defaultLangs(profile: ["nb"], app: "en-GB"), ["no", "en", "sv"])
+        XCTAssertEqual(SubSearchCore.defaultLangs(profile: ["nb"], app: "en-GB"), ["en", "no", "sv"])
+        XCTAssertEqual(SubSearchCore.defaultLangs(profile: ["en"], app: "sv"), ["sv", "en"], "svenska först i en svensk app")
         XCTAssertEqual(SubSearchCore.defaultLangs(profile: ["fi", "sv_SE", ""], app: nil), ["fi", "sv", "en"])
         let many = SubSearchCore.defaultLangs(profile: ["de", "fr", "es", "it", "nl", "pl", "pt", "ja", "ko"], app: "sv")
         XCTAssertEqual(many.count, SubSearchCore.maxLangs)
@@ -74,6 +75,9 @@ final class SubSearchCoreTests: XCTestCase {
         let r = [hit("1", downloads: 10, source: "opensubtitles"), hit("2", downloads: 900, source: "subdl"),
                  hit("3", downloads: 5, exact: true), hit("4", downloads: 900, source: "podnapisi"), hit("5")]
         XCTAssertEqual(SubSearchCore.sorted(r).map(\.fileId), ["3", "2", "4", "1", "5"], "exakt först, sedan nedladdningar, lika = ordningen")
+        let mixed = [SubHit(fileId: "en1", lang: "en", downloads: 9000, hashMatch: true), SubHit(fileId: "sv1", lang: "sv", downloads: 3),
+                     SubHit(fileId: "xx", lang: nil), SubHit(fileId: "sv2", lang: "sv", downloads: 8)]
+        XCTAssertEqual(SubSearchCore.sorted(mixed, langs: ["sv", "en"]).map(\.fileId), ["sv2", "sv1", "en1", "xx"], "valda språk i ordning")
         let many = (0..<40).map { hit("o\($0)", downloads: 100 - $0) } + [hit("s", downloads: 1, source: "subdl")]
         let s = SubSearchCore.sorted(many)
         XCTAssertEqual(s.count, 26, "högst 25 per källa")

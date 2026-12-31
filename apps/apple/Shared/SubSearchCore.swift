@@ -110,10 +110,10 @@ enum SubSearchCore {
         return base
     }
 
-    /// Förvalda språk: profilens undertextspråk, appens språk, sedan svenska och engelska – utan dubbletter och högst maxLangs
+    /// Förvalda språk: appens språk (svenska överst i en svensk app), profilens undertextspråk, sedan svenska och engelska – utan dubbletter och högst maxLangs
     static func defaultLangs(profile: [String], app: String?) -> [String] {
         var out: [String] = []
-        for c in profile + [app ?? "", "sv", "en"] {
+        for c in [app ?? ""] + profile + ["sv", "en"] {
             if let l = normalize(c), !out.contains(l), out.count < maxLangs { out.append(l) }
         }
         return out
@@ -162,11 +162,20 @@ enum SubSearchCore {
         return q
     }
 
-    /// Träffarna: exakt filmatchning (✓) först, sedan flest nedladdningar; lika = källornas ordning (OpenSubtitles först).
+    /// Språkets plats bland de valda (okänt språk sist)
+    static func langRank(_ code: String?, _ langs: [String]) -> Int {
+        let c = normalize(code) ?? ""
+        return langs.firstIndex(of: c) ?? langs.firstIndex(of: String(c.prefix(2))) ?? langs.count
+    }
+
+    /// Träffarna: de valda språken i ordning (annars hamnar svenska sist – engelska har alltid fler nedladdningar), sedan
+    /// exakt filmatchning (✓) och flest nedladdningar; lika = källornas ordning (OpenSubtitles först). langs tom = ingen språkordning.
     /// Högst limit träffar, men högst perSource från varje källa så att alla källor får synas.
-    static func sorted(_ hits: [SubHit], limit: Int = 60, perSource: Int = 25) -> [SubHit] {
+    static func sorted(_ hits: [SubHit], langs: [String] = [], limit: Int = 60, perSource: Int = 25) -> [SubHit] {
         let s = hits.enumerated().sorted { a, b in
             let x = a.element, y = b.element
+            let rx = langRank(x.lang, langs), ry = langRank(y.lang, langs)
+            if rx != ry { return rx < ry }
             if (x.hashMatch == true) != (y.hashMatch == true) { return x.hashMatch == true }
             if (x.downloads ?? 0) != (y.downloads ?? 0) { return (x.downloads ?? 0) > (y.downloads ?? 0) }
             return a.offset < b.offset

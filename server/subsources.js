@@ -56,6 +56,42 @@ function failed(s, e) {
 }
 function answered(s) { backoff.ok(s.svc, { label: s.label, tag: 'subs' }); backoff.netOk(s.svc, { label: s.label, tag: 'subs' }); }
 
+/** Så många träffar från en källa visar sökdialogen och apparna (resten klipps bort där) */
+const PER_SOURCE = 25;
+/** Så många träffar betyder att källans enda sida kan vara full, och så få på ett språk att det då kan ha trängts bort */
+const PAGE_LIKELY_FULL = 10, FEW = 5;
+/**
+ * Sök i en källa på flera språk. Källorna svarar med en sida med träffar, sorterad på annat än språk: engelska har oftast
+ * så många att svenska inte kommer med alls. Språk med få träffar i ett sådant svar frågas därför en gång till, vart för
+ * sig. Går en sådan extrafråga fel behålls träffarna som redan finns (vid kvot pausas källan som vanligt).
+ */
+async function searchLangs(s, it, langs, opts) {
+  const res = await s.mod.search(it, langs, opts);
+  answered(s);
+  if (langs.length < 2 || res.length < PAGE_LIKELY_FULL) return res;
+  const count = (l) => res.filter(r => sameLang(r.lang, l)).length;
+  const few = langs.filter(l => count(l) < FEW), seen = new Set(res.map(r => String(r.fileId)));
+  for (const l of few) {
+    try { for (const r of await s.mod.search(it, [l], opts)) if (!seen.has(String(r.fileId))) { seen.add(String(r.fileId)); res.push(r); } }
+    catch (e) { failed(s, e); break; }
+  }
+  return res;
+}
+/** Träffens språk är det som söktes (pt-br och zh-tw skiljs från pt och zh) */
+const sameLang = (code, want) => want.includes('-') ? String(code || '').toLowerCase() === want : langMatches(code, want);
+/** Högst PER_SOURCE träffar från en källa, fördelade så att varje valt språk får plats (i turordning, språkens ordning) */
+export function balance(hits, langs, max = PER_SOURCE) {
+  if (langs.length < 2) return hits;
+  const by = langs.map(() => []);
+  for (const h of hits) { const i = langs.findIndex(l => sameLang(h.lang, l)); by[i < 0 ? by.length - 1 : i].push(h); }
+  const take = by.map(() => 0);
+  for (let left = max, more = true; left > 0 && more;) {
+    more = false;
+    for (let i = 0; i < by.length && left > 0; i++) if (take[i] < by[i].length) { take[i]++; left--; more = true; }
+  }
+  return by.flatMap((list, i) => list.slice(0, take[i]));
+}
+
 /**
  * Hitta den bästa träffen för varje språk genom kedjan. Varje källa frågas en gång för de språk som ännu saknas.
  * exact = bara exakta träffar (då frågas inga reserver – de kan aldrig ge en exakt träff).
@@ -74,7 +110,7 @@ export async function find(it, langs, { exact = false } = {}) {
     if (w) { skipped = skipped ? Math.min(skipped, w) : w; continue; }
     asked++;
     let res;
-    try { res = await s.mod.search(it, left); answered(s); }
+    try { res = await searchLangs(s, it, left); }
     catch (e) {
       errors.push({ source: s.id, error: e.message });
       const ms = failed(s, e);
@@ -109,7 +145,7 @@ export async function searchAll(it, langs, opts = {}) {
   const results = await Promise.all(on.map(async (s) => {
     const w = waitOf(s);
     if (w) return { s, hits: [], error: `${s.name} har bett om en paus – försöker igen om ${Math.ceil(w / 60e3)} min`, quota: true };
-    try { const hits = await s.mod.search(it, langs, opts); answered(s); return { s, hits }; }
+    try { return { s, hits: balance(await searchLangs(s, it, langs, opts), langs) }; }
     catch (e) { failed(s, e); return { s, hits: [], error: e.message, quota: isQuota(e) }; }
   }));
   const out = results.flatMap(({ s, hits }) => hits.map(h => {

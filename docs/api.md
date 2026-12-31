@@ -452,7 +452,8 @@ ett språk som titeln saknar. En vanlig träff (inte exakt filhash, och alltid f
 (`server/subsources.js`): OpenSubtitles.com, Subdl och Podnapisi. Svaret är som förut en lista med `{ fileId, name,
 lang, downloads, hi, hashMatch, fps, rating, ai, forced }`; tillägg: `source` (`"opensubtitles"`, `"subdl"` eller
 `"podnapisi"`) och `sourceName` (namnet att visa). OpenSubtitles kommer först; `hashMatch` (exakt filhash) kan bara vara
-sant för OpenSubtitles. En källa som är pausad eller svarar fel hoppas över; **400** om ingen källa är påslagen, **502**
+sant för OpenSubtitles. Vid flera språk kommer träffarna i språkens ordning och högst 25 per källa, fördelade så att varje
+språk får plats; språk med få träffar i en full sida frågas en gång till för sig. En källa som är pausad eller svarar fel hoppas över; **400** om ingen källa är påslagen, **502**
 om alla som frågades misslyckades.
 
 Valfria tillägg (utan dem som förut): `lang` tar högst **8** språk (förut 5), och `lang=all` söker på alla språk (ingen
