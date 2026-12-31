@@ -6,7 +6,7 @@ import { renderThemePrefs } from '../ui/thememusic.js';
 import { passkeyOk, passkeyRegister } from '../passkeys.js';
 import { route } from '../router.js';
 import { screenDialog } from '../screentime.js';
-import { confirmDialog, formDialog, openDialog, promptDialog } from '../ui/dialog.js';
+import { PIN_ATTRS, confirmDialog, formDialog, openDialog, promptDialog } from '../ui/dialog.js';
 import { loadingState } from '../ui/states.js';
 import { calendarFeedPanel } from './calendar.js';
 import { loadQr } from './quickconnect.js';
@@ -194,7 +194,7 @@ views.account = async (sec) => {
     <form id="addprof" class="row" style="margin-top:12px;align-items:flex-end">
       <div style="flex:1;min-width:140px"><label for="pn">${t('Namn')}</label><input id="pn" required maxlength="40"></div>
       <div><label for="pa">${t('Åldersgräns')}</label><select id="pa"><option value="">${t('Vuxen (ingen)')}</option><option value="0">${t('Barntillåten')}</option><option value="7">${t('7 år')}</option><option value="11">${t('11 år')}</option><option value="13">${t('13 år')}</option><option value="15">${t('15 år')}</option></select></div>
-      <div><label for="pp">${t('PIN (valfri)')}</label><input id="pp" inputmode="numeric" maxlength="8" style="width:110px"></div>
+      <div><label for="pp">${t('PIN (valfri)')}</label><input id="pp" ${PIN_ATTRS} pattern="[0-9]{4,8}" style="width:110px"></div>
       <button class="primary">${t('Lägg till profil')}</button></form></div>` : ''}
   ${TR.enabled ? `<div class="panel"><h2>Trakt ${TR.connected ? t('<span class="ok-badge">Kopplat</span>') : ''}</h2>
     ${TR.connected ? `<p class="muted small">${t('Kopplat till <b>{v}</b>. Det du ser markeras på Trakt och det du sett på andra ställen markeras här. Dina betyg (stjärnor) skickas till Trakt. Synkas var 6:e timme{v2}.{v3}', { v: esc(TR.username || ''), v2: TR.last_sync ? t(', senast ') + fmtDate(TR.last_sync) : '', v3: TR.sync_error ? ' <span class="err">' + esc(TR.sync_error) + '</span>' : '' })}</p>
@@ -269,7 +269,7 @@ views.account = async (sec) => {
       ${p.owner ? '' : `<button class="danger small" data-pdel="${p.id}">${t('Ta bort')}</button>`}</td></tr>`).join('')}</table>`
       + (me.kidProfiles ? `<p class="small" style="margin-top:10px"><a class="btn small" href="#/family">${t('Föräldraöversikt')}</a> <span class="muted">${t('Vad barnen tittat på, hur länge och när.')}</span></p>` : '');
     $$('[data-ppin]').forEach(b => b.onclick = async () => {
-      const pin = await promptDialog(t('Ny PIN (4–8 siffror)'), { type: 'pin', hint: t('Lämna tomt för att ta bort PIN.'), pattern: '[0-9]{4,8}', maxlength: 8, okLabel: t('Spara') }); if (pin === null) return;
+      const pin = await promptDialog(t('Ny PIN (4–8 siffror)'), { type: 'pin', hint: t('Lämna tomt för att ta bort PIN.'), pattern: '[0-9]{4,8}', okLabel: t('Spara') }); if (pin === null) return;
       try { await api('/profiles/' + b.dataset.ppin, { method: 'PUT', body: { pin } }); toast(t('Sparat')); route(); } catch (e) { toastErr(e); }
     });
     $$('[data-pst]').forEach(b => b.onclick = act(() => screenDialog(P2.profiles.find(p => p.id === +b.dataset.pst))));

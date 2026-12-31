@@ -1033,7 +1033,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:344 (vy: MainActivity.kt:543)", "body": { "add": true }, "svar": null },
       "expo": { "källa": "apps/expo/src/screens/Item.tsx:75 (svaret läses inte – titeln hämtas igen)", "body": { "add": true }, "svar": null } },
     "GET /api/profiles": {
-      "ios": { "källa": "apps/apple/Shared/Home.swift:398", "svar": "@ProfileList.ios" },
+      "ios": { "källa": "apps/apple/Shared/Home.swift:400", "svar": "@ProfileList.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Extras.kt:250", "svar": "@ProfileList.android" },
       "expo": { "källa": "apps/expo/src/api.ts:108", "svar": "@ProfileList.expo" } },
     "POST /api/profiles/switch": {

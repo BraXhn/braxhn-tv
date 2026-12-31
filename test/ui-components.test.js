@@ -20,7 +20,7 @@ const { emptyState, errorState, loadingState } = await import('../web/js/ui/stat
 const { iconButton } = await import('../web/js/ui/buttons.js');
 const { tabsHtml } = await import('../web/js/ui/tabs.js');
 const { card, cardItem, seasonCard, seasonItem, shelfHtml } = await import('../web/js/ui/cards.js');
-const { fieldHtml } = await import('../web/js/ui/dialog.js');
+const { fieldHtml, pinDigits, PIN_ATTRS } = await import('../web/js/ui/dialog.js');
 const { cardActions } = await import('../web/js/ui/cardmenu.js');
 
 const EVIL = '<img src=x onerror=alert(1)>"\'&';
@@ -141,16 +141,42 @@ test('seasonCard: ett kort per säsong med nyaste avsnittet och antal nya', () =
 });
 
 test('fieldHtml: PIN och lösenord får rätt typ, inputmode och autocomplete', () => {
-  const pin = fieldHtml({ name: 'pin', label: 'PIN', type: 'pin', hint: 'Fyra siffror' }, 'f1');
+  const pin = fieldHtml({ name: 'pin', label: 'PIN', type: 'pin', hint: 'Fyra siffror', autocomplete: 'current-password', maxlength: 20 }, 'f1');
   assert.match(pin, /<label for="f1">PIN<\/label>/);
-  assert.match(pin, /type="password"/);
+  // type="text" + inputmode="numeric" + pattern ger sifferknappsatsen i Safari (type="password" ger hela tangentbordet)
+  assert.match(pin, /<input type="text" /);
+  assert.ok(!/type="password"/.test(pin));
+  assert.match(pin, /class="pin-input"/);
   assert.match(pin, /autocomplete="off"/);
+  assert.ok(!/current-password/.test(pin), 'lösenordshanteraren ska inte erbjuda att spara PIN:en');
   assert.match(pin, /inputmode="numeric"/);
+  assert.match(pin, /pattern="\[0-9\]\*"/);
+  assert.match(pin, /maxlength="8"/);
+  assert.ok(!/maxlength="20"/.test(pin));
+  assert.match(pin, /data-1p-ignore/);
   assert.match(pin, /aria-describedby="f1h"/);
+  assert.equal(pin.match(/ type="/g).length, 1);
+  assert.match(fieldHtml({ name: 'pin', label: 'PIN', type: 'pin', pattern: '[0-9]{4,8}' }, 'f3'), /pattern="\[0-9\]\{4,8\}"/);
   const pw = fieldHtml({ name: 'p', label: 'Lösenord', type: 'password', required: true, value: EVIL }, 'f2');
   noRawTag(pw);
   assert.match(pw, /autocomplete="current-password"/);
   assert.match(pw, / required/);
+});
+
+test('PIN: bara siffror, högst 8', () => {
+  assert.equal(pinDigits('12a3 4'), '1234');
+  assert.equal(pinDigits('١٢abc'), '');
+  assert.equal(pinDigits(' 1234-5678-90 '), '12345678');
+  assert.equal(pinDigits(null), '');
+  assert.equal(pinDigits(4711), '4711');
+  assert.match(PIN_ATTRS, /^type="text" /);
+  for (const a of ['inputmode="numeric"', 'autocomplete="off"', 'maxlength="8"', 'class="pin-input"']) assert.ok(PIN_ATTRS.includes(a), a);
+  // Alla ställen där en profil-PIN skrivs in använder PIN-fältet
+  const src = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', 'web/js/views', f), 'utf8');
+  assert.match(src('account.js'), /id="pp" \$\{PIN_ATTRS\}/);
+  assert.match(src('setup.js'), /id="stkp" \$\{PIN_ATTRS\}/);
+  assert.match(src('login.js'), /type: 'pin'/);
+  assert.match(src('account.js'), /Ny PIN \(4–8 siffror\)'\), \{ type: 'pin'/);
 });
 
 test('kortmenyn: valen följer titelns sort och användarens roll', () => {
