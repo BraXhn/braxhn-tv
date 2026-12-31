@@ -622,6 +622,8 @@ async function probeCodec(ch) {
   if (c) { codecCache.set(ch.id, c); if (codecCache.size > 5000) codecCache.delete(codecCache.keys().next().value); }
   return c;
 }
+/** Kanalen har fått en ny strömadress (Mina kanaler, iptv/manual.js): codec provas igen vid nästa start */
+export const forgetCodec = (chId) => codecCache.delete(chId);
 
 /** Ger kanalens ström (startar den vid behov). Flera samtidiga förfrågningar väntar på samma start. */
 export function ensureLive(ch) {

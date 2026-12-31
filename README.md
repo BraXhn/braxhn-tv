@@ -152,7 +152,7 @@ En översikt. Allt i detalj, med hur det fungerar, finns i [docs/funktioner.md](
 - Ljudböcker med kapitel och bokmärken (även i poddappen via ett privat flöde), poddar, e-böcker och serier med OPDS.
 
 **Live-TV**
-- HDHomeRun och IPTV (M3U och Xtream Codes) med TV-guide, catch-up, timeshift, inspelningar och serieinspelningar.
+- HDHomeRun och IPTV (M3U, Xtream Codes eller enskilda kanaler med bara en strömadress) med TV-guide, catch-up, timeshift, inspelningar och serieinspelningar.
 
 **TV, casting och andra enheter**
 - Hela webbappen går att styra med pilar, OK och Bakåt. Logga in på TV:n med en kod från telefonen.

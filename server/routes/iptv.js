@@ -14,6 +14,7 @@ import * as VOD from '../iptv/vod.js';
 import * as SRC from '../iptv/sources.js';
 import * as ADM from '../iptv/admin.js';
 import * as PRESETS from '../iptv/presets.js';
+import * as MANUAL from '../iptv/manual.js';
 import * as PB from '../iptv/playback.js';
 import { catchupUrl, catchupWindow } from '../iptv/catchup.js';
 import { cleanHeaders } from '../iptv/net.js';
@@ -216,7 +217,7 @@ route('POST', '/api/iptv/progress', user, async (c) => {
 
 // ---------- administration (betrott nät) ----------
 route('GET', '/api/iptv/admin', admin, (c) => send(c.res, 200, {
-  sources: SRC.adminSources(), guides: ADM.guides(), groups: ADM.groups('live'), movieGroups: ADM.groups('movie'), seriesGroups: ADM.groups('series'),
+  sources: SRC.adminSources(), manual: MANUAL.listManual(), guides: ADM.guides(), groups: ADM.groups('live'), movieGroups: ADM.groups('movie'), seriesGroups: ADM.groups('series'),
   guide: live.guideState, inUse: live.tunersInUse(), playing: PB.active().length,
   settings: { guideHours: +getSetting('iptv_guide_hours', '12') || 12, prestart: getSetting('iptv_prestart', '1') === '1', allowUnrated: allowUnrated() } }));
 route('POST', '/api/iptv/sources', admin, async (c) => {
@@ -242,6 +243,26 @@ route('POST', '/api/iptv/presets/:id', admin, async (c) => {
     audit('settings_changed', { ...ctx(c), detail: 'IPTV-källa: ' + c.p.id });
     send(c.res, 200, { id });
   } catch (e) { fail(c.res, e.status || 400, e.message); }
+});
+// Mina kanaler (iptv/manual.js): enskilda kanaler med namn och strömadress. 422 + code 'stream_check' = strömmen gick inte
+// att läsa vid kontrollen – skicka samma sak igen med force: true för att spara ändå.
+const manualFail = (c, e) => send(c.res, e.status || 400, { error: e.message, ...(e.code === 'stream_check' ? { code: e.code, check: e.check } : {}) });
+route('GET', '/api/iptv/manual', admin, (c) => send(c.res, 200, MANUAL.listManual()));
+route('POST', '/api/iptv/manual', admin, async (c) => {
+  const b = await readJson(c.req);
+  try {
+    const r = await MANUAL.addManual(b);
+    (await import('../dvr.js')).applyRules?.();
+    audit('settings_changed', { ...ctx(c), detail: 'IPTV: egen kanal' });
+    send(c.res, 200, r);
+  } catch (e) { manualFail(c, e); }
+});
+route('PUT', '/api/iptv/manual/:id', admin, async (c) => {
+  const b = await readJson(c.req);
+  try { await MANUAL.updateManual(+c.p.id, b); (await import('../dvr.js')).applyRules?.(); send(c.res, 200, { ok: true }); } catch (e) { manualFail(c, e); }
+});
+route('DELETE', '/api/iptv/manual/:id', admin, async (c) => {
+  try { send(c.res, 200, await MANUAL.removeManual(+c.p.id)); } catch (e) { manualFail(c, e); }
 });
 route('PUT', '/api/iptv/sources/:id', admin, async (c) => {
   const b = await readJson(c.req);

@@ -1073,6 +1073,18 @@ barnprofiler helt utan `allow_unrated`). `/api/status` → `user.iptvVod` (filme
   id:t tas emot – adresserna finns i `server/iptv/presets.js`, och andra fält i kroppen används inte. Ett preset med
   `warning` kräver `accept: true` (annars 400); okänt id 404, redan tillagt 409. Källan blir en vanlig M3U-källa
   (24 h, `hideAdult`, `allowLan: false`).
+- **Mina kanaler – enskilda kanaler** (admin, betrott nät; `server/iptv/manual.js`): `GET /api/iptv/manual` →
+  `{ sourceId, channels: [{ id, channelId, name, url, masked, logo, group, number, epgId, hidden, programs }] }`
+  (`sourceId` `null` innan någon kanal finns; `url` maskerad som källornas när den innehåller inloggning/token, då
+  `masked: true`; listan finns även som `manual` i `GET /api/iptv/admin`). `POST /api/iptv/manual` `{ name, url, logo?,
+  group?, number?, epgId?, force? }` → `{ id, channelId, sourceId }`, `PUT /api/iptv/manual/:id` (samma fält, bara de som
+  skickas; tom `url` = behåll), `DELETE /api/iptv/manual/:id` → `{ sourceRemoved }` (den sista kanalen tar bort källan).
+  Källan är en vanlig IPTV-källa (`tuners.kind 'm3u'`, `type: 'manual'` i källorna, `iptv_type: 'manual'` i `GET
+  /api/live/tuners`, 4 samtidiga strömmar) och kanalerna är vanliga kanaler (samma id efter ändring och Uppdatera, som
+  aldrig tar bort dem). `url`: bara http/https med värd, inga lokala filer (400); värden räknas som betrodd som en
+  listas adress, omdirigeringar och HLS-segment kontrolleras av strömvakten. Ny eller ändrad adress provas med ffprobe:
+  går den inte att läsa svarar servern 422 `{ error, code: 'stream_check', check: 'unreachable'|'notvideo' }` och
+  inget sparas – skicka igen med `force: true` för att spara ändå. Samma adress två gånger 409, okänt id 404.
 
 ## Kvällsvalet: `/api/tonight*`
 

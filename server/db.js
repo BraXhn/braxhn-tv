@@ -1051,6 +1051,11 @@ CREATE TABLE IF NOT EXISTS iptv_vod_progress(user_id INTEGER NOT NULL REFERENCES
 addCol('iptv_sources', 'hide_adult', 'INTEGER NOT NULL DEFAULT 0');
 addCol('iptv_sources', 'list_epg', 'INTEGER NOT NULL DEFAULT 1');
 addCol('iptv_sources', 'preset', 'TEXT');
+// Mina kanaler (iptv/manual.js): enskilda kanaler som administratören lagt till med namn och strömadress. Källan är en
+// vanlig rad i tuners (kind 'm3u') med iptv_sources.type 'manual'; kanallistan läses härifrån i stället för från en M3U-lista,
+// så att Uppdatera aldrig tar bort dem. Ny tabell (CREATE IF NOT EXISTS) – befintliga databaser får den vid start.
+db.exec(`CREATE TABLE IF NOT EXISTS iptv_manual(id INTEGER PRIMARY KEY, tuner_id INTEGER NOT NULL REFERENCES tuners(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, url TEXT NOT NULL, logo TEXT, group_name TEXT, number TEXT, epg_id TEXT, added INTEGER, UNIQUE(tuner_id, url));`);
 
 // ---- söknycklar (searchkey.js) ----
 // skey = normaliserad titel/namn med ord, skey2 = ev. andra sökbara fält (originaltitel, författare …), skeyc = båda i

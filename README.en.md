@@ -122,7 +122,7 @@ A short overview. Everything in detail (Swedish): [docs/funktioner.md](docs/funk
 - **Home, search and discovery:** home screen shelves you can reorder, search that tolerates typos and accents, search inside subtitle lines, collections and smart collections, filters, following shows, a calendar of upcoming episodes.
 - **Family:** profiles with PIN, kids profiles with age limits enforced on the server, screen time and a parents' overview, a household vote for tonight's movie, watch together, a family filter that mutes swearing, a "previously on" recap cut from your own files, short clips to share in the household, reviews with stars and reply threads, and language learning with dual subtitles.
 - **Music, audiobooks and podcasts:** gapless music player with lyrics, music videos, audio analysis and song radio, scrobbling to ListenBrainz and Last.fm, a Subsonic API, audiobooks with chapters and bookmarks, podcasts.
-- **Live TV:** HDHomeRun and IPTV (M3U and Xtream Codes) with a TV guide, catch-up, timeshift, recordings and series recordings.
+- **Live TV:** HDHomeRun and IPTV (M3U, Xtream Codes or single channels with just a stream address) with a TV guide, catch-up, timeshift, recordings and series recordings.
 - **Accounts and operations:** two-step verification, passkeys, single sign-on (OIDC/LDAP), sign-in on the TV with a code, sharing and permissions per user, remote access through your own relay, a setup guide, nightly and encrypted external backups, a diagnostics bundle, Sonarr/Radarr, Lidarr (requests for movies, shows and music), Trakt, webhooks, notifications, Prometheus, and importing and syncing watch history from Plex and Jellyfin.
 
 ### Sonarr, Radarr and requests

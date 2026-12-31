@@ -218,7 +218,9 @@ route('GET', '/api/dvr/recordings/:rid/seg-:n.ts', recStream, (c) => {
 });
 // Administration av källor
 route('GET', '/api/live/tuners', admin, (c) => send(c.res, 200, {
-  tuners: all('SELECT id, kind, name, url, epg_url, tuner_count, enabled, last_refresh, error, (SELECT COUNT(*) FROM channels WHERE tuner_id=tuners.id) AS channels FROM tuners'),
+  // iptv_type: 'manual' = Mina kanaler (iptv/manual.js), annars 'm3u'/'xtream' (null för HDHomeRun)
+  tuners: all(`SELECT id, kind, name, url, epg_url, tuner_count, enabled, last_refresh, error, (SELECT COUNT(*) FROM channels WHERE tuner_id=tuners.id) AS channels,
+    (SELECT type FROM iptv_sources WHERE tuner_id=tuners.id) AS iptv_type FROM tuners`),
   inUse: live.tunersInUse(), guide: live.guideState, channels: live.channelList(true),
   settings: { dvrDir: dvr.dvrDir(), padBefore: +getSetting('dvr_pad_before', '60'), padAfter: +getSetting('dvr_pad_after', '180'), liveTranscode: getSetting('live_transcode', 'auto'), keepTs: getSetting('dvr_keep_ts', '0') === '1',
     timeshiftMinutes: timeshift.timeshiftMinutes(), timeshiftMaxGb: timeshift.timeshiftMaxGb(), comskip: comskip.enabled(), comskipAutoSkip: comskip.autoSkipDefault(),

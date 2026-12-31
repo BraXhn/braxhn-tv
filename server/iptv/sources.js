@@ -1,4 +1,5 @@
-// IPTV-källor: M3U-listor och Xtream Codes-konton (raden i tuners, kind 'm3u', plus iptv_sources). Kopplas in i
+// IPTV-källor: M3U-listor, Xtream Codes-konton och Mina kanaler (enskilda kanaler, iptv/manual.js) – raden i tuners,
+// kind 'm3u', plus iptv_sources. Kopplas in i
 // livetv.js refreshTuner: loadChannels() ger kanallistan, beforeSync/afterSync runt syncChannels sparar det som
 // livetv.js inte känner till (rubriker, catch-up, tidsförskjutning) och lägger tillbaka administratörens ändringar
 // (namn, nummer, grupp, logotyp, ordning) – syncChannels matchar på listans egna värden, så de återställs först.
@@ -25,7 +26,9 @@ export function sourceRow(tunerId) {
 /** Det som behövs för att hämta från källan: policy (betrodda värdar), rubriker, Xtream-inloggning */
 export function ctxOf({ t, s }) {
   const headers = cleanHeaders(json(s.headers, {}));
-  const typed = [t.url, t.epg_url, ...json(s.epg_urls, [])].filter(u => u && !isLocal(u));
+  // Mina kanaler: varje strömadress har administratören skrivit in själv – de värdarna är betrodda som listans adress
+  const own = s.type === 'manual' ? all('SELECT url FROM iptv_manual WHERE tuner_id=?', t.id).map(r => r.url) : [];
+  const typed = [t.url, t.epg_url, ...json(s.epg_urls, []), ...own].filter(u => u && !isLocal(u));
   const c = { type: s.type, headers, lan: !!s.allow_lan, pol: policyOf(typed, s.allow_lan) };
   if (s.type === 'xtream') Object.assign(c, { base: t.url, user: s.xt_user || '', pass: s.xt_pass || '', tz: json(s.account, {}).tz || null });
   return c;
@@ -37,6 +40,8 @@ export async function loadChannels(t) {
   const r = sourceRow(t.id); if (!r) return [];
   const c = ctxOf(r);
   if (!get('SELECT 1 FROM iptv_sources WHERE tuner_id=?', t.id)) run('INSERT OR IGNORE INTO iptv_sources(tuner_id) VALUES(?)', t.id);
+  // Mina kanaler: listan är tabellen iptv_manual – Uppdatera läser den igen och tar aldrig bort något
+  if (c.type === 'manual') return manualEntries(t.id);
   if (c.type === 'xtream') {
     const acct = await xt.account(c);
     run('UPDATE iptv_sources SET account=? WHERE tuner_id=?', JSON.stringify(acct), t.id);
@@ -51,6 +56,10 @@ export async function loadChannels(t) {
   // "Dölj vuxenkanaler": det som listan märkt som vuxeninnehåll (censored/parent-code/gruppnamn) och namn som isAdultName känner igen
   return r.s.hide_adult ? entries.filter(e => !e.adult && !isAdultName(e.name)) : entries;
 }
+
+/** Kanalerna i Mina kanaler i samma form som en M3U-lista (för syncChannels) */
+export const manualEntries = (tunerId) => all('SELECT * FROM iptv_manual WHERE tuner_id=? ORDER BY id', tunerId)
+  .map(r => ({ name: r.name, url: r.url, logo: r.logo, group: r.group_name, number: r.number, epg: r.epg_id, hd: 0 }));
 
 const OVR = 'name_o IS NOT NULL OR number_o IS NOT NULL OR group_o IS NOT NULL OR logo_o IS NOT NULL';
 /** Före syncChannels: kanalerna får tillbaka listans egna värden, så att matchningen (namn+nummer) fungerar */
@@ -156,7 +165,7 @@ export function updateSource(id, b) {
   const { t, s } = r;
   if (!get('SELECT 1 FROM iptv_sources WHERE tuner_id=?', id)) run('INSERT INTO iptv_sources(tuner_id) VALUES(?)', id);
   if (typeof b.name === 'string' && b.name.trim()) run('UPDATE tuners SET name=? WHERE id=?', b.name.trim().slice(0, 60), id);
-  if (typeof b.url === 'string' && b.url.trim()) {
+  if (typeof b.url === 'string' && b.url.trim() && s.type !== 'manual') {
     const u = s.type === 'xtream' ? xt.xtBase(b.url) : b.url.trim();
     if (s.type !== 'xtream' && !urlOk(u)) throw new Error(sourceUrlText());
     run('UPDATE tuners SET url=? WHERE id=?', u, id);

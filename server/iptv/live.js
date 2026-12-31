@@ -27,8 +27,8 @@ export function alternatives(ch) {
     WHERE e.alt_key=? AND c.id != ? AND c.tuner_id != ? AND t.enabled=1 ORDER BY COALESCE(s.priority, 0) DESC, c.hidden, t.id LIMIT 4`, k, ch.id, ch.tuner_id);
 }
 /** Xtream-konton med bara filmer/serier har inga kanaler – tillåtet så länge källan inte haft några (en tillfälligt tom
- *  lista ska aldrig ta bort kanaler, favoriter och ändringar) */
-export const allowEmpty = (t) => sourceCtx(t.id)?.type === 'xtream' && !get('SELECT 1 FROM channels WHERE tuner_id=? LIMIT 1', t.id);
+ *  lista ska aldrig ta bort kanaler, favoriter och ändringar). Mina kanaler får vara tom (listan är vår egen tabell). */
+export const allowEmpty = (t) => { const ty = sourceCtx(t.id)?.type; return ty === 'manual' || (ty === 'xtream' && !get('SELECT 1 FROM channels WHERE tuner_id=? LIMIT 1', t.id)); };
 /** Strömadressen kontrolleras mot källans policy innan ffmpeg får den (net.js) */
 export async function checkStream(ch) {
   const c = sourceCtx(ch.tuner_id);

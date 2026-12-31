@@ -9,6 +9,7 @@ import { emptyState } from '../ui/states.js';
 import { tabsHtml } from '../ui/tabs.js';
 import { chLogo } from '../ui/cards.js';
 import { presetDialog, antennaGuide } from './iptvpresets.js';
+import { manualDialog, manualListHtml, bindManual } from './iptvmanual.js';
 
 const TABS = [['sources', t('Källor')], ['guides', t('TV-guider')], ['channels', t('Kanaler')], ['groups', t('Grupper')], ['settings', t('Inställningar')]];
 const AGES = [['', t('Ingen (som oklassat)')], ['0', t('Alla åldrar')], ['7', t('7 år')], ['11', t('11 år')], ['15', t('15 år')], ['18', t('18 år')]];
@@ -35,19 +36,22 @@ function sources(pane, D) {
   pane.innerHTML = `<div class="panel"><h2>${t('Källor')}</h2>
     <p class="muted small">${t('En <b>M3U-lista</b> (adress eller fil under <code>/config</code>) eller ett <b>Xtream Codes-konto</b> (server, användare, lösenord – ger även filmer och serier). Flera källor kan användas samtidigt: samma kanal i flera källor blir reservström om den första inte går att starta. Listan uppdateras enligt schemat, guiden var {guideHours}:e timme.', { guideHours: D.settings.guideHours })}</p>
     ${D.sources.length ? `<div class="isrc">${D.sources.map(s => `<div class="isrc-row${s.enabled ? '' : ' off'}">
-      <div><b>${esc(s.name)}</b> <span class="muted small">${s.type === 'xtream' ? 'Xtream Codes' : 'M3U'}${s.enabled ? '' : t(' · avstängd')}</span>
-        <div class="muted small">${esc(s.url)}${s.type === 'xtream' ? ' · ' + esc(s.username || '') : ''}</div>
+      <div><b>${esc(s.name)}</b> <span class="muted small">${s.type === 'xtream' ? 'Xtream Codes' : s.type === 'manual' ? t('Egna kanaler') : 'M3U'}${s.enabled ? '' : t(' · avstängd')}</span>
+        ${s.type === 'manual' ? '' : `<div class="muted small">${esc(s.url)}${s.type === 'xtream' ? ' · ' + esc(s.username || '') : ''}</div>`}
         <div class="small">${t('{channels} kanaler{v}{v2}{v3} · {v4}/{connections} anslutningar används', { channels: s.channels, v: s.hidden ? ` ${t('({hidden} dolda)', { hidden: s.hidden })}` : '', v2: s.catchup ? ` ${t('· {catchup} med catch-up', { catchup: s.catchup })}` : '', v3: s.type === 'xtream' ? ` ${t('· {movies} filmer · {series} serier', { movies: s.movies, series: s.series })}` : '', v4: D.inUse[s.id] || 0, connections: s.connections })}</div>
         <div class="muted small">${t('Uppdaterad {lastRefresh} (var {refreshHours}:e timme){v}{v2}', { lastRefresh: ago(s.lastRefresh), refreshHours: s.refreshHours, v: s.account ? ' · ' + acct(s.account) : '', v2: s.epgUrl || s.epgUrls.length || s.m3uEpg.length || s.type === 'xtream' ? ' · guide: ' + esc([s.epgUrl, ...s.epgUrls, ...(s.type === 'xtream' ? ['Xtream'] : []), ...s.m3uEpg.map(u => u + t(' (från listan)'))].filter(Boolean).join(', ')) : '' })}</div>
-        ${s.error ? `<div class="err small">${esc(s.error)}</div>` : ''}${s.vodError ? `<div class="err small">${t('Filmer/serier: {vodError}', { vodError: esc(s.vodError) })}</div>` : ''}</div>
+        ${s.error ? `<div class="err small">${esc(s.error)}</div>` : ''}${s.vodError ? `<div class="err small">${t('Filmer/serier: {vodError}', { vodError: esc(s.vodError) })}</div>` : ''}
+        ${s.type === 'manual' ? `<div id="smanual">${manualListHtml(D.manual)}</div>` : ''}</div>
       <div class="row"><button class="ghost small" data-srf="${s.id}">${t('Uppdatera')}</button><button class="ghost small" data-sed="${s.id}">${t('Ändra…')}</button>
         <button class="ghost small" data-son="${s.id}">${s.enabled ? t('Stäng av') : t('Slå på')}</button><button class="danger small" data-sdel="${s.id}">${t('Ta bort')}</button></div></div>`).join('')}</div>`
     : emptyState({ icon: '📡', title: t('Ingen IPTV-källa ännu'), compact: true })}
-    <div class="row" style="margin-top:12px"><button class="primary" id="sadd-m3u">${t('+ M3U-lista')}</button><button class="primary" id="sadd-xt">${t('+ Xtream Codes-konto')}</button><button class="ghost" id="spreset">${t('Lägg till färdig källa')}</button><button class="ghost" id="santenna">${t('Antenn-TV med HDHomeRun')}</button><button class="ghost" id="sguide">${t('Uppdatera TV-guiden nu')}</button></div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="sadd-m3u">${t('+ M3U-lista')}</button><button class="primary" id="sadd-xt">${t('+ Xtream Codes-konto')}</button><button class="ghost" id="spreset">${t('Lägg till färdig källa')}</button><button class="ghost" id="sone">${t('Lägg till en kanal')}</button><button class="ghost" id="santenna">${t('Antenn-TV med HDHomeRun')}</button><button class="ghost" id="sguide">${t('Uppdatera TV-guiden nu')}</button></div>
     ${D.guide.error ? `<p class="err small">${t('TV-guiden: {error}', { error: esc(D.guide.error) })}</p>` : ''}${D.guide.last ? `<p class="muted small">${t('Guiden uppdaterades senast {last}.', { last: fmtDate(D.guide.last) })}</p>` : ''}</div>`;
   $('#sadd-m3u', pane).onclick = () => sourceDialog({ type: 'm3u' });
   $('#sadd-xt', pane).onclick = () => sourceDialog({ type: 'xtream' });
   $('#spreset', pane).onclick = act(presetDialog);
+  $('#sone', pane).onclick = () => manualDialog();
+  if ($('#smanual', pane)) bindManual($('#smanual', pane), D.manual);
   $('#santenna', pane).onclick = () => antennaGuide();
   $('#sguide', pane).onclick = act(async () => { toast(t('Uppdaterar TV-guiden…')); await api('/live/guide/refresh', { method: 'POST', bg: true }); toast(t('TV-guiden är uppdaterad')); route(); });
   for (const b of $$('[data-srf]', pane)) b.onclick = act(async () => {
@@ -63,23 +67,23 @@ function sources(pane, D) {
   });
 }
 function sourceDialog(s) {
-  const xt = s.type === 'xtream', isNew = !s.id;
+  const xt = s.type === 'xtream', man = s.type === 'manual', isNew = !s.id; // man: Mina kanaler (kanalerna ändras i listan)
   let n = 0;
   const f = (o) => fieldHtml(o, 'sf' + (++n));
   const body = (xt ? f({ name: 'server', label: 'Server', type: 'url', value: s.id ? '' : '', placeholder: s.id ? s.url : 'http://provider.example:8080', required: isNew, hint: s.id ? t('Tomt = behåll.') : t('Adressen du fått av leverantören (utan /player_api.php).') })
       + f({ name: 'username', label: t('Användarnamn'), value: s.username || '', required: true, autocomplete: 'off' })
       + f({ name: 'password', label: t('Lösenord'), type: 'password', autocomplete: 'new-password', required: isNew, hint: s.id ? t('Tomt = behåll det sparade lösenordet.') : '' })
-    : f({ name: 'url', label: t('Adress till M3U-listan'), value: '', placeholder: s.id ? s.url : 'https://…/lista.m3u eller /config/lista.m3u', required: isNew, hint: s.id ? t('Tomt = behåll.') : '' }))
+    : man ? '' : f({ name: 'url', label: t('Adress till M3U-listan'), value: '', placeholder: s.id ? s.url : 'https://…/lista.m3u eller /config/lista.m3u', required: isNew, hint: s.id ? t('Tomt = behåll.') : '' }))
     + f({ name: 'name', label: t('Namn'), value: s.name || '', placeholder: xt ? t('Leverantörens namn') : 'IPTV' })
-    + f({ name: 'epgUrl', label: t('TV-guide (XMLTV, valfri)'), value: '', placeholder: s.epgUrl || 'https://…/guide.xml.gz', hint: xt ? t('Xtream-serverns egen guide används också.') : t('Listans url-tvg används också.') })
+    + f({ name: 'epgUrl', label: t('TV-guide (XMLTV, valfri)'), value: '', placeholder: s.epgUrl || 'https://…/guide.xml.gz', hint: xt ? t('Xtream-serverns egen guide används också.') : man ? t('Guiden för dina egna kanaler. De gemensamma guiderna används också.') : t('Listans url-tvg används också.') })
     + f({ name: 'epgUrls', label: t('Fler guider (en per rad)'), type: 'textarea', value: '', placeholder: (s.epgUrls || []).join('\n') })
     + `<div class="row">${f({ name: 'connections', label: t('Samtidiga anslutningar'), type: 'number', value: s.connections ?? (xt ? '' : 2), hint: xt ? t('Tomt = kontots gräns.') : '' })}
-      ${f({ name: 'refreshHours', label: t('Uppdatera listan var … timme'), type: 'number', value: s.refreshHours ?? 24 })}</div>`
+      ${man ? '' : f({ name: 'refreshHours', label: t('Uppdatera listan var … timme'), type: 'number', value: s.refreshHours ?? 24 })}</div>`
     + f({ name: 'userAgent', label: t('User-Agent (valfri)'), value: s.userAgent || '', placeholder: t('Om leverantören kräver en viss spelare') })
     + f({ name: 'referer', label: t('Referer (valfri)'), value: s.referer || '' })
     + `<label class="switch"><input type="checkbox" name="allowLan" ${s.allowLan !== false ? 'checked' : ''}> ${t('Strömmar och guider får ligga på hemnätet')}</label>
        <p class="hint">${t('Av: adresser i listan får bara gå till internet (skydd om listan kommer från någon annan). Adressen du skriver in här är alltid tillåten.')}</p>
-       ${xt ? `<label class="switch"><input type="checkbox" name="vod" ${s.vod !== false ? 'checked' : ''}> ${t('Hämta filmer och serier')}</label>` : `<label class="switch"><input type="checkbox" name="hideAdult" ${s.hideAdult ? 'checked' : ''}> ${t('Ta inte med vuxenkanaler')}</label>
+       ${xt ? `<label class="switch"><input type="checkbox" name="vod" ${s.vod !== false ? 'checked' : ''}> ${t('Hämta filmer och serier')}</label>` : man ? '' : `<label class="switch"><input type="checkbox" name="hideAdult" ${s.hideAdult ? 'checked' : ''}> ${t('Ta inte med vuxenkanaler')}</label>
        <label class="switch"><input type="checkbox" name="listGuide" ${s.listGuide !== false ? 'checked' : ''}> ${t('Använd listans egen TV-guide')}</label>`}`;
   openDialog({ title: isNew ? (xt ? t('Lägg till Xtream Codes-konto') : t('Lägg till M3U-lista')) : t('Ändra {name}', { name: s.name }), form: true, size: 'wide', body,
     actions: [{ label: t('Avbryt') }, { label: isNew ? t('Lägg till') : t('Spara'), kind: 'primary', submit: true, onClick: async (h) => {

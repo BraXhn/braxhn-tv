@@ -16,6 +16,7 @@ import { textStream, policyOf, isLocal, maskUrl } from './net.js';
 import { sourceRow, ctxOf } from './sources.js';
 import * as xt from './xtream.js';
 import { DEFAULT_DAYS } from './catchup.js';
+import { forgetLongest } from './channels.js';
 
 const KEEP_BACK = 3 * 3600, HORIZON = 14 * 86400, CHUNK = 5000, MAX_BACK = 30 * 86400;
 const json = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
@@ -168,6 +169,9 @@ export async function importGuides(tuners, opts = {}) {
   }
   for (const id of mapped) if (!claimed.has(id) && !failed.has(id)) { const c = chanById.get(id); gone.push(() => delCh.run(id, boundary, cutoffOf(c))); }
   for (let i = 0; i < gone.length; i += CHUNK) { inTx(() => { for (const f of gone.slice(i, i + CHUNK)) f(); }); await yieldLoop(); }
+  // Längsta programmet räknas om (channels.js sparar det i tio minuter): annars saknade kanallistan "nu" för program som
+  // börjat innan den första guiden hämtades, om någon öppnat Live-TV medan guiden ännu var tom
+  forgetLongest();
   return { errors, jobs: jobs.length, channels: claimed.size, removed: gone.length };
 }
 

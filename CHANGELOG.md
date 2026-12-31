@@ -1,6 +1,13 @@
 # Ändringar
 
 ## Ej utgiven
+- **Lägg till en enskild kanal i Live-TV.** Under Administration → Live-TV och inspelning (och IPTV → Källor) finns
+  knappen *Lägg till en kanal*: skriv ett namn och kanalens strömadress, till exempel en .m3u8-adress, och välj gärna
+  logga, grupp, nummer och EPG-id för TV-guiden. Kanalen hamnar under *Mina kanaler* och fungerar som andra kanaler:
+  Live-TV, TV-guiden, inspelning, favoriter och appar. Servern provar strömmen först och säger till om adressen inte
+  svarar eller inte är en videoström – du kan spara ändå. *Uppdatera* tar aldrig bort dina egna kanaler.
+- **TV-guiden visar det som går nu direkt efter den första hämtningen.** Förut kunde *Nu* saknas i kanallistan i upp
+  till tio minuter om någon öppnat Live-TV innan guiden hämtats.
 - **Live-TV syns i webbens meny direkt** när en färdig källa eller HDHomeRun läggs till, utan att sidan behöver laddas om.
 - **Live-TV på iPhone och iPad: knapparna krockar inte längre.** Stäng och kanalnamnet ligger nu ovanför bilden i
   stället för ovanpå spelarens egna knappar för bild-i-bild och AirPlay.

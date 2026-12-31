@@ -13,6 +13,7 @@ import { adminCleanup } from './admin-cleanup.js';
 import { adminSupport } from './admin-support.js';
 import { adminHwProbe } from './admin-hwprobe.js';
 import { presetDialog, antennaGuide } from './iptvpresets.js';
+import { manualDialog, manualListHtml, bindManual } from './iptvmanual.js';
 import { bindLidarr, lidarrHtml, saveLidarr } from './admin-lidarr.js';
 import { confirmDialog, openDialog, promptDialog } from '../ui/dialog.js';
 import { adminInvites, editPerms, permsSummary } from './admin-users.js';
@@ -170,7 +171,7 @@ async function unmatchedAdmin(panel) {
 views.admin = async (sec) => {
   if (!me.is_admin) { location.hash = '#/'; return; }
   if (!me.adminHere) { main.innerHTML = emptyState({ icon: '🔒', title: t('Administration är spärrad härifrån'), text: t('Av säkerhetsskäl kan servern bara administreras från hemnätverket eller via VPN (t.ex. NetBird).') }); return; }
-  const [IN, LT, L, U, S, SC, AU, AC, NO, UP, LI] = await Promise.all([api('/integrations'), api('/live/tuners'), api('/libraries'), api('/users'), api('/settings'), api('/security-check'), api('/audit?limit=60'), api('/acme'), api('/notify'), api('/updates'), api('/integrations/lidarr')]);
+  const [IN, LT, L, U, S, SC, AU, AC, NO, UP, LI, MC] = await Promise.all([api('/integrations'), api('/live/tuners'), api('/libraries'), api('/users'), api('/settings'), api('/security-check'), api('/audit?limit=60'), api('/acme'), api('/notify'), api('/updates'), api('/integrations/lidarr'), api('/iptv/manual')]);
   const lvl = { ok: '✓', info: 'ℹ', warn: '!', bad: '✕' };
   main.innerHTML = `
   <div class="panel row" style="justify-content:space-between"><div><b>${t('Installationsguiden')}</b><div class="muted small">${t('Bibliotek, metadata, omkodning, åtkomst utanför hemmet och hushållet – steg för steg.')}</div></div>
@@ -255,15 +256,15 @@ views.admin = async (sec) => {
   </div>
   <div class="panel"><h2>${t('Live-TV och inspelning')}</h2>
     <p class="muted small">${t('<b>HDHomeRun</b> (antenn/kabel) eller <b>IPTV</b> med en M3U-lista. TV-guide från en XMLTV-adress (t.ex. från din IPTV-leverantör eller <i>xmltv.se</i>) – HDHomeRun har egen guide om ingen anges. Inspelningar sparas i <code>{dvrDir}</code> – lägg till sökvägen <code>/recordings</code> i Unraid-mallen.', { dvrDir: esc(LT.settings.dvrDir) })}</p>
-    ${LT.tuners.length ? `<table>${LT.tuners.map(tm => `<tr><td><b>${esc(tm.name)}</b><div class="muted small">${tm.kind === 'hdhr' ? 'HDHomeRun' : 'IPTV'} · ${esc(tm.url)}${tm.epg_url ? ' · guide: ' + esc(tm.epg_url) : ''}</div>${tm.error ? `<div class="err small">${esc(tm.error)}</div>` : ''}</td>
+    ${LT.tuners.length ? `<table>${LT.tuners.map(tm => `<tr><td><b>${esc(tm.name)}</b><div class="muted small">${tm.kind === 'hdhr' ? 'HDHomeRun' : tm.iptv_type === 'manual' ? t('Egna kanaler') : 'IPTV · ' + esc(tm.url)}${tm.epg_url ? ' · guide: ' + esc(tm.epg_url) : ''}</div>${tm.error ? `<div class="err small">${esc(tm.error)}</div>` : ''}</td>
       <td>${t('{channels} kanaler · {v}/{tuner_count} tuners används', { channels: tm.channels, v: LT.inUse[tm.id] || 0, tuner_count: tm.tuner_count })}</td>
-      <td class="r"><button class="ghost small" data-trf="${tm.id}">${t('Uppdatera')}</button><button class="ghost small" data-tepg="${tm.id}">TV-guide…</button><button class="danger small" data-tdel="${tm.id}">${t('Ta bort')}</button></td></tr>`).join('')}</table>` : ''}
+      <td class="r"><button class="ghost small" data-trf="${tm.id}">${t('Uppdatera')}</button><button class="ghost small" data-tepg="${tm.id}">TV-guide…</button><button class="danger small" data-tdel="${tm.id}">${t('Ta bort')}</button></td></tr>${tm.iptv_type === 'manual' ? `<tr><td colspan="3" id="ltmanual">${manualListHtml(MC)}</td></tr>` : ''}`).join('')}</table>` : ''}
     <p><a class="btn ghost small" href="#/iptvadmin">${t('IPTV: M3U, Xtream Codes, TV-guider, kanaler och grupper →')}</a></p>
     <form id="ltadd" style="margin-top:12px"><div class="row" style="align-items:flex-end"><div><label for="ltk">${t('Källa')}</label><select id="ltk"><option value="hdhr">HDHomeRun</option><option value="m3u">IPTV (M3U)</option></select></div>
       <div style="flex:2;min-width:220px"><label id="ltul">${t('IP-adress till HDHomeRun')}</label><input id="ltu" placeholder="192.168.1.50" required></div>
       <div style="flex:2;min-width:220px"><label for="lte">${t('TV-guide, XMLTV (valfri)')}</label><input id="lte" placeholder="https://…/guide.xml.gz"></div>
       <div id="ltnw" hidden><label for="ltn">${t('Samtidiga strömmar')}</label><input id="ltn" type="number" min="1" max="20" value="2" style="width:80px"></div></div>
-      <div class="row" style="margin-top:10px"><button class="primary">${t('Lägg till')}</button><button type="button" class="ghost" id="ltdisc">${t('Sök efter HDHomeRun')}</button><button type="button" class="ghost" id="ltpreset">${t('Lägg till färdig källa')}</button><button type="button" class="ghost" id="ltantenna">${t('Antenn-TV med HDHomeRun')}</button><button type="button" class="ghost" id="ltgr">${t('Uppdatera TV-guiden')}</button></div></form>
+      <div class="row" style="margin-top:10px"><button class="primary">${t('Lägg till')}</button><button type="button" class="ghost" id="ltdisc">${t('Sök efter HDHomeRun')}</button><button type="button" class="ghost" id="ltpreset">${t('Lägg till färdig källa')}</button><button type="button" class="ghost" id="ltone">${t('Lägg till en kanal')}</button><button type="button" class="ghost" id="ltantenna">${t('Antenn-TV med HDHomeRun')}</button><button type="button" class="ghost" id="ltgr">${t('Uppdatera TV-guiden')}</button></div></form>
     ${LT.channels.length ? `<details style="margin-top:12px"><summary>${t('Kanaler ({channelsN}) – dölj eller markera favoriter', { channelsN: LT.channels.length })}</summary><table>${LT.channels.map(c => `<tr><td>${esc(c.number || '')}</td><td>${esc(c.name)}</td><td class="muted small">${c.now ? esc(c.now.title) : t('ingen guide')}${c.epgId ? '' : t(' · <span class="warn-badge">ej kopplad</span>')}</td>
       <td><label class="small"><input type="checkbox" data-chfav="${c.id}" ${c.favorite ? 'checked' : ''}> ${t('favorit')}</label> <label class="small"><input type="checkbox" data-chhide="${c.id}" ${c.hidden ? 'checked' : ''}> ${t('dold')}</label> <button class="ghost small" data-chepg="${c.id}" data-epgid="${esc(c.epgId || '')}">Guide-id</button></td></tr>`).join('')}</table></details>` : ''}
     <form id="ltset" class="row" style="margin-top:12px;align-items:flex-end"><div style="flex:1;min-width:160px"><label for="lsd">${t('Inspelningsmapp')}</label><input id="lsd" value="${esc(LT.settings.dvrDir)}"></div>
@@ -459,6 +460,8 @@ views.admin = async (sec) => {
     catch (er) { toastErr(er); b.disabled = false; b.textContent = t('Lägg till'); }
   };
   $('#ltpreset').onclick = act(presetDialog);
+  $('#ltone').onclick = () => manualDialog();
+  if ($('#ltmanual')) bindManual($('#ltmanual'), MC);
   $('#ltantenna').onclick = () => antennaGuide();
   $('#ltdisc').onclick = act(async () => { toast(t('Söker…')); const r = await api('/live/discover', { method: 'POST' }); if (r.found.length) { $('#ltk').value = 'hdhr'; $('#ltk').onchange(); $('#ltu').value = r.found[0]; toast(t('Hittade ') + r.found.join(', ')); } else toast(t('Ingen hittades – ange IP-adressen (sökning kräver host-nätverk i Docker)')); });
   $('#ltgr').onclick = async () => { toast(t('Uppdaterar guiden…')); try { await api('/live/guide/refresh', { method: 'POST' }); toast(t('Guiden uppdaterad')); route(); } catch (er) { toastErr(er); } };
