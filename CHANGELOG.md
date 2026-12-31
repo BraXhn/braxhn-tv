@@ -16,6 +16,10 @@
   Samma regler som på webben: administratörer och profiler raderas av någon annan, och barnprofiler ser inte knappen.
   Konton som skapats med enkel inloggning (och inte har något eget lösenord) bekräftar nu med kontots namn, även på webben.
 - App Store-texterna uppdaterade, och ny guide för extern test i TestFlight (`apps/apple/appstore/TESTFLIGHT.md`).
+- **PIN-koden för profiler: bara siffror och sifferknappsats.** I webben visar telefonen nu sifferknappsatsen när du
+  skriver en profils PIN, och bokstäver och andra tecken försvinner direkt (högst 8 siffror). I appen på iPhone, iPad och
+  Apple TV skriver du PIN:en på en egen knappsats som på låsskärmen, utan tangentbord. Vid fel PIN töms koden så att du
+  kan försöka igen.
 
 ## 1.7.12 – 2026-12-30
 - **Matchning i Administration: sidan stannar där du var** (ärende #9). Efter Matcha eller Fel titel? laddas bara

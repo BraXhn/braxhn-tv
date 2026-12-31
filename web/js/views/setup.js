@@ -5,7 +5,7 @@
 // Fungerar med fjärrkontroll/tangentbord: ↑/↓ flyttar mellan kontrollerna, ←/→ mellan stegen i stegindikatorn.
 import { $, $$, act, api, esc, keyClick, later, main, me, toast, toastErr, views, t, tn, lang, locale } from '../core.js';
 import { boot, loadLibs } from '../router.js';
-import { confirmDialog, choiceDialog } from '../ui/dialog.js';
+import { PIN_ATTRS, confirmDialog, choiceDialog } from '../ui/dialog.js';
 import { emptyState, errorState, bindRetry, loadingState } from '../ui/states.js';
 
 /** Antal i ett bibliotek med rätt ord och böjning ("1 titel", "3 titlar", "1 bok") */
@@ -361,7 +361,7 @@ const STEP = {
         <form id="stkid" class="setup-form"><h3>${t('Ny barnprofil')}</h3>
           <label for="stkn">${t('Namn')}</label><input id="stkn" required maxlength="40" autocomplete="off">
           <label for="stka">${t('Åldersgräns')}</label><select id="stka">${[[0, t('Barntillåtet')], [7, t('7 år')], [11, t('11 år')], [15, t('15 år')]].map(([v, n]) => `<option value="${v}" ${v === 7 ? 'selected' : ''}>${n}</option>`).join('')}</select>
-          <label for="stkp">${t('PIN för att byta till profilen (valfri, 4–8 siffror)')}</label><input id="stkp" type="password" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off">
+          <label for="stkp">${t('PIN för att byta till profilen (valfri, 4–8 siffror)')}</label><input id="stkp" ${PIN_ATTRS} pattern="[0-9]{4,8}">
           <button class="primary">${t('Skapa barnprofil')}</button></form></div>
         <h3>${t('Logga in på TV:n med kod')}</h3>
         ${c.quickConnect ? `<p>${t('Slipp skriva lösenord med fjärrkontrollen: välj <b>Logga in med kod</b> på TV:n (webbläsaren eller appen). En sexsiffrig kod visas –\n          godkänn den från telefonen under <b>Godkänn inloggning på TV</b> i menyn, eller skanna QR-koden. <a href="#/quickconnect">Godkänn en kod nu</a>.')}</p>`

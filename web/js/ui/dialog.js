@@ -124,7 +124,7 @@ export function confirmDialog(text, { title, okLabel = 'OK', cancelLabel = t('Av
  * @typedef {object} Field
  * @property {string} name
  * @property {string} label
- * @property {'text'|'password'|'pin'|'number'|'url'|'textarea'} [type='text']  'pin' = sifferfält som döljs
+ * @property {'text'|'password'|'pin'|'number'|'url'|'textarea'} [type='text']  'pin' = profil-PIN: bara siffror (högst 8), sifferknappsats, döljs
  * @property {string} [value]
  * @property {string} [placeholder]
  * @property {string} [hint]          Hjälptext under fältet
@@ -135,14 +135,45 @@ export function confirmDialog(text, { title, okLabel = 'OK', cancelLabel = t('Av
  * @property {number} [maxlength]
  * @property {string} [pattern]
  */
+// Profil-PIN: bara siffror, högst 8. type="text" + inputmode="numeric" + pattern ger sifferknappsatsen på telefonen
+// (type="password" ger ofta hela tangentbordet i Safari). Siffrorna döljs med -webkit-text-security; där det saknas
+// blir fältet type="password" när det får fokus. Lösenordshanterare ska inte erbjuda att spara PIN:en.
+export const PIN_MAX = 8;
+/** Bara siffror, högst PIN_MAX (exporteras för testerna) */
+export const pinDigits = (s) => String(s ?? '').replace(/\D/g, '').slice(0, PIN_MAX);
+/** Attribut för ett PIN-fält (utan id och pattern) */
+export const PIN_ATTRS = `type="text" class="pin-input" inputmode="numeric" autocomplete="off" maxlength="${PIN_MAX}" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other"`;
+if (typeof document !== 'undefined') {
+  const isPin = (el) => el instanceof HTMLInputElement && el.classList.contains('pin-input');
+  document.addEventListener('focusin', (e) => {
+    if (isPin(e.target) && e.target.type === 'text' && !globalThis.CSS?.supports?.('-webkit-text-security', 'disc')) e.target.type = 'password';
+  });
+  document.addEventListener('paste', (e) => {
+    const el = e.target; if (!isPin(el)) return;
+    e.preventDefault();
+    const v = el.value, a = el.selectionStart ?? v.length, b = el.selectionEnd ?? v.length;
+    const ins = pinDigits(e.clipboardData?.getData('text'));
+    el.value = pinDigits(v.slice(0, a) + ins + v.slice(b));
+    const at = Math.min(el.value.length, a + ins.length);
+    try { el.setSelectionRange(at, at); } catch {}
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  document.addEventListener('input', (e) => {
+    const el = e.target; if (!isPin(el)) return;
+    const d = pinDigits(el.value);
+    if (d !== el.value) { const at = Math.min(d.length, el.selectionStart ?? d.length); el.value = d; try { el.setSelectionRange(at, at); } catch {} }
+  });
+}
+
 /** HTML för ett fält i formDialog (exporteras för testerna) */
 export const fieldHtml = (f, id) => {
-  const type = f.type === 'pin' ? 'password' : f.type || 'text';
-  const auto = f.autocomplete ?? (f.type === 'password' ? 'current-password' : f.type === 'pin' ? 'off' : '');
-  const im = f.inputmode || (f.type === 'pin' ? 'numeric' : '');
-  const attrs = [`id="${id}"`, `name="${esc(f.name)}"`, auto ? `autocomplete="${esc(auto)}"` : '', im ? `inputmode="${esc(im)}"` : '',
+  const pin = f.type === 'pin';
+  const type = pin ? 'text' : f.type || 'text';
+  const auto = pin ? '' : f.autocomplete ?? (f.type === 'password' ? 'current-password' : '');
+  const im = pin ? '' : f.inputmode || '';
+  const attrs = [`id="${id}"`, `name="${esc(f.name)}"`, pin ? PIN_ATTRS.replace(/^type="text" /, '') : '', auto ? `autocomplete="${esc(auto)}"` : '', im ? `inputmode="${esc(im)}"` : '',
     f.placeholder ? `placeholder="${esc(f.placeholder)}"` : '', f.required ? 'required' : '', f.minlength ? `minlength="${+f.minlength}"` : '',
-    f.maxlength ? `maxlength="${+f.maxlength}"` : '', f.pattern ? `pattern="${esc(f.pattern)}"` : '', f.hint ? `aria-describedby="${id}h"` : ''].filter(Boolean).join(' ');
+    !pin && f.maxlength ? `maxlength="${+f.maxlength}"` : '', f.pattern || pin ? `pattern="${esc(f.pattern || '[0-9]*')}"` : '', f.hint ? `aria-describedby="${id}h"` : ''].filter(Boolean).join(' ');
   const input = type === 'textarea' ? `<textarea ${attrs} rows="3">${esc(f.value ?? '')}</textarea>`
     : `<input type="${type}" ${attrs} value="${esc(f.value ?? '')}">`;
   return `<div class="field"><label for="${id}">${esc(f.label)}</label>${input}${f.hint ? `<p class="hint" id="${id}h">${esc(f.hint)}</p>` : ''}</div>`;

@@ -145,6 +145,7 @@ targets:
       - path: Shared/CarPlayCore.swift
       - path: Shared/SubSearchCore.swift
       - path: Shared/AccountDeleteCore.swift
+      - path: Shared/PinPadCore.swift
       - path: Tests
     settings:
       base:

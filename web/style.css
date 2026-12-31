@@ -997,6 +997,8 @@ a.calrow:hover,a.calrow:focus-visible{background:var(--bg2)}
 .qc-qr svg{max-width:100%;height:auto}
 .qc-link{word-break:break-all}
 .qc-input{font-size:1.5rem;letter-spacing:.2em;width:9em;font-variant-numeric:tabular-nums}
+/* Profil-PIN (ui/dialog.js PIN_ATTRS): siffrorna döljs som punkter men fältet är type="text", så att telefonen visar sifferknappsatsen */
+.pin-input{-webkit-text-security:disc;letter-spacing:.25em;font-variant-numeric:tabular-nums}
 .qc-info th{text-align:left;color:var(--dim);font-weight:500;padding-right:14px}
 /* Sökningen (views/search.js): rader för poddavsnitt, TV-program och kanaler */
 .slist{display:flex;flex-direction:column;gap:2px;max-width:760px}

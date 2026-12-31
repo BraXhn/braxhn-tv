@@ -372,7 +372,7 @@ views.profiles = async () => {
       const j = await r.json().catch(() => ({}));
       const name = b.querySelector('span:not(.pav)')?.textContent || t('profilen');
       if (j.needPin) {
-        const pin = await promptDialog('PIN', { title: t('PIN för {name}', { name }), text: body.pin ? t('Fel PIN – försök igen.') : '', type: 'pin', autocomplete: 'off', required: true, maxlength: 8, okLabel: t('Byt profil') });
+        const pin = await promptDialog('PIN', { title: t('PIN för {name}', { name }), text: body.pin ? t('Fel PIN – försök igen.') : '', type: 'pin', required: true, pattern: '[0-9]{4,8}', okLabel: t('Byt profil') });
         if (!pin) return; body.pin = pin; return attempt();
       }
       if (j.needPassword) {

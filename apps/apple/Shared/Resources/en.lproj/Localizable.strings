@@ -155,6 +155,9 @@
 "PIN" = "PIN";
 "Ange huvudkontots lösenord för att byta till den här profilen." = "Enter the main account's password to switch to this profile.";
 "Ange profilens PIN." = "Enter the profile's PIN.";
+"Klistra in" = "Paste";
+"Radera" = "Delete";
+"%d av %d siffror" = "%d of %d digits";
 "Ljudböcker" = "Audiobooks";
 "Poddar" = "Podcasts";
 "Inget ljudboksbibliotek ännu – lägg till ett under Administration i webben." = "No audiobook library yet – add one under Administration in the web app.";

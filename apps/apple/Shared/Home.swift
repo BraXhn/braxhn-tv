@@ -333,6 +333,8 @@ struct ProfilesView: View {
         let profile: Profile
         let password: Bool
         var message: String?
+        /// Nytt för varje fråga, även till samma profil: arket tömmer PIN:en och skakar vid fel (SecretSheet)
+        var attempt = UUID()
         var id: Int { profile.id }
     }
 
@@ -410,35 +412,53 @@ struct ProfilesView: View {
     }
 }
 
-/// Ark som frågar efter profilens PIN (eller huvudkontots lösenord)
+/// Ark som frågar efter profilens PIN (egen knappsats, PinPad.swift) eller huvudkontots lösenord (vanligt fält)
 struct SecretSheet: View {
     @Environment(\.dismiss) private var dismiss
     let request: ProfilesView.SecretRequest
     let submit: (String) -> Void
     @State private var secret = ""
+    @State private var shakes = 0
+
+    /// PIN: 4–8 siffror. Lösenord: inte tomt.
+    private var ready: Bool { request.password ? !secret.isEmpty : PinPadCore.isValid(secret) }
 
     var body: some View {
         VStack(spacing: 20) {
             Text(request.profile.name).font(.title.bold())
             Text(request.password ? "Ange huvudkontots lösenord för att byta till den här profilen." : "Ange profilens PIN.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            SecureField(request.password ? "Lösenord" : "PIN", text: $secret)
-                #if os(iOS)
-                .keyboardType(request.password ? UIKeyboardType.default : UIKeyboardType.numberPad)
-                .textContentType(request.password ? UITextContentType.password : UITextContentType.oneTimeCode)
-                .padding(12)
-                .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
-                #endif
-            if let m = request.message { Text(m).foregroundStyle(.red).font(.footnote) }
+            if request.password {
+                SecureField("Lösenord", text: $secret)
+                    #if os(iOS)
+                    .textContentType(UITextContentType.password)
+                    .submitLabel(.go)
+                    .padding(12)
+                    .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 10))
+                    #endif
+                    .onSubmit { if ready { submit(secret) } }
+            } else {
+                PinPad(pin: $secret, shakes: shakes)
+            }
+            if let m = request.message { Text(m).foregroundStyle(.red).font(.footnote).multilineTextAlignment(.center) }
             HStack(spacing: 20) {
                 Button("Avbryt") { dismiss() }.buttonStyle(.bordered)
                 Button("Byt profil") { submit(secret) }
                     .buttonStyle(.borderedProminent)
-                    .disabled(secret.isEmpty)
+                    .disabled(!ready)
+                    #if os(iOS)
+                    // Retur på hårdvarutangentbordet
+                    .keyboardShortcut(.defaultAction)
+                    #endif
             }
         }
         .padding(32)
         .frame(maxWidth: 520)
+        // Ny fråga efter fel PIN eller lösenord: töm punkterna och skaka raden (serverns meddelande står under)
+        .onChange(of: request.attempt) { _ in
+            secret = ""
+            if request.message != nil { withAnimation(.linear(duration: 0.4)) { shakes += 1 } }
+        }
     }
 }
 
