@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.13 – 2026-12-31
 - **Lägg till en enskild kanal i Live-TV.** Under Administration → Live-TV och inspelning (och IPTV → Källor) finns
   knappen *Lägg till en kanal*: skriv ett namn och kanalens strömadress, till exempel en .m3u8-adress, och välj gärna
   logga, grupp, nummer och EPG-id för TV-guiden. Kanalen hamnar under *Mina kanaler* och fungerar som andra kanaler:

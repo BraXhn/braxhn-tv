@@ -12,7 +12,7 @@ settings:
     SWIFT_VERSION: "5.0"
     # Samma version som servern (package.json); byggnumret stiger vid varje uppladdning till App Store Connect.
     # Släppflödet (.github/workflows/apple-release.yml) skriver över båda: version från package.json, byggnummer från körningen.
-    MARKETING_VERSION: "1.7.12"
+    MARKETING_VERSION: "1.7.13"
     CURRENT_PROJECT_VERSION: "1"
     # Fyll i ditt Team-ID (Xcode → Settings → Accounts) eller välj team i Xcode efter generering
     DEVELOPMENT_TEAM: ""
