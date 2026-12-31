@@ -560,6 +560,13 @@ final class ImageStore: @unchecked Sendable {
         for u in urls where cached(u) == nil { Task.detached(priority: .utility) { _ = await self.image(u) } }
     }
 
+    /// Tömmer cachen i minnet och på disken (Radera mitt konto, AccountDelete.swift)
+    func removeAll() {
+        memory.removeAllObjects()
+        let fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? [] { try? fm.removeItem(at: f) }
+    }
+
     private func store(_ img: UIImage, key: String, bytes: Int) {
         let cost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
         memory.setObject(img, forKey: key as NSString, cost: max(cost, bytes))

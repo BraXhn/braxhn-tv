@@ -269,13 +269,16 @@ IP-adresser lämnas aldrig ut.
 
 ## Personuppgifter: `/api/privacy`, `/api/me/export`, `DELETE /api/me`
 
-Nya vägar, alla kräver inloggning. Apparna behöver inte använda dem, eftersom webben har sidan *Integritet*.
+Nya vägar, alla kräver inloggning. Webben har sidan *Integritet*; iOS/tvOS-appen använder `GET /api/privacy` och
+`DELETE /api/me` för *Radera mitt konto* i Inställningar (Apples regel 5.1.1(v), `AccountDelete.swift`).
 
 - **`GET /api/privacy`** svarar med:
   - `contact`: sträng eller `null`;
   - `retention: { historyDays, auditDays, ipDays, supportDays }` (`supportDays`: hur länge avslutade feedbackärenden sparas);
   - `services`: flaggor för de externa tjänster som är på;
-  - `canDeleteSelf` och `hasPassword`.
+  - `canDeleteSelf` (vanligt huvudkonto: inte administratör eller profil) och `hasPassword`. `hasPassword` är `false`
+    för konton som enkel inloggning skapat och där ingen satt ett eget lösenord sedan dess (de fick ett slumpat
+    lösenord som ingen känner till); de bekräftar raderingen med kontots namn.
 - **`GET /api/me/export`** ger en JSON-bilaga `braxhn-tv-mina-uppgifter-ÅÅÅÅ-MM-DD.json` (`format:
   "braxhn-tv-personuppgifter/1"`):
   - `users`: kontot och dess profiler;
@@ -284,9 +287,11 @@ Nya vägar, alla kräver inloggning. Apparna behöver inte använda dem, efterso
 
   Lösenord, PIN-koder, nycklar och token tas aldrig med.
 - **`DELETE /api/me`** tar `{ "password": "…" }`, eller `{ "confirm": "<kontots namn>" }` för konton utan lösenord.
-  - Svarar 200 och tar bort kakan.
-  - Profiler och administratörer får 400.
-  - Fel lösenord ger 400 och räknas som ett misslyckat försök (429 vid spärr).
+  - Svarar 200 och tar bort kakan. Kontot, dess profiler, deras inloggningar på alla enheter och allt som pekar på dem
+    raderas.
+  - Profiler och administratörer får 400 med `code: "profile"` respektive `"admin"`.
+  - Fel lösenord eller namn ger 400 med `code: "wrong_password"` respektive `"wrong_name"` och räknas som ett
+    misslyckat försök (429 vid spärr). Äldre servrar skickar bara `error`.
 - **`GET /api/tmdbimg/:size/:file`** ger en TMDB-bild via servern (bara TMDB:s storlekar och filnamn, annars 404).
   - Webben använder den för TMDB-adresser i svaren.
   - Svaren har kvar TMDB:s adresser, så apparna kan använda dem som förut.

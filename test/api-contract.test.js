@@ -712,6 +712,14 @@ const CASES = {
   'POST /api/requests/:rid/approve': async (app) => [{ p: { rid: await newRequest(app, 700003, 'Godkänd film') } }],
   'POST /api/requests/:rid/decline': async (app) => [{ p: { rid: await newRequest(app, 700004, 'Nekad film') } }],
   'DELETE /api/requests/:rid': async (app) => [{ p: { rid: await newRequest(app, 700005, 'Borttagen film') } }],
+  // Radera mitt konto (iOS/tvOS): sidan Integritet för apparnas inloggning, och raderingen med ett eget vanligt konto
+  // (administratören får inte radera sig själv) – ett nytt för varje fall, så att inget annat prov förlorar sitt konto
+  'GET /api/privacy': () => [{}],
+  'DELETE /api/me': async (app) => {
+    const name = `Raderas-${app}-${Date.now()}`;
+    ok(await srv.req('/api/users', { method: 'POST', body: { name, password: PW } }), 'konto att radera');
+    return [{ token: ok(await srv.req('/api/login', { method: 'POST', body: { name, password: PW, app: true }, auth: false }), 'inloggning').token }];
+  },
   // Utloggning med en egen inloggning, så att apparnas token gäller för resten av testet
   'POST /api/logout': async (app) => [{ token: ok(await srv.req('/api/login', { method: 'POST', body: { name: 'admin', password: PW, app: true }, auth: false }), 'inloggning').token }]
 };

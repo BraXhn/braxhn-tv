@@ -11,6 +11,10 @@
 - **Live-TV syns i webbens meny direkt** när en färdig källa eller HDHomeRun läggs till, utan att sidan behöver laddas om.
 - **Live-TV på iPhone och iPad: knapparna krockar inte längre.** Stäng och kanalnamnet ligger nu ovanför bilden i
   stället för ovanpå spelarens egna knappar för bild-i-bild och AirPlay.
+- **Radera mitt konto i iPhone-, iPad- och Apple TV-appen.** Under Inställningar, direkt under Logga ut. Appen
+  förklarar vad som raderas, du bekräftar med ditt lösenord, och sedan loggar appen ut och tar bort det som laddats ner.
+  Samma regler som på webben: administratörer och profiler raderas av någon annan, och barnprofiler ser inte knappen.
+  Konton som skapats med enkel inloggning (och inte har något eget lösenord) bekräftar nu med kontots namn, även på webben.
 - App Store-texterna uppdaterade, och ny guide för extern test i TestFlight (`apps/apple/appstore/TESTFLIGHT.md`).
 
 ## 1.7.12 – 2026-12-30

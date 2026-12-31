@@ -1,7 +1,8 @@
 // Personuppgifter (GDPR) för den inloggade:
 //   GET    /api/privacy          – sidan Integritet: vad som sparas, hur länge, externa tjänster som är på, kontakt
 //   GET    /api/me/export        – ladda ner allt servern sparat om kontot och dess profiler (JSON, utan hemligheter)
-//   DELETE /api/me               – radera det egna kontot (inte administratörer och profiler; kräver lösenordet)
+//   DELETE /api/me               – radera det egna kontot (inte administratörer och profiler; kräver lösenordet).
+//                                  Felen har en code (profile, admin, wrong_password, wrong_name) som apparna läser
 //   GET    /api/tmdbimg/:size/:f – TMDB-bilder via servern, så att webbläsaren aldrig kontaktar TMDB (CSP spärrar det)
 import { get, run, tx } from '../db.js';
 import { send, fail, readJson, clientIp, rateIp, localDate, str, strNum } from '../util.js';
@@ -10,11 +11,16 @@ import * as privacy from '../privacy.js';
 import { route, user } from '../http/router.js';
 import { ctx } from '../http/context.js';
 import { TMDB_IMG } from '../scanner.js';
+import { managedOnly } from '../sso.js';
+
+// Har kontot ett lösenord som användaren känner till? Konton som enkel inloggning skapat (managed) får ett slumpat
+// lösenord som ingen vet. Har ingen satt ett eget sedan dess (pw_changed) bekräftar de med kontots namn i stället.
+const ownPassword = (u) => !!u.pass && !(u.pw_changed == null && managedOnly(u.id));
 
 route('GET', '/api/privacy', user, (c) => {
-  const u = get('SELECT pass, is_admin, parent_id FROM users WHERE id=?', c.user.id);
+  const u = get('SELECT id, pass, pw_changed, is_admin, parent_id FROM users WHERE id=?', c.user.id);
   // canDeleteSelf: vanliga huvudkonton (profiler tas bort av huvudkontot, administratörer av en annan administratör)
-  send(c.res, 200, { ...privacy.summary(c.user), canDeleteSelf: !!u && !u.parent_id && !u.is_admin, hasPassword: !!u?.pass });
+  send(c.res, 200, { ...privacy.summary(c.user), canDeleteSelf: !!u && !u.parent_id && !u.is_admin, hasPassword: !!u && ownPassword(u) });
 });
 
 route('GET', '/api/me/export', user, (c) => {
@@ -29,16 +35,17 @@ route('GET', '/api/me/export', user, (c) => {
 });
 
 route('DELETE', '/api/me', user, async (c) => {
-  const u = get('SELECT id, name, pass, is_admin, parent_id FROM users WHERE id=?', c.user.id);
+  const u = get('SELECT id, name, pass, pw_changed, is_admin, parent_id FROM users WHERE id=?', c.user.id);
   if (!u) return fail(c.res, 404, 'Finns inte');
-  if (u.parent_id) return fail(c.res, 400, 'En profil tas bort av huvudkontot under Profiler i hushållet');
-  if (u.is_admin) return fail(c.res, 400, 'Ett administratörskonto kan inte radera sig självt – en annan administratör tar bort det under Administration');
+  if (u.parent_id) return send(c.res, 400, { error: 'En profil tas bort av huvudkontot under Profiler i hushållet', code: 'profile' });
+  if (u.is_admin) return send(c.res, 400, { error: 'Ett administratörskonto kan inte radera sig självt – en annan administratör tar bort det under Administration', code: 'admin' });
   const b = await readJson(c.req);
   const ip = clientIp(c.req), rip = rateIp(c.req);
   if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
   // Konton med lösenord bekräftar med lösenordet, konton utan (enkel inloggning) med sitt namn
-  const ok = u.pass ? await checkPw(strNum(b.password), u.pass) : str(b.confirm).trim() === u.name;
-  if (!ok) { noteFail(rip, u.name); return fail(c.res, 400, u.pass ? 'Lösenordet stämmer inte' : 'Skriv kontots namn för att bekräfta'); }
+  const pw = ownPassword(u);
+  const ok = pw ? await checkPw(strNum(b.password), u.pass) : str(b.confirm).trim() === u.name;
+  if (!ok) { noteFail(rip, u.name); return send(c.res, 400, pw ? { error: 'Lösenordet stämmer inte', code: 'wrong_password' } : { error: 'Skriv kontots namn för att bekräfta', code: 'wrong_name' }); }
   const ids = privacy.householdIds(u.id);
   tx(() => {
     privacy.eraseTraces(ids);
