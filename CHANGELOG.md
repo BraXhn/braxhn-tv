@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.7.14 – 2026-12-31
 - **Sök undertext hittar svenska.** Söktes svenska och engelska samtidigt fyllde de engelska hela listan, eftersom de har
   många fler nedladdningar. Nu frågas språk med få träffar en gång till för sig, varje valt språk får plats i listan, och
   svenska visas överst när appen är på svenska. Det gäller även den automatiska hämtningen.
