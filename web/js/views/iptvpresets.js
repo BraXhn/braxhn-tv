@@ -2,7 +2,7 @@
 // och en kort guide för antenn-TV med HDHomeRun (SVT:s kanaler gratis via marknätet). Används av views/iptvadmin.js
 // (Källor) och views/admin.js (Live-TV och inspelning).
 import { $$, api, esc, toast, toastErr, t } from '../core.js';
-import { route } from '../router.js';
+import { boot, route } from '../router.js';
 import { openDialog, confirmDialog } from '../ui/dialog.js';
 
 /** Dialogen med de färdiga källorna. Efter tillägg ritas sidan om. */
@@ -26,6 +26,7 @@ export async function presetDialog() {
       void r;
       toast(t('{name} är tillagd', { name: p.name }));
       h.close();
+      await boot(); // sidomenyn får Live-TV direkt (byggs annars bara när sidan laddas)
       route();
     } catch (e) { b.disabled = false; toastErr(e); }
   };
@@ -59,6 +60,7 @@ export function antennaGuide() {
       await api('/live/tuners', { method: 'POST', body: { kind: 'hdhr', url }, bg: true });
       toast(t('HDHomeRun är tillagd'));
       h.close();
+      await boot();
       route();
     } catch (e) { toastErr(e); }
   };

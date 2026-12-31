@@ -1,6 +1,9 @@
 # Ändringar
 
 ## Ej utgiven
+- **Live-TV syns i webbens meny direkt** när en färdig källa eller HDHomeRun läggs till, utan att sidan behöver laddas om.
+- **Live-TV på iPhone och iPad: knapparna krockar inte längre.** Stäng och kanalnamnet ligger nu ovanför bilden i
+  stället för ovanpå spelarens egna knappar för bild-i-bild och AirPlay.
 - App Store-texterna uppdaterade, och ny guide för extern test i TestFlight (`apps/apple/appstore/TESTFLIGHT.md`).
 
 ## 1.7.12 – 2026-12-30

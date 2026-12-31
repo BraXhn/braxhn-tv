@@ -481,18 +481,22 @@ struct LivePlayerScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            // Vid fel tas spelarvyn bort så att Stäng får fokus på Apple TV
-            if playback.error == nil { BasicPlayerVC(player: playback.player).ignoresSafeArea() }
             #if os(iOS)
-            VStack {
+            // Stäng och kanalnamnet ligger i en egen rad ovanför bilden, inte ovanpå den: annars krockar de med
+            // spelarens egna knappar (bild-i-bild, AirPlay, ljud) högst upp
+            VStack(spacing: 0) {
                 HStack {
                     Button { close() } label: { Image(systemName: "xmark").font(.title3.bold()).padding(10).background(.ultraThinMaterial, in: Circle()) }
-                    Text(request.title + (request.live ? "  · " + L("LIVE") : "")).font(.subheadline.weight(.semibold)).lineLimit(1).shadow(radius: 2)
+                        .accessibilityLabel(L("Stäng"))
+                    Text(request.title + (request.live ? "  · " + L("LIVE") : "")).font(.subheadline.weight(.semibold)).lineLimit(1)
                     Spacer()
                 }
-                .padding()
-                Spacer()
+                .padding(.horizontal).padding(.vertical, 8)
+                if playback.error == nil { BasicPlayerVC(player: playback.player).ignoresSafeArea(edges: .bottom) } else { Spacer() }
             }
+            #else
+            // Vid fel tas spelarvyn bort så att Stäng får fokus på Apple TV
+            if playback.error == nil { BasicPlayerVC(player: playback.player).ignoresSafeArea() }
             #endif
             if let e = playback.error {
                 VStack(spacing: 14) {

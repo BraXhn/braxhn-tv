@@ -3,7 +3,7 @@
 // barnprofiler, ordning) och inställningar. #/iptvadmin/<flik>
 // @lazy – laddas vid behov (LAZY i js/router.js)
 import { $, $$, act, api, esc, fmtDate, main, me, toast, toastErr, views, t, locale } from '../core.js';
-import { route } from '../router.js';
+import { boot, route } from '../router.js';
 import { openDialog, confirmDialog, fieldHtml } from '../ui/dialog.js';
 import { emptyState } from '../ui/states.js';
 import { tabsHtml } from '../ui/tabs.js';
@@ -59,7 +59,7 @@ function sources(pane, D) {
   for (const b of $$('[data-son]', pane)) b.onclick = act(async () => { const s = D.sources.find(x => x.id === +b.dataset.son); await api('/iptv/sources/' + s.id, { method: 'PUT', body: { enabled: !s.enabled } }); route(); });
   for (const b of $$('[data-sdel]', pane)) b.onclick = act(async () => {
     const s = D.sources.find(x => x.id === +b.dataset.sdel);
-    if (await confirmDialog(t('Ta bort {name} och dess kanaler{v}?', { name: s.name, v: s.type === 'xtream' ? t(', filmer och serier') : '' }), { okLabel: t('Ta bort'), danger: true })) { await api('/live/tuners/' + s.id, { method: 'DELETE' }); route(); }
+    if (await confirmDialog(t('Ta bort {name} och dess kanaler{v}?', { name: s.name, v: s.type === 'xtream' ? t(', filmer och serier') : '' }), { okLabel: t('Ta bort'), danger: true })) { await api('/live/tuners/' + s.id, { method: 'DELETE' }); await boot(); route(); }
   });
 }
 function sourceDialog(s) {
