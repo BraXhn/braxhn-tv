@@ -759,6 +759,8 @@ struct SettingsView: View {
                     Text("Allt som laddats ner från den här servern tas bort från enheten. Du kan ladda ner det igen när du loggat in.")
                 }
             }
+            // Radera mitt konto (AccountDelete.swift), direkt under Logga ut så att det är lätt att hitta
+            AccountDeleteSection()
             Section {
                 NavigationLink(destination: AboutView()) { Label("Om BraXhn TV", systemImage: "info.circle") }
             } footer: {

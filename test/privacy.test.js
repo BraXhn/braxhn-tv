@@ -129,10 +129,13 @@ test('sidan Integritet: lagringstider, kontakt och vem som får radera sig själ
 });
 
 test('radera mitt konto: bara vanliga huvudkonton, med lösenordet – och inga spår i någon tabell', async () => {
-  assert.equal((await req('/api/me', tok.owner, { method: 'DELETE', body: { password: PW } })).status, 400, 'administratören');
-  assert.equal((await req('/api/me', tok.kid, { method: 'DELETE', body: { password: PW } })).status, 400, 'profilen');
+  // Felen har en code som apparna översätter själva (AccountDeleteCore.swift)
+  const adm = await req('/api/me', tok.owner, { method: 'DELETE', body: { password: PW } });
+  assert.equal(adm.status, 400, 'administratören'); assert.equal(adm.data.code, 'admin');
+  const prof = await req('/api/me', tok.kid, { method: 'DELETE', body: { password: PW } });
+  assert.equal(prof.status, 400, 'profilen'); assert.equal(prof.data.code, 'profile');
   const bad = await req('/api/me', tok.zeb, { method: 'DELETE', body: { password: 'fel' } });
-  assert.equal(bad.status, 400); assert.match(bad.data.error, /Lösenordet/);
+  assert.equal(bad.status, 400); assert.match(bad.data.error, /Lösenordet/); assert.equal(bad.data.code, 'wrong_password');
   assert.ok(D.get('SELECT 1 FROM users WHERE id=?', ZEB), 'finns kvar efter fel lösenord');
   const r = await req('/api/me', tok.zeb, { method: 'DELETE', body: { password: PW } });
   assert.equal(r.status, 200, r.text);
@@ -200,4 +203,24 @@ test('TMDB-bilder via servern: webbläsaren kontaktar aldrig TMDB, och bara gilt
     assert.equal(tmdbImg('/api/image/1/poster'), '/api/image/1/poster');
     assert.equal(tmdbImg(null), null);
   }
+});
+
+test('radera mitt konto utan eget lösenord (skapat av enkel inloggning): bekräftas med kontots namn', async () => {
+  // Som sso.js createUser: ett slumpat lösenord som ingen känner till, pw_changed saknas och kopplingen är managed
+  const sso = Number(D.run('INSERT INTO users(name,pass,is_admin,created) VALUES(?,?,0,?)', 'Enkel-inloggning', await auth.hashPw('slumpat-' + Math.random()), T).lastInsertRowid);
+  const pid = Number(D.run("INSERT INTO sso_providers(kind,name,created) VALUES('oidc','Authentik',?)", T).lastInsertRowid);
+  D.run('INSERT INTO sso_links(provider_id,subject,user_id,managed,created) VALUES(?,?,?,1,?)', pid, 'sub-1', sso, T);
+  // Ett kopplat konto med eget lösenord (inte managed) bekräftar fortfarande med lösenordet
+  const linked = await addUser('Kopplad-med-lösenord');
+  D.run('INSERT INTO sso_links(provider_id,subject,user_id,managed,created) VALUES(?,?,?,0,?)', pid, 'sub-2', linked, T);
+  assert.equal((await req('/api/privacy', auth.createSession(linked, 'app'))).data.hasPassword, true, 'kopplat konto');
+  const t = auth.createSession(sso, 'app');
+  const P = (await req('/api/privacy', t)).data;
+  assert.equal(P.canDeleteSelf, true); assert.equal(P.hasPassword, false);
+  const bad = await req('/api/me', t, { method: 'DELETE', body: { confirm: 'fel namn' } });
+  assert.equal(bad.status, 400); assert.equal(bad.data.code, 'wrong_name');
+  assert.ok(D.get('SELECT 1 FROM users WHERE id=?', sso), 'finns kvar efter fel namn');
+  assert.equal((await req('/api/me', t, { method: 'DELETE', body: { confirm: 'Enkel-inloggning' } })).status, 200);
+  assert.ok(!D.get('SELECT 1 FROM users WHERE id=?', sso), 'raderat');
+  assert.ok(!D.get('SELECT 1 FROM sso_links WHERE user_id=?', sso), 'kopplingen borta');
 });

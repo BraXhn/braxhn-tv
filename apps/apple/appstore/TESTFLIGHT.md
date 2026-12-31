@@ -198,6 +198,7 @@ PERMISSIONS
 OTHER
 - No in-app purchases, no subscriptions, no ads, no tracking and no third-party analytics.
 - Accounts are created by the person who runs the server (or with an invitation link from them); there is no public sign-up. Single sign-on, if the server has it, uses the server's own identity provider.
+- Account deletion: users can delete their account in the app under Settings → Delete My Account, right below Sign out (on iPhone and iPad: More → Settings; on Apple TV: the Settings tab). The app explains what is deleted, asks for the password and then deletes the account and its profiles on the server. Server administrators and sub-profiles are shown who can delete them instead. The demo account can be deleted this way.
 - Ratings and reviews are only visible to people with an account on the same server; the author and the server's administrator can delete them.
 - Encryption: the app only uses Apple's standard HTTPS and Keychain (ITSAppUsesNonExemptEncryption = NO).
 
@@ -213,10 +214,12 @@ Contact: support@braxhn.net
 | **Användargenererat innehåll** | Omdömen och svar (stjärnor och text) och feedback. De syns bara för konton på samma server, den som skrev och serverns administratör kan ta bort dem, och feedback granskas av administratören innan den skickas vidare. Det finns ingen öppen gemenskap mellan servrar. Svara utifrån det. |
 | **Inloggning krävs** | Ja: appen är en klient till användarens egen server. Demokontot i *Sign-in information*, adressen i anteckningarna. Ingen inloggning med Google/Facebook o.d., så *Logga in med Apple* krävs inte. |
 | **Köp i appen** | Inga köp, inga prenumerationer, ingen reklam. Raden *Stöd projektet* är avstängd i App Store-bygget (släppflödet stoppar annars). |
-| **Konto i appen** | Konton skapas av den som driver servern, eller med en inbjudningslänk som öppnas i appen (*Skapa ditt konto*). Se *Känd risk* nedan. |
+| **Konto i appen** | Konton skapas av den som driver servern, eller med en inbjudningslänk som öppnas i appen (*Skapa ditt konto*), och raderas i appen under *Inställningar → Radera mitt konto*. Se *Radera konto* nedan. |
 
-**Känd risk – radera konto (regel 5.1.1(v)).** En app där man kan *skapa* ett konto ska också låta användaren starta
-borttagningen av kontot i appen. iPhone-appen kan skapa ett konto från en inbjudan, men *Radera mitt konto* finns i dag
-bara i webben (*Mitt konto → Integritet och mina uppgifter*, `DELETE /api/me`). Frågar granskaren: svara att konton
-skapas av serverns ägare och tas bort i serverns webbsida, eller be om en knapp i appen (Inställningar → *Radera mitt
-konto*) innan du skickar till App Store.
+**Radera konto (regel 5.1.1(v)).** En app där man kan *skapa* ett konto ska också låta användaren radera kontot i
+appen. Det görs under **Inställningar → Radera mitt konto** (direkt under *Logga ut*; på iPhone och iPad *Mer → Inställningar*, på Apple TV fliken *Inställningar*):
+appen förklarar vad som raderas, användaren bekräftar med sitt lösenord (konton från enkel inloggning med kontots
+namn), och servern raderar kontot och alla profiler i hushållet (`DELETE /api/me`, samma som webbens *Integritet*).
+Sedan loggar appen ut och tar bort nedladdningar och cache. Administratörer och profiler ser en förklaring i stället
+(en annan administratör respektive huvudkontot tar bort dem), barnprofiler ser ingenting. Granskarna kan alltså
+radera demokontot: kontrollera före varje ny granskning att `appreview` finns, och skapa det igen annars (avsnitt 4).
