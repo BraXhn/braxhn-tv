@@ -47,10 +47,10 @@ static class MpvSetup
                     ? L.T("Uppdatera den inbyggda spelaren (mpv, ca 30 MB)?", "Update the built-in player (mpv, about 30 MB)?")
                     : L.T("Hämta den inbyggda spelaren (mpv, ca 30 MB)?", "Download the built-in player (mpv, about 30 MB)?"),
                 Text = (firstTime
-                        ? L.T("Med den spelar appen filmer i originalkvalitet – 4K HDR, DTS, TrueHD och bildundertexter – utan att servern behöver koda om. Den här filmen spelas i webbspelaren.\n\n",
-                              "With it the app plays videos in original quality – 4K HDR, DTS, TrueHD and image subtitles – without the server converting them. This video plays in the web player.\n\n")
-                        : L.T("Med den spelar appen filmer i originalkvalitet – 4K HDR, DTS, TrueHD och bildundertexter – utan att servern behöver koda om.\n\n",
-                              "With it the app plays videos in original quality – 4K HDR, DTS, TrueHD and image subtitles – without the server converting them.\n\n"))
+                        ? L.T("Med den spelar appen filmer i originalkvalitet (4K HDR, DTS, TrueHD och bildundertexter) utan att servern behöver koda om. Den här filmen spelas i webbspelaren.\n\n",
+                              "With it the app plays videos in original quality (4K HDR, DTS, TrueHD and image subtitles) without the server converting them. This video plays in the web player.\n\n")
+                        : L.T("Med den spelar appen filmer i originalkvalitet (4K HDR, DTS, TrueHD och bildundertexter) utan att servern behöver koda om.\n\n",
+                              "With it the app plays videos in original quality (4K HDR, DTS, TrueHD and image subtitles) without the server converting them.\n\n"))
                        + (OwnBuild() != null
                           ? L.T("Den hämtas från BraXhn TV:s utgåvor på GitHub (mpv byggd med LGPL-inställningar) och har en egen licens (LGPL).",
                                 "It is downloaded from BraXhn TV's releases on GitHub (mpv built with LGPL settings) and has its own licence (LGPL).")
@@ -61,7 +61,7 @@ static class MpvSetup
                 Buttons = { get, later },
             };
             page.LinkClicked += (_, e) => AppInfo.OpenExternal(e.LinkHref);
-            if (TaskDialog.ShowDialog(owner, page) != get) { Logg.Write("mpv: hämtningen erbjöds – Inte nu"); return false; }
+            if (TaskDialog.ShowDialog(owner, page) != get) { Logg.Write("mpv: hämtningen erbjöds: Inte nu"); return false; }
             return Download(owner);
         }
         finally { busy = false; }
@@ -161,9 +161,9 @@ static class MpvSetup
                 if (own != null)
                 {
                     try { build = await Fetch(http, own); }
-                    catch (HttpRequestException ex) { Logg.Write($"mpv: den egna byggnaden gick inte att hämta ({ex.StatusCode?.ToString() ?? ex.Message}) – provar mpv-projektets byggen"); }
+                    catch (HttpRequestException ex) { Logg.Write($"mpv: den egna byggnaden gick inte att hämta ({ex.StatusCode?.ToString() ?? ex.Message}), provar mpv-projektets byggen"); }
                 }
-                else Logg.Write("mpv: libmpv.json saknas i appen – använder mpv-projektets byggen");
+                else Logg.Write("mpv: libmpv.json saknas i appen, använder mpv-projektets byggen");
                 if (build == null)
                 {
                     step = Step.List;

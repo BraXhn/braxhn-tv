@@ -261,7 +261,7 @@ test('beskedet när tiden är slut är serverns (messageOf i server/screentime.j
   const srvSt = read('server', 'screentime.js');
   const msg = fn(off, 'message');
   const pairs = [
-    ['Tiden är slut för idag – du har tittat %d av %d minuter. Fråga en vuxen om du behöver mer tid.', 'Tiden är slut för idag – du har tittat {used} av {total} minuter. Fråga en vuxen om du behöver mer tid.'],
+    ['Tiden är slut för idag. Du har tittat %d av %d minuter. Fråga en vuxen om du behöver mer tid.', 'Tiden är slut för idag. Du har tittat {used} av {total} minuter. Fråga en vuxen om du behöver mer tid.'],
     ['Det går inte att titta just nu. På %@ går det att titta %@.', 'Det går inte att titta just nu. På {days} går det att titta {win}.'],
     ['mellan %@ och %@', 'mellan {from} och {until}'], ['från %@', 'från {from}'], ['fram till %@', 'fram till {until}'],
   ];

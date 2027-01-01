@@ -39,7 +39,7 @@ route('GET', '/api/calendar\\.ics', cal, (c) => {
   const today = calendar.ymd();
   const list = calendar.entries(c.user.id, calendar.addDays(today, -14), calendar.addDays(today, 90), opts(c.user.id, c.q, calendar.sonarrCached()));
   const host = String(c.req.headers.host || '').split(':')[0];
-  const name = c.q.get('mine') === '1' ? 'BraXhn TV – serier jag följer' : 'BraXhn TV – kommande avsnitt';
+  const name = c.q.get('mine') === '1' ? 'BraXhn TV: serier jag följer' : 'BraXhn TV: kommande avsnitt';
   send(c.res, 200, calendar.ical(list, { name, host }), { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'private, max-age=900',
     'Content-Disposition': 'inline; filename="braxhn-tv.ics"' });
 });
@@ -76,11 +76,11 @@ route('POST', '/api/items/:id/missing/search', user, async (c) => {
   if (!canSearch(c.user)) return fail(c.res, 403, 'Sonarr är inte kopplat, eller så får du inte göra önskemål');
   const m = calendar.missing(it.id);
   if (!m.count) return send(c.res, 200, { searched: 0 });
-  if (Date.now() - (searched.get(it.id) || 0) < 10 * 60e3) return fail(c.res, 429, 'Sonarr söker redan efter avsnitten – vänta några minuter');
+  if (Date.now() - (searched.get(it.id) || 0) < 10 * 60e3) return fail(c.res, 429, 'Sonarr söker redan efter avsnitten. Vänta några minuter');
   searched.set(it.id, Date.now());
   try {
     const r = await arr.searchEpisodes({ tmdbId: it.tmdb_id, tvdbId: it.tmdb_id ? await tvdbOf(it.tmdb_id) : null }, m.episodes);
-    if (r.notInSonarr) { searched.delete(it.id); return fail(c.res, 404, 'Serien finns inte i Sonarr – önska den under Önskningar'); }
+    if (r.notInSonarr) { searched.delete(it.id); return fail(c.res, 404, 'Serien finns inte i Sonarr, önska den under Önskningar'); }
     audit('sonarr_search', { ...ctx(c), detail: `${it.title}: ${r.searched} avsnitt` });
     send(c.res, 200, { searched: r.searched });
   } catch (e) { searched.delete(it.id); fail(c.res, 502, e.message); }

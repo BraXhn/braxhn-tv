@@ -6,7 +6,7 @@ import UIKit
 // Önska filmer och serier som saknas, som webbens Önskningar (web/js/views/requests.js): sök (film eller serie, medan
 // man skriver), se om titeln redan finns, redan är önskad eller finns på en tjänst ni har, och önska den. Innan man
 // sökt visas veckans populära titlar som förslag. Träffarna är affischkort med en bricka (Önska, Önskad, Laddas ner
-// 45 %, Finns – titta); ett tryck öppnar ett detaljark med bakgrundsbild och en stor Önska-knapp. Under Mina
+// 45 %, Finns, titta); ett tryck öppnar ett detaljark med bakgrundsbild och en stor Önska-knapp. Under Mina
 // önskemål syns hur det går, i grupper (Pågår, Väntar på svar, Klara, Nekade), med nedladdningen från Radarr/Sonarr;
 // en väntande egen önskan går att ta bort. Administratören hemma ser allas och kan godkänna, skicka igen och neka. Nås från Sök (när det man letar efter saknas), från Mer på iPhone och
 // iPad och från Inställningar på Apple TV – bara när profilen får önska (canRequest). En push om en egen önskan

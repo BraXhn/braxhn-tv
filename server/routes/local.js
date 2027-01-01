@@ -25,7 +25,7 @@ route('GET', '/api/local', user, (c) => {
 route('GET', '/api/local/ping', pub, (c) => {
   if (!isLocalReq(c.req)) return fail(c.res, 404, 'Okänd endpoint');
   const proof = local.proof(c.q.get('n'));
-  if (!proof) return fail(c.res, 400, 'Provet har gått ut – försök igen');
+  if (!proof) return fail(c.res, 400, 'Provet har gått ut. Försök igen');
   // Bevisar hemmets publika adress bara med appens egen rubrik: en webbsida utifrån som en webbläsare hemma öppnar kan
   // ladda pingen (t.ex. som bild), men kan inte skicka en egen rubrik till en annan adress utan CORS – och pingen har ingen
   if (c.req.headers['x-braxhn-home'] === '1') homewan.confirm(c.q.get('n'));
@@ -51,7 +51,7 @@ route('POST', '/api/local/redeem', pub, async (c) => {
   // Inloggningen som begärde koden måste finnas kvar (utloggad, borttagen eller utgången: koden gäller inte)
   const alive = v && (v.sid == null || get('SELECT 1 FROM sessions WHERE rowid=? AND user_id=? AND expires > ?', v.sid, v.uid, now()));
   const u = alive && get('SELECT id, name FROM users WHERE id=?', v.uid);
-  if (!u) return fail(c.res, 400, 'Länken har redan använts eller gått ut – öppna den igen från Mitt konto');
+  if (!u) return fail(c.res, 400, 'Länken har redan använts eller gått ut. Öppna den igen från Mitt konto');
   audit('login_ok', { ip, user: u, detail: 'webb, hemadressen' });
   if (v.wan) homewan.prove(v.wan); // koden begärdes från den publika adressen och löstes in hemma
   const token = createSession(u.id, 'web', { ua: c.req.headers['user-agent'], ip, remember: v.remember });

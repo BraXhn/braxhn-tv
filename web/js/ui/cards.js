@@ -1,5 +1,6 @@
 // Återanvändbara kort och hyllor: titlar, säsonger, samlingar och personer
 import { coverImg, esc, hue, me, sxe, imgSrc, cardW, routeGen, t, locale, fmtDur, lenOf, leftOf } from '../core.js';
+import { glyph } from './icons.js';
 
 // ---------- kort ----------
 // Titlarna bakom korten som visas just nu – kortens meny (⋮) behöver hela titeln, inte bara id:t
@@ -97,7 +98,7 @@ export const fmtTaken = (t) => new Date(t * 1000).toLocaleDateString(locale, { d
 function overlay({ id, name, play, edit, menu, data = '' }) {
   let h = '';
   if (play) h += `<button type="button" class="cplay" ${data || `data-cplay="${+id}"`} aria-label="${t('Spela {name}', { name: esc(name) })}" title="${t('Spela')}">${PLAY_SVG}</button>`;
-  if (edit) h += `<button type="button" class="cedit" data-cedit="${+edit}" aria-label="${t('Redigera {name}', { name: esc(name) })}" title="${t('Redigera')}"><span aria-hidden="true">✎</span></button>`;
+  if (edit) h += `<button type="button" class="cedit" data-cedit="${+edit}" aria-label="${t('Redigera {name}', { name: esc(name) })}" title="${t('Redigera')}"></button>`;
   if (menu) h += `<button type="button" class="cmenu" data-cmenu="${+id}" aria-haspopup="menu" aria-expanded="false" aria-label="${t('Fler åtgärder för {name}', { name: esc(name) })}" title="${t('Fler åtgärder')}"><span aria-hidden="true">⋮</span></button>`;
   return h ? `<div class="ov">${h}</div>` : '';
 }
@@ -211,7 +212,7 @@ export function ebookCard(b, sub) {
   return `<a class="card mcard ecard" href="#/ebook/${+b.id}" aria-label="${esc([b.title, b.author, b.finished ? t('utläst') : pc > 0 ? t('{pc} % läst', { pc }) : ''].filter(Boolean).join(', '))}">${ebookCover(b)}${pc > 0 && !b.finished ? `<div class="prog"><i style="width:${Math.min(100, pc)}%"></i></div>` : ''}
   <div class="t">${esc(b.title)}</div><div class="s">${esc(s)}</div></a>`;
 }
-export const podCover = (p, cls = '') => `<div class="cover ${cls}" style="--h1:hsl(${hue('p' + p.id)} 40% 30%);--h2:hsl(${(hue('p' + p.id) + 60) % 360} 45% 16%)">🎙${p.image ? coverImg(`/api/podcasts/${+p.id}/image`, cls) : ''}</div>`;
+export const podCover = (p, cls = '') => `<div class="cover ${cls}" style="--h1:hsl(${hue('p' + p.id)} 40% 30%);--h2:hsl(${(hue('p' + p.id) + 60) % 360} 45% 16%)">${glyph('mic')}${p.image ? coverImg(`/api/podcasts/${+p.id}/image`, cls) : ''}</div>`;
 const ymd = (d) => d.toLocaleDateString('sv-SE'); // ÅÅÅÅ-MM-DD (inte visningsformat)
 const parseDay = (s) => new Date(s + 'T12:00:00');
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

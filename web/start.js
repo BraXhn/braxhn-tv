@@ -85,12 +85,12 @@
     const en = document.documentElement.lang === 'en';
     const T = en ? {
       h: broken ? 'BraXhn TV could not start' : 'The server is not responding',
-      p: broken ? 'Usually old app files from an earlier version are left on this device. “Clear and reload” removes the app’s saved files here (Downloads too) – you stay signed in.'
+      p: broken ? 'Usually old app files from an earlier version are left on this device. “Clear and reload” removes the app’s saved files here (Downloads too). You stay signed in.'
         : 'Check that you are connected to your home network or VPN and that BraXhn TV is running.',
       reset: 'Clear and reload', retry: 'Try again', hint: 'Still stuck? Open this address:'
     } : {
       h: broken ? 'BraXhn TV kunde inte starta' : 'Servern svarar inte',
-      p: broken ? 'Oftast ligger gamla filer från en tidigare version kvar på enheten. ”Rensa och ladda om” tar bort appens sparade filer här (även Nedladdat) – du förblir inloggad.'
+      p: broken ? 'Oftast ligger gamla filer från en tidigare version kvar på enheten. ”Rensa och ladda om” tar bort appens sparade filer här (även Nedladdat). Du förblir inloggad.'
         : 'Kontrollera att du är ansluten till hemnätet eller VPN:et och att BraXhn TV är igång.',
       reset: 'Rensa och ladda om', retry: 'Försök igen', hint: 'Fastnar det ändå? Öppna adressen:'
     };

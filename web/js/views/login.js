@@ -9,18 +9,18 @@ import { codeLogin } from './quickconnect.js';
 
 // Felkoder från enkel inloggning (server/routes/sso.js: #/login/sso/<kod>)
 const SSO_ERR = {
-  state: () => t('Inloggningen gick ut eller startades i en annan webbläsare – försök igen.'),
+  state: () => t('Inloggningen gick ut eller startades i en annan webbläsare. Försök igen.'),
   denied: () => t('Inloggningen avbröts hos leverantören.'),
   token: () => t('Inloggningen kunde inte verifieras. Kontrollera att klockan går rätt på servern och hos leverantören, eller be administratören titta i säkerhetsloggen.'),
-  provider: () => t('Leverantören för enkel inloggning svarar inte just nu – försök igen om en stund.'),
+  provider: () => t('Leverantören för enkel inloggning svarar inte just nu. Försök igen om en stund.'),
   groups: () => t('Ditt konto är inte med i någon grupp som får använda BraXhn TV.'),
   email: () => t('Din e-postadress är inte tillåten på den här servern.'),
-  noaccount: () => t('Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto.'),
+  noaccount: () => t('Det finns inget konto kopplat till din inloggning. Be administratören att skapa ett eller koppla ditt konto.'),
   linked: () => t('Användaren hos leverantören är redan kopplad till ett annat konto.'),
   remote: () => t('Ditt konto får bara användas på hemnätverket'),
   '2fa': () => t('Tvåstegsverifiering krävs för inloggning utanför hemmet. Aktivera den under Mitt konto från hemnätet.'),
   disabled: () => t('Den här inloggningen är avstängd.'),
-  blocked: () => t('För många försök – vänta en stund och försök igen')
+  blocked: () => t('För många försök. Vänta en stund och försök igen')
 };
 
 // Språkval före inloggningen (sparas i kakan bxlang för den här enheten; profilen får språket vid inloggningen)
@@ -52,7 +52,7 @@ views.login = async (arg, arg2, arg3) => {
   main.innerHTML = `<form class="auth" id="f">
     <h1 class="sr-only">${setup ? t('Skapa administratörskonto') : t('Logga in')}</h1>
     <div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
-    <p>${setup ? t('Välkommen! Börja med att skapa administratörskontot – sedan hjälper en kort guide dig att komma igång.') : t('Logga in')}</p>
+    <p>${setup ? t('Välkommen! Börja med att skapa administratörskontot. Sedan hjälper en kort guide dig att komma igång.') : t('Logga in')}</p>
     ${ssoErr ? `<p class="err" role="alert">${esc(ssoErr)}</p>` : ''}
     ${btns.length ? `<div class="sso-btns">${btns.map(p => `<button type="button" class="${reserve ? 'primary' : 'ghost'}" data-sso="${+p.id}" style="width:100%;margin-top:8px">${t('Logga in med {name}', { name: esc(p.name) })}</button>`).join('')}</div>
       ${reserve ? '' : `<p class="muted small" style="margin:12px 0 0">${t('eller med användarnamn och lösenord')}</p>`}` : ''}
@@ -93,7 +93,7 @@ views.login = async (arg, arg2, arg3) => {
       if (d.needLink && /^[a-f0-9]{64}$/.test(d.ticket || '')) { location.hash = '#/login/link/' + d.ticket; return; }
       if (!r.ok) throw new Error(d.error ? t(d.error) : t('Fel {status}', { status: r.status }));
       await boot();
-      if (d.weakPassword) { toast(t('Ditt lösenord är svagt – byt det under Mitt konto')); location.hash = '#/account'; }
+      if (d.weakPassword) { toast(t('Ditt lösenord är svagt. Byt det under Mitt konto')); location.hash = '#/account'; }
       else location.hash = setup ? '#/setup/welcome' : me.profiles > 1 ? '#/profiles' : pageAfterLogin();
     } catch (e) { $('#e').textContent = e.message; }
   };
@@ -150,7 +150,7 @@ async function resetView(token) {
     if (!$('#codebox').hidden) body.code = $('#code').value.trim();
     try { await post('/password/reset', body); }
     catch (e) { if (e.data?.need2fa) { $('#codebox').hidden = false; $('#code').focus(); } $('#e').textContent = e.message; return; }
-    toast(t('Lösenordet är bytt – logga in med det nya'));
+    toast(t('Lösenordet är bytt. Logga in med det nya'));
     location.replace('#/login');
   });
 }
@@ -217,20 +217,20 @@ async function linkView(tk) {
   const d = r ? await r.json().catch(() => ({})) : {};
   if (!r?.ok) {
     main.innerHTML = `<div class="auth"><div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
-      <p>${esc(d.error ? t(d.error) : t('Länken har gått ut – logga in igen'))}</p><a class="btn ghost" href="#/login">${t('Till inloggningen')}</a></div>`;
+      <p>${esc(d.error ? t(d.error) : t('Länken har gått ut. Logga in igen'))}</p><a class="btn ghost" href="#/login">${t('Till inloggningen')}</a></div>`;
     return;
   }
   main.innerHTML = `<form class="auth" id="f">
     <div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
     <h1 style="font-size:1.25rem">${t('Koppla till ditt konto')}</h1>
-    <p>${t('Det finns redan ett konto som heter {account}. Är det ditt? Ange lösenordet för {account} så kopplas det till {provider} – sedan loggar du in med {provider}.', { account: `<b>${esc(d.account)}</b>`, provider: esc(d.provider) })}</p>
+    <p>${t('Det finns redan ett konto som heter {account}. Är det ditt? Ange lösenordet för {account} så kopplas det till {provider}. Sedan loggar du in med {provider}.', { account: `<b>${esc(d.account)}</b>`, provider: esc(d.provider) })}</p>
     ${d.identity ? `<p class="muted small">${t('Inloggad hos {provider} som {identity}. Koppla bara om det är du.', { provider: esc(d.provider), identity: `<b>${esc(d.identity)}</b>` })}</p>` : ''}
     <label for="p">${t('Lösenord för {account}', { account: esc(d.account) })}</label><input id="p" type="password" autocomplete="current-password" required>
     <div id="codebox" ${d.need2fa ? '' : 'hidden'}><label for="code">${t('Kod från autentiseringsappen (eller reservkod)')}</label>
       <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="12"></div>
     <div class="err" id="e"></div>
     <button class="primary">${t('Koppla och logga in')}</button>
-    ${d.canCreate ? `<button type="button" class="ghost" id="newacc" style="width:100%;margin-top:10px">${t('Det är inte mitt konto – skapa ett nytt')}</button>` : ''}
+    ${d.canCreate ? `<button type="button" class="ghost" id="newacc" style="width:100%;margin-top:10px">${t('Det är inte mitt konto. Skapa ett nytt')}</button>` : ''}
     <a class="btn ghost" href="#/login" style="width:100%;margin-top:10px">${t('Avbryt')}</a></form>`;
   $('#p').focus();
   const submit = async (body) => {
@@ -258,7 +258,7 @@ async function ssoCodeView(tk) {
   const d = r ? await r.json().catch(() => ({})) : {};
   if (!r?.ok) {
     main.innerHTML = `<div class="auth"><div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
-      <p>${esc(d.error ? t(d.error) : t('Länken har gått ut – logga in igen'))}</p><a class="btn ghost" href="#/login">${t('Till inloggningen')}</a></div>`;
+      <p>${esc(d.error ? t(d.error) : t('Länken har gått ut. Logga in igen'))}</p><a class="btn ghost" href="#/login">${t('Till inloggningen')}</a></div>`;
     return;
   }
   main.innerHTML = `<form class="auth" id="f">
@@ -289,7 +289,7 @@ async function ssoCodeView(tk) {
 // en engångskod som bara appen kan lösa in. Bara appens adresser godtas. Knappen finns om webbläsaren inte byter själv.
 export const appReturnOk = (url) => /^(braxhntv|net\.braxhn\.tv):\/\/sso\?[\w=&%.-]+$/.test(String(url || ''));
 function backToApp(url) {
-  if (!appReturnOk(url)) { $('#e').textContent = t('Länken har gått ut – logga in igen'); return; }
+  if (!appReturnOk(url)) { $('#e').textContent = t('Länken har gått ut. Logga in igen'); return; }
   main.innerHTML = `<div class="auth"><div class="brand"><img class="logo-full" src="/brand/logo.svg" alt="BraXhn TV"></div>
     <h1 style="font-size:1.25rem">${t('Klart!')}</h1><p>${t('Gå tillbaka till appen för att fortsätta.')}</p>
     <a class="btn primary" id="toapp" style="width:100%">${t('Öppna appen')}</a></div>`;
@@ -319,7 +319,7 @@ views.invite = async (token) => {
       <p class="muted small">${t('Har du appen på telefonen fyller den i serverns adress själv. Annars kan du fortsätta här i webbläsaren.')}</p></div>` : ''}
     <p>${t('Du har bjudits in till {v}. Välj ett namn och ett lösenord för ditt konto.', { v: esc(d.name || 'BraXhn TV') })}</p>
     ${me ? `<p class="muted small">${t('Du är inloggad som {name}. Skapar du ett konto loggas du in på det i stället.', { name: esc(me.name) })}</p>` : ''}
-    ${d.homeOnly && !d.atHome ? t('<p class="err">Den här inbjudan gäller bara hemnätverket – öppna länken hemma.</p>') : ''}
+    ${d.homeOnly && !d.atHome ? t('<p class="err">Den här inbjudan gäller bara hemnätverket. Öppna länken hemma.</p>') : ''}
     <label for="n">${t('Användarnamn')}</label><input id="n" autocomplete="username" required maxlength="64">
     <label for="p">${t('Lösenord')}</label><input id="p" type="password" autocomplete="new-password" required minlength="10">
     <p class="muted small" style="text-align:left;margin-top:6px">${t('Minst 10 tecken med blandade tecken, eller minst 14 tecken.')}</p>
@@ -351,7 +351,7 @@ views.profiles = async () => {
     const h = hue(p.name);
     return `<button class="pcard" data-pid="${p.id}" data-pin="${p.hasPin ? 1 : 0}" data-kid="${p.kid ? 1 : 0}">
       <span class="pav" aria-hidden="true" style="background:${esc(safeColor(p.color)) || `hsl(${h} 55% 36%)`}">${esc(p.name.slice(0, 1).toUpperCase())}</span>
-      <span>${esc(p.name)}</span>${p.kid ? `${t('<small class="muted">Barn · max {maxAge} år</small>', { maxAge: p.maxAge })}` : p.hasPin ? '<small class="muted"><span aria-hidden="true">🔒 </span>PIN</small>' : ''}</button>`;
+      <span>${esc(p.name)}</span>${p.kid ? `${t('<small class="muted">Barn · max {maxAge} år</small>', { maxAge: p.maxAge })}` : p.hasPin ? '<small class="muted">PIN</small>' : ''}</button>`;
   }).join('')}</div>
   <div class="row" style="justify-content:center;margin-top:30px"><button class="ghost" id="pdone">${t('Fortsätt som {name}', { name: esc(me.name) })}</button></div></div>`;
   $('#pdone').onclick = () => { $('#top').hidden = false; location.hash = '#/'; };
@@ -372,11 +372,11 @@ views.profiles = async () => {
       const j = await r.json().catch(() => ({}));
       const name = b.querySelector('span:not(.pav)')?.textContent || t('profilen');
       if (j.needPin) {
-        const pin = await promptDialog('PIN', { title: t('PIN för {name}', { name }), text: body.pin ? t('Fel PIN – försök igen.') : '', type: 'pin', required: true, pattern: '[0-9]{4,8}', okLabel: t('Byt profil') });
+        const pin = await promptDialog('PIN', { title: t('PIN för {name}', { name }), text: body.pin ? t('Fel PIN. Försök igen.') : '', type: 'pin', required: true, pattern: '[0-9]{4,8}', okLabel: t('Byt profil') });
         if (!pin) return; body.pin = pin; return attempt();
       }
       if (j.needPassword) {
-        const pw = await promptDialog(t('Huvudkontots lösenord'), { title: t('Byt till {name}', { name }), text: body.password ? t('Fel lösenord – försök igen.') : '', type: 'password', required: true, okLabel: t('Byt profil') });
+        const pw = await promptDialog(t('Huvudkontots lösenord'), { title: t('Byt till {name}', { name }), text: body.password ? t('Fel lösenord. Försök igen.') : '', type: 'password', required: true, okLabel: t('Byt profil') });
         if (!pw) return; body.password = pw; return attempt();
       }
       if (!r.ok) return toast(j.error || t('Kunde inte byta profil'));

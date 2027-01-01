@@ -26,7 +26,7 @@ export const PRESETS = Object.freeze([
     url: 'https://iptv-org.github.io/iptv/countries/se.m3u',
     epgUrl: SE_GUIDE, listGuide: true,
     about: 'En större lista med öppna strömmar som visas i Sverige: SVT, nyhetskanaler och många gratiskanaler med serier och filmer.',
-    warning: 'Listan samlar öppna strömmar som andra har hittat på nätet. Det är inte säkert att alla kanaler får visas fritt – rättigheterna kan skilja sig mellan kanalerna. Strömmar kan också sluta fungera utan förvarning.',
+    warning: 'Listan samlar öppna strömmar som andra har hittat på nätet. Det är inte säkert att alla kanaler får visas fritt, rättigheterna kan skilja sig mellan kanalerna. Strömmar kan också sluta fungera utan förvarning.',
   }),
 ]);
 

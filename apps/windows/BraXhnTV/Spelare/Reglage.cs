@@ -339,7 +339,7 @@ sealed class PlayerChrome : IDisposable
             HoverCircle(g, settings, hoverTop == "settings");
             Glyph(g, GlyphSettings, f.Icon, settings, Text1);
             var small = new Rectangle(settings.X - S(4) - btn, S(18), btn, btn);
-            hits.Add(new Hit("mini", small, L.T("Litet fönster – fortsätt bläddra (P)", "Small window – keep browsing (P)")));
+            hits.Add(new Hit("mini", small, L.T("Litet fönster, fortsätt bläddra (P)", "Small window, keep browsing (P)")));
             HoverCircle(g, small, hoverTop == "mini");
             MiniIcon(g, small);
             var right = small.X - S(6);

@@ -3,6 +3,7 @@
 // Data från /api/parents* (server/routes/parents.js); skärmtiden ändras med /api/screentime/:uid som i Mitt konto.
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, esc, fmtDur, imgSrc, later, main, onLeave, store, toast, views, t, tn, locale } from '../core.js';
+import { glyph } from '../ui/icons.js';
 import { screenDialog } from '../screentime.js';
 import { familyProfileDialog } from '../familyprefs.js';
 import { confirmDialog } from '../ui/dialog.js';
@@ -45,13 +46,13 @@ function screenHtml(s) {
 views.family = async (arg) => {
   const D = await api('/parents');
   if (!D.owner) {
-    main.innerHTML = emptyState({ icon: '👪', title: t('Föräldraöversikten finns i huvudkontot'), text: t('Byt till huvudkontot för att se vad barnprofilerna har tittat på och ändra deras skärmtid.'),
+    main.innerHTML = emptyState({ icon: 'users', title: t('Föräldraöversikten finns i huvudkontot'), text: t('Byt till huvudkontot för att se vad barnprofilerna har tittat på och ändra deras skärmtid.'),
       action: { label: t('Byt profil'), href: '#/profiles', kind: 'ghost' } });
     return;
   }
   if (!D.kids.length) {
-    main.innerHTML = `<h1 class="sr-only">${t('Föräldraöversikt')}</h1>` + emptyState({ icon: '🧸', title: t('Inga barnprofiler ännu'),
-      text: t('Skapa en profil med åldersgräns under Mitt konto → Profiler. Här ser du sedan vad barnen tittat på, hur länge och när – och kan ge extra skärmtid eller stoppa en film på distans.'),
+    main.innerHTML = `<h1 class="sr-only">${t('Föräldraöversikt')}</h1>` + emptyState({ icon: 'child', title: t('Inga barnprofiler ännu'),
+      text: t('Skapa en profil med åldersgräns under Mitt konto → Profiler. Här ser du sedan vad barnen tittat på, hur länge och när, och kan ge extra skärmtid eller stoppa en film på distans.'),
       action: { label: t('Till Mitt konto'), href: '#/account' } });
     return;
   }
@@ -138,7 +139,7 @@ views.family = async (arg) => {
       const inner = `${img}<span class="fam-txt"><span class="fam-t">${esc(x.title)}</span><span class="muted small">${esc(sub)}</span><span class="fam-bar" aria-hidden="true"><span style="width:${Math.max(3, Math.round(x.seconds / max * 100))}%"></span></span></span>`;
       return `<li>${x.item ? `<a class="fam-row" href="#/item/${+x.id}">${inner}</a>` : `<div class="fam-row">${inner}</div>`}</li>`;
     }).join('')}</ol></section>` : ''}
-    ${d.books.length ? `<section class="panel"><h2>${t('Ljudböcker')}</h2><ol class="fam-list">${d.books.map(b => `<li><a class="fam-row" href="#/book/${+b.id}"><span class="fam-ph" aria-hidden="true">🎧</span><span class="fam-txt"><span class="fam-t">${esc(b.title)}</span><span class="muted small">${esc(dur(b.seconds))}</span></span></a></li>`).join('')}</ol></section>` : ''}
+    ${d.books.length ? `<section class="panel"><h2>${t('Ljudböcker')}</h2><ol class="fam-list">${d.books.map(b => `<li><a class="fam-row" href="#/book/${+b.id}"><span class="fam-ph" aria-hidden="true">${glyph('headphones')}</span><span class="fam-txt"><span class="fam-t">${esc(b.title)}</span><span class="muted small">${esc(dur(b.seconds))}</span></span></a></li>`).join('')}</ol></section>` : ''}
     <section class="panel"><h2>${t('Senast tittat')}</h2>
       ${d.recent.length ? [...byDay].map(([k, rows]) => `<h3 class="fam-day">${esc(dayName(k))}</h3><ul class="fam-hist">${rows.map(r => `<li>
         <span class="fam-clock">${esc(clock(r.ts))}</span>

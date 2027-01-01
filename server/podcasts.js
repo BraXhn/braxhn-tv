@@ -133,7 +133,7 @@ export async function search(term, country = 'se') {
   let r;
   // PODCAST_SEARCH_URL: bara för testerna (en lokal låtsaskatalog)
   try { ({ r } = await safeFetch((process.env.PODCAST_SEARCH_URL || 'https://itunes.apple.com/search') + '?' + q, { timeout: 10000, signal: AbortSignal.timeout(15000) })); }
-  catch (e) { console.warn('[poddar] sökningen:', e.message); throw new Error('Kunde inte nå Apples poddkatalog – kontrollera att servern har internetanslutning, eller klistra in RSS-adressen'); }
+  catch (e) { console.warn('[poddar] sökningen:', e.message); throw new Error('Kunde inte nå Apples poddkatalog. Kontrollera att servern har internetanslutning, eller klistra in RSS-adressen'); }
   if (!r.ok) { r.body.resume?.(); throw new Error(`Sökningen svarar inte just nu (${r.status})`); }
   let d; try { d = JSON.parse((await readLimited(r, 2 << 20)).toString('utf8')); } catch { throw new Error('Oväntat svar från sökningen'); }
   const list = (d.results || []).filter(x => /^https?:\/\//i.test(x.feedUrl || '')).map(x => ({
@@ -305,7 +305,7 @@ export function download(epId) {
     const max = downloadBudget();
     if (max < 1024 ** 2) {
       run('UPDATE podcast_episodes SET downloading=0 WHERE id=?', epId);
-      console.warn('[podd] ingen plats för fler nedladdade avsnitt – hoppar över:', ep.title);
+      console.warn('[podd] ingen plats för fler nedladdade avsnitt, hoppar över:', ep.title);
       return;
     }
     reserved += max;

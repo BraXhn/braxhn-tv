@@ -109,7 +109,7 @@ views.item = async (id, season) => {
     <span>Video</span><b>${esc(it.vcodec || '–')} ${it.width ? it.width + '×' + it.height : ''}</b>
     <span>${t('Ljud')}</span><b>${it.audio.map(a => esc(audioLabel(a, { title: false }))).join(', ') || '–'}</b>
     <span>${t('Undertexter')}</span><b>${it.subtitles.map(s => esc(subLabel(s))).join(', ') || '–'}</b>
-    ${it.hdr ? `<span>HDR</span>${t('<b>{v} – tonmappas automatiskt på skärmar utan HDR</b>', { v: esc(it.hdr.toUpperCase()) })}` : ''}
+    ${it.hdr ? `<span>HDR</span>${t('<b>{v}, tonmappas automatiskt på skärmar utan HDR</b>', { v: esc(it.hdr.toUpperCase()) })}` : ''}
     ${it.recap ? `<span>${t('Sammanfattning')}</span><b>${fmtTime(it.recap.start)}–${fmtTime(it.recap.end)}</b>` : ''}
     ${it.intro ? `<span>Intro</span><b>${fmtTime(it.intro.start)}–${fmtTime(it.intro.end)}</b>` : ''}
     ${it.credits ? `<span>${t('Eftertexter')}</span>${t('<b>från {credits}</b>', { credits: fmtTime(it.credits) })}` : ''}
@@ -178,10 +178,10 @@ function showView(it, season) {
   if (!seasons.includes(cur)) cur = seasons[0];
   const nx = it.next;
   const actions = `<div class="row">${nx ? `<button class="primary" id="playnext" data-warm="${+nx.id}:${+nx.position || 0}" data-tvfocus>▶ ${nx.position > 0 ? t('Fortsätt') : t('Spela')} ${sxe(nx)}</button>` : ''}
-    ${it.children.length > 1 ? `<button class="ghost" id="shuffle" title="${t('Spela seriens avsnitt i slumpad ordning')}">${t('🔀 Blanda')}</button>` : ''}
+    ${it.children.length > 1 ? `<button class="ghost" id="shuffle" title="${t('Spela seriens avsnitt i slumpad ordning')}">${t('Blanda')}</button>` : ''}
     <button class="ghost" id="seen">${it.watched ? t('Markera serien som osedd') : t('Markera serien som sedd')}</button>
     <button class="ghost" id="wl">${it.inWatchlist ? t('✓ I Min lista') : t('+ Min lista')}</button><button class="ghost" id="addcol" aria-haspopup="dialog">${t('+ Samling')}</button>${trailerBtns(it)}
-    <button class="ghost" id="follow" title="${t('Få besked när nya avsnitt kommer')}">${it.following ? t('🔔 Följer') : t('🔕 Följ')}</button>
+    <button class="ghost" id="follow" title="${t('Få besked när nya avsnitt kommer')}">${it.following ? t('Följer') : t('Följ')}</button>
     <select id="fsync" title="${t('Håll nästa osedda avsnitt nedladdade i appen')}" ${it.following ? '' : 'hidden'}>${[['', t('Appen: standard')], ['0', t('Appen: ladda inte ner')], ...[1, 2, 3, 5].map(n => [String(n), t('Appen: håll {n} nedladdade', { n })])].map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select>
     ${me.curateHere || me.adminHere ? `<button class="ghost" id="refresh">${t('Uppdatera metadata')}</button>${it.kind !== 'episode' ? t('<button class="ghost" id="match">Fel titel?</button>') : ''}<button class="ghost" id="edit">${t('Redigera')}</button>` : me.curateBlocked ? `<button class="ghost" id="curatehelp">${t('Uppdatera metadata')}</button>` : ''}</div>`;
   main.innerHTML = heroHtml(it, actions + keepBox() + ratingHtml(it) + '<div id="missing" hidden></div><div id="reqdl" hidden aria-live="polite"></div>') + tabsHtml({ id: 'tabs', label: t('Säsonger'), panel: 'eps', current: cur,
@@ -191,7 +191,7 @@ function showView(it, season) {
     const allSeen = eps.every(e => e.watched);
     // Lokal säsongsaffisch (season01-poster.jpg bredvid serien)
     const sp = (it.seasonPosters || []).includes(cur) ? `<img class="season-poster" ${imgSrc(`/api/image/${+it.id}/season${+cur}`, 90)} alt="" width="90" height="135" data-fb="1">` : '';
-    $('#eps').innerHTML = `<div class="row" style="margin-bottom:10px">${sp}${eps.length > 1 && seasons.length > 1 ? `<button class="ghost small" id="seasonShuffle" title="${t('Spela säsongens avsnitt i slumpad ordning')}">${t('🔀 Blanda säsongen')}</button>` : ''}<button class="ghost small" id="seasonSeen">${allSeen ? t('Markera säsongen som osedd') : t('Markera säsongen som sedd')}</button>${me.canDownload === false || !offlineOk() ? '' : t('<button class="ghost small" id="seasonOff" title="Spara avsnitten i webbläsaren och titta utan nät">⤓ Spara säsongen offline</button>')}</div>
+    $('#eps').innerHTML = `<div class="row" style="margin-bottom:10px">${sp}${eps.length > 1 && seasons.length > 1 ? `<button class="ghost small" id="seasonShuffle" title="${t('Spela säsongens avsnitt i slumpad ordning')}">${t('Blanda säsongen')}</button>` : ''}<button class="ghost small" id="seasonSeen">${allSeen ? t('Markera säsongen som osedd') : t('Markera säsongen som sedd')}</button>${me.canDownload === false || !offlineOk() ? '' : t('<button class="ghost small" id="seasonOff" title="Spara avsnitten i webbläsaren och titta utan nät">⤓ Spara säsongen offline</button>')}</div>
       <h2 class="sr-only">${cur === 0 ? t('Specialavsnitt') : t('Säsong ') + cur}</h2><div class="eps">${eps.map(e => `<div class="ep">${card(e, true).replace(`href="#/item/${e.id}"`, `href="#/item/${e.id}"`)}
       <div class="info"><h3>${e.episode}. ${esc(e.title)}</h3><div class="muted">${[fmtDur(lenOf(e)), e.watched ? t('Sedd') : leftOf(e) ? t('{v} kvar', { v: fmtDur(leftOf(e)) }) : ''].filter(Boolean).join(' · ')}</div>
       ${e.overview ? `<p>${esc(e.overview)}</p>` : ''}
@@ -325,7 +325,7 @@ export function matchItem(it, done = null) {
     <div id="mpeek" class="peek-host" hidden></div></div>
     <p class="muted small" id="mlock"></p>`,
     actions: [{ label: t('Lås upp (automatisk matchning)'), id: 'munlock', onClick: async () => {
-      await api(`/items/${it.id}/match`, { method: 'POST', body: { unlock: true }, bg: true }); toast(t('Upplåst – matchas automatiskt vid nästa skanning'));
+      await api(`/items/${it.id}/match`, { method: 'POST', body: { unlock: true }, bg: true }); toast(t('Upplåst, matchas automatiskt vid nästa skanning'));
     } }, { label: t('Stäng') }] });
   const d = h.el, close = () => h.close();
   $('#munlock', d).hidden = true;
@@ -384,9 +384,9 @@ function bindFollow(it) {
   b.onclick = act(async () => {
     const r = await api(`/items/${it.id}/follow`, { method: 'POST', body: { follow: !it.following } });
     it.following = r.following; it.sync = r.sync;
-    b.textContent = it.following ? t('🔔 Följer') : t('🔕 Följ');
+    b.textContent = it.following ? t('Följer') : t('Följ');
     if (sel) sel.hidden = !it.following;
-    toast(it.following ? t('Du följer {title} – nya avsnitt visas under Nytt för dig', { title: it.title }) : t('Du följer inte längre {title}', { title: it.title }));
+    toast(it.following ? t('Du följer {title}, nya avsnitt visas under Nytt för dig', { title: it.title }) : t('Du följer inte längre {title}', { title: it.title }));
   });
   if (sel) sel.onchange = act(async () => { const r = await api(`/items/${it.id}/follow`, { method: 'POST', body: { follow: true, sync: sel.value } }); it.sync = r.sync; toast(t('Sparat')); });
 }

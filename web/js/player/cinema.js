@@ -33,8 +33,8 @@ export function runPreroll(cur, list, { live, onClose }) {
       const last = i === list.length - 1;
       const what = x.kind === 'trailer' ? t('Trailer {v} av {v2}', { v: list.filter(y => y.kind === 'trailer').indexOf(x) + 1, v2: list.filter(y => y.kind === 'trailer').length }) : t('Förfilm');
       box.innerHTML = `<div class="cbinfo"><span class="muted small">${what}</span>
-          <div>${x.kind === 'trailer' ? `<b>Trailer: ${esc(x.title)}</b>${x.itemId ? ` ${t('– <a href="#/item/{itemId}" data-goto>finns i biblioteket</a>', { itemId: +x.itemId })}` : ''}` : t('<b>Strax börjar filmen</b>')}</div></div>
-        <div class="cbbtns"><button class="primary" data-skip>${last ? t('Till filmen ⏭') : t('Hoppa över ⏭')}</button>
+          <div>${x.kind === 'trailer' ? `<b>Trailer: ${esc(x.title)}</b>${x.itemId ? `${t(', <a href="#/item/{itemId}" data-goto>finns i biblioteket</a>', { itemId: +x.itemId })}` : ''}` : t('<b>Strax börjar filmen</b>')}</div></div>
+        <div class="cbbtns"><button class="primary" data-skip>${last ? t('Till filmen') : t('Hoppa över')}</button>
           ${last ? '' : t('<button class="ghost" data-all>Hoppa över alla</button>')}
           <button class="ghost" data-close title="${t('Stäng spelaren')}" aria-label="${t('Stäng spelaren')}">✕</button></div>
         <div class="cbleft muted small" aria-live="off" data-left></div>`;
@@ -75,7 +75,7 @@ export async function renderCinemaPrefs(box) {
   const p = await api('/me/cinema');
   if (gen !== routeGen || !box.isConnected) return;
   box.innerHTML = `<h2>${t('Bio-läge')}</h2>
-    <p class="muted small">${t('Som på bio: före en film spelas trailers för filmer i biblioteket som du inte har sett – helst i liknande genre och efter vad du brukar titta på. Gäller när du startar en film från början i webbläsaren (inte avsnitt, och inte när du fortsätter titta mitt i). Du kan alltid hoppa över.')}</p>
+    <p class="muted small">${t('Som på bio: före en film spelas trailers för filmer i biblioteket som du inte har sett, helst i liknande genre och efter vad du brukar titta på. Gäller när du startar en film från början i webbläsaren (inte avsnitt, och inte när du fortsätter titta mitt i). Du kan alltid hoppa över.')}</p>
     <div class="row" style="align-items:flex-end;gap:18px"><div><label for="cmn">${t('Trailers före filmer')}</label><select id="cmn"><option value="0">${t('Av')}</option>${
       Array.from({ length: p.max }, (_, k) => `<option value="${k + 1}">${k + 1} ${k ? 'trailers' : 'trailer'}</option>`).join('')}</select></div>
       ${p.prerollAvailable ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="cmp" ${p.preroll ? 'checked' : ''}> ${t('Spela förfilmen sist före filmen')}</label>` : ''}</div>`;

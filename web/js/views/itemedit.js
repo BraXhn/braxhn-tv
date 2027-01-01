@@ -29,8 +29,8 @@ const IMG_LABEL = { poster: t('Affisch'), backdrop: t('Bakgrund'), logo: t('Logo
 const imgLabel = (tt) => IMG_LABEL[tt] || (/^season(\d+)$/.test(tt) ? (tt === 'season0' ? t('Specialavsnitt') : t('Säsong ') + tt.slice(6)) : tt);
 const LANG = { sv: t('svenska'), en: t('engelska'), da: t('danska'), no: t('norska'), fi: t('finska'), de: t('tyska'), fr: t('franska'), es: t('spanska'), ja: t('japanska') };
 const langName = (l) => l ? (LANG[l] || l) : t('utan text');
-const lockIcon = (on) => on ? '🔒' : '🔓';
-const lockLabel = (f, on) => on ? t('{v}: låst – klicka för att låsa upp', { v: FIELDS[f].label }) : t('{v}: lås fältet', { v: FIELDS[f].label });
+const lockIcon = (on) => on ? 'lock' : 'unlock';
+const lockLabel = (f, on) => on ? t('{v}: låst. Klicka för att låsa upp', { v: FIELDS[f].label }) : t('{v}: lås fältet', { v: FIELDS[f].label });
 
 /** Bilder som visas på sidan just nu för titeln hämtas om (de cachas ett dygn i webbläsaren) */
 async function reloadImages(id) {
@@ -73,10 +73,10 @@ export async function openEditor(it, tab = 'general') {
   const panel = (k, html) => `<div class="mepanel" id="me-p-${k}" role="tabpanel" aria-label="${esc(tabs.find(t => t.key === k).label)}" tabindex="0"${k === tab ? '' : ' hidden'}>${html}</div>`;
   const general = `<div class="megrid">${Object.keys(FIELDS).filter(f => m.fields.includes(f)).map(f => fieldHtml(f, m.values[f], locked.has(f))).join('')}</div>
     <datalist id="me-genre-sugg">${m.genreSuggestions.map(g => `<option value="${esc(g)}"></option>`).join('')}</datalist>
-    <p class="muted small">${t('🔒 Låsta fält ändras aldrig av <i>Uppdatera metadata</i>, NFO-filer eller omskanning. Ett fält du ändrar låses automatiskt.')}</p>`;
+    <p class="muted small">${t('Låsta fält ändras aldrig av <i>Uppdatera metadata</i>, NFO-filer eller omskanning. Ett fält du ändrar låses automatiskt.')}</p>`;
   const images = `<div class="row meimgtypes" role="group" aria-label="${t('Bildtyp')}">${Object.keys(m.images).map(t => `<button type="button" class="ghost small" data-imgtype="${esc(t)}" aria-pressed="${t === imgType}">${esc(imgLabel(t))}</button>`).join('')}</div>
     <div class="mecur" id="me-cur"></div><div id="me-opts" class="meopts" aria-live="polite"></div>`;
-  const h = openDialog({ title: t('Redigera – {v}', { v: it.title || m.values.title }), size: 'wide', form: true, className: 'metaedit',
+  const h = openDialog({ title: t('Redigera: {v}', { v: it.title || m.values.title }), size: 'wide', form: true, className: 'metaedit',
     body: tabsHtml({ id: 'me-tabs', label: t('Redigera'), current: tab, items: tabs }) + panel('general', general) + panel('images', images) + panel('advanced', ''),
     onClose: (v) => { if (v !== 'route' && (imgChanged || v === 'saved')) reloadImages(m.id).then(() => route()); },
     actions: [{ label: t('Avbryt') }, { label: t('Spara'), kind: 'primary', submit: true, onClick: save }] });
@@ -126,7 +126,7 @@ export async function openEditor(it, tab = 'general') {
       values[f] = FIELDS[f].type === 'number' ? (v === '' ? null : +v) : v;
     }
     const r = await api(`/items/${m.id}/metadata`, { method: 'PUT', body: { values, locked: [...locked] }, bg: true });
-    toast(r.locked.length ? t('Sparat – {lockedN} {v}', { lockedN: r.locked.length, v: r.locked.length === 1 ? t('fält är låst') : t('fält är låsta') }) : t('Sparat'));
+    toast(r.locked.length ? t('Sparat: {lockedN} {v}', { lockedN: r.locked.length, v: r.locked.length === 1 ? t('fält är låst') : t('fält är låsta') }) : t('Sparat'));
     return 'saved';
   }
 
@@ -134,13 +134,13 @@ export async function openEditor(it, tab = 'general') {
   function renderAdvanced() {
     const list = m.fields.filter(f => locked.has(f));
     q('#me-p-advanced').innerHTML = `<h3 class="mesub">${t('Låsta fält')}</h3>
-      ${list.length ? `<ul class="melocks">${list.map(f => `<li>🔒 ${esc(FIELDS[f].label)}</li>`).join('')}</ul>` : t('<p class="muted">Inga fält är låsta – allt hämtas automatiskt (NFO före TMDB).</p>')}
+      ${list.length ? `<ul class="melocks">${list.map(f => `<li>${esc(FIELDS[f].label)}</li>`).join('')}</ul>` : t('<p class="muted">Inga fält är låsta. Allt hämtas automatiskt (NFO före TMDB).</p>')}
       <div class="row"><button type="button" class="ghost small" id="me-unlockall"${list.length ? '' : ' disabled'}>${t('Lås upp alla fält')}</button></div>
       <p class="muted small">${t('Upplåsta fält får sina värden från NFO-filen eller TMDB nästa gång metadatan uppdateras. Spara för att ändra låsen.')}</p>
       <h3 class="mesub">${t('Källa')}</h3>
       <dl class="tech mesrc">${m.file ? `<dt>${t('Fil')}</dt><dd>${esc(m.file)}</dd>` : ''}<dt>TMDB</dt><dd>${m.tmdbId ? `${+m.tmdbId}${m.matchLocked ? t(' (låst matchning)') : ''}` : t('Inte matchad')}</dd>
       <dt>${t('Bilder')}</dt><dd>${Object.entries(m.images).filter(([, v]) => v.lock).map(([k, v]) => `${esc(imgLabel(k))}: ${v.lock === 'upload' ? t('uppladdad') : t('vald från TMDB')}`).join(', ') || t('Automatiska')}</dd></dl>`;
-    q('#me-unlockall').onclick = () => { for (const f of [...locked]) setLock(f, false); renderAdvanced(); toast(t('Alla fält är upplåsta – spara för att behålla det')); };
+    q('#me-unlockall').onclick = () => { for (const f of [...locked]) setLock(f, false); renderAdvanced(); toast(t('Alla fält är upplåsta. Spara för att behålla det')); };
   }
 
   // ---- Bilder ----
@@ -183,7 +183,7 @@ export async function openEditor(it, tab = 'general') {
     const shape = imgType === 'logo' ? 'logo' : imgType === 'backdrop' || imgType === 'thumb' ? 'land' : 'port';
     box.innerHTML = r.error ? errorState(new Error(r.error), { compact: true })
       : !opts.length ? emptyState({ compact: true, title: t('Inga bilder från TMDB'), text: m.tmdb ? t('TMDB har inga bilder av den här typen. Ladda upp en egen.') : t('Titeln är inte matchad mot TMDB (eller TMDB-nyckel saknas). Ladda upp en egen bild.') })
-      : `<p class="muted small">${t('{optsN} {v} från TMDB – välj en.', { optsN: opts.length, v: opts.length === 1 ? t('bild') : t('bilder') })}</p><div class="megallery ${shape}">${opts.map((o, i) => `<button type="button" class="meopt" data-opt="${i}" data-path="${esc(o.path)}" aria-pressed="false"
+      : `<p class="muted small">${t('{optsN} {v} från TMDB. Välj en.', { optsN: opts.length, v: opts.length === 1 ? t('bild') : t('bilder') })}</p><div class="megallery ${shape}">${opts.map((o, i) => `<button type="button" class="meopt" data-opt="${i}" data-path="${esc(o.path)}" aria-pressed="false"
           aria-label="${t('{v} {v2} av {optsN}, {v3}{v4}', { v: esc(imgLabel(imgType)), v2: i + 1, optsN: opts.length, v3: esc(langName(o.lang)), v4: o.width ? `, ${+o.width}×${+o.height}` : '' })}">
           <img src="${esc(tmdbImg(`https://image.tmdb.org/t/p/${shape === 'land' ? 'w300' : 'w185'}${o.path}`))}" alt="" loading="lazy" decoding="async">
           <span class="melang">${esc(o.lang ? o.lang.toUpperCase() : '–')}</span></button>`).join('')}</div>`;

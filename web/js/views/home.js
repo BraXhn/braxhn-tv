@@ -49,7 +49,7 @@ async function renderHome(d, cols, own, fromCache) {
     <p class="muted small">${t('Några steg kvar: metadata, bibliotek, omkodning, åtkomst utanför hemmet och hushållet.')}</p></div>
     <a class="btn primary" href="#/setup">${t('Fortsätt guiden')}</a></div>`);
   if (!libs.length) {
-    blocks.push(emptyState({ icon: '🎬', title: t('Inga bibliotek ännu'), text: me.is_admin ? t('Lägg till en mapp med filmer eller serier för att komma igång.') : t('Be administratören att lägga till bibliotek.'),
+    blocks.push(emptyState({ icon: 'film', title: t('Inga bibliotek ännu'), text: me.is_admin ? t('Lägg till en mapp med filmer eller serier för att komma igång.') : t('Be administratören att lägga till bibliotek.'),
       action: me.is_admin ? { label: t('Lägg till bibliotek'), href: me.setupPending ? '#/setup/libraries' : '#/admin' } : null }));
   }
   // Utvalt överst: standard på bred skärm, valbart under "Anpassa startsidan"
@@ -98,8 +98,8 @@ async function renderHome(d, cols, own, fromCache) {
     const s = await api('/scan');
     // Barnprofil: biblioteket finns men inget har en åldersgräns inom profilens (utan TMDB-nyckel saknas åldersgränser helt)
     const kid = me?.kid && !s.running;
-    blocks.push(emptyState({ icon: s.running ? '⏳' : kid ? '🧸' : '🔍', title: s.running ? t('Skannar bibliotek…') : kid ? t('Inget här inom åldersgränsen ännu') : t('Inget innehåll hittades'),
-      text: s.running ? `${s.phase} ${s.done}/${s.total}` : kid ? t('Barnprofiler ser bara filmer och serier som har en känd åldersgräns. Utan TMDB-nyckel saknas åldersgränser – en vuxen kan slå på Barnprofiler får se titlar utan känd åldersgräns under Administration → Säkerhet.')
+    blocks.push(emptyState({ icon: s.running ? 'clock' : kid ? 'child' : 'search', title: s.running ? t('Skannar bibliotek…') : kid ? t('Inget här inom åldersgränsen ännu') : t('Inget innehåll hittades'),
+      text: s.running ? `${s.phase} ${s.done}/${s.total}` : kid ? t('Barnprofiler ser bara filmer och serier som har en känd åldersgräns. Utan TMDB-nyckel saknas åldersgränser, en vuxen kan slå på Barnprofiler får se titlar utan känd åldersgräns under Administration → Säkerhet.')
         : t('Kontrollera sökvägarna under Administration.') }));
     if (s.running) later(route, 3000);
   }

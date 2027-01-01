@@ -30,7 +30,7 @@ views.vod = async (arg, arg2) => {
       ${s.key === 'cat' ? `${t('<a class="btn ghost small" href="#/vod/{kind}?cat={v}">Visa alla{v2}</a>', { kind, v: encodeURIComponent(s.category ?? ''), v2: s.count ? ` (${s.count})` : '' })}` : ''}</div>
       <div class="vshelf">${s.items.map(card).join('')}</div></section>`).join('')
     + (D.categories.length > 14 ? `<section class="section"><h2>${t('Alla kategorier')}</h2><div class="vcats">${D.categories.map(c => `<a class="btn ghost small" href="#/vod/${kind}?cat=${encodeURIComponent(c.name ?? '')}">${esc(c.name || t('Övrigt'))} <span class="muted">${c.count}</span></a>`).join('')}</div></section>` : '')
-    : emptyState({ icon: '🎬', title: kind === 'series' ? t('Inga serier') : t('Inga filmer'), text: t('Filmer och serier hämtas från Xtream-källor (Administration → IPTV). Det kan ta en stund efter att källan lagts till.') }));
+    : emptyState({ icon: 'film', title: kind === 'series' ? t('Inga serier') : t('Inga filmer'), text: t('Filmer och serier hämtas från Xtream-källor (Administration → IPTV). Det kan ta en stund efter att källan lagts till.') }));
   bindSearch(kind);
 };
 
@@ -44,7 +44,7 @@ async function grid(kind, q) {
   const title = q.get('q') ? t('Sökresultat för ”{v}”', { v: q.get('q') }) : (q.get('cat') || t('Övrigt'));
   main.innerHTML = toolbar(kind, q.get('q') || '') + `<div class="vsechead"><h2>${esc(title)} <span class="muted small">${D.total}</span></h2>
     ${q.get('q') ? '' : `<select id="vsort" aria-label="${t('Sortera')}">${[['added', t('Senast tillagda')], ['name', t('Namn')], ['rating', t('Betyg')], ['year', t('År')]].map(([k, l]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${l}</option>`).join('')}</select>`}</div>
-    ${D.items.length ? `<div class="vgrid" id="vgrid">${D.items.map(card).join('')}</div>` : emptyState({ icon: '🔍', title: t('Inget hittades'), compact: true })}
+    ${D.items.length ? `<div class="vgrid" id="vgrid">${D.items.map(card).join('')}</div>` : emptyState({ icon: 'search', title: t('Inget hittades'), compact: true })}
     <div class="row" style="justify-content:center;margin:16px 0"><button class="ghost" id="vmore" ${D.items.length < D.total && !q.get('q') ? '' : 'hidden'}>${t('Visa fler')}</button></div>`;
   bindSearch(kind);
   if ($('#vsort')) $('#vsort').onchange = () => { const p = query(); p.set('sort', $('#vsort').value); location.hash = `#/vod/${kind}?${p}`; };
@@ -76,7 +76,7 @@ async function item(id) {
     return;
   }
   const seasons = [...new Set(v.episodes.map(e => e.season ?? 0))];
-  if (!v.episodes.length) { $('#veps').innerHTML = emptyState({ icon: '📺', title: t('Inga avsnitt'), text: t('Leverantören har inga avsnitt för serien just nu.'), compact: true }); return; }
+  if (!v.episodes.length) { $('#veps').innerHTML = emptyState({ icon: 'tv', title: t('Inga avsnitt'), text: t('Leverantören har inga avsnitt för serien just nu.'), compact: true }); return; }
   // Första säsongen med ett påbörjat/osett avsnitt
   const next = v.episodes.find(e => e.progress && !e.progress.watched) || v.episodes.find(e => !e.progress?.watched) || v.episodes[0];
   let cur = next.season ?? 0;

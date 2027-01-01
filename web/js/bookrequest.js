@@ -19,7 +19,7 @@ export function progressText(p) {
   const left = min == null ? '' : min < 90 ? t(' · klar om {n} min', { n: min }) : t(' · klar om {n} h', { n: Math.round(min / 60) });
   switch (p.state) {
     case 'searching': return t('Söker efter boken');
-    case 'notFound': return t('Ingen nedladdning hittad än – Readarr letar vidare');
+    case 'notFound': return t('Ingen nedladdning hittad än. Readarr letar vidare');
     case 'queued': return t('Väntar i nedladdningskön');
     case 'downloading': return t('Laddas ner: {n} %', { n: pc }) + left + (p.warning ? ' · ' + p.warning : '');
     case 'paused': return t('Pausad vid {n} %', { n: pc });
@@ -37,7 +37,7 @@ const libLink = (f, id) => f === 'ebook' ? `#/ebook/${+id}` : `#/book/${+id}`;
  */
 export function openBookRequest({ format = null, q = '' } = {}) {
   const formats = (me?.bookRequests || []).filter(f => f === 'ebook' || f === 'audiobook');
-  if (!formats.length) { toastErr(new Error(t('Böcker går inte att önska här – Readarr är inte inställt'))); return Promise.resolve(false); }
+  if (!formats.length) { toastErr(new Error(t('Böcker går inte att önska här. Readarr är inte inställt'))); return Promise.resolve(false); }
   let fmt = formats.includes(format) ? format : formats[0], res = [], asked = false;
   const L = FORMAT_LABEL();
   const body = `<form id="brf" class="row" style="align-items:flex-end;margin:0">
@@ -48,7 +48,7 @@ export function openBookRequest({ format = null, q = '' } = {}) {
   const h = openDialog({ title: t('Önska en bok'), body, size: 'wide', className: 'bookreq' });
   const $ = (s) => h.$(s);
   const action = (x, i) => {
-    if (x.inLibrary[fmt]) return `<a class="btn small" href="${libLink(fmt, x.inLibrary[fmt])}">${fmt === 'ebook' ? t('Finns – läs') : t('Finns – lyssna')}</a>`;
+    if (x.inLibrary[fmt]) return `<a class="btn small" href="${libLink(fmt, x.inLibrary[fmt])}">${fmt === 'ebook' ? t('Finns, läs') : t('Finns. Lyssna')}</a>`;
     if (x.request[fmt]) return badge(x.request[fmt]);
     return `<button type="button" class="primary small" data-bradd="${i}">${t('Önska')}</button>`;
   };

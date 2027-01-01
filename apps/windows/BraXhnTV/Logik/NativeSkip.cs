@@ -14,7 +14,7 @@ public static class NativeSkip
         string T(string s, string e) => sv ? s : e;
         var detail = reasons.Count > 0 ? " (" + string.Join(", ", reasons) + ")" : "";
         var where = remote
-            ? T(" – utanför hemmet", " – away from home") + (bwKbps > 0 ? T($", uppmätt {Mbit(bwKbps)} Mbit/s", $", measured {Mbit(bwKbps)} Mbit/s") : "")
+            ? T(", utanför hemmet", ", away from home") + (bwKbps > 0 ? T($", uppmätt {Mbit(bwKbps)} Mbit/s", $", measured {Mbit(bwKbps)} Mbit/s") : "")
             : "";
         return why switch
         {

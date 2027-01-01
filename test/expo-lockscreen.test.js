@@ -189,8 +189,8 @@ test('från musik till bok: listan stängs och låsskärmens knappar byts', { sk
 });
 
 // ---------- låten som inte kommer igång (iPhones AudioPlaylist rapporterar inga fel) ----------
-const ERR = 'Det gick inte att spela – kontrollera nätet och försök igen.';
-const NET = 'Ingen kontakt med servern – kontrollera nätet och tryck Spela igen.';
+const ERR = 'Det gick inte att spela. Kontrollera nätet och försök igen.';
+const NET = 'Ingen kontakt med servern. Kontrollera nätet och tryck Spela igen.';
 const base = { want: true, playing: false, buffering: false, pos: 0, error: false };
 const run = (steps, w = L.watchStart(0, 0)) => steps.map((x) => { const r = L.watchStep(w, { ...base, ...x }); w = r.w; return r.stalled; });
 

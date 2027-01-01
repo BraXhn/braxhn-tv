@@ -10,8 +10,8 @@ const SCOPE_LABEL = () => ({ nowplaying: t('Vad som spelas just nu (titel, vem, 
 
 function keyDialog(k) {
   openDialog({
-    title: t('API-nyckel – {name}', { name: k.name }),
-    body: `<p>${t('Skicka nyckeln i rubriken <code>X-Api-Key</code>. <b>Nyckeln visas bara nu</b> – kopiera den och klistra in den där den ska användas.')}</p>
+    title: t('API-nyckel: {name}', { name: k.name }),
+    body: `<p>${t('Skicka nyckeln i rubriken <code>X-Api-Key</code>. <b>Nyckeln visas bara nu</b>. Kopiera den och klistra in den där den ska användas.')}</p>
       <p class="whsecret">${esc(k.key)}</p>
       <p class="muted small">${t('Exempel: <code>curl -H "X-Api-Key: …" {url}/api/v1/now-playing</code>', { url: esc(location.origin) })}</p>`,
     actions: [{ label: t('Kopiera'), kind: 'ghost', onClick: async () => { try { await navigator.clipboard.writeText(k.key); toast(t('Kopierad')); } catch { toast(t('Markera och kopiera nyckeln själv')); } return false; } },
@@ -21,7 +21,7 @@ function keyDialog(k) {
 
 /** Behörigheterna och hemnätet som kryssrutor (samma i Skapa och Ändra) */
 const scopeBoxes = (K, L, k) => Object.keys(K.scopes).map(s => `<label class="switch"><input type="checkbox" name="akscope" value="${esc(s)}" ${(k ? k.scopes.includes(s) : s === 'nowplaying') ? 'checked' : ''}> ${esc(L[s] || K.scopes[s])}</label>`).join('')
-  + `<label class="switch"><input type="checkbox" name="akhome" ${!k || k.homeOnly ? 'checked' : ''}> ${t('Bara från hemnätet')} <span class="muted">${t('(rekommenderas – stäng av bara om systemet finns utanför hemmet)')}</span></label>`;
+  + `<label class="switch"><input type="checkbox" name="akhome" ${!k || k.homeOnly ? 'checked' : ''}> ${t('Bara från hemnätet')} <span class="muted">${t('(rekommenderas; stäng av bara om systemet finns utanför hemmet)')}</span></label>`;
 
 function editDialog(k, K, L) {
   openDialog({

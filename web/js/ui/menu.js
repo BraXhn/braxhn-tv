@@ -3,11 +3,12 @@
 // Stängs vid klick utanför, skrollning, storleksändring och navigering. På telefon (≤ 600 px) visas den som
 // ett ark nerifrån (bottom sheet).
 import { esc, leaveFns, onLeave } from '../core.js';
+import { glyph } from './icons.js';
 
 /**
  * @typedef {object} MenuItem
  * @property {string} label
- * @property {string} [icon]          Tecken/emoji framför texten (dekoration)
+ * @property {string} [icon]          Namn på en ikon (ui/icons.js) eller ett tecken framför texten (dekoration)
  * @property {string} [hint]          Liten text till höger, t.ex. "12:30"
  * @property {(item: MenuItem) => any} [onSelect]  Körs efter att menyn stängts (fokus är då tillbaka på knappen)
  * @property {boolean} [danger]
@@ -106,7 +107,7 @@ export function openMenu(anchor, items, { onClose, point, label, title } = {}) {
     list.innerHTML = (parent ? `<button type="button" role="menuitem" tabindex="-1" class="mi back" data-back="1"><span class="mi-icon" aria-hidden="true">←</span><span class="mi-label">${esc(parent.label)}</span></button><div role="separator" class="mi-sep"></div>` : '')
       + clean.map((x, i) => isSep(x) ? '<div role="separator" class="mi-sep"></div>'
         : `<${x.href ? `a href="${esc(x.href)}"${x.download ? ' download' : ''}` : 'button type="button"'} role="menuitem" tabindex="-1" class="mi${x.danger ? ' danger' : ''}" data-i="${entries.indexOf(x)}"${x.disabled ? ' aria-disabled="true"' : ''}${x.submenu ? ' aria-haspopup="menu"' : ''}>
-          <span class="mi-icon" aria-hidden="true">${esc(x.icon || '')}</span><span class="mi-label">${esc(x.label)}</span>${x.hint ? `<span class="mi-hint">${esc(x.hint)}</span>` : ''}${x.submenu ? '<span class="mi-sub" aria-hidden="true">›</span>' : ''}</${x.href ? 'a' : 'button'}>`).join('');
+          <span class="mi-icon" aria-hidden="true">${glyph(x.icon)}</span><span class="mi-label">${esc(x.label)}</span>${x.hint ? `<span class="mi-hint">${esc(x.hint)}</span>` : ''}${x.submenu ? '<span class="mi-sub" aria-hidden="true">›</span>' : ''}</${x.href ? 'a' : 'button'}>`).join('');
     list.onclick = (e) => {
       const b = e.target.closest('.mi'); if (!b) return;
       if (b.dataset.back) { e.preventDefault(); return render(items); }

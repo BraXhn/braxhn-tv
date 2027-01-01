@@ -53,8 +53,8 @@ export function applyFilter(cur, v, pb) {
   ff.plan = f ? { ...f, mute: [...(f.mute || [])].sort((a, b) => a[0] - b[0]), skip: [...(f.skip || [])].sort((a, b) => a.start - b.start) } : null;
   ff.item = f?.item || pb?.version || cur.it.id;
   const st = $('#ffstate', cur.el);
-  if (st) st.textContent = !f ? t(' Av för din profil – markerade scener gäller profiler med filtret på')
-    : ` ${f.mode === 'skip' ? t('Tystar svordomar och hoppar över markerade scener') : t('Tystar svordomar')}${f.ready ? ` ${t('({muteN} ställen)', { muteN: f.mute.length })}` : t(' – undertexterna läses fortfarande in')}`;
+  if (st) st.textContent = !f ? t(' Av för din profil, markerade scener gäller profiler med filtret på')
+    : ` ${f.mode === 'skip' ? t('Tystar svordomar och hoppar över markerade scener') : t('Tystar svordomar')}${f.ready ? ` ${t('({muteN} ställen)', { muteN: f.mute.length })}` : t(', undertexterna läses fortfarande in')}`;
   if (!f) setMute(cur, false);
   check(cur);
 }
@@ -80,7 +80,7 @@ function badge(cur, text, ms = 0) {
   const b = $('#ffbadge', cur.el); if (!b) return;
   if (!text && b.dataset.hold === '1') return;
   clearTimeout(badgeTimer);
-  b.textContent = text ? '🔇 ' + text : ''; b.hidden = !text;
+  b.textContent = text || ''; b.hidden = !text;
   b.dataset.hold = ms ? '1' : '';
   if (ms) badgeTimer = setTimeout(() => { b.dataset.hold = ''; b.hidden = true; }, ms);
 }
@@ -126,7 +126,7 @@ async function markScene(cur, v) {
   }
   const start = ff.markStart, end = v.currentTime;
   ff.markStart = null; b.textContent = t('Markera scen att hoppa över');
-  if (end - start < 0.5) return toast(t('Scenen slutar före den börjar – markera igen'));
+  if (end - start < 0.5) return toast(t('Scenen slutar före den börjar. Markera igen'));
   const wasPlaying = !v.paused; v.pause();
   const scopes = me?.is_admin ? ['me', 'household', 'all'] : ['me', 'household'];
   const d = openDialog({

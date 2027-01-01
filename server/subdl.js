@@ -42,7 +42,7 @@ async function getJson(url) {
       if (code !== 'daily_limit' && attempt < 2 && (ra ?? 1000) <= SHORT_WAIT) { await sleep(Math.max(250, ra ?? 1000)); continue; }
       throw err(j.message || (code === 'daily_limit' ? 'Subdl: dygnskvoten är slut' : 'Subdl: för många anrop (429)'), { rateLimited: true, retryAfter: ra, status: 429 });
     }
-    if (r.status === 401 || r.status === 403) throw err('Subdl godtog inte API-nyckeln – kontrollera den under Administration → Inställningar', { status: 403, keyBad: true });
+    if (r.status === 401 || r.status === 403) throw err('Subdl godtog inte API-nyckeln. Kontrollera den under Administration → Inställningar', { status: 403, keyBad: true });
     if (!r.ok) throw err(`Subdl svarade ${r.status}`, { status: r.status });
     return j;
   }

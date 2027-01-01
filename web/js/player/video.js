@@ -22,7 +22,7 @@ import { route } from '../router.js';
 import { screenBadge, screenSt, timeUp } from '../screentime.js';
 import { attachSleep, setSleep, sleepCarry, sleepClosed, sleepStopsNext } from './sleep.js';
 import { showScreenLeft } from './screenleft.js';
-import { ICON } from '../ui/icons.js';
+import { ICON, glyph } from '../ui/icons.js';
 import { need, provide } from '../lazy.js';
 import { audioLabel } from '../ui/tracklabel.js';
 import { playNative, stopNative } from './native.js';
@@ -126,11 +126,11 @@ export async function play(id, start = 0, opts = {}) {
   const line2 = it.kind === 'episode' ? `${sxe(it)} — ${esc(it.title)}` : (it.year || '');
   el.innerHTML = `<video id="vid" autoplay playsinline x-webkit-airplay="allow"></video><div class="phold" id="phold" aria-hidden="true" hidden></div>
     <div class="pbar"><button class="ghost small" id="pclose">${t('← Tillbaka')}</button><span class="title">${title}</span><span class="muted small" id="pmode"></span><span class="stleft" id="pstleft" hidden></span>
-      <button class="ghost small castbtn" id="pcast" ${castReady ? '' : 'hidden'} title="${t('Casta till Chromecast')}">${t('📺 Casta')}</button>
+      <button class="ghost small castbtn" id="pcast" ${castReady ? '' : 'hidden'} title="${t('Casta till Chromecast')}">${t('Casta')}</button>
       ${canAirPlay() ? '<button class="ghost small" id="pair" title="AirPlay">AirPlay</button>' : ''}
       ${remoteButton('pdevs', 'ghost small')}
-      <button class="ghost small" id="pmoment" title="${t('Spara ett ögonblick (klipp) att dela med hushållet')}" aria-haspopup="dialog">✂ <span class="pmlabel">${t('Ögonblick')}</span></button>
-      <button class="ghost small" id="pparty" title="${t('Titta tillsammans med någon annanstans')}">👥 ${partyId ? t('Rummet') : t('Titta tillsammans')}</button></div>
+      <button class="ghost small" id="pmoment" title="${t('Spara ett ögonblick (klipp) att dela med hushållet')}" aria-haspopup="dialog">${glyph('scissors')} <span class="pmlabel">${t('Ögonblick')}</span></button>
+      <button class="ghost small" id="pparty" title="${t('Titta tillsammans med någon annanstans')}">${glyph('users')} <span class="pmlabel">${partyId ? t('Rummet') : t('Titta tillsammans')}</span></button></div>
     <div class="partybox" id="partybox" hidden><div class="row" style="justify-content:space-between"><b>${t('Titta tillsammans')}</b><button class="ghost small" id="pbclose" aria-label="${t('Stäng Titta tillsammans')}" title="${t('Stäng')}">✕</button></div>
       <div class="muted small" id="pmembers"></div><div class="row" style="margin:6px 0"><input id="plink" readonly><button class="ghost small" id="pcopy">${t('Kopiera')}</button></div>
       <div class="pchat" id="pchat"></div><input id="pmsg" placeholder="${t('Skriv ett meddelande…')}" maxlength="300"></div>
@@ -182,7 +182,7 @@ export async function play(id, start = 0, opts = {}) {
   bindControls(cur, v);
   attachSleep(cur, v, sleepKeep, sleepStopsCountdown);
   showScreenLeft(el, screenSt); // skärmtiden kvar (bara profiler med skärmtid); uppdateras med varje framstegsrapport
-  initFilter(cur, v); // familjefiltret: tysta svordomar, hoppa över scener, markera scener under ⚙
+  initFilter(cur, v); // familjefiltret: tysta svordomar, hoppa över scener, markera scener under kugghjulet
   // "Det här har hänt": servern avgör om sammanfattningen erbjuds (första avsnittet i en ny säsong efter ett uppehåll)
   if (it.kind === 'episode' && !(start > 0) && !partyId) need('player/recap.js').then(m => { if (P === cur) m.offerRecap(cur, v); }).catch(() => {});
   const sb = q('#pstatsbtn');
@@ -255,7 +255,7 @@ export async function play(id, start = 0, opts = {}) {
   q('#pmoment').onclick = () => need('player/moments.js').then(m => { if (P === cur) m.openMoment(cur, v); }).catch(toastErr);
   q('#pparty').onclick = async () => {
     if (!cur.party) {
-      try { const r = await api('/party', { method: 'POST', body: { itemId: it.id }, bg: true }); if (P !== cur) return; cur.party = r.id; pushState(); joinParty(); toast(t('Rum skapat – dela länken')); }
+      try { const r = await api('/party', { method: 'POST', body: { itemId: it.id }, bg: true }); if (P !== cur) return; cur.party = r.id; pushState(); joinParty(); toast(t('Rum skapat. Dela länken')); }
       catch (e) { return toastErr(e); }
     }
     q('#partybox').hidden = !q('#partybox').hidden;
@@ -314,9 +314,9 @@ export async function play(id, start = 0, opts = {}) {
     // Avkodningsfel i en HLS-ström: bufferten töms och uppspelningen fortsätter där den var (se load); hjälper inte
     // det på en remux omkodas bilden i stället
     if (P === cur && cur.hls && v.error?.code === 3 && (cur.recover?.() || remuxFallback(cur))) return;
-    if (P === cur && cur.pb?.mode === 'direct' && !cur.forceHls) { toast(t('Webbläsaren kunde inte spela filen direkt – byter läge')); cur.forceHls = true; reload(true); }
+    if (P === cur && cur.pb?.mode === 'direct' && !cur.forceHls) { toast(t('Webbläsaren kunde inte spela filen direkt, byter läge')); cur.forceHls = true; reload(true); }
     else if (P === cur && h264Fallback(cur)) return;
-    else if (P === cur && v.error) toast(t('Kunde inte spela upp ({v}) – prova en lägre kvalitet under ⚙', { v: ['', t('avbrutet'), t('nätverksfel'), t('avkodningsfel'), t('formatet stöds inte')][v.error.code] || 'fel' }));
+    else if (P === cur && v.error) toast(t('Kunde inte spela upp ({v}). Prova en lägre kvalitet under kugghjulet', { v: ['', t('avbrutet'), t('nätverksfel'), t('avkodningsfel'), t('formatet stöds inte')][v.error.code] || 'fel' }));
   });
   // Kontrollerna syns när filmen är pausad eller musen rör sig, och döljs (med muspekaren) efter 3 s.
   // Går de inte att dölja just då (inställningspanelen öppen, pekaren över knapparna) provas det igen varje sekund –
@@ -349,8 +349,8 @@ export async function play(id, start = 0, opts = {}) {
 
 // Knappen för sammanfattning/intro/eftertexter. Med automatisk överhoppning (kontots val) visas först
 // "Hoppar över intro… Avbryt" i SKIP_DELAY sekunder; varje del hoppas över högst en gång per uppspelning.
-const SKIP_TEXT = { recap: [t('Hoppa över sammanfattning ⏭'), t('Hoppar över sammanfattningen…')], intro: [t('Hoppa över intro ⏭'), t('Hoppar över intro…')],
-  credits: [t('Nästa avsnitt ⏭'), t('Nästa avsnitt startar…')] };
+const SKIP_TEXT = { recap: [t('Hoppa över sammanfattning'), t('Hoppar över sammanfattningen…')], intro: [t('Hoppa över intro'), t('Hoppar över intro…')],
+  credits: [t('Nästa avsnitt'), t('Nästa avsnitt startar…')] };
 function stopSkipCountdown(cur) {
   if (!cur) return;
   clearInterval(cur.skipTimer); cur.skipTimer = null;
@@ -609,12 +609,12 @@ async function load(start, { play = true } = {}) {
     hls.on(Hls.Events.ERROR, (_, d) => {
       if (!d.fatal || cur.hls !== hls || !live()) return;
       const code = d.response?.code;
-      if (code === 401 || code === 403) { toast(code === 401 ? t('Inloggningen har gått ut – logga in igen') : t('Uppspelningen nekades')); return closePlayer(false); }
+      if (code === 401 || code === 403) { toast(code === 401 ? t('Inloggningen har gått ut. Logga in igen') : t('Uppspelningen nekades')); return closePlayer(false); }
       if (d.type === 'networkError' && ++netTries <= 3) return void setTimeout(() => cur.hls === hls && hls.startLoad(), 1000 * netTries);
       // Videoelementet har redan ett fel: dess error-händelse sköter återhämtningen (den kommer en gång per fel)
       if (d.type === 'mediaError' && (v.error || recover() || remuxFallback(cur))) return;
       if (d.type === 'mediaError' && h264Fallback(cur)) return;
-      toast(d.type === 'networkError' ? t('Ingen kontakt med servern – uppspelningen stoppades') : t('Uppspelningsfel: ') + d.details);
+      toast(d.type === 'networkError' ? t('Ingen kontakt med servern. Uppspelningen stoppades') : t('Uppspelningsfel: ') + d.details);
     });
     // Starta när spellistan är inläst – ett play() direkt efter attachMedia avbryts ofta av den nya laddningen
     // ("interrupted by a new load request") och filmen blev stående tills man pausade och startade igen
@@ -687,7 +687,7 @@ async function load(start, { play = true } = {}) {
 function h264Fallback(cur) {
   if (cur.h264 || cur.pb?.mode !== 'transcode' || !cur.pb.vcodec || cur.pb.vcodec === 'h264') return false;
   cur.h264 = true;
-  toast(t('Enheten kunde inte spela {v} – byter till H.264', { v: cur.pb.vcodec === 'av1' ? t('AV1') : 'HEVC' }));
+  toast(t('Enheten kunde inte spela {v}, byter till H.264', { v: cur.pb.vcodec === 'av1' ? t('AV1') : 'HEVC' }));
   reload(true);
   return true;
 }

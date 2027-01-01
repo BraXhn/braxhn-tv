@@ -52,7 +52,7 @@ export async function codeLogin({ remember = true, onCancel } = {}) {
     }
     if (stop) return;
     const link = `${location.origin}/#/quickconnect/${r.code}`;
-    show(`<p>${t('Logga in på din telefon eller dator och ange koden under <b>Godkänn inloggning på TV</b> i menyn – eller skanna QR-koden.')}</p>
+    show(`<p>${t('Logga in på din telefon eller dator och ange koden under <b>Godkänn inloggning på TV</b> i menyn, eller skanna QR-koden.')}</p>
       <div class="qc-code" aria-label="Kod ${esc(r.code.split('').join(' '))}">${esc(spaced(r.code))}</div>
       <div class="qc-qr" id="qcqr" aria-hidden="true"></div>
       <p class="muted small qc-link">${esc(location.origin)}/#/quickconnect</p>
@@ -113,7 +113,7 @@ views.quickconnect = async (pre) => {
     if (await d.closed !== true) return;
     try { await api('/quickconnect/approve', { method: 'POST', body: { code, confirm: true } }); }
     catch (e) { $('#qce').textContent = e.message; return; }
-    toast(t('Klart – TV:n loggas in om några sekunder'));
+    toast(t('Klart: TV:n loggas in om några sekunder'));
     input.value = '';
     if (location.hash !== '#/quickconnect') location.hash = '#/quickconnect';
   });

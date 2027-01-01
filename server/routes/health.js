@@ -116,8 +116,8 @@ route('POST', '/api/admin/health/issues/:id/replace', admin, async (c) => {
   const r = issueOf(c.p.id); if (!r) return fail(c.res, 404, 'Finns inte');
   if (!REPLACE.has(r.kind) && r.kind !== 'missing') return fail(c.res, 400, 'Fyndet går inte att åtgärda med Radarr/Sonarr');
   const kind = r.ikind === 'movie' ? 'movie' : 'show', name = kind === 'movie' ? 'Radarr' : 'Sonarr';
-  if (!arr.configured(kind)) return fail(c.res, 409, `${name} är inte kopplat – ställ in det under Administration → Sonarr, Radarr och Trakt`);
-  if (Date.now() - (asked.get(r.id) || 0) < 5 * 60e3) return fail(c.res, 429, `${name} söker redan – vänta några minuter`);
+  if (!arr.configured(kind)) return fail(c.res, 409, `${name} är inte kopplat, ställ in det under Administration → Sonarr, Radarr och Trakt`);
+  if (Date.now() - (asked.get(r.id) || 0) < 5 * 60e3) return fail(c.res, 429, `${name} söker redan. Vänta några minuter`);
   asked.set(r.id, Date.now());
   try {
     let out, what;
@@ -170,6 +170,6 @@ route('POST', '/api/admin/health/diagnostics', admin, async (c) => {
 });
 route('GET', '/api/admin/health/diagnostics/:id', admin, (c) => {
   const a = /^[0-9a-f]{24}$/.test(c.p.id) ? diagnostics.archive(c.p.id) : null;
-  if (!a) return fail(c.res, 404, 'Diagnostikpaketet finns inte längre – skapa det igen');
+  if (!a) return fail(c.res, 404, 'Diagnostikpaketet finns inte längre. Skapa det igen');
   send(c.res, 200, a.archive, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${a.filename}"`, 'Cache-Control': 'no-store' });
 });

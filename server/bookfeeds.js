@@ -25,7 +25,7 @@ export function feedDenied(uid) {
   const u = get('SELECT id, max_age FROM users WHERE id=?', uid);
   if (!u) return 'Kontot finns inte';
   if (u.max_age != null) return 'Barnprofiler kan inte ha RSS-flöden';
-  if (!canDownload(uid)) return 'Ditt konto får inte ladda ner – RSS-flöden laddar ner boken till poddappen';
+  if (!canDownload(uid)) return 'Ditt konto får inte ladda ner. RSS-flöden laddar ner boken till poddappen';
   if (screen.rulesFor(uid)) return 'Profiler med skärmtid kan inte ha RSS-flöden (lyssning i poddappar räknas inte)';
   return null;
 }
@@ -34,7 +34,7 @@ const err = (msg, status = 400) => Object.assign(new Error(msg), { status });
 /** Nytt flöde för en bok ({ book }) eller en serie ({ library, series }). Returnerar { id, token } – nyckeln visas bara nu. */
 export function createFeed(uid, b = {}) {
   const why = feedDenied(uid); if (why) throw err(why, 403);
-  if (get('SELECT COUNT(*) AS n FROM book_feeds WHERE user_id=?', uid).n >= MAX_FEEDS) throw err('För många RSS-flöden – återkalla några först');
+  if (get('SELECT COUNT(*) AS n FROM book_feeds WHERE user_id=?', uid).n >= MAX_FEEDS) throw err('För många RSS-flöden. Återkalla några först');
   const token = randomBytes(24).toString('hex');
   let r;
   if (b.book != null) {

@@ -23,10 +23,10 @@ export function streamUrl(v) {
   if (!u) throw err('Skriv in strömadressen');
   if (/^file:/i.test(u) || u.startsWith('/') || /^[a-z]:\\/i.test(u)) throw err('Ange en http- eller https-adress till strömmen. Lokala filer går inte att använda här.');
   if (!/^https?:\/\//i.test(u)) throw err('Strömadressen ska börja med http:// eller https://');
-  if (u.length > 2000 || /\s/.test(u)) throw err('Strömadressen är inte giltig – kontrollera att hela adressen kom med');
+  if (u.length > 2000 || /\s/.test(u)) throw err('Strömadressen är inte giltig. Kontrollera att hela adressen kom med');
   let url;
-  try { url = new URL(u); } catch { throw err('Strömadressen är inte giltig – kontrollera att hela adressen kom med'); }
-  if (!url.hostname) throw err('Strömadressen är inte giltig – kontrollera att hela adressen kom med');
+  try { url = new URL(u); } catch { throw err('Strömadressen är inte giltig. Kontrollera att hela adressen kom med'); }
+  if (!url.hostname) throw err('Strömadressen är inte giltig. Kontrollera att hela adressen kom med');
   return u;
 }
 const logoUrl = (v) => {

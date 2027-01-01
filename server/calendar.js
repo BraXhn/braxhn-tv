@@ -251,7 +251,7 @@ const icsUtc = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''
 const icsDate = (s) => s.replace(/-/g, '');
 const sxe = (e) => `S${pad(e.season)}E${pad(e.episode)}`;
 /** Kalenderfil för en lista från entries() */
-export function ical(list, { name = 'BraXhn TV – kommande avsnitt', stamp = new Date(), host = 'braxhn-tv' } = {}) {
+export function ical(list, { name = 'BraXhn TV: kommande avsnitt', stamp = new Date(), host = 'braxhn-tv' } = {}) {
   const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//BraXhn TV//Kalender//SV', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
     `X-WR-CALNAME:${icsEscape(name)}`, 'X-PUBLISHED-TTL:PT6H', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H'];
   const dt = icsUtc(stamp);

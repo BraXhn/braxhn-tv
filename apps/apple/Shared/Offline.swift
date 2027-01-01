@@ -285,7 +285,7 @@ enum OfflineScreen {
     /// Samma besked som servern ger (messageOf i server/screentime.js)
     static func message(_ g: ScreenGate) -> String {
         if g.reason == "limit" {
-            return String(format: L("Tiden är slut för idag – du har tittat %d av %d minuter. Fråga en vuxen om du behöver mer tid."),
+            return String(format: L("Tiden är slut för idag. Du har tittat %d av %d minuter. Fråga en vuxen om du behöver mer tid."),
                           g.usedMinutes, g.totalMinutes)
         }
         let win: String

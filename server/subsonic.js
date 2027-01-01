@@ -119,7 +119,7 @@ export class SubsonicError extends Error {
  * Fjärrreglerna (fjärråtkomst, 2FA utifrån) kontrolleras av routen med remoteDenied i http/router.js.
  */
 export function authenticate(P, { ip, rip = ip, trusted, client }) {
-  if (ipBlocked(rip)) throw new SubsonicError(0, 'För många misslyckade inloggningar – vänta en stund och försök igen', 429);
+  if (ipBlocked(rip)) throw new SubsonicError(0, 'För många misslyckade inloggningar. Vänta en stund och försök igen', 429);
   const apiKey = P.get('apiKey'), name = P.get('u'), p = P.get('p'), t = P.get('t'), s = P.get('s');
   let u = null;
   if (apiKey != null) {

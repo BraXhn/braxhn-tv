@@ -27,15 +27,15 @@ export const _forgetTokens = () => tokens.clear();
 /** Microsofts felkoder (AADSTS…) som svenska råd */
 function loginError(status, j) {
   const d = String(j?.error_description || j?.error || '');
-  if (/AADSTS7000215|invalid_client.*secret|AADSTS7000222/i.test(d)) return err(/7000222/.test(d) ? 'Klienthemligheten har gått ut – skapa en ny i Microsoft Entra (Certifikat och hemligheter) och klistra in den här' : 'Klienthemligheten stämmer inte – kopiera hemlighetens Värde (inte dess id) från Microsoft Entra');
-  if (/AADSTS700016/i.test(d)) return err('Hittar inte appen – kontrollera klient-id (Program-id) och katalog-id (Klientorganisations-id)');
-  if (/AADSTS90002|AADSTS900023|tenant/i.test(d)) return err('Hittar inte organisationen – kontrollera katalog-id (Klientorganisations-id)');
-  return err(`Microsoft godtog inte inloggningen (${status}${j?.error ? ' ' + String(j.error).slice(0, 60) : ''}) – kontrollera katalog-id, klient-id och klienthemlighet`);
+  if (/AADSTS7000215|invalid_client.*secret|AADSTS7000222/i.test(d)) return err(/7000222/.test(d) ? 'Klienthemligheten har gått ut. Skapa en ny i Microsoft Entra (Certifikat och hemligheter) och klistra in den här' : 'Klienthemligheten stämmer inte. Kopiera hemlighetens Värde (inte dess id) från Microsoft Entra');
+  if (/AADSTS700016/i.test(d)) return err('Hittar inte appen. Kontrollera klient-id (Program-id) och katalog-id (Klientorganisations-id)');
+  if (/AADSTS90002|AADSTS900023|tenant/i.test(d)) return err('Hittar inte organisationen. Kontrollera katalog-id (Klientorganisations-id)');
+  return err(`Microsoft godtog inte inloggningen (${status}${j?.error ? ' ' + String(j.error).slice(0, 60) : ''}). Kontrollera katalog-id, klient-id och klienthemlighet`);
 }
 async function call(url, init, what) {
   let r;
   try { r = await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT) }); }
-  catch (e) { throw err(`Kunde inte nå Microsoft (${what}) – kontrollera att servern når internet`, { retry: true, cause: e?.message }); }
+  catch (e) { throw err(`Kunde inte nå Microsoft (${what}). Kontrollera att servern når internet`, { retry: true, cause: e?.message }); }
   return r;
 }
 
@@ -58,12 +58,12 @@ export async function token(c, { force = false } = {}) {
 async function graphError(r, what) {
   const j = await r.json().catch(() => ({}));
   const code = String(j?.error?.code || ''), m = String(j?.error?.message || '');
-  if (r.status === 401) return err(`Microsoft godtog inte appens token (${what}) – kontrollera att appen har applikationsbehörigheten och att en administratör har godkänt den`, { retry: true });
+  if (r.status === 401) return err(`Microsoft godtog inte appens token (${what}). Kontrollera att appen har applikationsbehörigheten och att en administratör har godkänt den`, { retry: true });
   if (r.status === 403 || code === 'ErrorAccessDenied') return err(what === 'skicka'
-    ? 'Appen får inte skicka från brevlådan – ge applikationsbehörigheten Mail.Send, godkänn den som administratör och kontrollera att brevlådan ingår i begränsningen (RBAC/Application Access Policy)'
-    : 'Appen får inte läsa brevlådan – ge applikationsbehörigheten Mail.ReadWrite och godkänn den som administratör, eller stäng av mottagning av svar');
-  if (r.status === 404 || code === 'ErrorInvalidUser' || code === 'MailboxNotEnabledForRESTAPI' || code === 'ResourceNotFound') return err('Hittar inte brevlådan – kontrollera adressen (den ska vara en riktig brevlåda i Microsoft 365, t.ex. support@dindomän.se)');
-  if (r.status === 429 || r.status >= 500) return err(`Microsoft är upptaget just nu (${r.status}) – försöker igen senare`, { retry: true, wait: +r.headers.get('retry-after') || 0 });
+    ? 'Appen får inte skicka från brevlådan. Ge applikationsbehörigheten Mail.Send, godkänn den som administratör och kontrollera att brevlådan ingår i begränsningen (RBAC/Application Access Policy)'
+    : 'Appen får inte läsa brevlådan. Ge applikationsbehörigheten Mail.ReadWrite och godkänn den som administratör, eller stäng av mottagning av svar');
+  if (r.status === 404 || code === 'ErrorInvalidUser' || code === 'MailboxNotEnabledForRESTAPI' || code === 'ResourceNotFound') return err('Hittar inte brevlådan. Kontrollera adressen (den ska vara en riktig brevlåda i Microsoft 365, t.ex. support@dindomän.se)');
+  if (r.status === 429 || r.status >= 500) return err(`Microsoft är upptaget just nu (${r.status}), försöker igen senare`, { retry: true, wait: +r.headers.get('retry-after') || 0 });
   return err(`Microsoft svarade ${r.status} (${what})${code ? ': ' + code.slice(0, 80) : ''}${m ? ' – ' + m.slice(0, 120) : ''}`, { permanent: r.status === 400 });
 }
 const mbx = (c) => `${GRAPH()}/users/${encodeURIComponent(c.mailbox)}`;

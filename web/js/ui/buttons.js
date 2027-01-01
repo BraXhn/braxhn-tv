@@ -1,11 +1,11 @@
 // Knappar med bara en ikon (♥, ✕, ⏮ …): får alltid ett namn för skärmläsare (aria-label) och ett
 // verktygstips (title). Ikonen själv döljs för skärmläsare.
 import { esc, t } from '../core.js';
-import { ICON } from './icons.js';
+import { ICON, LINE_ICON } from './icons.js';
 
 /**
  * @param {object} o
- * @param {string} o.icon     Namn i ICON (t.ex. 'play') eller ett tecken/emoji (t.ex. '✕')
+ * @param {string} o.icon     Namn i ICON eller LINE_ICON (t.ex. 'play') eller ett tecken (t.ex. '✕')
  * @param {string} o.label    Tillgängligt namn, t.ex. "Ta bort ur listan" (escapas)
  * @param {string} [o.id]
  * @param {string} [o.cls='ghost small']  CSS-klasser
@@ -18,7 +18,7 @@ import { ICON } from './icons.js';
  * @returns {string}
  */
 export function iconButton({ icon, label, id, cls = 'ghost small', data = {}, pressed, title, disabled, hidden, haspopup }) {
-  const glyph = ICON[icon] || `<span aria-hidden="true">${esc(icon)}</span>`;
+  const glyph = ICON[icon] || LINE_ICON[icon] || `<span aria-hidden="true">${esc(icon)}</span>`;
   const attrs = [`type="button"`, `class="${esc(cls)} iconbtn"`, id ? `id="${esc(id)}"` : '', `aria-label="${esc(label)}"`, `title="${esc(title || label)}"`,
     ...Object.entries(data).map(([k, v]) => `data-${esc(k)}="${esc(v)}"`),
     pressed != null ? `aria-pressed="${pressed ? 'true' : 'false'}"` : '', haspopup ? `aria-haspopup="${esc(haspopup)}"` : '',
@@ -34,7 +34,7 @@ export function iconButton({ icon, label, id, cls = 'ghost small', data = {}, pr
  */
 export function setIconButton(b, icon, label) {
   if (!b) return;
-  b.innerHTML = ICON[icon] || `<span aria-hidden="true">${esc(icon)}</span>`;
+  b.innerHTML = ICON[icon] || LINE_ICON[icon] || `<span aria-hidden="true">${esc(icon)}</span>`;
   b.setAttribute('aria-label', label); b.title = label;
 }
 /** Knappen "Spela på…" (titelsidan och spelaren) – menyn öppnas av openRemotePicker i player/remote.js */

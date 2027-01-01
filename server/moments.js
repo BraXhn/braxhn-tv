@@ -206,7 +206,7 @@ let active = 0;
 export const queued = () => queue.length + active;
 /** Lägg raden i kön. Kastar 429 när kön är full. */
 export function enqueue(id) {
-  if (queue.length >= MAX_QUEUE) throw err(429, 'Många ögonblick görs redan – försök igen om en stund');
+  if (queue.length >= MAX_QUEUE) throw err(429, 'Många ögonblick görs redan. Försök igen om en stund');
   queue.push(id);
   setImmediate(pump);
 }
@@ -261,13 +261,13 @@ export function create(u, it, b) {
   if (b.sub) {
     sub = subtitlesOf(it).find(s => s.id === String(b.sub));
     if (!sub) throw err(400, 'Undertexten finns inte');
-    if (sub.bitmap) throw err(400, 'Bildundertexter kan inte brännas in i ett ögonblick – välj en textundertext');
+    if (sub.bitmap) throw err(400, 'Bildundertexter kan inte brännas in i ett ögonblick. Välj en textundertext');
   }
   const audio = Number.isInteger(b.audio) || /^\d{1,3}$/.test(String(b.audio ?? '')) ? +b.audio : null;
-  if (get('SELECT COUNT(*) AS n FROM moments WHERE user_id=?', u.id).n >= MAX_PER_PROFILE) throw err(409, `Du har redan ${MAX_PER_PROFILE} ögonblick – ta bort några först`);
+  if (get('SELECT COUNT(*) AS n FROM moments WHERE user_id=?', u.id).n >= MAX_PER_PROFILE) throw err(409, `Du har redan ${MAX_PER_PROFILE} ögonblick. Ta bort några först`);
   const est = it.size && it.duration ? Math.min(it.size / it.duration * (r.e - r.s), 50 << 20) : 0;
-  if (used() + est > maxBytes()) throw err(409, `Lagringen för ögonblick är full (${Math.round(maxBytes() / 1048576)} MB) – ta bort gamla ögonblick`);
-  if (queue.length >= MAX_QUEUE) throw err(429, 'Många ögonblick görs redan – försök igen om en stund');
+  if (used() + est > maxBytes()) throw err(409, `Lagringen för ögonblick är full (${Math.round(maxBytes() / 1048576)} MB). Ta bort gamla ögonblick`);
+  if (queue.length >= MAX_QUEUE) throw err(429, 'Många ögonblick görs redan. Försök igen om en stund');
   const id = Number(run(`INSERT INTO moments(user_id, household, item_id, title, source, s, e, audio, sub, watermark, state, created) VALUES(?,?,?,?,?,?,?,?,?,?,0,?)`,
     u.id, rootOf(u), it.id, title, sourceOf(it), r.s, r.e, audio, sub?.id || null, b.watermark ? 1 : 0, now()).lastInsertRowid);
   enqueue(id);
@@ -364,7 +364,7 @@ export const tokenOf = (sid, exp) => `${sid}.${exp}.${sign(sid, exp)}`;
 /** Ny länk: hours ur SHARE_HOURS. Ger { id, token, expires } – token visas bara nu. */
 export function share(uid, m, hours) {
   if (!SHARE_HOURS.includes(+hours)) throw err(400, 'Välj hur länge länken ska gälla');
-  if (get('SELECT COUNT(*) AS n FROM moment_shares WHERE moment_id=? AND revoked=0 AND expires > ?', m.id, now()).n >= 10) throw err(409, 'Ögonblicket har redan tio giltiga länkar – återkalla någon först');
+  if (get('SELECT COUNT(*) AS n FROM moment_shares WHERE moment_id=? AND revoked=0 AND expires > ?', m.id, now()).n >= 10) throw err(409, 'Ögonblicket har redan tio giltiga länkar. Återkalla någon först');
   const expires = now() + hours * 3600;
   const sid = Number(run('INSERT INTO moment_shares(moment_id, user_id, expires, created) VALUES(?,?,?,?)', m.id, uid, expires, now()).lastInsertRowid);
   return { id: sid, token: tokenOf(sid, expires), expires };

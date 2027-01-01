@@ -163,7 +163,7 @@ export async function playSession(o) {
   v.addEventListener('error', act(async () => {
     if (!cur() || !rp.direct || !o.openHls) return;
     const at = v.currentTime || o.position || 0;
-    setStat(t('Formatet stöds inte direkt – startar via servern…'));
+    setStat(t('Formatet stöds inte direkt, startar via servern…'));
     await load(await o.openHls(at));
   }));
   v.addEventListener('playing', () => setStat(''));

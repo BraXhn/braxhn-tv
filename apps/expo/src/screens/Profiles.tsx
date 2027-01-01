@@ -49,7 +49,7 @@ export default function Profiles({ current, onDone }: { current: string; onDone:
     } catch (e: any) {
       if (e?.data?.needPin) { setAsk({ p, kind: 'pin', wrong: !!extra.pin }); setSecret(''); }
       else if (e?.data?.needPassword) { setAsk({ p, kind: 'password', wrong: !!extra.password }); setSecret(''); }
-      else { setAsk(null); setNote(e?.message || t('Kunde inte byta profil – försök igen.')); }
+      else { setAsk(null); setNote(e?.message || t('Kunde inte byta profil. Försök igen.')); }
     } finally { setBusy(0); }
   }
   const submit = () => {
@@ -76,7 +76,7 @@ export default function Profiles({ current, onDone }: { current: string; onDone:
                 secureTextEntry autoFocus keyboardType={ask.kind === 'pin' ? 'number-pad' : 'default'} maxLength={ask.kind === 'pin' ? 8 : 200}
                 autoCapitalize="none" autoCorrect={false} autoComplete="off" textContentType={ask.kind === 'pin' ? 'oneTimeCode' : 'password'}
                 returnKeyType="go" onSubmitEditing={submit} accessibilityLabel={ask.kind === 'pin' ? 'PIN' : t('Huvudkontots lösenord')} />
-              {ask.wrong ? <Text style={st.err} accessibilityRole="alert">{ask.kind === 'pin' ? t('Fel PIN – försök igen.') : t('Fel lösenord – försök igen.')}</Text> : null}
+              {ask.wrong ? <Text style={st.err} accessibilityRole="alert">{ask.kind === 'pin' ? t('Fel PIN. Försök igen.') : t('Fel lösenord. Försök igen.')}</Text> : null}
               {note ? <Text style={st.err} accessibilityRole="alert">{note}</Text> : null}
               <Button label={busy ? t('Byter…') : t('Byt profil')} kind="primary" onPress={submit} disabled={!!busy || !secret} style={{ marginTop: 16, alignSelf: 'stretch' }} />
               <Button label={t('Avbryt')} onPress={() => { setAsk(null); setNote(''); }} disabled={!!busy} style={{ marginTop: 10, alignSelf: 'stretch' }} />

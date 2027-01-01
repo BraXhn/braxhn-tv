@@ -239,7 +239,7 @@ enum FeedbackCore {
     static func statusText(_ status: String, version: String?) -> String {
         switch status {
         case "pending": return L("Väntar på granskning")
-        case "approved": return L("Godkänt – skickat till teamet")
+        case "approved": return L("Godkänt, skickat till teamet")
         case "working": return L("Åtgärdas")
         case "needinfo": return L("Behöver mer information")
         case "fixed":
@@ -299,7 +299,7 @@ enum FeedbackCore {
             return L("Servern har inte feedback än. Den som sköter servern behöver uppdatera BraXhn TV till version 1.3.0 eller senare.")
         }
         let m = e.localizedDescription
-        return m.isEmpty ? L("Ärendet kunde inte skickas – försök igen.") : m
+        return m.isEmpty ? L("Ärendet kunde inte skickas. Försök igen.") : m
     }
 
     /// Raden om ärenden med en ny uppdatering

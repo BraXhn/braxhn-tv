@@ -49,7 +49,7 @@ struct ProfileGateView: View {
                 #if os(tvOS)
                 .focusSection()
                 #endif
-                Text("Vuxna profiler bör ha en PIN – den ställs in under Profiler i webben.")
+                Text("Vuxna profiler bör ha en PIN. Den ställs in under Profiler i webben.")
                     .font(.footnote).foregroundStyle(.secondary)
             } else if let e = error {
                 Text(e).foregroundStyle(.secondary).multilineTextAlignment(.center)

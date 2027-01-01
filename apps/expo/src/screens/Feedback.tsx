@@ -91,13 +91,13 @@ export function FeedbackScreen({ navigation, route, user }: Props<'Feedback'> & 
     try {
       const r = await sendTicket({ kind, area, text, tech });
       setDone({ sent: r.status === 'approved', message: r.message || (r.status === 'approved' ? t('Ärendet är skickat till teamet.') : t('Ärendet är mottaget och väntar på granskning.')) });
-    } catch (e: any) { setError(errText(e, t('Ärendet kunde inte skickas – försök igen.'))); }
+    } catch (e: any) { setError(errText(e, t('Ärendet kunde inte skickas. Försök igen.'))); }
     finally { setBusy(false); }
   };
 
   if (done) return (
     <View style={st.root}>
-      <Header title={done.sent ? t('Tack – ärendet är skickat') : t('Tack – ärendet är mottaget')} onBack={() => navigation.goBack()} />
+      <Header title={done.sent ? t('Tack, ärendet är skickat') : t('Tack, ärendet är mottaget')} onBack={() => navigation.goBack()} />
       <View style={st.body}>
         <View style={st.panel}>
           <Ionicons name="checkmark-circle" size={36} color={C.ok} />
@@ -172,7 +172,7 @@ function TicketCard({ k, admin, onReplied }: { k: Ticket; admin: boolean; onRepl
     if (!reply.trim()) { setError(t('Skriv ett svar.')); return; }
     setBusy(true); setError('');
     try { await replyTicket(k.id, reply); setReply(''); onReplied(admin ? t('Svaret är skickat till teamet.') : t('Svaret är mottaget och väntar på granskning.')); }
-    catch (e: any) { setError(errText(e, t('Svaret kunde inte skickas – försök igen.'))); }
+    catch (e: any) { setError(errText(e, t('Svaret kunde inte skickas. Försök igen.'))); }
     finally { setBusy(false); }
   };
   return (

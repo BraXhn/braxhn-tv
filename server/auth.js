@@ -13,7 +13,7 @@ let active = 0; const waiting = [];
 // så att ingen ny förfrågan hinner emellan och fler körs samtidigt.
 async function slot(fn) {
   if (active >= MAX_SCRYPT) {
-    if (waiting.length >= MAX_WAITING) throw Object.assign(new Error('Servern är upptagen – försök igen om en stund'), { status: 429 });
+    if (waiting.length >= MAX_WAITING) throw Object.assign(new Error('Servern är upptagen. Försök igen om en stund'), { status: 429 });
     await new Promise(r => waiting.push(r));
   } else active++;
   try { return await fn(); }
@@ -50,7 +50,7 @@ export function weakPassword(pw, name = '') {
   if (COMMON.has(low) || /^(.)\1+$/.test(pw)) return 'Lösenordet är för vanligt';
   if (name && low.includes(String(name).toLowerCase())) return 'Lösenordet får inte innehålla användarnamnet';
   const classes = [/[a-zåäö]/, /[A-ZÅÄÖ]/, /\d/, /[^\wåäöÅÄÖ]/].filter(r => r.test(pw)).length;
-  if (pw.length < 14 && classes < 3) return 'Använd minst 3 av: små bokstäver, stora bokstäver, siffror, specialtecken – eller minst 14 tecken';
+  if (pw.length < 14 && classes < 3) return 'Använd minst 3 av: små bokstäver, stora bokstäver, siffror, specialtecken, eller minst 14 tecken';
   return null;
 }
 

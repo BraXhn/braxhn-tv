@@ -45,14 +45,14 @@ views.moments = async (id) => {
   if (!me) { location.hash = '#/login'; return; }
   if (id) return detail(+id);
   main.innerHTML = `<section class="moments"><h1>${t('Ögonblick')}</h1>
-    <p class="muted">${t('Klipp som hushållet sparat i spelaren med ✂ Ögonblick. Bara ni i hushållet ser dem – och bara det era profiler får se.')}</p>
+    <p class="muted">${t('Klipp som hushållet sparat i spelaren med Ögonblick. Bara ni i hushållet ser dem, och bara det era profiler får se.')}</p>
     <p class="muted small" id="mstore"></p><div id="mlist"></div><div id="mmore"></div></section>`;
   const box = $('#mlist'), g = routeGen;
   let list = [], more = false;
   const draw = (r) => {
     if (r) $('#mstore').textContent = t('Lagring: {used} av {max}', { used: fmtSize(r.storage.used), max: fmtSize(r.storage.max) });
     box.innerHTML = list.length ? `<div class="mgrid">${list.map(card).join('')}</div>`
-      : emptyState({ icon: '✂', title: t('Inga ögonblick än'), text: t('Starta en film eller ett avsnitt, tryck på ✂ Ögonblick och välj de senaste 30 sekunderna eller en egen start och ett eget slut.') });
+      : emptyState({ icon: 'scissors', title: t('Inga ögonblick än'), text: t('Starta en film eller ett avsnitt, tryck på Ögonblick och välj de senaste 30 sekunderna eller en egen start och ett eget slut.') });
     $('#mmore').innerHTML = more ? `<button class="ghost" id="mmorebtn">${t('Visa fler')}</button>` : '';
     if (more) $('#mmorebtn').onclick = () => load(list[list.length - 1].id);
     // Ögonblick som görs: fråga igen om en stund
@@ -81,7 +81,7 @@ async function detail(id) {
     catch (e) {
       if (g !== routeGen || e?.aborted) return;
       main.innerHTML = `<section class="moments"><h1>${t('Ögonblick')}</h1><div id="merr"></div></section>`;
-      $('#merr').innerHTML = e.message === t('Finns inte') ? emptyState({ icon: '✂', title: t('Ögonblicket finns inte'), text: t('Det kan ha tagits bort, eller så får den här profilen inte se titeln.'), action: { label: t('Till Ögonblick'), href: '#/moments' } })
+      $('#merr').innerHTML = e.message === t('Finns inte') ? emptyState({ icon: 'scissors', title: t('Ögonblicket finns inte'), text: t('Det kan ha tagits bort, eller så får den här profilen inte se titeln.'), action: { label: t('Till Ögonblick'), href: '#/moments' } })
         : errorState(e, { retry: true });
       bindRetry($('#merr'), load);
       return;
@@ -132,7 +132,7 @@ async function detail(id) {
   const shareDialog = () => {
     const d = openDialog({
       title: t('Dela utanför hemmet'), form: true,
-      body: `<p class="muted small">${t('Den som får länken ser bara det här klippet – inget annat på servern. Länken slutar gälla efter vald tid och kan återkallas.')}</p>
+      body: `<p class="muted small">${t('Den som får länken ser bara det här klippet, inget annat på servern. Länken slutar gälla efter vald tid och kan återkallas.')}</p>
         <div class="field"><label for="mhours">${t('Länken gäller')}</label><select id="mhours">${[1, 24, 168, 720].map(h => `<option value="${h}"${h === 24 ? ' selected' : ''}>${HOURS[h]()}</option>`).join('')}</select></div>
         <div class="field" id="murlbox" hidden><label for="murl">${t('Länk')}</label><input id="murl" readonly></div>`,
       actions: [{ label: t('Stäng'), value: null }, { label: t('Skapa länk'), kind: 'primary', submit: true, id: 'mmake',

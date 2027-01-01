@@ -38,16 +38,16 @@ setInterval(() => { for (const m of [ipReq, acctReq, verifyReq]) for (const [k, 
 export const _resetLimits = () => { ipReq.clear(); acctReq.clear(); verifyReq.clear(); };
 
 const FORGOT_OK = 'Om det finns ett konto med en bekräftad e-postadress skickas ett mejl med en länk inom några minuter. Titta i inkorgen och i skräpposten.';
-const LINK_GONE = 'Länken är ogiltig, redan använd eller har gått ut – be om en ny under Glömt lösenordet?';
+const LINK_GONE = 'Länken är ogiltig, redan använd eller har gått ut. Be om en ny under Glömt lösenordet?';
 /** Får kontot byta lösenord med en länk från e-post? */
 const resettable = (u) => !!u && u.parent_id == null && !!u.email && !!u.email_verified && !(sso.localLogin() === 'admin' && !u.is_admin);
 const HOUSEHOLD = 'user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1)';
 
 // ---------- Glömt lösenordet? ----------
 route('POST', '/api/password/forgot', pub, async (c) => {
-  if (!email.kindOn('reset')) return fail(c.res, 400, 'Återställning med e-post är inte påslagen på den här servern – be administratören om ett nytt lösenord');
+  if (!email.kindOn('reset')) return fail(c.res, 400, 'Återställning med e-post är inte påslagen på den här servern. Be administratören om ett nytt lösenord');
   const rip = rateIp(c.req), ip = clientIp(c.req);
-  if (ipBlocked(rip) || hits(ipReq, ipKey(rip), WINDOW).length >= FORGOT_IP) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  if (ipBlocked(rip) || hits(ipReq, ipKey(rip), WINDOW).length >= FORGOT_IP) return fail(c.res, 429, 'För många försök. Vänta en stund och försök igen');
   ipReq.get(ipKey(rip)).push(Date.now());
   const b = await readJson(c.req);
   const login = str(b.login).trim().slice(0, 254);
@@ -69,7 +69,7 @@ route('POST', '/api/password/forgot', pub, async (c) => {
 /** Länken från mejlet: gäller den? (webben visar då formuläret; need2fa = koden krävs också) */
 route('POST', '/api/password/reset/check', pub, async (c) => {
   const rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund och försök igen');
   const { token } = await readJson(c.req);
   const t = email.findToken('reset', token);
   const u = t && get('SELECT * FROM users WHERE id=?', t.user_id);
@@ -78,12 +78,12 @@ route('POST', '/api/password/reset/check', pub, async (c) => {
 });
 route('POST', '/api/password/reset', pub, async (c) => {
   const rip = rateIp(c.req), ip = clientIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund och försök igen');
   const { token, password, code } = await readJson(c.req);
   const t = email.findToken('reset', token);
   let u = t && get('SELECT * FROM users WHERE id=?', t.user_id);
   if (!t || !resettable(u)) { noteFail(rip); audit('password_reset_invalid', { ip }); return fail(c.res, 404, LINK_GONE); }
-  if (userLocked(u.name) && !isTrusted(c.req)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  if (userLocked(u.name) && !isTrusted(c.req)) return fail(c.res, 429, 'För många försök. Vänta en stund och försök igen');
   const pw = strNum(password);
   const weak = weakPassword(pw, u.name); if (weak) return fail(c.res, 400, weak);
   if (u.totp_enabled) {
@@ -115,18 +115,18 @@ route('POST', '/api/password/reset', pub, async (c) => {
 // ---------- bekräfta e-postadress (länken i mejlet, även utloggad) ----------
 route('POST', '/api/email/verify', pub, async (c) => {
   const rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund och försök igen');
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund och försök igen');
   const { token } = await readJson(c.req);
   const t = email.findToken('verify', token);
   const u = t && get('SELECT id, name, email, email_verified, email_pending, parent_id FROM users WHERE id=?', t.user_id);
-  if (!t || !u || u.parent_id != null || !t.email || normAddress(u.email_pending) !== normAddress(t.email)) { noteFail(rip); return fail(c.res, 404, 'Länken är ogiltig, redan använd eller har gått ut – lägg till adressen igen under Mitt konto'); }
+  if (!t || !u || u.parent_id != null || !t.email || normAddress(u.email_pending) !== normAddress(t.email)) { noteFail(rip); return fail(c.res, 404, 'Länken är ogiltig, redan använd eller har gått ut. Lägg till adressen igen under Mitt konto'); }
   const old = u.email_verified ? u.email : null;
   const ok = tx(() => {
     if (!email.useToken(t)) return false;
     run('UPDATE users SET email=?, email_verified=1, email_pending=NULL WHERE id=?', normAddress(t.email), u.id);
     return true;
   });
-  if (!ok) return fail(c.res, 404, 'Länken är ogiltig, redan använd eller har gått ut – lägg till adressen igen under Mitt konto');
+  if (!ok) return fail(c.res, 404, 'Länken är ogiltig, redan använd eller har gått ut. Lägg till adressen igen under Mitt konto');
   audit('email_verified', { user: u, ip: clientIp(c.req) });
   // Den gamla adressen får veta att mejlen nu går någon annanstans
   if (old && normAddress(old) !== normAddress(t.email)) email.accountEvent(u.id, 'email_changed', { to: old, email: normAddress(t.email) }).catch(() => {});
@@ -167,14 +167,14 @@ function meView(c) {
 route('GET', '/api/me/email', user, (c) => send(c.res, 200, meView(c)));
 route('PUT', '/api/me/email', user, async (c) => {
   const u = meRow(c.user.id);
-  if (u.parent_id != null) return fail(c.res, 400, 'Profiler har ingen egen e-postadress – lägg till den på huvudkontot');
+  if (u.parent_id != null) return fail(c.res, 400, 'Profiler har ingen egen e-postadress. Lägg till den på huvudkontot');
   const b = await readJson(c.req);
   const addr = normAddress(str(b.email));
   if (!validAddress(addr)) return fail(c.res, 400, 'Skriv en e-postadress som namn@example.se');
   // Lösenordet krävs (adressen kan användas för att byta lösenord) – utom för konton som loggar in via enkel inloggning
   if (!sso.linksOfUser(u.id).length) {
     const rip = rateIp(c.req);
-    if (ipBlocked(rip) || (userLocked(u.name) && !isTrusted(c.req))) return fail(c.res, 429, 'För många försök – vänta en stund');
+    if (ipBlocked(rip) || (userLocked(u.name) && !isTrusted(c.req))) return fail(c.res, 429, 'För många försök. Vänta en stund');
     const pass = get('SELECT pass FROM users WHERE id=?', u.id).pass;
     if (!await checkPw(strNum(b.password), pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Lösenordet stämmer inte'); }
   }
@@ -184,7 +184,7 @@ route('PUT', '/api/me/email', user, async (c) => {
   let sent = false;
   if (email.configured()) {
     const v = hits(verifyReq, u.id, 3600e3);
-    if (v.length >= VERIFY_HOUR) return fail(c.res, 429, 'Du har bett om många bekräftelser den senaste timmen – vänta en stund');
+    if (v.length >= VERIFY_HOUR) return fail(c.res, 429, 'Du har bett om många bekräftelser den senaste timmen. Vänta en stund');
     v.push(Date.now());
     await email.sendVerify(u.id, addr, reqLang(c.req));
     sent = true;
@@ -194,9 +194,9 @@ route('PUT', '/api/me/email', user, async (c) => {
 route('POST', '/api/me/email/resend', user, async (c) => {
   const u = meRow(c.user.id);
   if (!u.email_pending) return fail(c.res, 400, 'Det finns ingen adress som väntar på bekräftelse');
-  if (!email.configured()) return fail(c.res, 400, 'E-post är inte påslaget på servern ännu – be administratören');
+  if (!email.configured()) return fail(c.res, 400, 'E-post är inte påslaget på servern ännu. Be administratören');
   const v = hits(verifyReq, u.id, 3600e3);
-  if (v.length >= VERIFY_HOUR) return fail(c.res, 429, 'Du har bett om många bekräftelser den senaste timmen – vänta en stund');
+  if (v.length >= VERIFY_HOUR) return fail(c.res, 429, 'Du har bett om många bekräftelser den senaste timmen. Vänta en stund');
   v.push(Date.now());
   await email.sendVerify(u.id, u.email_pending, reqLang(c.req));
   send(c.res, 200, { ...meView(c), sent: true });
@@ -211,7 +211,7 @@ route('DELETE', '/api/me/email', user, (c) => {
 });
 route('PUT', '/api/me/email/prefs', user, async (c) => {
   const u = meRow(c.user.id);
-  if (u.parent_id != null) return fail(c.res, 400, 'Profiler har ingen egen e-postadress – välj på huvudkontot');
+  if (u.parent_id != null) return fail(c.res, 400, 'Profiler har ingen egen e-postadress. Välj på huvudkontot');
   const b = await readJson(c.req);
   const p = email.prefsOf(u);
   for (const k of ['support', 'requests', 'account']) if (typeof b[k] === 'boolean') p[k] = b[k];

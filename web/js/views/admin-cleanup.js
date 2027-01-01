@@ -28,14 +28,14 @@ export async function adminCleanup() {
 function paint(el, D) {
   const s = D.settings, now = Date.now() / 1000;
   const libOn = (id) => !s.libraries || s.libraries.includes(id);
-  const arrNote = !D.radarr && !D.sonarr ? `<p class="warn-badge">${t('Koppla Radarr eller Sonarr under Sonarr, Radarr och Trakt först – utan dem raderas aldrig något.')}</p>` : '';
+  const arrNote = !D.radarr && !D.sonarr ? `<p class="warn-badge">${t('Koppla Radarr eller Sonarr under Sonarr, Radarr och Trakt först. Utan dem raderas aldrig något.')}</p>` : '';
   const rows = D.list.map(x => { const w = why(x, now); return `<tr>
       <td><a href="#/item/${+x.itemId}">${name(x)}</a><div class="muted small">${esc(x.library || '')} · ${fmtSize(x.size || 0)}</div></td>
       <td class="small">${w.seen}<div class="muted">${t('Tillagd {date}', { date: day(x.added) })}</div></td>
       <td class="small"><span class="${x.canRedownload ? 'ok-badge' : 'muted'}">${w.check}</span>${w.when ? `<div class="muted">${w.when}</div>` : ''}</td>
       <td class="r"><button type="button" class="ghost small" data-clkeep="${+x.itemId}">${t('Behåll alltid')}</button></td></tr>`; }).join('');
   el.innerHTML = `<h2>${t('Rensning av filmer och serier som ingen tittar på')}</h2>
-    <p class="muted small">${t('Frivilligt och avstängt från början. Filmer och hela säsonger som ingen i hushållet tittat på på lång tid tas bort för att spara plats – men bara om Radarr (filmer) eller Sonarr (serier) hittar tillräckligt många utgåvor att ladda ner den igen. Det som kan vara svårt att hitta raderas aldrig. Önskar någon titeln igen godkänns önskan direkt.')}</p>
+    <p class="muted small">${t('Frivilligt och avstängt från början. Filmer och hela säsonger som ingen i hushållet tittat på på lång tid tas bort för att spara plats, men bara om Radarr (filmer) eller Sonarr (serier) hittar tillräckligt många utgåvor att ladda ner den igen. Det som kan vara svårt att hitta raderas aldrig. Önskar någon titeln igen godkänns önskan direkt.')}</p>
     <p class="muted small">${t('Raderas aldrig: titlar i någons Min lista eller Fortsätt titta, med egna betyg, i skyddade samlingar, markerade Behåll alltid, önskade under perioden, sparade offline, serier någon följer, specialavsnitt och den senaste säsongen av en serie som fortfarande får nya avsnitt.')}</p>
     ${arrNote}
     <form id="clform">
@@ -56,7 +56,7 @@ function paint(el, D) {
       ${D.collections.length ? `<fieldset class="row" style="border:0;padding:0;margin:8px 0"><legend class="small">${t('Skyddade samlingar (titlarna raderas aldrig)')}</legend>${D.collections.map(c => `<label class="small"><input type="checkbox" data-clcol="${c.id}" ${c.protected ? 'checked' : ''}> ${esc(c.name)}</label>`).join('')}</fieldset>` : ''}
       <div class="row" style="margin-top:12px"><button class="primary">${t('Spara')}</button>
         <button type="button" class="ghost" id="clrun" ${s.enabled && !D.state.running ? '' : 'disabled'}>${D.state.running ? t('Kontrollerar…') : t('Kontrollera nu')}</button></div>
-      <p class="muted small" aria-live="polite" id="clstate">${D.state.running ? t('Frågar Radarr och Sonarr – det kan ta några minuter.') : D.state.lastRun ? t('Senaste körningen {date}', { date: day(D.state.lastRun) }) : ''}${D.state.lastError ? ' · ' + esc(D.state.lastError) : ''}</p>
+      <p class="muted small" aria-live="polite" id="clstate">${D.state.running ? t('Frågar Radarr och Sonarr. Det kan ta några minuter.') : D.state.lastRun ? t('Senaste körningen {date}', { date: day(D.state.lastRun) }) : ''}${D.state.lastError ? ' · ' + esc(D.state.lastError) : ''}</p>
     </form>
     <h3 style="margin:18px 0 6px;font-size:.9375rem">${t('Raderas snart')} <span class="muted small">(${D.list.length})</span></h3>
     ${s.enabled && s.mode === 'preview' ? `<p class="muted small">${t('Läget är Bara visa: listan visar vad som skulle raderas, men inget raderas.')}</p>` : ''}
@@ -74,7 +74,7 @@ function bind(el, D) {
     e.preventDefault();
     const libs = $$('[data-cllib]'); const on = libs.filter(b => b.checked).map(b => +b.dataset.cllib);
     const mode = $('#clmode').value;
-    if (mode === 'delete' && D.settings.mode !== 'delete' && !await confirmDialog(t('I läget Radera tas filerna bort från disken via Radarr och Sonarr, när varseltiden gått. Det går inte att ångra – titeln måste laddas ner igen.'), { title: t('Radera på riktigt?'), okLabel: t('Radera'), danger: true })) return;
+    if (mode === 'delete' && D.settings.mode !== 'delete' && !await confirmDialog(t('I läget Radera tas filerna bort från disken via Radarr och Sonarr, när varseltiden gått. Det går inte att ångra. Titeln måste laddas ner igen.'), { title: t('Radera på riktigt?'), okLabel: t('Radera'), danger: true })) return;
     const body = { enabled: $('#clon').checked, mode, months: +$('#clmon').value, minAddedMonths: +$('#cladd').value, noticeDays: +$('#clnot').value, maxPerDay: +$('#clmax').value,
       minReleases: +$('#clrel').value, minSeeders: +$('#clseed').value, movies: $('#clmv').checked, shows: $('#clsh').checked, libraries: libs.length && on.length === libs.length ? null : on };
     const r = await api('/admin/cleanup', { method: 'PUT', body });
@@ -82,12 +82,12 @@ function bind(el, D) {
       const c = D.collections.find(x => x.id === +b.dataset.clcol);
       if (c && c.protected !== b.checked) await api(`/admin/cleanup/collections/${c.id}`, { method: 'PUT', body: { protected: b.checked } });
     }
-    toast(r.settings.enabled && body.mode === 'delete' && r.settings.mode !== 'delete' ? t('Sparat – första gången blir läget Bara visa. Titta på listan och välj Radera sedan.') : t('Sparat'));
+    toast(r.settings.enabled && body.mode === 'delete' && r.settings.mode !== 'delete' ? t('Sparat, första gången blir läget Bara visa. Titta på listan och välj Radera sedan.') : t('Sparat'));
     await reload();
   });
   $('#clrun').onclick = act(async () => {
     await api('/admin/cleanup/run', { method: 'POST' });
-    toast(t('Kontrollerar mot Radarr och Sonarr – listan uppdateras när det är klart'));
+    toast(t('Kontrollerar mot Radarr och Sonarr. Listan uppdateras när det är klart'));
     const poll = async () => { if (!el.isConnected) return; const d = await api('/admin/cleanup'); paint(el, d); if (d.state.running) later(poll, 4000); };
     await poll();
   });

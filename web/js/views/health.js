@@ -29,7 +29,7 @@ const GONE_KIND = { track: t('Låt'), book: t('Ljudbok'), ebook: t('E-bok') };
 const ACTION = { search: t('Ny version begärd'), blocklist: t('Spärrad, ny version begärd') };
 
 views.health = async (tab = 'all') => {
-  if (!me.adminHere) { main.innerHTML = emptyState({ icon: '🔒', title: t('Bara för administratörer på hemnätet') }); return; }
+  if (!me.adminHere) { main.innerHTML = emptyState({ icon: 'lock', title: t('Bara för administratörer på hemnätet') }); return; }
   if (!TABS.some(([k]) => k === tab)) tab = 'all';
   const D = await api('/admin/health');
   const lib = store.get('health.lib') || '';
@@ -41,7 +41,7 @@ views.health = async (tab = 'all') => {
       <button class="primary small" id="hrun" ${s.enabled ? '' : 'disabled'}>${t('Kontrollera nu')}</button><button class="ghost small" id="hfull" ${s.enabled ? '' : 'disabled'}>${t('Kontrollera allt igen')}</button>
       <button class="ghost small" id="hdiag" aria-haspopup="dialog">${t('Skapa diagnostikpaket')}</button>
       <a class="btn ghost small" href="#/admin">Administration</a></div>
-    <div class="panel"><p class="muted small">${t('Servern går igenom biblioteket i bakgrunden med lägsta prioritet och pausar medan något spelas eller kodas om.\n      Varje fil kontrolleras en gång – därefter bara när den ändrats. Inget i dina filer ändras: rättad språkmärkning sparas i BraXhn TV och används vid uppspelningen.')}</p>
+    <div class="panel"><p class="muted small">${t('Servern går igenom biblioteket i bakgrunden med lägsta prioritet och pausar medan något spelas eller kodas om.\n      Varje fil kontrolleras en gång, därefter bara när den ändrats. Inget i dina filer ändras: rättad språkmärkning sparas i BraXhn TV och används vid uppspelningen.')}</p>
       <p>${s.running ? `<b>${t('Kontrollerar…')}</b> ${s.progress ? t('{done} av {total} filer', { done: s.progress.done, total: s.progress.total }) : ''}` : s.enabled ? t('{files} filer kontrollerade{v}', { files: s.files, v: s.checked ? ` ${t('· senast {v}', { v: esc(fmtDate(s.checked)) })}` : '' }) : t('<span class="warn-badge">Avstängd</span>')}</p>
       <details><summary>${t('Inställningar')}</summary><form id="hset" class="row" style="align-items:flex-end;margin-top:8px">
         <label class="switch" style="margin:0"><input type="checkbox" id="hen" ${D.settings.enabled ? 'checked' : ''}> ${t('Hälsokontroll på')}</label>
@@ -58,9 +58,9 @@ views.health = async (tab = 'all') => {
         <div class="hact">${i.actions.includes('replace') ? `<button class="ghost small" data-rep="${i.id}">${i.kind === 'missing' ? t('Be Sonarr söka') : t('Ny version…')}</button>` : ''}
           ${i.actions.includes('lang') ? `<button class="ghost small" data-lang="${i.id}">${t('Rätta språk…')}</button>` : ''}
           <button class="ghost small" data-ign="${i.id}">${i.ignored ? t('Visa igen') : t('Ignorera')}</button></div></li>`).join('')}</ul>`
-      : emptyState({ compact: true, icon: tab === 'ignored' ? '🙈' : '✅', title: tab === 'ignored' ? t('Inget ignorerat') : s.files ? t('Inga fynd') : t('Inget kontrollerat än'), text: s.files || tab === 'ignored' ? '' : t('Kontrollen startar en stund efter skanningen, eller med Kontrollera nu.') })}</div>
+      : emptyState({ compact: true, icon: tab === 'ignored' ? 'eye' : 'check', title: tab === 'ignored' ? t('Inget ignorerat') : s.files ? t('Inga fynd') : t('Inget kontrollerat än'), text: s.files || tab === 'ignored' ? '' : t('Kontrollen startar en stund efter skanningen, eller med Kontrollera nu.') })}</div>
     ${D.gone?.count ? `<div class="panel"><h2>${t('Titlar vars fil saknas')} (${D.gone.count})</h2>
-      <p class="muted small">${t('Skanningen hittade inte filerna – till exempel en disk som inte är ansluten eller en mapp som flyttats. Titlarna syns inte i biblioteket och sökningen, men sedd, framsteg, Min lista och betyg sparas och kommer tillbaka när filen finns igen. De tas bort efter {n} dagar.', { n: D.gone.keepDays })}
+      <p class="muted small">${t('Skanningen hittade inte filerna, till exempel en disk som inte är ansluten eller en mapp som flyttats. Titlarna syns inte i biblioteket och sökningen, men sedd, framsteg, Min lista och betyg sparas och kommer tillbaka när filen finns igen. De tas bort efter {n} dagar.', { n: D.gone.keepDays })}
         ${D.gone.counts && D.gone.count > D.gone.counts.titles ? t('Musik, ljudböcker och e-böcker likadant: spellistor, favoriter, lyssningar, bokposition och läsposition sparas.') : ''}</p>
       ${D.gone.counts && D.gone.count > D.gone.counts.titles ? `<p class="muted small">${esc([[D.gone.counts.titles, t('filmer och avsnitt')], [D.gone.counts.tracks, t('låtar')],
         [D.gone.counts.books, t('ljudböcker')], [D.gone.counts.ebooks, t('e-böcker')]].filter(([n]) => n).map(([n, l]) => `${fmtNum(n)} ${l}`).join(' · '))}</p>` : ''}
@@ -70,7 +70,7 @@ views.health = async (tab = 'all') => {
           <div class="muted small">${esc(g.library || '')} · ${esc(g.dir || '')} · ${t('saknas sedan {v}', { v: esc(fmtDate(g.since)) })} · ${t('tas bort {v}', { v: esc(fmtDate(g.until)) })}</div></div></li>`).join('')}</ul>
       ${D.gone.count > D.gone.items.length ? `<p class="muted small">${t('Visar de {n} senaste.', { n: D.gone.items.length })}</p>` : ''}</div>` : ''}
     ${D.unreadable?.length ? `<div class="panel"><h2>${t('Filer som inte gick att läsa')} (${D.unreadable.length})</h2>
-      <p class="muted small">${t('Skanningen kunde inte läsa de här filerna (ffprobe). De försöks igen först när filen ändras – byt ut eller ta bort filen.')}</p>
+      <p class="muted small">${t('Skanningen kunde inte läsa de här filerna (ffprobe). De försöks igen först när filen ändras. Byt ut eller ta bort filen.')}</p>
       <ul class="hlist">${D.unreadable.map(u => `<li><span class="warn-badge hb-err">${t('Oläsbar')}</span>
         <div class="hmain"><b>${esc(u.file)}</b><div>${esc(u.error || '')}</div>
           <div class="muted small">${esc(u.library || '')} · ${esc(u.dir)} · ${esc(fmtDate(u.at))}${u.skipped ? '' : ` · ${t('försöks igen vid nästa skanning')}`}</div></div></li>`).join('')}</ul></div>` : ''}
@@ -118,18 +118,18 @@ function replaceDialog(D, i, reload) {
   const missing = i.kind === 'missing';
   openDialog({ title: missing ? t('Sök efter {v}', { v: i.detail.label || t('avsnitten') }) : t('Ny version av {i}', { i: titleOf(i) }),
     body: missing ? `<p>${t('{name} ombeds söka efter avsnitten som saknas. Avsnitt som inte bevakas börjar bevakas.', { name })}</p>`
-      : `<p>${t('{name} ombeds söka efter en ny version. Filen tas inte bort – {name} ersätter den bara med en release som kvalitetsprofilen godtar.', { name })}</p>
+      : `<p>${t('{name} ombeds söka efter en ny version. Filen tas inte bort: {name} ersätter den bara med en release som kvalitetsprofilen godtar.', { name })}</p>
       <label class="switch"><input type="checkbox" id="hblk" ${['broken', 'truncated', 'decode'].includes(i.kind) ? 'checked' : ''}> ${t('Spärra den nuvarande releasen (markeras som misslyckad i {name} och hämtas inte igen)', { name })}</label>`,
     actions: [{ label: t('Avbryt') }, { label: missing ? t('Sök') : t('Be om ny version'), kind: 'primary', onClick: async (h) => {
       const r = await api(`/admin/health/issues/${i.id}/replace`, { method: 'POST', body: { blocklist: !!h.$('#hblk')?.checked } });
-      toast(missing ? t('{name} söker efter {searched} avsnitt', { name, searched: r.searched }) : t('{name} söker efter en ny version{v}', { name, v: r.blocked ? t(' – den gamla releasen är spärrad') : '' }));
+      toast(missing ? t('{name} söker efter {searched} avsnitt', { name, searched: r.searched }) : t('{name} söker efter en ny version{v}', { name, v: r.blocked ? t('. Den gamla releasen är spärrad') : '' }));
       reload();
     } }] });
 }
 
 function langDialog(i, reload) {
   const cur = i.detail.suggest || i.detail.current || 'swe';
-  openDialog({ title: t('Rätta språk – {i}', { i: titleOf(i) }),
+  openDialog({ title: t('Rätta språk: {i}', { i: titleOf(i) }),
     body: `<p>${t('{v}: märkt <b>{v2}</b>{v3}.', { v: esc(i.detail.label || i.detail.track), v2: esc(langName(i.detail.current) || t('inget')), v3: i.detail.suggest ? `${t(', troligen <b>{v}</b>', { v: esc(langName(i.detail.suggest)) })}` : '' })}</p>
       <label for="hlsel">${t('Rätt språk')}</label><select id="hlsel">${LANGS.map(([k, l]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <p class="muted small">${t('Sparas i BraXhn TV och används av uppspelningen, förvalen och bibliotekets filter i alla appar. Filen ändras inte.')}</p>`,
@@ -152,7 +152,7 @@ function diagDialog() {
       const a = document.createElement('a');
       a.href = `/api/admin/health/diagnostics/${encodeURIComponent(pack.id)}`; a.download = pack.filename;
       document.body.append(a); a.click(); a.remove();
-      toast(t('Diagnostikpaketet laddas ner – {name}', { name: pack.filename }));
+      toast(t('Diagnostikpaketet laddas ner: {name}', { name: pack.filename }));
     } }] });
   const box = d.$('#dgfiles'), dl = d.$('#dgdl');
   const load = async () => {

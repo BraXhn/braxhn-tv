@@ -132,7 +132,7 @@ route('GET', '/api/audiobooks/book/:bid/chapters/audnexus', admin, async (c) => 
   const b = bookOr404(c); if (!b) return;
   const row = books.bookRow(b.id);
   const asin = String(c.q.get('asin') || row.asin || '').trim().toUpperCase();
-  if (!bookmeta.asinOk(asin)) return fail(c.res, 400, 'Boken saknar ASIN – ange det under Redigera (från Audible)');
+  if (!bookmeta.asinOk(asin)) return fail(c.res, 400, 'Boken saknar ASIN. Ange det under Redigera (från Audible)');
   try {
     const r = await bookmeta.fetchChapters(asin);
     if (!r) return fail(c.res, 404, 'Audnexus har inga kapitel för den här boken');
@@ -244,7 +244,7 @@ const lastRefresh = new Map();
 route('POST', '/api/podcasts/:pid/refresh', user, async (c) => {
   if (c.user.max_age != null) return fail(c.res, 403, 'Inte tillgängligt i barnprofiler');
   const pid = +c.p.pid, at = lastRefresh.get(pid) || 0;
-  if (Date.now() - at < 60e3) return fail(c.res, 429, 'Podden uppdaterades nyss – vänta en minut');
+  if (Date.now() - at < 60e3) return fail(c.res, 429, 'Podden uppdaterades nyss. Vänta en minut');
   if (lastRefresh.size > 5000) lastRefresh.clear();
   lastRefresh.set(pid, Date.now());
   try { send(c.res, 200, await pods.refresh(pid)); } catch (e) { fail(c.res, 502, e.message); } });

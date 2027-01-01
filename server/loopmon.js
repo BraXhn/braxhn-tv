@@ -18,7 +18,7 @@ const tick = setInterval(() => {
   lastBlock = { at: Date.now(), ms: Math.round(gap), jobs: what };
   if (gap >= LOG_MS && Date.now() - lastLog > 30e3) {
     lastLog = Date.now();
-    console.warn(`[prestanda] händelseslingan stod still ${Math.round(gap)} ms${what.length ? ` (pågående: ${what.join(', ')})` : ''} – strömmar kan hacka`);
+    console.warn(`[prestanda] händelseslingan stod still ${Math.round(gap)} ms${what.length ? ` (pågående: ${what.join(', ')})` : ''}, strömmar kan hacka`);
   }
 }, 20);
 tick.unref();

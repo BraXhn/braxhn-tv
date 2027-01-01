@@ -26,25 +26,25 @@
 "Logga in med %@" = "Sign in with %@";
 "eller med användarnamn och lösenord" = "or with username and password";
 "Inloggningen misslyckades" = "Sign-in failed";
-"Inloggningen gick ut eller startades i en annan webbläsare – försök igen." = "The sign-in expired or was started in another browser – try again.";
+"Inloggningen gick ut eller startades i en annan webbläsare. Försök igen." = "The sign-in expired or was started in another browser. Try again.";
 "Inloggningen avbröts hos leverantören." = "The sign-in was cancelled at the provider.";
 "Inloggningen kunde inte verifieras. Kontrollera att klockan går rätt på servern och hos leverantören, eller be administratören titta i säkerhetsloggen." = "The sign-in could not be verified. Check that the clock is right on the server and at the provider, or ask the administrator to look in the security log.";
-"Leverantören för enkel inloggning svarar inte just nu – försök igen om en stund." = "The single sign-on provider is not responding right now – try again in a while.";
+"Leverantören för enkel inloggning svarar inte just nu. Försök igen om en stund." = "The single sign-on provider is not responding right now. Try again in a while.";
 "Ditt konto är inte med i någon grupp som får använda BraXhn TV." = "Your account is not in any group that may use BraXhn TV.";
 "Din e-postadress är inte tillåten på den här servern." = "Your email address is not allowed on this server.";
-"Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto." = "There is no account linked to your sign-in – ask the administrator to create one or link your account.";
+"Det finns inget konto kopplat till din inloggning. Be administratören att skapa ett eller koppla ditt konto." = "There is no account linked to your sign-in. Ask the administrator to create one or link your account.";
 "Användaren hos leverantören är redan kopplad till ett annat konto." = "The user at the provider is already linked to another account.";
 "Ditt konto får bara användas på hemnätverket" = "Your account may only be used on the home network";
 "Tvåstegsverifiering krävs för inloggning utanför hemmet. Aktivera den under Mitt konto från hemnätet." = "Two-step verification is required for sign-in away from home. Enable it under My account from the home network.";
 "Den här inloggningen är avstängd." = "This sign-in is turned off.";
-"För många försök – vänta en stund och försök igen" = "Too many attempts – wait a while and try again";
+"För många försök. Vänta en stund och försök igen" = "Too many attempts. Wait a while and try again";
 "Öppna BraXhn TV på telefonen eller datorn, välj Godkänn inloggning på TV i menyn och ange koden:" = "Open BraXhn TV on your phone or computer, choose Approve sign-in on a TV in the menu and enter the code:";
 "Ny kod" = "New code";
 "Koden har gått ut." = "The code has expired.";
 "Ogiltig serveradress" = "Invalid server address";
 "Du har loggats ut" = "You have been signed out";
 "Servern svarade med något som appen inte förstår. Uppdatera appen eller servern." = "The server sent something the app doesn't understand. Update the app or the server.";
-"Servern är inte konfigurerad än – öppna den i en webbläsare först." = "The server isn't set up yet – open it in a web browser first.";
+"Servern är inte konfigurerad än. Öppna den i en webbläsare först." = "The server isn't set up yet. Open it in a web browser first.";
 "Servern gav ingen ny inloggning för profilen" = "The server didn't return a new sign-in for the profile";
 "Adressen svarar, men det verkar inte vara en BraXhn TV-server." = "The address responds, but it doesn't seem to be a BraXhn TV server.";
 "Ingen nätverksanslutning. Kontrollera Wi-Fi eller mobildata." = "No network connection. Check Wi-Fi or mobile data.";
@@ -56,9 +56,9 @@
 "Fel användarnamn eller lösenord." = "Wrong username or password.";
 "Det här är inte tillåtet för din profil." = "This isn't allowed for your profile.";
 "Finns inte på servern." = "Not found on the server.";
-"För många försök – vänta en stund och försök igen." = "Too many attempts – wait a while and try again.";
+"För många försök. Vänta en stund och försök igen." = "Too many attempts. Wait a while and try again.";
 "Servern svarar inte just nu (%d). Ansluter du via BraXhn Relay kan hemservern vara avstängd eller ha tappat anslutningen till reläet." = "The server isn't responding right now (%d). If you connect through BraXhn Relay, the home server may be off or have lost its connection to the relay.";
-"Serverns disk är full – ändringar kan inte sparas just nu." = "The server's disk is full – changes can't be saved right now.";
+"Serverns disk är full, ändringar kan inte sparas just nu." = "The server's disk is full, changes can't be saved right now.";
 "Servern svarade %d" = "The server responded %d";
 "Ogiltig ström-URL" = "Invalid stream URL";
 "Skärmtiden är slut just nu." = "Screen time is up for now.";
@@ -128,7 +128,7 @@
 "Kapitel" = "Chapters";
 "Kunde inte spela" = "Couldn't play";
 "Strömmen kunde inte spelas." = "The stream couldn't be played.";
-"Servern förbereder strömmen – det kan ta några sekunder…" = "The server is preparing the stream – it can take a few seconds…";
+"Servern förbereder strömmen. Det kan ta några sekunder…" = "The server is preparing the stream. It can take a few seconds…";
 "Anslutningen bröts. Filmen fortsätter när nätet är tillbaka…" = "The connection was lost. Playback continues when the network is back…";
 "Textstorlek" = "Text size";
 "Liten" = "Small";
@@ -160,8 +160,8 @@
 "%d av %d siffror" = "%d of %d digits";
 "Ljudböcker" = "Audiobooks";
 "Poddar" = "Podcasts";
-"Inget ljudboksbibliotek ännu – lägg till ett under Administration i webben." = "No audiobook library yet – add one under Administration in the web app.";
-"Inga poddar ännu – lägg till under Poddar i webben." = "No podcasts yet – add them under Podcasts in the web app.";
+"Inget ljudboksbibliotek ännu. Lägg till ett under Administration i webben." = "No audiobook library yet. Add one under Administration in the web app.";
+"Inga poddar ännu. Lägg till under Poddar i webben." = "No podcasts yet. Add them under Podcasts in the web app.";
 "%d nya" = "%d new";
 "Senaste avsnitten" = "Latest episodes";
 "Lyssnad" = "Played";
@@ -174,7 +174,7 @@
 "Hopp framåt" = "Skip forward";
 "Lyssning" = "Listening";
 "Gäller ljudböcker och poddar och sparas på servern för ditt konto. Jämn ljudnivå kan bara sänka för höga låtar. Att hoppa över tystnad finns bara i Android-appen." = "Applies to audiobooks and podcasts and is saved on the server for your account. Even volume can only lower songs that are too loud. Skipping silence is only available in the Android app.";
-"Inget musikbibliotek ännu – lägg till ett under Administration i webben." = "No music library yet – add one under Administration in the web app.";
+"Inget musikbibliotek ännu. Lägg till ett under Administration i webben." = "No music library yet. Add one under Administration in the web app.";
 "Spelat nyligen" = "Recently played";
 "Nytt" = "New";
 "Favoriter" = "Favorites";
@@ -184,7 +184,7 @@
 "%lld låtar" = "%lld songs";
 "TV-guide" = "TV guide";
 "Inspelningar" = "Recordings";
-"Inga kanaler – lägg till en källa under Administration i webben." = "No channels – add a source under Administration in the web app.";
+"Inga kanaler. Lägg till en källa under Administration i webben." = "No channels. Add a source under Administration in the web app.";
 "Nu: %@" = "Now: %@";
 "Sen: %@ %@" = "Next: %@ %@";
 "Guiden är tom." = "The guide is empty.";
@@ -203,7 +203,7 @@
 "Avboka %@?" = "Cancel the recording of %@?";
 "Stoppa och ta bort %@?" = "Stop and delete %@?";
 "Ta bort inspelningen %@?" = "Delete the recording %@?";
-"Kanalen kunde inte spelas – alla tuners kan vara upptagna." = "The channel couldn't be played – all tuners may be busy.";
+"Kanalen kunde inte spelas. Alla tuners kan vara upptagna." = "The channel couldn't be played. All tuners may be busy.";
 "Inspelningen kunde inte spelas." = "The recording couldn't be played.";
 "LIVE" = "LIVE";
 "Automatisk" = "Automatic";
@@ -225,7 +225,7 @@
 "Ljud i filmer och serier" = "Audio in movies and shows";
 "Nattläge jämnar ut ljudnivån så att explosioner inte väcker grannarna, tydligare dialog lyfter rösterna. Servern filtrerar ljudet (stereo). Kan också ändras i spelaren." = "Night mode evens out the volume so explosions don't wake the neighbours, clearer dialogue lifts the voices. The server filters the audio (stereo). Can also be changed in the player.";
 "Logga ut" = "Sign out";
-"BraXhn TV – fri mediaserver utan prenumeration" = "BraXhn TV – a free media server without a subscription";
+"BraXhn TV, fri mediaserver utan prenumeration" = "BraXhn TV, a free media server without a subscription";
 "Stöd projektet" = "Support the project";
 
 /* Bläddrandet: startsidans hjälte, biblioteket, sökningen och titelsidan (Design.swift, Browse.swift, Views.swift, DetailView.swift) */
@@ -315,10 +315,10 @@
 "Skicka" = "Send";
 "Skickar…" = "Sending…";
 "Skriv ett meddelande." = "Write a message.";
-"Ärendet kunde inte skickas – försök igen." = "The report could not be sent – try again.";
+"Ärendet kunde inte skickas. Försök igen." = "The report could not be sent. Try again.";
 "Servern har inte feedback än. Den som sköter servern behöver uppdatera BraXhn TV till version 1.3.0 eller senare." = "The server doesn't have feedback yet. Whoever runs the server needs to update BraXhn TV to version 1.3.0 or later.";
-"Tack – ärendet är skickat" = "Thanks – the report has been sent";
-"Tack – ärendet är mottaget" = "Thanks – the report has been received";
+"Tack, ärendet är skickat" = "Thanks, the report has been sent";
+"Tack, ärendet är mottaget" = "Thanks, the report has been received";
 "Ärendet är skickat till teamet." = "The report has been sent to the team.";
 "Ärendet är mottaget och väntar på granskning." = "The report has been received and is awaiting review.";
 "Klar" = "Done";
@@ -333,7 +333,7 @@
 "hemma" = "at home";
 "för %d min sedan" = "%d min ago";
 "Väntar på granskning" = "Awaiting review";
-"Godkänt – skickat till teamet" = "Approved – sent to the team";
+"Godkänt, skickat till teamet" = "Approved, sent to the team";
 "Åtgärdas" = "Being fixed";
 "Behöver mer information" = "More information needed";
 "Åtgärdat" = "Fixed";
@@ -372,7 +372,7 @@
 "Ditt ärende har uppdaterats" = "Your report has been updated";
 
 /* Skärmtiden utan nät (OfflineScreen i Offline.swift): samma besked som servern ger */
-"Tiden är slut för idag – du har tittat %d av %d minuter. Fråga en vuxen om du behöver mer tid." = "Time is up for today – you have watched %d of %d minutes. Ask a grown-up if you need more time.";
+"Tiden är slut för idag. Du har tittat %d av %d minuter. Fråga en vuxen om du behöver mer tid." = "Time is up for today. You have watched %d of %d minutes. Ask a grown-up if you need more time.";
 "Det går inte att titta just nu. På %@ går det att titta %@." = "You can't watch right now. On %@ you can watch %@.";
 "mellan %@ och %@" = "between %@ and %@";
 "från %@" = "from %@";
@@ -400,7 +400,6 @@
 
 /* Skärmtiden kvar i spelaren (ScreenLeftCore.swift): samma ord som webben, Android- och Expo-appen */
 "%@ kvar idag" = "%@ left today";
-"⏱ %@ kvar" = "⏱ %@ left";
 "%d h %d min" = "%d h %d min";
 "%d min" = "%d min";
 "Skärmtiden tar slut om %d min" = "Screen time runs out in %d min";
@@ -414,7 +413,7 @@
 "%@ gick inte att ladda ner: %@" = "%@ could not be downloaded: %@";
 
 /* Musiken (Music.swift MusicPlayer.failed): en låt som inte gick att spela */
-"Låten gick inte att spela – provar nästa." = "The song couldn't be played – trying the next one.";
+"Låten gick inte att spela, provar nästa." = "The song couldn't be played, trying the next one.";
 "Musiken stannade: låtarna gick inte att spela. Kontrollera nätet och tryck på Spela igen." = "The music stopped: the songs couldn't be played. Check your connection and press Play again.";
 
 /* Fortsätt lyssna (ListenMenu.swift): menyn på ljudböcker och poddavsnitt och raden med Ångra */
@@ -458,7 +457,7 @@
 "Låttext" = "Lyrics";
 "Hämtar låttext…" = "Fetching lyrics…";
 "Ingen låttext" = "No lyrics";
-"Instrumental – ingen text" = "Instrumental – no lyrics";
+"Instrumental, ingen text" = "Instrumental, no lyrics";
 "Text från LRCLIB" = "Lyrics from LRCLIB";
 "Kunde inte hämta låttexten. Kontrollera nätet och försök igen." = "Couldn't fetch the lyrics. Check the connection and try again.";
 "Spola hit" = "Skip to here";
@@ -467,8 +466,8 @@
 "Albumet har inga låtar att ladda ner." = "The album has no songs to download.";
 "Delvis nedladdat: %lld av %lld låtar" = "Partly downloaded: %lld of %lld songs";
 "Ingen låt i %@ gick att ladda ner. Försök igen senare." = "No song in %@ could be downloaded. Try again later.";
-"Ingen kontakt med servern – spelar nästa nedladdade låt." = "No contact with the server – playing the next downloaded song.";
-"Ingen kontakt med servern – bara nedladdade låtar spelas utan nät." = "No contact with the server – only downloaded songs play offline.";
+"Ingen kontakt med servern, spelar nästa nedladdade låt." = "No contact with the server, playing the next downloaded song.";
+"Ingen kontakt med servern. Bara nedladdade låtar spelas utan nät." = "No contact with the server. Only downloaded songs play offline.";
 
 /* Fotobiblioteket (Photos.swift) */
 "Foton" = "Photos";
@@ -481,7 +480,7 @@
 "1 foto" = "1 photo";
 "%d foton" = "%d photos";
 "Inga foton har lagts in i biblioteket än." = "No photos have been added to the library yet.";
-"Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här." = "Albums are the folders in the photo library – put photos in subfolders and they are shown here.";
+"Album är mapparna i fotobiblioteket. Lägg foton i undermappar så visas de här." = "Albums are the folders in the photo library. Put photos in subfolders and they are shown here.";
 
 /* Musik, ljudböcker och poddar: Nu spelas, kön, albumsidan, artister, spellistor och sök */
 "Alla böcker" = "All books";
@@ -565,7 +564,7 @@
 "Varför" = "Why";
 "Okänt språk" = "Unknown language";
 "Undertexter kan bara sökas när filmen spelas från servern." = "Subtitles can only be searched when the video plays from the server.";
-"Undertexten är tillagd – den synkas mot ljudet" = "The subtitle was added – it is being synced to the audio";
+"Undertexten är tillagd. Den synkas mot ljudet" = "The subtitle was added. It is being synced to the audio";
 "Undertexten är tillagd" = "The subtitle was added";
 "Hämtar undertext (%@) …" = "Getting subtitle (%@) …";
 "Hittade ingen undertext (%@)" = "No subtitle found (%@)";
@@ -631,17 +630,17 @@
 "Synka automatiskt" = "Sync automatically";
 "Synka undertext" = "Sync subtitle";
 "Spara %@" = "Save %@";
-"Sparar justeringen för den här undertexten – gäller alla som tittar." = "Saves the adjustment for this subtitle – applies to everyone who watches.";
+"Sparar justeringen för den här undertexten, gäller alla som tittar." = "Saves the adjustment for this subtitle, applies to everyone who watches.";
 "Synkar mot ljudet …" = "Syncing to the audio …";
 "Väntar på tur …" = "Waiting for its turn …";
 "Synkar mot ljudet … %d %%" = "Syncing to the audio … %d %%";
-"Klar – %@" = "Done – %@";
-"Undertexten synkad – %@" = "Subtitle synced – %@";
-"Hittade ingen säker förskjutning – justera med − och +" = "No reliable offset found – adjust with − and +";
+"Klar: %@" = "Done: %@";
+"Undertexten synkad: %@" = "Subtitle synced: %@";
+"Hittade ingen säker förskjutning. Justera med − och +" = "No reliable offset found. Adjust with − and +";
 "Synkningen misslyckades. Försök igen, eller justera med − och +." = "Syncing failed. Try again, or adjust with − and +.";
 "Synkningen gick inte att starta. Försök igen om en stund." = "Syncing could not be started. Try again in a moment.";
 "Barnprofiler kan inte ändra undertextsynken. Be en vuxen att synka den." = "Kids profiles can't change the subtitle sync. Ask an adult to sync it.";
-"Sparad – %@" = "Saved – %@";
+"Sparad: %@" = "Saved: %@";
 "Återställd" = "Reset";
 "Synkad: %@" = "Synced: %@";
 "flyttad %@" = "moved %@";
@@ -659,15 +658,15 @@
 "Önska filmen eller serien, så kan den läggas till i biblioteket." = "Request the movie or show, and it can be added to the library.";
 "Sök efter en film eller serie som saknas och önska den till biblioteket." = "Search for a movie or show that is missing and request it for the library.";
 "Sök efter något som saknas" = "Search for something that is missing";
-"Önska filmer och serier som saknas – de laddas ner automatiskt när de godkänts." = "Request movies and shows that are missing – they are downloaded automatically once approved.";
+"Önska filmer och serier som saknas. De laddas ner automatiskt när de godkänts." = "Request movies and shows that are missing. They are downloaded automatically once approved.";
 "Önska filmer och serier som saknas." = "Request movies and shows that are missing.";
 "Godkänns direkt: dina önskemål behöver inte vänta på en administratör." = "Approved right away: your requests don't need to wait for an administrator.";
 "Titel…" = "Title…";
 "Söker…" = "Searching…";
 "Träffar" = "Results";
 "Prova en annan stavning eller originaltiteln." = "Try another spelling or the original title.";
-"Finns redan – titta" = "Already here – watch";
-"Finns redan på %@ – den behöver inte laddas ner" = "Already on %@ – no need to download it";
+"Finns redan, titta" = "Already here, watch";
+"Finns redan på %@. Den behöver inte laddas ner" = "Already on %@. No need to download it";
 "Önskemål är avstängda." = "Requests are turned off.";
 "Den som sköter servern kan slå på dem under Administration → Inställningar." = "Whoever runs the server can turn them on under Administration → Settings.";
 "Alla önskemål" = "All requests";
@@ -686,20 +685,20 @@
 "Den som önskade ser anledningen i sin lista." = "The person who asked sees the reason in their list.";
 "Ta bort önskan?" = "Remove the request?";
 "Väntar på nedladdning" = "Waiting to download";
-"Laddas ner – %d %%, klar om %@" = "Downloading – %d %%, done in %@";
-"Laddas ner – %d %%" = "Downloading – %d %%";
-"Nedladdningen är pausad – %d %%" = "The download is paused – %d %%";
+"Laddas ner: %d %%, klar om %@" = "Downloading: %d %%, done in %@";
+"Laddas ner: %d %%" = "Downloading: %d %%";
+"Nedladdningen är pausad: %d %%" = "The download is paused: %d %%";
 "Läggs in i biblioteket…" = "Being added to the library…";
-"Hittades inte än – %@ letar vidare" = "Not found yet – %@ keeps looking";
+"Hittades inte än: %@ letar vidare" = "Not found yet: %@ keeps looking";
 "Inga avsnitt har sänts än" = "No episodes have aired yet";
-"Inte utgiven än – laddas ner när den släpps" = "Not released yet – downloads when it comes out";
+"Inte utgiven än, laddas ner när den släpps" = "Not released yet, downloads when it comes out";
 "Fel: nedladdningsprogrammet svarar inte" = "Error: the download program isn't responding";
 "Fel: %@" = "Error: %@";
 "Fel vid nedladdningen" = "Download error";
 "Finns inte längre i %@" = "No longer in %@";
 "Kan inte nå %@ just nu" = "Can't reach %@ right now";
 "Finns nu" = "Available now";
-"Finns nu – titta" = "Available now – watch";
+"Finns nu, titta" = "Available now, watch";
 "Titta på det som finns" = "Watch what's there";
 "under en minut" = "under a minute";
 "%d av 1 avsnitt klart" = "%d of 1 episode done";
@@ -758,7 +757,7 @@
 "Väntar på svar" = "Waiting for an answer";
 "Klara" = "Done";
 "Nekade" = "Declined";
-"Finns – titta" = "Available – watch";
+"Finns, titta" = "Available, watch";
 /* Inbjudan och anslut-länkar som öppnar appen (Invite.swift, InviteLinkCore.swift) */
 "Länken går inte att öppna" = "The link can't be opened";
 "Länken är trasig eller inte gjord för BraXhn TV. Be den som skickade den om en ny länk." = "The link is broken or not made for BraXhn TV. Ask the person who sent it for a new link.";
@@ -815,7 +814,7 @@
 "%@ av 5 stjärnor" = "%@ out of 5 stars";
 "Inga stjärnor valda" = "No stars chosen";
 "Vem tittar?" = "Who's watching?";
-"Vuxna profiler bör ha en PIN – den ställs in under Profiler i webben." = "Adult profiles should have a PIN – set it under Profiles on the web.";
+"Vuxna profiler bör ha en PIN. Den ställs in under Profiler i webben." = "Adult profiles should have a PIN. Set it under Profiles on the web.";
 
 /* Biblioteket: samlingar, Sök i biblioteket och bokstavsregistret (Browse.swift) */
 "Visa samlingar" = "Show collections";
@@ -840,12 +839,12 @@
 "Artist" = "Artist";
 "%@ med låten %@" = "%@ with the song %@";
 "Har låten %@" = "Has the song %@";
-"Låten %@ finns inte på något album – önska singeln eller EP:n i stället." = "The song %@ is not on any album – request the single or EP instead.";
+"Låten %@ finns inte på något album, önska singeln eller EP:n i stället." = "The song %@ is not on any album, request the single or EP instead.";
 "Låten finns inte på något album eller någon singel som går att önska. Prova att söka på artisten i stället." = "The song is not on any album or single that can be requested. Try searching for the artist instead.";
 "Albumet med låten går inte att önska just nu. Prova att söka på albumets eller artistens namn." = "The album with the song cannot be requested right now. Try searching for the album or artist name.";
 "Finns i musikbiblioteket" = "In the music library";
-"Önskad – väntar på svar" = "Requested – waiting for an answer";
-"Tillagd – finns under Lyssna" = "Added – find it under Listen";
+"Önskad, väntar på svar" = "Requested, waiting for an answer";
+"Tillagd, finns under Lyssna" = "Added, find it under Listen";
 "Finns" = "Available";
 "Tillagd" = "Added";
 "Lägg till" = "Add";
@@ -890,7 +889,7 @@
 "Undertexten kunde inte läsas" = "The subtitles could not be read";
 /* CarPlay (CarPlay.swift, CarPlayCore.swift) */
 "Öppna BraXhn TV på telefonen och logga in." = "Open BraXhn TV on your phone and sign in.";
-"Ingen kontakt med servern – visar det som är nedladdat." = "No contact with the server – showing what's downloaded.";
+"Ingen kontakt med servern, visar det som är nedladdat." = "No contact with the server, showing what's downloaded.";
 "Inget nedladdat att spela utan nät." = "Nothing downloaded to play offline.";
 "Inget här ännu." = "Nothing here yet.";
 "Spelad" = "Played";
@@ -941,7 +940,7 @@
 "Historik, inställningar, omdömen, feedback och inloggningar på alla enheter" = "History, settings, reviews, feedback and sign-ins on all devices";
 "Allt som laddats ner från servern till den här enheten" = "Everything downloaded from the server to this device";
 "Vad raderas?" = "What is deleted?";
-"Det går inte att ångra. Filmerna, serierna och musiken på servern finns kvar – de hör till servern, inte till kontot." = "This can't be undone. The movies, shows and music on the server stay – they belong to the server, not to the account.";
+"Det går inte att ångra. Filmerna, serierna och musiken på servern finns kvar. De hör till servern, inte till kontot." = "This can't be undone. The movies, shows and music on the server stay. They belong to the server, not to the account.";
 "Kontots namn" = "Account name";
 "Bekräfta" = "Confirm";
 "Skriv ditt lösenord för att bekräfta att det är du." = "Enter your password to confirm that it's you.";
@@ -950,5 +949,4 @@
 "Namnet stämmer inte. Skriv kontots namn precis som det står under Inställningar → Inloggad som." = "The name doesn't match. Type the account name exactly as shown under Settings → Signed in as.";
 "Ett administratörskonto kan inte radera sig självt. Be en annan administratör ta bort kontot under Administration → Användare." = "An administrator account can't delete itself. Ask another administrator to delete the account under Administration → Users.";
 "En profil tas bort av huvudkontot under Profiler i hushållet. Byt till huvudkontot för att radera hela kontot." = "A profile is deleted by the main account under Profiles in the household. Switch to the main account to delete the whole account.";
-"För många försök. Vänta en stund och försök igen." = "Too many attempts. Wait a while and try again.";
 "Servern är för gammal för att radera konton från appen. Be serverns administratör att uppdatera BraXhn TV." = "The server is too old to delete accounts from the app. Ask the server's administrator to update BraXhn TV.";

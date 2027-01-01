@@ -91,7 +91,7 @@ test('Android-appen: sovtimerns texter som webben (web/i18n/en.js)', () => {
     ['player_sleep_at_end', 'Sovtimer, pausar vid slutet'],
     ['player_sleep_label_min', '{v} min', 'v'],
     ['player_sleep_label_end', 'slut'],
-    ['player_sleep_info', 'Ljudet tonas ner och {what} pausas – Fortsätt titta börjar där.', 'what'],
+    ['player_sleep_info', 'Ljudet tonas ner och {what} pausas. Fortsätt titta börjar där.', 'what'],
     ['player_sleep_minutes', '{m} minuter', 'm'],
     ['player_sleep_when_end', 'När {what} tar slut', 'what'],
     ['player_sleep_turn_off', 'Stäng av sovtimern'],

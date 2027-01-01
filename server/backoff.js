@@ -42,7 +42,7 @@ export function limited(svc, { retryAfter = null, label = svc, tag = svc, why = 
   s.level++; s.until = Date.now() + ms;
   save(svc, s);
   const min = Math.round(ms / 60e3);
-  console.warn(`[${tag}] ${label}: ${why} – pausar i ${min >= 120 ? `${Math.round(min / 60)} h` : `${min} min`}${s.level > 1 ? ` (${s.level}:e gången i rad)` : ''}`);
+  console.warn(`[${tag}] ${label}: ${why}, pausar i ${min >= 120 ? `${Math.round(min / 60)} h` : `${min} min`}${s.level > 1 ? ` (${s.level}:e gången i rad)` : ''}`);
   return ms;
 }
 
@@ -87,7 +87,7 @@ function netWhy(e) {
 export function netDown(svc, label = svc) {
   const s = netState(svc);
   if (s.until <= Date.now()) return null;
-  return Object.assign(new Error(`${label} går inte att nå (${s.error}) – försöker igen om ${Math.ceil((s.until - Date.now()) / 60e3)} min`), { offline: true });
+  return Object.assign(new Error(`${label} går inte att nå (${s.error}), försöker igen om ${Math.ceil((s.until - Date.now()) / 60e3)} min`), { offline: true });
 }
 /** Ett anrop misslyckades. Returnerar true om det var ett nätverksfel (räknas mot pausen). */
 export function netFail(svc, e, { label = svc, tag = svc } = {}) {
@@ -96,7 +96,7 @@ export function netFail(svc, e, { label = svc, tag = svc } = {}) {
   s.fails++; s.error = netWhy(e);
   if (s.fails >= NET_FAILS && s.until <= Date.now()) {
     s.until = Date.now() + NET_PAUSE_MS; s.since ||= Date.now();
-    console.warn(`[${tag}] ${label} går inte att nå: ${s.error} – inga anrop på ${Math.round(NET_PAUSE_MS / 60e3)} min (start, skanning och uppspelning påverkas inte)`);
+    console.warn(`[${tag}] ${label} går inte att nå: ${s.error}. Inga anrop på ${Math.round(NET_PAUSE_MS / 60e3)} min (start, skanning och uppspelning påverkas inte)`);
   }
   return true;
 }

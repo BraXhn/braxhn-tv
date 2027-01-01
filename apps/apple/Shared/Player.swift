@@ -1321,7 +1321,7 @@ struct PlayerContent: View {
                 // Omkodning med grafikkort kan ta ~10 s till första bilden – säg det, så att ingen startar om
                 VStack {
                     Spacer()
-                    Text("Servern förbereder strömmen – det kan ta några sekunder…")
+                    Text("Servern förbereder strömmen. Det kan ta några sekunder…")
                         .font(.callout).multilineTextAlignment(.center)
                         .padding(.horizontal, 16).padding(.vertical, 10)
                         .background(.ultraThinMaterial, in: Capsule())
@@ -2579,7 +2579,7 @@ extension PlayerController {
                     if let r {
                         if let got = r.added.first(where: { s in langs.contains { PlayerCore.sameLang(s.lang, $0) } }) {
                             let syncing = PlayerCore.syncing(exact: got.fetched?.exact, sync: got.fetched?.sync)
-                            self.showSubNote(syncing ? L("Undertexten är tillagd – den synkas mot ljudet") : L("Undertexten är tillagd"))
+                            self.showSubNote(syncing ? L("Undertexten är tillagd. Den synkas mot ljudet") : L("Undertexten är tillagd"))
                             if !syncing { self.subFetchTask = nil; return }
                             syncKey = got.key ?? got.id
                         } else if !r.fetching.contains(where: { f in langs.contains { PlayerCore.sameLang(f, $0) } }) {
@@ -2742,7 +2742,7 @@ extension PlayerController {
         if case .done(let r, let undo) = o {
             syncUndo = undo
             syncApply(st)
-            syncDone(String(format: L("Undertexten synkad – %@"), SubSyncCore.describe(r, sep: decimal, tr: L)))
+            syncDone(String(format: L("Undertexten synkad: %@"), SubSyncCore.describe(r, sep: decimal, tr: L)))
         } else {
             syncDone(o == .nothing ? nil : syncText)
         }
@@ -2773,7 +2773,7 @@ extension PlayerController {
         syncPut(body) { [weak self] in
             guard let self else { return }
             self.syncUndo = was
-            self.syncText = String(format: L("Sparad – %@"), SubSyncCore.describe(body, sep: self.decimal, tr: L))
+            self.syncText = String(format: L("Sparad: %@"), SubSyncCore.describe(body, sep: self.decimal, tr: L))
         }
     }
 

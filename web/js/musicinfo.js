@@ -78,10 +78,10 @@ export function matchArtist(a, onDone) {
   const h = openDialog({ title: t('Välj rätt artist'), size: 'wide', onClose: () => { if (changed) onDone?.(); },
     body: `<form id="maf" class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="maq">${t('Artistens namn')}</label><input id="maq" value="${esc(a.name)}"></div><button class="primary">${t('Sök')}</button></form>
     <div id="mares" class="matchgrid" aria-live="polite">${loadingState({ kind: 'inline', label: t('Söker i MusicBrainz…') })}</div>
-    <p class="muted small" id="malock">${a.info?.mbid ? t('Matchad mot {v} i MusicBrainz{v2}.', { v: esc(a.info.name || a.name), v2: a.info.locked ? t(' (låst – ändras inte automatiskt)') : '' }) : a.info?.state === 2 ? t('Ingen säker träff hittades automatiskt.') : ''}</p>`,
+    <p class="muted small" id="malock">${a.info?.mbid ? t('Matchad mot {v} i MusicBrainz{v2}.', { v: esc(a.info.name || a.name), v2: a.info.locked ? t(' (låst, ändras inte automatiskt)') : '' }) : a.info?.state === 2 ? t('Ingen säker träff hittades automatiskt.') : ''}</p>`,
     actions: [
-      { label: t('Hämta igen'), id: 'marefresh', onClick: async () => { const r = await api(`/music/artists/${a.id}/match`, { method: 'POST', body: { refresh: true }, bg: true }); changed = true; toast(r.matched ? t('Hämtat') : t('Ingen säker träff – välj artist i listan')); } },
-      { label: t('Lås upp (automatisk matchning)'), id: 'maunlock', onClick: async () => { await api(`/music/artists/${a.id}/match`, { method: 'POST', body: { unlock: true }, bg: true }); changed = true; toast(t('Upplåst – matchas automatiskt i bakgrunden')); } },
+      { label: t('Hämta igen'), id: 'marefresh', onClick: async () => { const r = await api(`/music/artists/${a.id}/match`, { method: 'POST', body: { refresh: true }, bg: true }); changed = true; toast(r.matched ? t('Hämtat') : t('Ingen säker träff. Välj artist i listan')); } },
+      { label: t('Lås upp (automatisk matchning)'), id: 'maunlock', onClick: async () => { await api(`/music/artists/${a.id}/match`, { method: 'POST', body: { unlock: true }, bg: true }); changed = true; toast(t('Upplåst, matchas automatiskt i bakgrunden')); } },
       { label: t('Ingen av dem'), id: 'manone', onClick: async () => { await api(`/music/artists/${a.id}/match`, { method: 'POST', body: { none: true }, bg: true }); changed = true; toast(t('Metadata från nätet borttagen för artisten')); } },
       { label: t('Stäng') }] });
   const d = h.el;
@@ -118,7 +118,7 @@ export async function musicMetaAdmin(box) {
   if (gen !== routeGen || !box.isConnected) return;
   const st = s.status || {};
   box.innerHTML = `<h2>${t('Musikmetadata och låttexter')}</h2>
-    <p class="muted small" style="margin:0 0 8px">${t('Artistbilder, biografier (svenska Wikipedia först), född/bildad, ursprung, genrer, länkar och albumtyper hämtas från MusicBrainz, Wikidata och Wikipedia i bakgrunden efter musikskanningen – högst ett anrop per sekund till MusicBrainz. Synkade låttexter hämtas från LRCLIB när en låt saknar egen .lrc-fil eller texttagg.')}</p>
+    <p class="muted small" style="margin:0 0 8px">${t('Artistbilder, biografier (svenska Wikipedia först), född/bildad, ursprung, genrer, länkar och albumtyper hämtas från MusicBrainz, Wikidata och Wikipedia i bakgrunden efter musikskanningen, högst ett anrop per sekund till MusicBrainz. Synkade låttexter hämtas från LRCLIB när en låt saknar egen .lrc-fil eller texttagg.')}</p>
     <p class="small">${t('<b>{matched} av {artists} artister matchade</b>', { matched: s.matched, artists: s.artists })} <span class="muted">${t('· {bios} biografier · {images} bilder{v}{v2} · {lyricsFound} låttexter hämtade', { bios: s.bios, images: s.images, v: s.locked ? ` ${t('· {locked} låsta', { locked: s.locked })}` : '', v2: s.unmatched ? ` ${t('· {unmatched} utan säker träff (använd <i>Fel artist?</i> på artistens sida)', { unmatched: s.unmatched })}` : '', lyricsFound: s.lyricsFound })}</span></p>
     <p class="small" role="status">${st.running ? t('Pågår: {v} {done}/{total}', { v: esc(st.library || ''), done: st.done, total: st.total }) : t('Väntar på nästa skanning')}${st.error ? ` <span class="muted">${t('· senaste fel: {error}', { error: esc(st.error) })}</span>` : ''}</p>
     <form id="mmform">

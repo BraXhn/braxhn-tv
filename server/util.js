@@ -331,10 +331,10 @@ export function writeAtomic(file, data) {
  * Returnerar null om det är OK, annars ett meddelande.
  */
 export function deletionBlocked({ name, rootOk, files, known, missing, allowMass = false }) {
-  if (!rootOk) return `${name}: biblioteksmappen går inte att läsa – inget tas bort (är disken/NAS:en monterad?)`;
+  if (!rootOk) return `${name}: biblioteksmappen går inte att läsa, inget tas bort (är disken/NAS:en monterad?)`;
   if (!missing) return null;
-  if (files === 0 && known > 0) return `${name}: inga filer hittades men ${known} finns i biblioteket – inget tas bort (är disken/NAS:en monterad?)`;
-  if (!allowMass && known >= 20 && missing > known * 0.5) return `${name}: ${missing} av ${known} filer saknas – inget tas bort för säkerhets skull (tillåt i inställningarna om det är avsiktligt)`;
+  if (files === 0 && known > 0) return `${name}: inga filer hittades men ${known} finns i biblioteket, inget tas bort (är disken/NAS:en monterad?)`;
+  if (!allowMass && known >= 20 && missing > known * 0.5) return `${name}: ${missing} av ${known} filer saknas, inget tas bort för säkerhets skull (tillåt i inställningarna om det är avsiktligt)`;
   return null;
 }
 /** Ligger filen under någon av mapparna som inte gick att läsa? */

@@ -237,7 +237,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 #toast span{padding:4px 10px 4px 0}
 #toast.on{transform:translateX(-50%) translateY(var(--vv-shift,0px));visibility:visible;transition:transform .25s}
 #toast.err{border-color:var(--err)}
-#toast.err span::before{content:"⚠ ";color:var(--err)}
+#toast.err span::before{content:"! ";color:var(--err)}
 .toast-act{background:none;border:0;color:var(--accent);font-weight:700;padding:8px 12px;border-radius:var(--r-pill);min-height:36px;white-space:nowrap}
 .toast-act:hover{background:rgba(255,255,255,.06)}
 body:has(#tabbar:not([hidden])) #toast,body.hasbar #toast{bottom:calc(96px + env(safe-area-inset-bottom))}
@@ -1833,7 +1833,7 @@ article.mcard{background:var(--bg2);border:1px solid var(--line);border-radius:v
 .mbtns{flex-wrap:wrap;gap:6px}
 /* Smal skärm: även Titta tillsammans blir bara sin ikon, så att spelarens översta rad ryms på en rad (texten finns
    kvar för skärmläsare; knappens text sätts av video.js/party.js och har ingen egen span att dölja) */
-@media (max-width:600px){#player .pbar #pparty{font-size:0}#player .pbar #pparty::before{content:'👥';font-size:.875rem;line-height:1.4}
+@media (max-width:600px){#player .pbar #pparty{line-height:1.4}
   #player .pbar{gap:8px}#player .pbar .title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
 @media (max-width:600px){#player .pbar .pmlabel{display:none}.mgrid{grid-template-columns:1fr}.mcform{flex-direction:column;align-items:stretch}}
 .mcard .mreacts{gap:4px}

@@ -35,12 +35,12 @@ async function getJson(name, url, headers, { method = 'GET' } = {}) {
   try { r = await fetch(url, { method, headers: { Accept: 'application/json', ...headers }, redirect: 'follow', signal: AbortSignal.timeout(TIMEOUT) }); }
   catch (e) {
     if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new Error(`${name} svarade inte i tid`);
-    throw new Error(`Kunde inte nå ${name} – kontrollera adress och port (${e.cause?.code || 'nätverksfel'})`);
+    throw new Error(`Kunde inte nå ${name}. Kontrollera adress och port (${e.cause?.code || 'nätverksfel'})`);
   }
-  if (r.status === 401 || r.status === 403) { r.body?.cancel().catch(() => {}); throw Object.assign(new Error(`${name} nekade åtkomst – kontrollera token/API-nyckel`), { upstream: r.status }); }
+  if (r.status === 401 || r.status === 403) { r.body?.cancel().catch(() => {}); throw Object.assign(new Error(`${name} nekade åtkomst. Kontrollera token/API-nyckel`), { upstream: r.status }); }
   if (!r.ok) { r.body?.cancel().catch(() => {}); throw Object.assign(new Error(`${name} svarade ${r.status}`), { upstream: r.status }); }
   const text = await readCapped(r);
-  try { return JSON.parse(text); } catch { throw new Error(`${name} skickade inget giltigt JSON-svar – är adressen rätt?`); }
+  try { return JSON.parse(text); } catch { throw new Error(`${name} skickade inget giltigt JSON-svar. Är adressen rätt?`); }
 }
 export function checkUrl(u) {
   const s = String(u || '').trim().replace(/\/+$/, '');
@@ -501,7 +501,7 @@ export function applyRecords(records, userIds, { overwrite = false, since = null
 }
 const takePreview = (id) => {
   const p = previews.get(String(id || ''));
-  if (!p || Date.now() - p.at > TTL) throw Object.assign(new Error('Förhandsvisningen har gått ut – gör om den'), { status: 410 });
+  if (!p || Date.now() - p.at > TTL) throw Object.assign(new Error('Förhandsvisningen har gått ut. Gör om den'), { status: 410 });
   return p;
 };
 /** Bakåtkompatibelt: ägarens/den första profilens historik på valda användare */
@@ -605,7 +605,7 @@ export function syncInfo() {
 export function updateSync({ on, hours }) {
   const s = readSync();
   if (on && (!s.mode || (s.mode === 'api' && !getSetting('import_sync_token', ''))))
-    throw err400('Gör en import från Plex med löpande synk ikryssad – synken använder samma källa och kopplingar');
+    throw err400('Gör en import från Plex med löpande synk ikryssad, synken använder samma källa och kopplingar');
   setSync({ on: on ?? s.on, hours: hours ?? s.hours });
   return syncInfo();
 }

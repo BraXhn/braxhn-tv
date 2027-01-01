@@ -58,7 +58,7 @@ async function lastfm(method, params = {}, { post = false, sk } = {}) {
   } catch { throw new ScrobbleError('temp', 'Last.fm gick inte att nå'); }
   if (j && j.error) {
     const e = new ScrobbleError(LF_AUTH_ERR.has(+j.error) ? 'auth' : LF_APP_ERR.has(+j.error) ? 'app' : 'temp',
-      LF_AUTH_ERR.has(+j.error) ? 'Kopplingen till Last.fm gäller inte längre – koppla igen' : LF_APP_ERR.has(+j.error) ? 'API-nyckeln för Last.fm fungerar inte (Administration)' : `Last.fm: ${String(j.message || 'fel ' + j.error).slice(0, 200)}`);
+      LF_AUTH_ERR.has(+j.error) ? 'Kopplingen till Last.fm gäller inte längre. Koppla igen' : LF_APP_ERR.has(+j.error) ? 'API-nyckeln för Last.fm fungerar inte (Administration)' : `Last.fm: ${String(j.message || 'fel ' + j.error).slice(0, 200)}`);
     e.code = +j.error;
     throw e;
   }
@@ -72,7 +72,7 @@ async function listenbrainz(path, token, body) {
       headers: { Authorization: `Token ${token}`, 'User-Agent': UA(), ...(body ? { 'Content-Type': 'application/json' } : {}) }, signal: AbortSignal.timeout(15000) });
     try { j = JSON.parse(await r.text()); } catch {}
   } catch { throw new ScrobbleError('temp', 'ListenBrainz gick inte att nå'); }
-  if (r.status === 401) throw new ScrobbleError('auth', 'ListenBrainz godtar inte längre din token – koppla igen');
+  if (r.status === 401) throw new ScrobbleError('auth', 'ListenBrainz godtar inte längre din token. Koppla igen');
   if (!r.ok) throw new ScrobbleError('temp', `ListenBrainz svarade ${r.status}${j?.error ? ': ' + String(j.error).slice(0, 200) : ''}`);
   return j || {};
 }

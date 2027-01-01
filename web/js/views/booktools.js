@@ -7,13 +7,13 @@ import { iconButton } from '../ui/buttons.js';
 
 const when = (s) => s ? fmtDate(s) : t('aldrig');
 const hours = (s) => s >= 3600 ? t('{h} h {m} min', { h: Math.floor(s / 3600), m: Math.floor(s / 60) % 60 }) : s >= 60 ? t('{m} min', { m: Math.round(s / 60) }) : t('{s} s', { s: Math.round(s) });
-const copy = (url) => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera – markera länken och kopiera den själv')))); return false; };
+const copy = (url) => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera. Markera länken och kopiera den själv')))); return false; };
 
 // ---------- RSS-flöden ----------
 /** Visa den nya flödesadressen (bara nu – sedan finns bara en hash på servern) */
 function showFeedUrl(url) {
   const h = openDialog({ title: t('Din RSS-länk'),
-    body: `<p class="muted small">${t('Lägg till länken i poddappen som en podd via adress (t.ex. Pocket Casts, Overcast, AntennaPod: Lägg till podd → Adress/RSS). Länken visas bara nu och fungerar utan inloggning – dela den inte. Poddappen måste kunna nå servern.')}</p>
+    body: `<p class="muted small">${t('Lägg till länken i poddappen som en podd via adress (t.ex. Pocket Casts, Overcast, AntennaPod: Lägg till podd → Adress/RSS). Länken visas bara nu och fungerar utan inloggning. Dela den inte. Poddappen måste kunna nå servern.')}</p>
       <label for="bfurl">${t('Flödets adress')}</label><input readonly id="bfurl" value="${esc(url)}" style="font-family:ui-monospace,monospace">`,
     actions: [{ label: t('Kopiera'), onClick: () => copy(url) }, { label: t('Klar'), kind: 'primary' }] });
   const i = h.$('#bfurl'); i.onfocus = () => i.select();
@@ -31,7 +31,7 @@ function bindRevoke(box, reload) {
 export function feedDialog(o) {
   const q = o.book != null ? `book=${+o.book}` : `lib=${+o.library}&series=${encodeURIComponent(o.series)}`;
   const h = openDialog({ title: o.book != null ? t('Lyssna i en poddapp') : t('Serien i en poddapp'), size: 'wide',
-    body: `<p class="muted small">${o.book != null ? t('Ett privat RSS-flöde gör boken till en podd som du kan lyssna på i vilken poddapp som helst, med kapitel. Flödet hör till din profil och kan återkallas när som helst.') : t('Ett privat RSS-flöde gör serien till en podd – ett avsnitt per bok i seriens ordning. Flödet hör till din profil och kan återkallas när som helst.')}</p>
+    body: `<p class="muted small">${o.book != null ? t('Ett privat RSS-flöde gör boken till en podd som du kan lyssna på i vilken poddapp som helst, med kapitel. Flödet hör till din profil och kan återkallas när som helst.') : t('Ett privat RSS-flöde gör serien till en podd, ett avsnitt per bok i seriens ordning. Flödet hör till din profil och kan återkallas när som helst.')}</p>
       <div id="bfbox" aria-live="polite">${loadingState({ kind: 'inline' })}</div>`,
     actions: [{ label: t('Stäng') }, { label: t('Skapa RSS-länk'), kind: 'primary', id: 'bfnew', onClick: async () => {
       const r = await api('/audiobooks/feeds', { method: 'POST', bg: true, body: o.book != null ? { book: +o.book } : { library: +o.library, series: o.series } });
@@ -95,8 +95,8 @@ export const parseHms = (v) => {
 /** b = bokens API-svar. pos() = spelarens position i boken (om boken spelas), annars null. */
 export function chapterEditor(b, { pos = () => null, onSaved = () => {} } = {}) {
   let rows = b.chapters.map(c => ({ start: c.start, title: c.title }));
-  const h = openDialog({ title: t('Kapitel – {title}', { title: b.title }), size: 'wide', closeOnRoute: true,
-    body: `<p class="muted small">${t('Byt namn, ändra starttid (t.ex. 1:02:03), lägg till eller ta bort kapitel. Ändringen sparas i servern – filen skrivs inte om.')} ${b.chapterSource === 'redigerad' ? t('Kapitlen är redigerade.') : ''}</p>
+  const h = openDialog({ title: t('Kapitel: {title}', { title: b.title }), size: 'wide', closeOnRoute: true,
+    body: `<p class="muted small">${t('Byt namn, ändra starttid (t.ex. 1:02:03), lägg till eller ta bort kapitel. Ändringen sparas i servern. Filen skrivs inte om.')} ${b.chapterSource === 'redigerad' ? t('Kapitlen är redigerade.') : ''}</p>
       <div id="cebox"></div>
       <div class="row" style="margin-top:8px"><button type="button" class="ghost" id="ceadd">${t('+ Kapitel')}</button>
         <label class="sr-only" for="ceshift">${t('Förskjut alla kapitel (sekunder)')}</label><input id="ceshift" type="number" step="0.5" value="0" style="width:90px" title="${t('Förskjut alla kapitel (sekunder)')}">
@@ -146,8 +146,8 @@ export function chapterEditor(b, { pos = () => null, onSaved = () => {} } = {}) 
   if (h.$('#ceax')) h.$('#ceax').onclick = act(async () => {
     const r = await api(`/audiobooks/book/${b.id}/chapters/audnexus`, { bg: true });
     rows = r.chapters.map(c => ({ start: c.start, title: c.title })); render();
-    msg(r.lengthOk ? t('{n} kapitel från Audnexus – kontrollera och spara.', { n: r.chapters.length })
-      : t('Audnexus bok är {a} men filen {b} – kapitlen hamnar troligen fel. Kontrollera innan du sparar.', { a: fmtDur(r.total), b: fmtDur(r.duration) }), !r.lengthOk);
+    msg(r.lengthOk ? t('{n} kapitel från Audnexus. Kontrollera och spara.', { n: r.chapters.length })
+      : t('Audnexus bok är {a} men filen {b}, kapitlen hamnar troligen fel. Kontrollera innan du sparar.', { a: fmtDur(r.total), b: fmtDur(r.duration) }), !r.lengthOk);
   });
   return h;
 }

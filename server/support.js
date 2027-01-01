@@ -204,7 +204,7 @@ export function create(user, b, allowed) {
   const title = line(b.title, MAX_TITLE, LONG.title) || null;
   const admin = !!user.is_admin;
   if (!admin && get('SELECT COUNT(*) AS n FROM support_tickets WHERE user_id=? AND created > ?', user.id, now() - 3600).n >= MAX_PER_HOUR)
-    throw err(429, 'Du har skickat flera ärenden den senaste timmen – vänta en stund innan du skickar fler');
+    throw err(429, 'Du har skickat flera ärenden den senaste timmen. Vänta en stund innan du skickar fler');
   const context = b.tech === false ? null : JSON.stringify(buildContext(user, b.context, kind, allowed));
   const t = now();
   const id = Number(run(`INSERT INTO support_tickets(user_id,by_admin,kind,area,title,text,context,status,created,updated,reviewed) VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
@@ -320,7 +320,7 @@ function applyEdit(r, b) {
 export function edit(id, b) {
   const r = row(id);
   if (!r) return null;
-  if (r.status !== 'pending') throw err(409, 'Ärendet är redan granskat – texten kan inte ändras');
+  if (r.status !== 'pending') throw err(409, 'Ärendet är redan granskat, texten kan inte ändras');
   return save(r, threadOf(r), applyEdit(r, b));
 }
 /** Godkänn: ärendet syns för teamet. b kan ha de sista ändringarna (samma som edit). by = administratörens id */
@@ -358,7 +358,7 @@ export function reopen(id, b = {}, by = null) {
   if (!REOPEN_TO.includes(to)) throw err(400, 'to ska vara approved eller pending');
   const note = limited(b.note, MAX_REPLY, LONG.note);
   const th = threadOf(r);
-  if (th.length >= MAX_THREAD) throw err(400, 'Ärendet har för många inlägg – skicka ett nytt ärende');
+  if (th.length >= MAX_THREAD) throw err(400, 'Ärendet har för många inlägg, skicka ett nytt ärende');
   th.push({ from: 'admin', text: note, ts: now(), status: 'reopened', ...(to === 'pending' ? { local: 1 } : {}) });
   const saved = save(r, th, { status: to, version: null, reviewed: to === 'approved' ? now() : null, ...news(r, by, 'reopened', note) });
   pushOwner(saved, 'reopened', { actor: by });
@@ -377,14 +377,14 @@ export function reply(r, user, b) {
   if (r.status !== 'needinfo') throw err(409, 'Det går bara att svara när teamet har bett om mer information');
   const th = threadOf(r);
   if (th.some(m => m.pending)) throw err(409, 'Det finns redan ett svar som väntar på granskning');
-  if (th.length >= MAX_THREAD) throw err(400, 'Ärendet har för många inlägg – skicka ett nytt ärende');
+  if (th.length >= MAX_THREAD) throw err(400, 'Ärendet har för många inlägg, skicka ett nytt ärende');
   const text = limited(b.text, MAX_REPLY, LONG.reply);
   if (!text) throw err(400, 'Skriv ett svar');
   const admin = !!user.is_admin;
   if (!admin) {
     const since = now() - 3600;
     const n = mine(user.id).reduce((s, x) => s + threadOf(x).filter(m => m.from === 'user' && m.ts > since).length, 0);
-    if (n >= MAX_REPLIES_HOUR) throw err(429, 'Du har skickat många svar den senaste timmen – vänta en stund');
+    if (n >= MAX_REPLIES_HOUR) throw err(429, 'Du har skickat många svar den senaste timmen. Vänta en stund');
     th.push({ from: 'user', text, ts: now(), pending: 1 });
     const saved = save(r, th, r.user_id === user.id ? { unread: 0 } : {});
     noticeReview(); mailAdmins(saved, 'reply');

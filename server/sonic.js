@@ -158,7 +158,7 @@ async function work() {
   try {
     for (;;) {
       again = false;
-      while (busyCheck() && enabled()) { S.paused = true; job.update(S.done, null, 'pausad – strömning pågår'); await sleep(15e3); }
+      while (busyCheck() && enabled()) { S.paused = true; job.update(S.done, null, 'pausad, strömning pågår'); await sleep(15e3); }
       S.paused = false;
       if (!enabled()) break;
       const c = concurrency();
@@ -505,10 +505,10 @@ export function journey(fromId, toId, uid, { count = 20 } = {}) {
 // ---------------- stämningsstationer ----------------
 // Regioner i den råa vektorrymden (varje dimension 0–1): mittpunkt per dimension, vikt och tak för andelen tal.
 export const STATIONS = [
-  { id: 'sonic-calm', name: 'Lugnt', icon: '🌙', text: 'Låg energi, mjuk klang', center: { energy: 0.3, density: 0.1, brightness: 0.3, pulse: 0.35, tempo: 0.3 }, maxSpeech: 0.5 },
-  { id: 'sonic-energy', name: 'Energi', icon: '⚡', text: 'Hög energi och mycket som händer', center: { energy: 0.92, density: 0.7, brightness: 0.7, tempo: 0.65 }, maxSpeech: 0.5 },
-  { id: 'sonic-focus', name: 'Fokus', icon: '🎧', text: 'Nästan inget tal, jämn energi', center: { speech: 0, dynamics: 0.15, energy: 0.55, density: 0.35 }, weights: { speech: 2, dynamics: 1.5 }, maxSpeech: 0.25 },
-  { id: 'sonic-party', name: 'Fest', icon: '🎉', text: 'Högt tempo, tydlig takt', center: { tempo: 0.6, pulse: 0.9, energy: 0.85, density: 0.65 }, weights: { pulse: 1.5, tempo: 1.5 }, maxSpeech: 0.4 }
+  { id: 'sonic-calm', name: 'Lugnt', icon: 'moon', text: 'Låg energi, mjuk klang', center: { energy: 0.3, density: 0.1, brightness: 0.3, pulse: 0.35, tempo: 0.3 }, maxSpeech: 0.5 },
+  { id: 'sonic-energy', name: 'Energi', icon: 'bolt', text: 'Hög energi och mycket som händer', center: { energy: 0.92, density: 0.7, brightness: 0.7, tempo: 0.65 }, maxSpeech: 0.5 },
+  { id: 'sonic-focus', name: 'Fokus', icon: 'headphones', text: 'Nästan inget tal, jämn energi', center: { speech: 0, dynamics: 0.15, energy: 0.55, density: 0.35 }, weights: { speech: 2, dynamics: 1.5 }, maxSpeech: 0.25 },
+  { id: 'sonic-party', name: 'Fest', icon: 'music', text: 'Högt tempo, tydlig takt', center: { tempo: 0.6, pulse: 0.9, energy: 0.85, density: 0.65 }, weights: { pulse: 1.5, tempo: 1.5 }, maxSpeech: 0.4 }
 ];
 export const RADIO_ID = 'sonic-radio';
 export const isSonicId = (id) => typeof id === 'string' && (id === RADIO_ID || STATIONS.some(s => s.id === id));
@@ -561,7 +561,7 @@ export function stations(libId, uid) {
   return [RADIO_ID, ...STATIONS.map(s => s.id)].map(id => ({ id, name: stationName(id), tracks: stationTracks(id, libId, uid) }))
     .filter(s => s.tracks.length).map(s => ({ ...s, station: true, icon: id2icon(s.id), text: STATIONS.find(x => x.id === s.id)?.text || 'Liknande det du spelat senast' }));
 }
-const id2icon = (id) => STATIONS.find(s => s.id === id)?.icon || '📻';
+const id2icon = (id) => STATIONS.find(s => s.id === id)?.icon || 'radio';
 /** Antal analyserade spår i ett bibliotek (för musikhemmet). */
 export function libraryStats(libId) {
   const r = get(`SELECT (SELECT COUNT(*) FROM tracks WHERE library_id=?) AS total, (SELECT COUNT(*) FROM track_sonic s JOIN tracks t ON t.id=s.track_id

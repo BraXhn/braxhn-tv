@@ -49,10 +49,10 @@ export function resolveDbPath(p) {
   if (st?.isDirectory()) {
     const tries = [PLEX_DB, path.join('Plug-in Support', 'Databases', PLEX_DB), path.join('Library', 'Application Support', 'Plex Media Server', 'Plug-in Support', 'Databases', PLEX_DB)];
     const hit = tries.map(x => path.join(f, x)).find(x => { try { return fs.statSync(x).isFile(); } catch { return false; } });
-    if (!hit) throw err400(`Hittar inte ${PLEX_DB} i mappen – ange filen direkt`);
+    if (!hit) throw err400(`Hittar inte ${PLEX_DB} i mappen. Ange filen direkt`);
     f = hit; st = fs.statSync(f);
   }
-  if (!st) throw err400('Hittar inte filen – är Plex-mappen monterad i containern (Docker-mallen)?');
+  if (!st) throw err400('Hittar inte filen. Är Plex-mappen monterad i containern (Docker-mallen)?');
   if (!st.isFile() || !/\.db$/i.test(f)) throw err400(`Välj filen ${PLEX_DB}`);
   // Bara en SQLite-fil läses (aldrig något annat som råkar heta .db)
   const fd = fs.openSync(f, 'r');

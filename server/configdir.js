@@ -23,8 +23,8 @@ export function isServerMain(argv1 = process.argv[1]) {
 export function configDir(env = process.env, argv1 = process.argv[1], { tool = null } = {}) {
   if (env.CONFIG_DIR) return env.CONFIG_DIR;
   // node --test sätter NODE_TEST_CONTEXT i varje testfils process
-  if (env.NODE_TEST_CONTEXT) throw new Error('CONFIG_DIR saknas i testet – sätt process.env.CONFIG_DIR till en tillfällig mapp innan servermoduler importeras');
+  if (env.NODE_TEST_CONTEXT) throw new Error('CONFIG_DIR saknas i testet. Sätt process.env.CONFIG_DIR till en tillfällig mapp innan servermoduler importeras');
   if (tool && argv1 && path.resolve(argv1) === tool) return '/config';
-  if (!isServerMain(argv1)) throw new Error('CONFIG_DIR saknas – bara servern (node server/index.js) använder /config utan att få det angivet. Sätt CONFIG_DIR till en tillfällig mapp för att prova en servermodul, eller CONFIG_DIR=/config om du verkligen vill använda den riktiga databasen.');
+  if (!isServerMain(argv1)) throw new Error('CONFIG_DIR saknas. Bara servern (node server/index.js) använder /config utan att få det angivet. Sätt CONFIG_DIR till en tillfällig mapp för att prova en servermodul, eller CONFIG_DIR=/config om du verkligen vill använda den riktiga databasen.');
   return '/config';
 }

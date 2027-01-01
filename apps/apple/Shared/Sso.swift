@@ -38,15 +38,15 @@ func ssoErrorText(_ code: String) -> String {
     switch code {
     case "denied": return L("Inloggningen avbröts hos leverantören.")
     case "token": return L("Inloggningen kunde inte verifieras. Kontrollera att klockan går rätt på servern och hos leverantören, eller be administratören titta i säkerhetsloggen.")
-    case "provider": return L("Leverantören för enkel inloggning svarar inte just nu – försök igen om en stund.")
+    case "provider": return L("Leverantören för enkel inloggning svarar inte just nu. Försök igen om en stund.")
     case "groups": return L("Ditt konto är inte med i någon grupp som får använda BraXhn TV.")
     case "email": return L("Din e-postadress är inte tillåten på den här servern.")
-    case "noaccount": return L("Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto.")
+    case "noaccount": return L("Det finns inget konto kopplat till din inloggning. Be administratören att skapa ett eller koppla ditt konto.")
     case "linked": return L("Användaren hos leverantören är redan kopplad till ett annat konto.")
     case "remote": return L("Ditt konto får bara användas på hemnätverket")
     case "2fa": return L("Tvåstegsverifiering krävs för inloggning utanför hemmet. Aktivera den under Mitt konto från hemnätet.")
     case "disabled": return L("Den här inloggningen är avstängd.")
-    case "blocked": return L("För många försök – vänta en stund och försök igen")
-    default: return L("Inloggningen gick ut eller startades i en annan webbläsare – försök igen.")
+    case "blocked": return L("För många försök. Vänta en stund och försök igen")
+    default: return L("Inloggningen gick ut eller startades i en annan webbläsare. Försök igen.")
     }
 }

@@ -88,8 +88,8 @@ function login(c, P) {
     throw e;
   }
   const why = remoteDenied(u, c.req, true);
-  if (why) { audit('subsonic_denied', { ip, user: u, detail: why }); throw E(50, why + (why.includes('Tvåsteg') ? ' – aktivera den under Mitt konto' : '')); }
-  if (screen.rulesFor(u.id)?.audio) throw E(50, 'Profilen har skärmtid för ljud – den kan inte följas i musikappar. Lyssna i BraXhn TV i stället.');
+  if (why) { audit('subsonic_denied', { ip, user: u, detail: why }); throw E(50, why + (why.includes('Tvåsteg') ? '. Aktivera den under Mitt konto' : '')); }
+  if (screen.rulesFor(u.id)?.audio) throw E(50, 'Profilen har skärmtid för ljud. Den kan inte följas i musikappar. Lyssna i BraXhn TV i stället.');
   return u;
 }
 
@@ -700,7 +700,7 @@ api('createBookmark', (c, P) => {
   const ms = Number(need(P, 'position'));
   if (!Number.isFinite(ms) || ms < 0) throw E(10, 'Parametern position ska vara millisekunder');
   const comment = P.get('comment') ? String(P.get('comment')).slice(0, 500) : null, at = nowSec();
-  if (get('SELECT COUNT(*) AS n FROM subsonic_bookmarks WHERE user_id=?', c.user.id).n >= 1000 && !get('SELECT 1 FROM subsonic_bookmarks WHERE user_id=? AND track_id=?', c.user.id, t.id)) throw E(0, 'För många bokmärken – ta bort några först');
+  if (get('SELECT COUNT(*) AS n FROM subsonic_bookmarks WHERE user_id=?', c.user.id).n >= 1000 && !get('SELECT 1 FROM subsonic_bookmarks WHERE user_id=? AND track_id=?', c.user.id, t.id)) throw E(0, 'För många bokmärken. Ta bort några först');
   run(`INSERT INTO subsonic_bookmarks(user_id, track_id, position, comment, created, changed) VALUES(?,?,?,?,?,?)
     ON CONFLICT(user_id, track_id) DO UPDATE SET position=excluded.position, comment=excluded.comment, changed=excluded.changed`, c.user.id, t.id, Math.round(ms), comment, at, at);
   return {};
@@ -727,7 +727,7 @@ route('GET', '/api/me/subsonic', user, (c) => send(c.res, 200, accountInfo(c)));
 route('POST', '/api/me/subsonic', user, async (c) => {
   if (!S.enabled()) return fail(c.res, 403, 'Musikappar är avstängda av administratören');
   const ip = clientIp(c.req), rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   const { password, code } = await readJson(c.req);
   const root = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', householdRoot(c.user));
   if (!root || !await checkPw(String(password || ''), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }

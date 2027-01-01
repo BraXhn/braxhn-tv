@@ -180,7 +180,7 @@ enum RequestSuggestCore {
     /// Varför just det här albumet: "Har låten Dancing Queen" eller reserven "Låten finns bara som singel"
     static func songLine(_ m: Music, tr: (String) -> String = { $0 }) -> String? {
         guard let s = m.song, !s.isEmpty else { return nil }
-        if m.single { return String(format: tr("Låten %@ finns inte på något album – önska singeln eller EP:n i stället."), s) }
+        if m.single { return String(format: tr("Låten %@ finns inte på något album, önska singeln eller EP:n i stället."), s) }
         return String(format: tr("Har låten %@"), s)
     }
 
@@ -205,12 +205,12 @@ enum RequestSuggestCore {
 
     static func action(for m: Music, tr: (String) -> String = { $0 }) -> Action {
         if m.inLibrary { return .status(tr("Finns i musikbiblioteket")) }
-        if let st = m.request { return .status(st == "pending" ? tr("Önskad – väntar på svar") : RequestsCore.statusText(st, tr: tr)) }
+        if let st = m.request { return .status(st == "pending" ? tr("Önskad, väntar på svar") : RequestsCore.statusText(st, tr: tr)) }
         return .request
     }
 
     static func action(for p: Podcast, tr: (String) -> String = { $0 }) -> Action {
-        p.added != nil ? .status(tr("Tillagd – finns under Lyssna")) : .request
+        p.added != nil ? .status(tr("Tillagd, finns under Lyssna")) : .request
     }
 
     /// Brickan på omslaget

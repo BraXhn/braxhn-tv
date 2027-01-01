@@ -52,7 +52,7 @@ function call(url, method, p, body) {
       res.on('data', (c) => { n += c.length; if (n > 65536) r.destroy(new Error('för stort svar')); else chunks.push(c); });
       res.on('end', () => {
         let j = null; try { j = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
-        if (res.statusCode !== 200 || !j) return no(ufail(res.statusCode === 403 || res.statusCode === 401 ? 400 : 502, j?.error ? `Reläet: ${j.error}` : `Reläet svarade ${res.statusCode} – är adressen rätt?`));
+        if (res.statusCode !== 200 || !j) return no(ufail(res.statusCode === 403 || res.statusCode === 401 ? 400 : 502, j?.error ? `Reläet: ${j.error}` : `Reläet svarade ${res.statusCode}. Är adressen rätt?`));
         ok(j);
       });
     });
@@ -153,7 +153,7 @@ function upgrade(url, headers) {
     const u = new URL('/_relay/tunnel', url), mod = u.protocol === 'https:' ? https : http;
     const r = mod.request(u, { headers: { Connection: 'Upgrade', Upgrade: 'braxhn-relay/1', ...headers }, timeout: 15000 });
     r.on('upgrade', (res, socket, head) => { r.setTimeout(0); ok({ res, socket, head }); });
-    r.on('response', (res) => { res.resume(); no(ufail(res.statusCode, res.statusCode === 401 ? 'Reläet känner inte igen servern – para om (koden kan ha tagits bort på reläet)' : `Reläet svarade ${res.statusCode}`)); });
+    r.on('response', (res) => { res.resume(); no(ufail(res.statusCode, res.statusCode === 401 ? 'Reläet känner inte igen servern, para om (koden kan ha tagits bort på reläet)' : `Reläet svarade ${res.statusCode}`)); });
     r.on('timeout', () => r.destroy(new Error('Reläet svarade inte i tid')));
     r.on('error', (e) => no(e));
     r.end();
@@ -223,7 +223,7 @@ function attach(socket, head, g) {
     if (g !== gen) return;
     state.reconnects++;
     if (!state.lastError) { state.lastError = 'Tunneln stängdes'; state.lastErrorAt = Date.now(); }
-    console.warn(`[relä] frånkopplad: ${state.lastError} – ansluter igen`);
+    console.warn(`[relä] frånkopplad: ${state.lastError}, ansluter igen`);
     if (lasted > 30e3) attempt = 0; // en tunnel som höll en stund: försök direkt igen
     schedule();
   });
@@ -258,7 +258,7 @@ export async function pair(rawUrl, rawCode, name = os.hostname()) {
   const pub = kp.publicKey.export({ format: 'jwk' }).x;
   const r = await call(url, 'POST', '/_relay/pair', { codeId, pub, name, mac: hmac(key, `pair1|${codeId}|${pub}|${name}`) });
   if (!/^[\w-]{6,40}$/.test(String(r.server)) || !/^[\w-]{43}$/.test(String(r.pub)) || !same(String(r.mac || ''), hmac(key, `pair2|${r.server}|${r.pub}|${pub}|${r.url}`)))
-    throw ufail(502, 'Reläets svar kunde inte verifieras – är det rätt relä?');
+    throw ufail(502, 'Reläets svar kunde inte verifieras. Är det rätt relä?');
   const shared = crypto.diffieHellman({ privateKey: kp.privateKey, publicKey: crypto.createPublicKey({ key: { kty: 'OKP', crv: 'X25519', x: r.pub }, format: 'jwk' }) });
   const secret = Buffer.from(crypto.hkdfSync('sha256', shared, key, 'braxhn-relay|' + r.server, 32));
   const old = paired() ? { url: getSetting(K.url), id: getSetting(K.id), secret: getSetting(K.secret) } : null;
@@ -331,7 +331,7 @@ export function pushViaRelay(body) {
         if (res.statusCode === 404) { pushProbe = { at: Date.now(), on: false }; return no(Object.assign(ufail(503, 'Reläet kan inte skicka push-notiser (äldre version av reläet)'), { push: false })); }
         if (res.statusCode === 503 && j?.push === false) { pushProbe = { at: Date.now(), on: false }; return no(Object.assign(ufail(503, j.error), { push: false })); }
         if (res.statusCode !== 200 || !j) return no(ufail(res.statusCode === 401 ? 502 : res.statusCode, j?.error ? `Reläet: ${j.error}` : `Reläet svarade ${res.statusCode}`));
-        if (!proven) return no(ufail(502, 'Reläets svar kunde inte verifieras – är det det parade reläet?'));
+        if (!proven) return no(ufail(502, 'Reläets svar kunde inte verifieras. Är det det parade reläet?'));
         pushProbe = { at: Date.now(), on: true };
         ok({ sent: +j.sent || 0, failed: +j.failed || 0, invalid: Array.isArray(j.invalid) ? j.invalid.map(String) : [] });
       });

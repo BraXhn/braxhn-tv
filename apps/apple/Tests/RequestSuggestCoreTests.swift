@@ -89,7 +89,7 @@ final class RequestSuggestCoreTests: XCTestCase {
         XCTAssertEqual(RequestSuggestCore.action(for: m), .request)
         XCTAssertEqual(RequestSuggestCore.badge(for: m).tone, .action)
         m = RequestSuggestCore.applying(status: "pending", to: m)
-        XCTAssertEqual(RequestSuggestCore.action(for: m), .status("Önskad – väntar på svar"))
+        XCTAssertEqual(RequestSuggestCore.action(for: m), .status("Önskad, väntar på svar"))
         XCTAssertEqual(RequestSuggestCore.badge(for: m).text, "Önskad")
         XCTAssertEqual(RequestSuggestCore.action(for: RequestSuggestCore.applying(status: "sent", to: m)), .status("Skickad för nedladdning"))
         let have = RequestSuggestCore.applying(status: "available", to: RequestSuggestCore.Music(mbid: "b"))

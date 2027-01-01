@@ -109,7 +109,7 @@ const serveMv = (c) => {
     streams.note({ user: c.user, kind: 'musicvideo', ref: v.id, req: c.req, res: c.res }); // Spelas nu
     // I takt för profiler med skärmtid (server/pace.js, som /direct): annars räknade countStream bara hämtningstiden
     const through = screen.rulesFor(c.user.id) ? () => pace.pacer(c.user.id, { size: s.size, duration: v.duration }, { key: 'mv:' + v.id }) : null;
-    if (c.q.get('mp4') === '1') { if (!await serveRemux(c.req, c.res, v.path, through)) fail(c.res, 503, 'Servern gör redan om andra filer – försök igen om en stund'); return; }
+    if (c.q.get('mp4') === '1') { if (!await serveRemux(c.req, c.res, v.path, through)) fail(c.res, 503, 'Servern gör redan om andra filer. Försök igen om en stund'); return; }
     streamFile(c.req, c.res, v.path, s.size, { 'Content-Type': MIME[path.extname(v.path).toLowerCase()] || 'video/mp4', 'Cache-Control': 'private, no-transform' }, { through });
   });
 };
@@ -370,7 +370,7 @@ route('POST', '/api/music/journey', user, async (c) => {
   if (!ok(b.from) || !ok(b.to)) return fail(c.res, 404, 'Låten finns inte');
   if (+b.from === +b.to) return fail(c.res, 400, 'Välj två olika låtar');
   const r = sonic.journey(+b.from, +b.to, c.user.id, { count: parseInt(b.count) || 20 });
-  r ? send(c.res, 200, r) : fail(c.res, 409, 'Båda låtarna måste vara ljudanalyserade först – analysen pågår i bakgrunden');
+  r ? send(c.res, 200, r) : fail(c.res, 409, 'Båda låtarna måste vara ljudanalyserade först. Analysen pågår i bakgrunden');
 });
 // Administration: förlopp och inställningar
 route('GET', '/api/music/sonic', admin, (c) => send(c.res, 200, sonic.status()));

@@ -75,7 +75,7 @@ function checkPaths(list) {
   if (!out.length) return { error: 'Biblioteket behöver minst en mapp' };
   if (out.length > MAX_ROOTS) return { error: `Högst ${MAX_ROOTS} mappar per bibliotek` };
   const n = nested(out);
-  if (n) return { error: `${n[0]} ligger i ${n[1]} – välj bara en av dem` };
+  if (n) return { error: `${n[0]} ligger i ${n[1]}. Välj bara en av dem` };
   return { paths: out };
 }
 route('POST', '/api/libraries', admin, async (c) => {
@@ -534,7 +534,7 @@ route('POST', '/api/matches/:id/approve', admin, async (c) => {
   const id = +tmdbId > 0 ? +tmdbId : it.tmdb_id;
   if (!(id > 0)) return fail(c.res, 400, 'Välj en titel');
   // Bara den nuvarande träffen eller ett av förslagen kan väljas här (annat görs med "Fel titel?")
-  if (id !== it.tmdb_id && !suggestionsOf(it).some(x => x.tmdbId === id)) return fail(c.res, 400, 'Förslaget finns inte längre – sök med "Fel titel?"');
+  if (id !== it.tmdb_id && !suggestionsOf(it).some(x => x.tmdbId === id)) return fail(c.res, 400, 'Förslaget finns inte längre. Sök med "Fel titel?"');
   try {
     if (id !== it.tmdb_id && !(await refreshItem(it, id))) return fail(c.res, 404, 'Titeln hittades inte i TMDB');
     run('UPDATE items SET match_locked=1, match_unsure=0, match_cands=NULL WHERE id=?', it.id);
@@ -803,7 +803,7 @@ const serveTrailer = (c) => {
   if (c.q.get('mp4') === '1') {
     return fs.stat(t.path, async (e, s) => {
       if (e || !s.isFile()) return fail(c.res, 404, 'Filen finns inte längre');
-      if (!await trailers.serveRemux(c.req, c.res, t.path)) fail(c.res, 503, 'Servern gör redan om andra filer – försök igen om en stund');
+      if (!await trailers.serveRemux(c.req, c.res, t.path)) fail(c.res, 503, 'Servern gör redan om andra filer. Försök igen om en stund');
     });
   }
   fs.stat(t.path, (e, s) => e || !s.isFile() ? fail(c.res, 404, 'Filen finns inte längre')
@@ -851,6 +851,6 @@ route('PUT', '/api/items/:id/version', user, async (c) => {
   const v = b?.version == null || b.version === '' ? 0 : +b.version;
   if (!Number.isInteger(v) || v < 0) return fail(c.res, 400, 'Ogiltig version');
   const versions = ver.versionsOf(it);
-  if (!ver.setPick(c.user.id, it, v, versions)) return fail(c.res, 400, 'Versionen hör inte till titeln – ladda om sidan och välj igen');
+  if (!ver.setPick(c.user.id, it, v, versions)) return fail(c.res, 400, 'Versionen hör inte till titeln. Ladda om sidan och välj igen');
   send(c.res, 200, { ok: true, versionPick: v || null });
 });

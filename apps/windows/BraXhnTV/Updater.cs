@@ -76,8 +76,8 @@ static class Updater
                 {
                     // Utgåvan skapas först; installationsfilen för Windows byggs och läggs dit en stund senare
                     if (Retry(owner, L.T($"BraXhn TV {rel.Version} är på väg", $"BraXhn TV {rel.Version} is on its way"),
-                            L.T($"Du har version {AppInfo.Version}. Installationsfilen för Windows är inte klar än – försök igen om en stund.",
-                                $"You have version {AppInfo.Version}. The Windows installer isn't ready yet – try again in a while."))) continue;
+                            L.T($"Du har version {AppInfo.Version}. Installationsfilen för Windows är inte klar än. Försök igen om en stund.",
+                                $"You have version {AppInfo.Version}. The Windows installer isn't ready yet. Try again in a while."))) continue;
                     return;
                 }
                 if (Offer(owner, rel, allowSkip: false) == Answer.Install) await InstallAsync(owner, rel);
@@ -142,7 +142,7 @@ static class Updater
             {
                 Caption = AppInfo.Name,
                 Icon = TaskDialogIcon.Warning,
-                Heading = L.T("Filmen stoppas och appen startas om – fortsätta?", "The video stops and the app restarts – continue?"),
+                Heading = L.T("Filmen stoppas och appen startas om. Fortsätta?", "The video stops and the app restarts. Continue?"),
                 Text = L.T("Du fortsätter där du var när appen har startat igen.", "You can continue where you left off when the app has started again."),
                 Buttons = { go, TaskDialogButton.Cancel },
                 DefaultButton = go,

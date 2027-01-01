@@ -65,7 +65,7 @@ export function playTheme(it) {
 export async function renderThemePrefs(box) {
   const p = await api('/me/theme-music', { bg: true });
   box.innerHTML = `<h2>${t('Temamusik')}</h2>
-    <p class="muted small">${t('Ligger det en <code>theme.mp3</code> eller <code>theme.m4a</code> i seriens eller filmens mapp spelas den svagt när du öppnar titelsidan – aldrig om något annat redan spelar. Sparas för din profil.')}</p>
+    <p class="muted small">${t('Ligger det en <code>theme.mp3</code> eller <code>theme.m4a</code> i seriens eller filmens mapp spelas den svagt när du öppnar titelsidan, aldrig om något annat redan spelar. Sparas för din profil.')}</p>
     <div class="row" style="gap:18px">
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="thshows"${p.shows ? ' checked' : ''}> ${t('Serier')}</label>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="thmovies"${p.movies ? ' checked' : ''}> ${t('Filmer')}</label></div>`;

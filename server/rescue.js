@@ -35,15 +35,15 @@ const TEXT = {
     readonly: 'Mappen /config (eller databasen i den) är skrivskyddad. Kontrollera att appdata-mappen är monterad med läs- och skrivrätt (rw) och att den inte ligger på en full eller felande disk.',
     perm: 'Servern får inte skriva i mappen nedan. Kontrollera att mappen ägs av containerns användare (PUID/PGID, i Unraid normalt 99/100): kör t.ex. "chown -R 99:100 /mnt/user/appdata/braxhn-tv" i Unraids terminal.',
     cantopen: 'Databasfilen går inte att öppna. Kontrollera att /config är monterad och att mappen finns.',
-    ioerr: 'Läs- eller skrivfel på disken där /config ligger. Kontrollera disken (SMART, Unraids logg) – och om /config ligger på en nätverksresurs, att den är ansluten.',
+    ioerr: 'Läs- eller skrivfel på disken där /config ligger. Kontrollera disken (SMART, Unraids logg), och om /config ligger på en nätverksresurs, att den är ansluten.',
     busy: 'Databasen är låst av ett annat program (t.ex. sqlite3 eller ett säkerhetskopieringsverktyg som läser filen). Stäng programmet och starta om containern.',
     where: 'Sökväg', error: 'Fel',
     backups: 'Säkerhetskopior som hittades', none: 'Inga säkerhetskopior hittades i /config/backups.',
     restore: 'Återställ den här', fresh: 'Lägg den skadade databasen åt sidan och starta med en tom',
     code: 'Engångskod (står i containerns logg: Unraid → Docker → BraXhn TV → Logs)',
-    manual: 'Själv, utan sidan: stoppa containern, kopiera en säkerhetskopia till /config/restore.db och starta igen – den kontrolleras och byts in vid start, och den gamla databasen sparas bredvid. Krypterade kopior (.bxtv): docker exec -it braxhn-tv node server/restore.js /backup/fil.bxtv',
+    manual: 'Själv, utan sidan: stoppa containern, kopiera en säkerhetskopia till /config/restore.db och starta igen. Den kontrolleras och byts in vid start, och den gamla databasen sparas bredvid. Krypterade kopior (.bxtv): docker exec -it braxhn-tv node server/restore.js /backup/fil.bxtv',
     retry: 'Servern försöker starta igen av sig själv om några minuter.',
-    done: 'Klart. Servern startar om – ladda om sidan om en stund.', bad: 'Fel kod eller fil.', locked: 'För många försök. Starta om containern för en ny kod.'
+    done: 'Klart. Servern startar om. Ladda om sidan om en stund.', bad: 'Fel kod eller fil.', locked: 'För många försök. Starta om containern för en ny kod.'
   },
   en: {
     title: 'BraXhn TV cannot start',
@@ -52,15 +52,15 @@ const TEXT = {
     readonly: 'The /config folder (or the database in it) is read-only. Check that the appdata folder is mounted read-write (rw) and is not on a full or failing disk.',
     perm: 'The server is not allowed to write to the folder below. Make sure it is owned by the container user (PUID/PGID, normally 99/100 on Unraid): for example run "chown -R 99:100 /mnt/user/appdata/braxhn-tv" in the Unraid terminal.',
     cantopen: 'The database file cannot be opened. Check that /config is mounted and that the folder exists.',
-    ioerr: 'Read or write error on the disk that holds /config. Check the disk (SMART, the Unraid log) – and if /config is on a network share, that it is connected.',
+    ioerr: 'Read or write error on the disk that holds /config. Check the disk (SMART, the Unraid log), and if /config is on a network share, that it is connected.',
     busy: 'The database is locked by another program (for example sqlite3 or a backup tool reading the file). Close it and restart the container.',
     where: 'Path', error: 'Error',
     backups: 'Backups found', none: 'No backups were found in /config/backups.',
     restore: 'Restore this one', fresh: 'Move the damaged database aside and start with an empty one',
     code: 'One-time code (shown in the container log: Unraid → Docker → BraXhn TV → Logs)',
-    manual: 'By hand, without this page: stop the container, copy a backup to /config/restore.db and start it again – it is checked and swapped in at start, and the old database is kept next to it. Encrypted backups (.bxtv): docker exec -it braxhn-tv node server/restore.js /backup/file.bxtv',
+    manual: 'By hand, without this page: stop the container, copy a backup to /config/restore.db and start it again. It is checked and swapped in at start, and the old database is kept next to it. Encrypted backups (.bxtv): docker exec -it braxhn-tv node server/restore.js /backup/file.bxtv',
     retry: 'The server will try to start again by itself in a few minutes.',
-    done: 'Done. The server restarts – reload the page in a moment.', bad: 'Wrong code or file.', locked: 'Too many attempts. Restart the container for a new code.'
+    done: 'Done. The server restarts, reload the page in a moment.', bad: 'Wrong code or file.', locked: 'Too many attempts. Restart the container for a new code.'
   }
 };
 const esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -139,7 +139,7 @@ ${problem.kind === 'corrupt' ? `<h2>${esc(T.backups)}</h2>${backups.length ? `<u
             console.error(`[start] återställer ${b.path} vid omstart`);
           } else {
             for (const ext of ['', '-wal', '-shm']) if (fs.existsSync(DBFILE + ext)) fs.renameSync(DBFILE + ext, `${DBFILE}.skadad-${stamp}${ext}`);
-            console.error(`[start] den skadade databasen sparades som braxhn-tv.db.skadad-${stamp} – startar med en tom databas`);
+            console.error(`[start] den skadade databasen sparades som braxhn-tv.db.skadad-${stamp}, startar med en tom databas`);
           }
         } catch (e) { return reply(500, e.message); }
         acting = true;

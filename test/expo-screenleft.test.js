@@ -58,13 +58,13 @@ test('texterna: som webben på svenska och engelska, och när de syns', { skip }
   i18n.setLangChoice('sv');
   assert.equal(v(720), null, 'filmen spelar och appens överkant är dold: inget över bilden');
   assert.deepEqual(v(720, { paused: true }), { pill: '12 min kvar idag', low: false, warn: '' });
-  assert.deepEqual(v(720, { chrome: true, compact: true }), { pill: '⏱ 12 min kvar', low: false, warn: '' });
+  assert.deepEqual(v(720, { chrome: true, compact: true }), { pill: '12 min kvar', low: false, warn: '' });
   assert.deepEqual(v(3900, { paused: true }), { pill: '1 h 5 min kvar idag', low: false, warn: '' });
   assert.deepEqual(v(240), { pill: '', low: true, warn: 'Skärmtiden tar slut om 4 min' }, 'varningen syns även när filmen spelar');
   assert.deepEqual(v(240, { paused: true }), { pill: '4 min kvar idag', low: true, warn: 'Skärmtiden tar slut om 4 min' });
   assert.equal(c.leftView(null, { paused: true, chrome: true, compact: false }), null);
   i18n.setLangChoice('en');
   assert.deepEqual(v(240, { paused: true }), { pill: '4 min left today', low: true, warn: 'Screen time runs out in 4 min' });
-  assert.equal(v(720, { chrome: true, compact: true }).pill, '⏱ 12 min left');
+  assert.equal(v(720, { chrome: true, compact: true }).pill, '12 min left');
   i18n.setLangChoice('sv');
 });

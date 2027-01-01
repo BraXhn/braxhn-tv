@@ -108,7 +108,7 @@ final class RequestsCoreTests: XCTestCase {
         XCTAssertEqual(RequestsCore.downloadText(D(state: "importing")), "Läggs in i biblioteket…")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "notFound", service: "Sonarr")), "Hittades inte än – Sonarr letar vidare")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "unreleased", service: "Sonarr", total: 0)), "Inga avsnitt har sänts än")
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "unreleased")), "Inte utgiven än – laddas ner när den släpps")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "unreleased")), "Inte utgiven än, laddas ner när den släpps")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "error", reason: "client")), "Fel: nedladdningsprogrammet svarar inte")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "error", error: "Disken är full")), "Fel: Disken är full")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "error")), "Fel vid nedladdningen")
@@ -132,7 +132,7 @@ final class RequestsCoreTests: XCTestCase {
             .init(season: 1, have: 5, total: 5), .init(season: 2, have: 3, total: 10, downloading: 2), .init(season: 3, have: 0, total: 8)])
         XCTAssertEqual(RequestsCore.seasonsText(s), "Säsong 2: 3 av 10 (2 laddas ner) · Säsong 3: 0 av 8")
         XCTAssertNil(RequestsCore.seasonsText(D(state: "downloading", service: "Sonarr", seasons: [.init(season: 1, have: 0, total: 5)])), "bara en säsong")
-        XCTAssertEqual(RequestsCore.watchLabel(D(state: "available", libraryId: 4)), "Finns nu – titta")
+        XCTAssertEqual(RequestsCore.watchLabel(D(state: "available", libraryId: 4)), "Finns nu, titta")
         XCTAssertEqual(RequestsCore.watchLabel(D(state: "downloading", libraryId: 4)), "Titta på det som finns")
         XCTAssertNil(RequestsCore.watchLabel(D(state: "available")))
     }
@@ -142,7 +142,7 @@ final class RequestsCoreTests: XCTestCase {
     func testKnappenVidEnTraff() {
         typealias H = RequestsCore.Hit
         XCTAssertEqual(RequestsCore.action(for: H(id: 1, title: "A", inLibrary: 12, request: "available")), .open(12), "finns: öppna, även om den önskats")
-        XCTAssertEqual(RequestsCore.label(.open(12)), "Finns redan – titta")
+        XCTAssertEqual(RequestsCore.label(.open(12)), "Finns redan, titta")
         XCTAssertEqual(RequestsCore.action(for: H(id: 1, title: "A", request: "pending")), .status("Väntar på godkännande", .warn))
         XCTAssertEqual(RequestsCore.action(for: H(id: 1, title: "A", request: "sent", requestId: 3),
                                            download: RequestsCore.Download(state: "downloading", percent: 50, eta: 600)),
@@ -196,7 +196,7 @@ final class RequestsCoreTests: XCTestCase {
         typealias D = RequestsCore.Download
         typealias B = RequestsCore.Badge
         XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A")), B(text: "Önska", symbol: "plus", tone: .action))
-        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", inLibrary: 4, request: "available")).text, "Finns – titta", "biblioteket går före")
+        XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", inLibrary: 4, request: "available")).text, "Finns, titta", "biblioteket går före")
         XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", streaming: ["Netflix"])), B(text: "På Netflix", symbol: "tv", tone: .info))
         XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", streaming: ["Netflix", "Max", " "])).text, "På Netflix +1")
         XCTAssertEqual(RequestsCore.badge(for: H(id: 1, title: "A", request: "pending")), B(text: "Önskad", symbol: "clock.fill", tone: .warn))
@@ -255,7 +255,7 @@ final class RequestsCoreTests: XCTestCase {
         XCTAssertEqual(RequestsCore.metaLine(r, date: nil, showUser: false), "Serie · Finns på dvd")
         XCTAssertEqual(RequestsCore.listTitle(.init(all: true)), "Alla önskemål")
         XCTAssertEqual(RequestsCore.listTitle(.init()), "Mina önskemål")
-        XCTAssertEqual(RequestsCore.intro(.init(sonarr: true)), "Önska filmer och serier som saknas – de laddas ner automatiskt när de godkänts.")
+        XCTAssertEqual(RequestsCore.intro(.init(sonarr: true)), "Önska filmer och serier som saknas. De laddas ner automatiskt när de godkänts.")
         XCTAssertEqual(RequestsCore.intro(.init()), "Önska filmer och serier som saknas.")
         XCTAssertEqual(RequestsCore.autoText(.init(autoApprove: true)), "Godkänns direkt: dina önskemål behöver inte vänta på en administratör.", "betrodd profil")
         XCTAssertNil(RequestsCore.autoText(.init()))

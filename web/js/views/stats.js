@@ -46,10 +46,10 @@ views.stats = async () => {
       <button class="ghost small" id="bksave">${t('Spara')}</button><button class="primary small" id="bknow">${t('Säkerhetskopiera nu')}</button></div>
     <table>${B.files.map(f => `<tr><td>${esc(f.name)}</td><td class="muted small">${fmtDate(f.mtime)}</td><td class="muted small">${(f.size / 1e6).toFixed(1)} MB</td><td class="r">${t('<a class="btn small" href="/api/backups/{name}">Ladda ner</a>', { name: encodeURIComponent(f.name) })} <button class="ghost small" data-rlocal="${esc(f.name)}">${t('Återställ')}</button></td></tr>`).join('') || t('<tr><td class="muted">Inga kopior ännu.</td></tr>')}</table>
     ${OF.restoreFailed ? `<p class="warn-badge" style="display:inline-block;margin-top:10px">${t('Återställningen {date} gjordes inte: säkerhetskopian var trasig eller ofullständig, så databasen är oförändrad. Välj en annan kopia.', { date: fmtDate(OF.restoreFailed.at) })}</p> <button class="ghost small" id="rfhide">${t('Dölj')}</button>` : ''}
-    ${OF.restorePending ? `<p class="warn-badge" style="display:inline-block;margin-top:10px">${t('En återställning väntar – starta om containern i Unraid för att använda den.')}</p> <button class="ghost small" id="rcancel">${t('Avbryt återställningen')}</button>` : ''}
+    ${OF.restorePending ? `<p class="warn-badge" style="display:inline-block;margin-top:10px">${t('En återställning väntar. Starta om containern i Unraid för att använda den.')}</p> <button class="ghost small" id="rcancel">${t('Avbryt återställningen')}</button>` : ''}
   </div>
   <div class="panel"><h2>${t('Extern säkerhetskopia {v}', { v: OF.kind !== 'none' ? (OF.state.error ? t('<span class="warn-badge">Fel</span>') : OF.state.last ? '<span class="ok-badge">OK</span>' : '') : '' })}</h2>
-    <p class="muted small">${t('Skickar en <b>krypterad</b> kopia av databasen varje natt efter den lokala – till en annan disk eller NAS (lägg till en sökvägsmappning i Unraid, t.ex. <code>/backup</code>) eller till S3-kompatibel molnlagring som Backblaze B2, Wasabi, Cloudflare R2, MinIO eller AWS. Ingen hos lagringstjänsten kan läsa kopian utan din lösenfras – och <b>inte du heller om du tappar bort den</b>.')}</p>
+    <p class="muted small">${t('Skickar en <b>krypterad</b> kopia av databasen varje natt efter den lokala, till en annan disk eller NAS (lägg till en sökvägsmappning i Unraid, t.ex. <code>/backup</code>) eller till S3-kompatibel molnlagring som Backblaze B2, Wasabi, Cloudflare R2, MinIO eller AWS. Ingen hos lagringstjänsten kan läsa kopian utan din lösenfras, och <b>inte du heller om du tappar bort den</b>.')}</p>
     <form id="ofform"><div class="row"><div><label for="ofk">${t('Mål')}</label><select id="ofk"><option value="none">${t('Av')}</option><option value="folder">${t('Mapp (annan disk/NAS)')}</option><option value="s3">${t('S3-kompatibel lagring')}</option></select></div>
       <div style="flex:1;min-width:200px"><label for="ofp">${t('Lösenfras (minst 12 tecken)')}</label><input id="ofp" type="password" autocomplete="new-password" placeholder="${OF.passSet ? t('•••••• (sparad)') : ''}"></div>
       <div><label for="ofkeep">${t('Antal kopior')}</label><input id="ofkeep" type="number" min="1" max="365" value="${OF.keep}" style="width:90px"></div></div>
@@ -59,7 +59,7 @@ views.stats = async () => {
         <div class="row"><div style="flex:1;min-width:150px"><label for="ofb">Bucket</label><input id="ofb" value="${esc(OF.bucket)}"></div><div style="flex:1;min-width:150px"><label for="ofpre">${t('Mapp i bucketen')}</label><input id="ofpre" value="${esc(OF.prefix)}"></div></div>
         <div class="row"><div style="flex:1;min-width:180px"><label for="ofa">${t('Nyckel-id (access key)')}</label><input id="ofa" value="${esc(OF.accessKey)}" autocomplete="off"></div>
         <div style="flex:1;min-width:180px"><label for="ofs">${t('Hemlig nyckel')}</label><input id="ofs" type="password" autocomplete="off" placeholder="${OF.secretSet ? t('•••••• (sparad)') : ''}"></div></div>
-        <label class="switch"><input type="checkbox" id="ofv" ${OF.vhost ? 'checked' : ''}> ${t('Bucket i värdnamnet (virtual-hosted – krävs av vissa tjänster)')}</label></div>
+        <label class="switch"><input type="checkbox" id="ofv" ${OF.vhost ? 'checked' : ''}> ${t('Bucket i värdnamnet (virtual-hosted, krävs av vissa tjänster)')}</label></div>
       <div class="row" style="margin-top:12px"><button class="ghost">${t('Spara')}</button><button type="button" class="ghost" id="oftest">${t('Testa anslutningen')}</button><button type="button" class="primary" id="ofrun">${t('Skicka en kopia nu')}</button></div></form>
     <p class="muted small">${OF.state.last ? t('Senast skickad ') + new Date(OF.state.last).toLocaleString(locale) + ' (' + esc(OF.state.lastName || '') + ')' : ''}${OF.state.error ? t(' · Fel: ') + esc(OF.state.error) : ''}</p>
     <div id="oflist"></div>
@@ -78,7 +78,7 @@ views.stats = async () => {
   $('#ofrun').onclick = async () => { $('#ofrun').disabled = true; try { await ofSave(); const r = await api('/offsite/run', { method: 'POST' }); toast(t('Skickade ') + r.name); route(); } catch (er) { toastErr(er); $('#ofrun').disabled = false; } };
   const restore = async (body, label) => {
     if (!await confirmDialog(t('Allt som ändrats efter kopian (tittarhistorik, konton, inställningar) försvinner. Den nuvarande databasen sparas och återställningen sker när containern startas om.'), { title: t('Återställ {label}?', { label }), okLabel: t('Återställ'), danger: true })) return;
-    try { await api('/restore', { method: 'POST', body }); toast(t('Klart – starta om containern i Unraid')); route(); } catch (e) { toastErr(e); }
+    try { await api('/restore', { method: 'POST', body }); toast(t('Klart. Starta om containern i Unraid')); route(); } catch (e) { toastErr(e); }
   };
   $$('[data-rlocal]').forEach(b => b.onclick = () => restore({ local: b.dataset.rlocal }, b.dataset.rlocal));
   if ($('#rcancel')) $('#rcancel').onclick = act(async () => { await api('/restore', { method: 'DELETE' }); route(); });

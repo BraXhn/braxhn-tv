@@ -56,7 +56,7 @@ export function openMoment(cur, v) {
   d.$('#msetend').onclick = () => { end = pos; if (start >= end) start = Math.max(0, end - 30); show(); };
   show();
   d.closed.then((r) => {
-    if (r && typeof r === 'object') toast(t('Ögonblicket sparas – det dyker upp under Ögonblick om en stund'), { action: { label: t('Visa'), onClick: () => { location.hash = '#/moments'; } } });
+    if (r && typeof r === 'object') toast(t('Ögonblicket sparas. Det dyker upp under Ögonblick om en stund'), { action: { label: t('Visa'), onClick: () => { location.hash = '#/moments'; } } });
     if (wasPlaying && v.isConnected) v.play().catch(() => {});
   });
 }

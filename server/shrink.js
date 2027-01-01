@@ -164,7 +164,7 @@ export function blocker(it) {
   const v = streams.find(s => s.type === 'video');
   if (!v) return 'ingen bild';
   if (it.hdr === 'dovi' || v.dovi) return 'Dolby Vision bevaras inte';
-  if (it.hdr) return 'HDR – metadatan bevaras inte säkert';
+  if (it.hdr) return 'HDR, metadatan bevaras inte säkert';
   if (v.field) return 'flätad bild';
   if (v.rotation) return 'roterad bild';
   return null;
@@ -341,7 +341,7 @@ export async function calibrate(itemId, codec = settings().codec) {
     return { codec, encoder: enc.name, measured: c[codec].last.measured, model, factor: c[codec].factor, seconds: Math.round(secs) };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
-export const noEncoderMsg = (codec) => `Ingen ${codec.toUpperCase()}-kodare på grafikkortet. Tillåt processorn (x265/SVT-AV1) i inställningarna om du vill koda med den – det tar lång tid.`;
+export const noEncoderMsg = (codec) => `Ingen ${codec.toUpperCase()}-kodare på grafikkortet. Tillåt processorn (x265/SVT-AV1) i inställningarna om du vill koda med den. Det tar lång tid.`;
 
 // ---------------- kö ----------------
 const ACTIVE = "status IN ('queued','running')";
@@ -492,8 +492,8 @@ async function runJob(j) {
     const q = await qualityCheck(it.path, tmp, { samples: s.samples });
     const outSize = fs.statSync(tmp).size;
     setJob(j.id, { metric: q.metric, score: q.score, scores: JSON.stringify(q), out_size: outSize });
-    if (!q.ok) return { status: 'rejected', error: `kvaliteten räckte inte (${q.metric.toUpperCase()} ${q.score} < ${q.threshold}${q.psnr != null ? `, PSNR ${q.psnr} dB` : ''}) – originalet behålls` };
-    if (outSize >= it.size * 0.97) return { status: 'rejected', error: 'resultatet blev inte mindre – originalet behålls' };
+    if (!q.ok) return { status: 'rejected', error: `kvaliteten räckte inte (${q.metric.toUpperCase()} ${q.score} < ${q.threshold}${q.psnr != null ? `, PSNR ${q.psnr} dB` : ''}). Originalet behålls` };
+    if (outSize >= it.size * 0.97) return { status: 'rejected', error: 'resultatet blev inte mindre. Originalet behålls' };
     // 3) Byte: vänta medan skannern arbetar (den får inte se ett halvt byte)
     while (scanStatus.running) { if (S.cancel === j.id) throw Object.assign(new Error('avbruten'), { cancelled: true }); await sleep(2000); }
     const info = await scanProbe(tmp);

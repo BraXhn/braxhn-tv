@@ -73,9 +73,9 @@ test('det som saknas: uppehåll mellan delarna och slutet om tiden tog slut, kor
   assert.equal(dvr.gapOf(p), 60, '3 s återanslutning räknas inte, 60 s gör det');
   assert.equal(dvr.gapOf(p, 420), 180, 'tog slut 2 min före programmets slut');
   assert.equal(dvr.gapOf(p.slice(0, 1), 102), 0);
-  assert.equal(dvr.gapText(60), 'Avbruten 1 min – resten är inspelad');
-  assert.equal(dvr.gapText(10), 'Avbruten 1 min – resten är inspelad', 'under en minut avrundas uppåt till 1');
-  assert.equal(dvr.gapText(185), 'Avbruten 3 min – resten är inspelad');
+  assert.equal(dvr.gapText(60), 'Avbruten 1 min, resten är inspelad');
+  assert.equal(dvr.gapText(10), 'Avbruten 1 min, resten är inspelad', 'under en minut avrundas uppåt till 1');
+  assert.equal(dvr.gapText(185), 'Avbruten 3 min, resten är inspelad');
   // En äldre rad utan delar men med en TS-fil (från en version före delarna) räknas som en del
   assert.deepEqual(dvr.partsOf({ file: '/r/.x.ts', start: 5, parts: null }), [{ f: '/r/.x.ts', from: 5, to: null }]);
   assert.deepEqual(dvr.partsOf({ file: '/r/x.mp4', parts: 'trasig' }), []);
@@ -89,9 +89,9 @@ test('början som saknas: första delen efter programmets start räknas, en star
   assert.equal(dvr.gapOf([{ f: 'a', from: 106, to: 600 }], null, 100), 0, 'inom kontrollens intervall (var 5:e sekund) är i tid');
   assert.equal(dvr.gapOf([{ f: 'a', from: 40, to: 600 }], null, 100), 0, 'startade i utfyllnaden före programmet');
   assert.equal(dvr.gapOf(late), 0, 'utan programmets start som förut');
-  assert.equal(dvr.gapText(90, 90), 'Började 2 min för sent – resten är inspelad');
-  assert.equal(dvr.gapText(90 + 180, 90), 'Började 2 min för sent och avbröts 3 min – resten är inspelad');
-  assert.equal(dvr.gapText(180, 0), 'Avbruten 3 min – resten är inspelad', 'utan sen start som förut');
+  assert.equal(dvr.gapText(90, 90), 'Började 2 min för sent, resten är inspelad');
+  assert.equal(dvr.gapText(90 + 180, 90), 'Började 2 min för sent och avbröts 3 min, resten är inspelad');
+  assert.equal(dvr.gapText(180, 0), 'Avbruten 3 min, resten är inspelad', 'utan sen start som förut');
 });
 
 test('inspelningen startar efter programmets början: listan och notisen säger att början saknas', { skip: !hasFfmpeg, timeout: 90000 }, async (t) => {
@@ -249,7 +249,7 @@ test('en trasig kanal släpper tunern mellan försöken, och felet säger varfö
 });
 
 test('strömfelet ur radens error används när inget kom med', () => {
-  assert.equal(dvr.streamErrOf('Strömmen bröts – försöker igen (Kanalen finns inte hos leverantören (404). Uppdatera kanallistan eller kontrollera adressen.)'),
+  assert.equal(dvr.streamErrOf('Strömmen bröts, försöker igen (Kanalen finns inte hos leverantören (404). Uppdatera kanallistan eller kontrollera adressen.)'),
     'Kanalen finns inte hos leverantören (404). Uppdatera kanallistan eller kontrollera adressen.');
   assert.equal(dvr.streamErrOf('Väntar på ledig tuner'), null);
   assert.equal(dvr.streamErrOf(null), null);

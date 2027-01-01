@@ -47,7 +47,7 @@ export async function readBook(file) {
     const fh = await fs.promises.open(file, 'r');
     const b = Buffer.alloc(4);
     try { await fh.read(b, 0, 4, 0); } finally { await fh.close(); }
-    if (b.toString('latin1', 0, 2) !== 'PK') { const err = new Error('CBR-filen är ett RAR-arkiv – packa om den till CBZ (ZIP)'); err.rar = true; throw err; }
+    if (b.toString('latin1', 0, 2) !== 'PK') { const err = new Error('CBR-filen är ett RAR-arkiv, packa om den till CBZ (ZIP)'); err.rar = true; throw err; }
   }
   return withZip(file, async (zip) => {
     if (e === '.epub') {
@@ -136,7 +136,7 @@ export async function scanEbooks(lib, status = {}) {
   const list = await listRoots(roots, isEbookFile, (n) => SKIP_DIR.test(n));
   const res = { found: list.files.length, changed: 0, removed: 0, missing: 0, failed: 0, rar: 0 };
   for (const w of listWarnings(lib.name, list)) scanWarning(w);
-  if (!list.rootOk) { scanWarning(`${lib.name}: biblioteksmappen går inte att läsa – inga e-böcker tas bort (är disken/NAS:en monterad?)`); return res; }
+  if (!list.rootOk) { scanWarning(`${lib.name}: biblioteksmappen går inte att läsa. Inga e-böcker tas bort (är disken/NAS:en monterad?)`); return res; }
   const known = new Map(all('SELECT id, path, size, mtime, missing_since FROM ebooks WHERE library_id=?', lib.id).map(r => [r.path, r]));
   const movedFrom = awayIndex(known, list.files, list.failed);
   const present = new Set();
@@ -183,7 +183,7 @@ export async function scanEbooks(lib, status = {}) {
     run('UPDATE ebooks SET cover=? WHERE id=?', await makeCover(id, r.cover) ? 1 : 0, id);
     res.changed++;
   }
-  if (res.rar) scanWarning(`${lib.name}: ${res.rar} CBR-filer är RAR-arkiv och hoppades över – packa om dem till CBZ (ZIP), t.ex. med Calibre eller 7-Zip`);
+  if (res.rar) scanWarning(`${lib.name}: ${res.rar} CBR-filer är RAR-arkiv och hoppades över, packa om dem till CBZ (ZIP), t.ex. med Calibre eller 7-Zip`);
   if (rejected) scanWarning(`${lib.name}: ${rejected} poster i arkiven hade otillåtna sökvägar (t.ex. "../") och lästes inte`);
   const missing = removable({ name: lib.name, list, rows: [...known.values()], seen, found: list.files,
     allowMass: getSetting('scan_allow_mass_delete', '0') === '1', warn: scanWarning });
@@ -203,8 +203,8 @@ export async function scanEbooks(lib, status = {}) {
     for (const r of drop) fs.rm(coverFile(r.id), { force: true }, () => {});
     res.removed = drop.length;
     if (res.missing) scanWarning(res.missing === 1
-      ? `${lib.name}: 1 e-bok hittades inte – den döljs men läsposition och bokmärken sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
-      : `${lib.name}: ${res.missing} e-böcker hittades inte – de döljs men läsposition och bokmärken sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
+      ? `${lib.name}: 1 e-bok hittades inte. Den döljs men läsposition och bokmärken sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
+      : `${lib.name}: ${res.missing} e-böcker hittades inte. De döljs men läsposition och bokmärken sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
   }
   // Glöm misslyckade filer som inte längre finns i bibliotekets mappar som gick att läsa
   for (const st of list.roots) {

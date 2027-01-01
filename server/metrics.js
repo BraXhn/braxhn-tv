@@ -133,7 +133,7 @@ export function serve(req, res) {
   if (!enabled()) return fail(res, 404, 'Okänd endpoint');
   if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'Endast GET');
   const ip = rateIp(req);
-  if (ipBlocked(ip)) return fail(res, 429, 'För många försök – vänta en stund');
+  if (ipBlocked(ip)) return fail(res, 429, 'För många försök. Vänta en stund');
   if (!checkToken(req.headers.authorization)) {
     noteFail(ip, null);
     return send(res, 401, { error: 'Ogiltig token' }, { 'WWW-Authenticate': 'Bearer realm="metrics"' });

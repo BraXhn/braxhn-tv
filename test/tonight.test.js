@@ -203,7 +203,7 @@ test('osedda: det någon sett tas bort, men ingen får veta vem', async () => {
   await req(MAMMA, `/tonight/${g.id}/filters`, { method: 'PUT', body: { kinds: ['movie'], genres: ['Familj'], minRating: 8, unseen: false } });
   assert.equal((await state(MAMMA, g.id)).fits, 1, 'bara Emil har betyget 8');
   await req(MAMMA, `/tonight/${g.id}/filters`, { method: 'PUT', body: { kinds: ['movie'], genres: ['Finns inte'] } });
-  assert.equal((await req(MAMMA, `/tonight/${g.id}/start`, { method: 'POST' })).data.error, 'Inga titlar passar filtren för alla som är med – ändra filtren');
+  assert.equal((await req(MAMMA, `/tonight/${g.id}/start`, { method: 'POST' })).data.error, 'Inga titlar passar filtren för alla som är med. Ändra filtren');
 });
 
 test('match: alla måste gilla, ångra, realtid och Titta tillsammans', async () => {

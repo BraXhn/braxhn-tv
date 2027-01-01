@@ -5,6 +5,7 @@
 // Home = nu, Enter = programmet, ← från första programmet = kanalen) och med touch/mus (vanlig skrollning i båda led).
 // @lazy – laddas vid behov (LAZY i js/router.js)
 import { $, $$, act, api, dayName, esc, hhmm, main, me, onLeave, store, toast, toastErr, views, t } from '../core.js';
+import { glyph } from '../ui/icons.js';
 import { playLive } from '../player/live.js';
 import { playCatchup, setZapList } from '../player/iptv.js';
 import { openDialog, choiceDialog } from '../ui/dialog.js';
@@ -22,7 +23,7 @@ const dayStart = (off) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setD
 views.epg = async () => {
   const D = await api('/iptv/channels');
   if (!D.channels.length) {
-    main.innerHTML = `<div class="toolbar"><h1>${t('TV-guide')}</h1></div>` + emptyState({ icon: '📺', title: t('Inga kanaler ännu'),
+    main.innerHTML = `<div class="toolbar"><h1>${t('TV-guide')}</h1></div>` + emptyState({ icon: 'tv', title: t('Inga kanaler ännu'),
       text: me.adminHere ? t('Lägg till en IPTV-lista, ett Xtream-konto eller en HDHomeRun under Administration.') : t('En administratör behöver lägga till en TV-källa.'),
       action: me.adminHere ? { label: t('Lägg till källa'), href: '#/iptvadmin' } : null });
     return;
@@ -40,7 +41,7 @@ views.epg = async () => {
       <select id="eday" aria-label="${t('Dag')}">${days.map(d => `<option value="${d}"${d === 0 ? ' selected' : ''}>${esc(d === -1 ? t('Igår') : dayName(dayStart(d) + 43200))}</option>`).join('')}</select>
       <button class="ghost small" id="enow">${t('Nu')}</button>
       <form id="esearch" role="search" class="row"><input id="eq" type="search" placeholder="${t('Sök program…')}" aria-label="${t('Sök program')}" autocomplete="off"></form>
-      <span class="row epglinks"><a class="btn ghost small" href="#/live">${t('Kanaler')}</a><a class="btn ghost small" href="#/dvr">${t('⏺ Inspelningar')}</a>${D.vod ? t('<a class="btn ghost small" href="#/vod">🎬 Filmer &amp; serier</a>') : ''}${me.adminHere ? t('<a class="btn ghost small" href="#/iptvadmin">Hantera</a>') : ''}</span></div>
+      <span class="row epglinks"><a class="btn ghost small" href="#/live">${t('Kanaler')}</a><a class="btn ghost small" href="#/dvr">${t('⏺ Inspelningar')}</a>${D.vod ? t('<a class="btn ghost small" href="#/vod">Filmer &amp; serier</a>') : ''}${me.adminHere ? t('<a class="btn ghost small" href="#/iptvadmin">Hantera</a>') : ''}</span></div>
     <div id="egroups" class="epggroups">${tabsHtml({ id: 'egtabs', label: t('Kanalgrupper'), current: S.group, items: [{ key: '', label: t('Alla ({channelsN})', { channelsN: D.channels.length }) },
       ...(favs ? [{ key: '★', label: t('★ Favoriter ({favs})', { favs }) }] : []), ...groups.map(g => ({ key: g.name, label: `${g.name} (${g.count})` }))] })}</div>
     <div class="epginfo" id="einfo" aria-live="polite"></div>
@@ -88,7 +89,7 @@ views.epg = async () => {
     canvas.innerHTML = `<div class="epghead" role="row"><div class="epgcorner" role="columnheader">${esc(dayName(S.from + 43200))}</div>
       <div class="epgtimes" style="width:${W()}px">${ticks.map(t => `<span style="left:${x(t)}px"${new Date(t * 1000).getMinutes() ? ' class="half"' : ''}>${hhmm(t)}</span>`).join('')}</div></div>
       <div class="epgbody" id="ebody" style="height:${n * S.rowH}px"></div><div class="epgnow" id="enowl" hidden></div>`;
-    if (!n) $('#ebody').innerHTML = `<div class="epgempty">${S.group === '★' ? t('Inga favoriter – håll inne (eller högerklicka) på en kanal för att lägga till den.') : t('Inga kanaler i gruppen.')}</div>`;
+    if (!n) $('#ebody').innerHTML = `<div class="epgempty">${S.group === '★' ? t('Inga favoriter. Håll inne (eller högerklicka) på en kanal för att lägga till den.') : t('Inga kanaler i gruppen.')}</div>`;
     nowLine();
     draw();
   }
@@ -113,7 +114,7 @@ views.epg = async () => {
       const on = p.start <= tt && p.stop > tt, past = p.stop <= tt;
       return `<button type="button" class="epgp${on ? ' on' : ''}${past ? ' past' : ''}${p.catchup ? ' cu' : ''}" role="gridcell" tabindex="-1" data-pid="${p.id}" data-row="${i}"
         style="left:${l}px;width:${w}px" aria-label="${esc(`${p.title}, ${hhmm(p.start)}–${hhmm(p.stop)}${p.catchup ? t(', finns i arkivet') : ''}${p.reminder ? t(', påminnelse') : ''}`)}">
-        <b>${p.reminder ? '🔔 ' : ''}${esc(p.title)}</b><span>${hhmm(p.start)}${p.subtitle ? ' · ' + esc(p.subtitle) : p.season ? ` · S${p.season}${p.episode ? 'E' + p.episode : ''}` : ''}</span>${on ? `<i class="epgpr" style="width:${Math.round((tt - p.start) / (p.stop - p.start) * 100)}%"></i>` : ''}</button>`;
+        <b>${p.reminder ? glyph('bell') + ' ' : ''}${esc(p.title)}</b><span>${hhmm(p.start)}${p.subtitle ? ' · ' + esc(p.subtitle) : p.season ? ` · S${p.season}${p.episode ? 'E' + p.episode : ''}` : ''}</span>${on ? `<i class="epgpr" style="width:${Math.round((tt - p.start) / (p.stop - p.start) * 100)}%"></i>` : ''}</button>`;
     }).join('') : t('<span class="epgnone">Ingen guide</span>');
     padTitles(track);
   }
@@ -206,7 +207,7 @@ views.epg = async () => {
   }
   function showInfo(c, p) {
     info.innerHTML = p ? `<b>${esc(p.title)}</b> <span class="muted">${esc(c.name)} · ${esc(dayName(p.start))} ${hhmm(p.start)}–${hhmm(p.stop)}${p.subtitle ? ' · ' + esc(p.subtitle) : ''}${p.category ? ' · ' + esc(p.category) : ''}${p.catchup ? (p.stop > nowS() ? t(' · ⟲ kan ses från början') : t(' · ⟲ i arkivet')) : ''}</span>`
-      : `<b>${esc(c.number ? c.number + ' · ' : '')}${esc(c.name)}</b> <span class="muted">${t('{v} – Enter för att titta', { v: c.now ? t('Nu: ') + esc(c.now.title) : '' })}</span>`;
+      : `<b>${esc(c.number ? c.number + ' · ' : '')}${esc(c.name)}</b> <span class="muted">${t('{v}: Enter för att titta', { v: c.now ? t('Nu: ') + esc(c.now.title) : '' })}</span>`;
   }
   grid.addEventListener('focusin', (e) => {
     const b = e.target.closest('[data-row]'); if (!b) return;
@@ -297,8 +298,8 @@ views.epg = async () => {
     const status = { scheduled: t('Inspelning bokad'), recording: t('Spelas in nu'), processing: t('Bearbetas'), done: t('Inspelad') }[p.recording?.status];
     const btns = [];
     if (p.live) btns.push(t('<button class="primary" id="pdw">▶ Titta</button>'));
-    if (p.catchup) btns.push(`<button class="${p.live ? 'ghost' : 'primary'}" id="pdc">${p.live ? t('⏮ Från början') : t('▶ Spela')}</button>`);
-    if (future) btns.push(`<button class="ghost" id="pdrem">${p.reminder ? t('🔕 Ta bort påminnelsen') : t('🔔 Påminn mig')}</button>`);
+    if (p.catchup) btns.push(`<button class="${p.live ? 'ghost' : 'primary'}" id="pdc">${p.live ? t('Från början') : t('▶ Spela')}</button>`);
+    if (future) btns.push(`<button class="ghost" id="pdrem">${p.reminder ? t('Ta bort påminnelsen') : t('Påminn mig')}</button>`);
     if (!past) {
       if (!p.recording) btns.push(t('<button class="ghost" id="pdr">⏺ Spela in</button>'));
       else if (p.recording.status === 'scheduled') btns.push(t('<button class="ghost" id="pdx">Avboka inspelningen</button>'));
@@ -322,14 +323,14 @@ views.epg = async () => {
       const i = S.list.findIndex(c => c.id === p.channelId), r = S.rows.get(i); if (r) fillRow(r, i);
       h.close();
     });
-    if ($d('#pdr')) $d('#pdr').onclick = act(async () => { const r = await api('/dvr/program', { method: 'POST', body: { programId: p.id } }); toast(r.conflict ? t('Bokad – men alla tuners är upptagna då. Inspelningen väntar på en ledig tuner.') : t('Inspelning bokad')); h.close(); });
+    if ($d('#pdr')) $d('#pdr').onclick = act(async () => { const r = await api('/dvr/program', { method: 'POST', body: { programId: p.id } }); toast(r.conflict ? t('Bokad, men alla tuners är upptagna då. Inspelningen väntar på en ledig tuner.') : t('Inspelning bokad')); h.close(); });
     if ($d('#pdx')) $d('#pdx').onclick = act(async () => { await api('/dvr/recordings/' + p.recording.id, { method: 'DELETE' }); toast(t('Avbokad')); h.close(); });
     if ($d('#pds')) $d('#pds').onclick = act(async () => {
       const any = await choiceDialog(t('Spela in serien'), [{ label: t('Bara {v}', { v: ch?.name || t('den här kanalen') }), value: false }, { label: t('Alla kanaler'), value: true }],
         { text: t('Nya avsnitt av {title} spelas in automatiskt. Från vilka kanaler?', { title: p.title }) });
       if (any === null) return;
       await api('/dvr/program' + (any ? '?anyChannel=1' : ''), { method: 'POST', body: { programId: p.id, series: true, newOnly: true } });
-      toast(t('Serieinspelning skapad – bara nya avsnitt spelas in')); h.close();
+      toast(t('Serieinspelning skapad. Bara nya avsnitt spelas in')); h.close();
     });
   }
 };

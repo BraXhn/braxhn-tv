@@ -271,7 +271,7 @@ t('bio-läge: inte vid Fortsätt titta eller för avsnitt', async () => {
   await page.waitForFunction(() => !!document.querySelector('#vid')?.getAttribute('src'), null, { timeout: 60000 });
   assert.ok(!(await page.$('.cinemabox')));
   // Spelaren skickar /playback innan den vet att titeln är ett avsnitt (samtidigt som titelns uppgifter hämtas), med
-  // cinema=1 vid start från början – servern ger bara trailers till filmer (cinema-cast.test.js). Inga trailers hämtas
+  // cinema=1 vid start från början: servern ger bara trailers till filmer (cinema-cast.test.js). Inga trailers hämtas
   assert.ok(!reqs.slice(r0).some(r => r.url.includes('/api/trailers/') || r.url.includes('/api/cinema/')), 'inga trailers för avsnittet');
   assert.ok(!reqs.some(r => r.url.includes(`/api/items/${S.main}/playback`) && r.url.includes('start=32') && r.url.includes('cinema=1')), 'inte vid Fortsätt titta');
   assert.deepEqual(errors, []);

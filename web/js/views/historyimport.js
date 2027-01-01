@@ -13,9 +13,9 @@ export function importPanelHtml() {
     <form id="impf"><div class="row"><div><label for="imps">${t('Källa')}</label><select id="imps"><option value="plex">Plex</option><option value="jellyfin">Jellyfin / Emby</option></select></div>
       <div id="impmw"><label for="impmode">${t('Hämta från')}</label><select id="impmode"><option value="api">${t('Plex-servern (adress och token)')}</option><option value="db">${t('Plex databasfil (mest exakt)')}</option></select></div>
       <div style="flex:2;min-width:220px" id="impuw"><label for="impu">${t('Adress')}</label><input id="impu" placeholder="http://192.168.1.10:32400"></div></div>
-      <div class="row" id="impplex"><div style="flex:1;min-width:220px"><label for="impt">X-Plex-Token <span class="muted small">${t('(ägarens token – hemanvändare och delade vänner hämtas också)')}</span></label><input id="impt" type="password" autocomplete="off"></div></div>
+      <div class="row" id="impplex"><div style="flex:1;min-width:220px"><label for="impt">X-Plex-Token <span class="muted small">${t('(ägarens token, hemanvändare och delade vänner hämtas också)')}</span></label><input id="impt" type="password" autocomplete="off"></div></div>
       <div id="impdb" hidden><label for="impdbp">${t('Sökväg till databasen i containern')}</label><input id="impdbp" style="width:100%" placeholder="/plex/Library/Application Support/Plex Media Server/Plug-in Support/Databases/com.plexapp.plugins.library.db">
-        <p class="muted small">${t('Montera Plex appdata-mapp i Docker-mallen (gärna skrivskyddat, t.ex. <code>/mnt/user/appdata/plex</code> → <code>/plex</code>). Filen kopieras och läses skrivskyddat – Plex påverkas inte. Mappen räcker, filen letas upp.')}</p></div>
+        <p class="muted small">${t('Montera Plex appdata-mapp i Docker-mallen (gärna skrivskyddat, t.ex. <code>/mnt/user/appdata/plex</code> → <code>/plex</code>). Filen kopieras och läses skrivskyddat. Plex påverkas inte. Mappen räcker, filen letas upp.')}</p></div>
       <div class="row" id="impjf" hidden><div style="flex:1;min-width:180px"><label for="impk">${t('API-nyckel')} <span class="muted small">${t('(Instrumentpanel → API-nycklar)')}</span></label><input id="impk" type="password" autocomplete="off"></div>
         <div style="flex:1;min-width:160px"><label for="impjfu">${t('Användare i Jellyfin')}</label><select id="impjfu"><option value="">${t('Hämta först…')}</option></select></div>
         <button type="button" class="ghost small" id="impjfl">${t('Hämta användare')}</button></div>
@@ -35,7 +35,7 @@ function profileHtml(p, i, users) {
   const badges = [`<span class="ok-badge">${esc(KIND[p.kind]?.() || p.kind)}</span>`, p.kid ? `<span class="warn-badge">${t('Barn {v} år', { v: p.maxAge ?? '' })}</span>` : '',
     p.protected ? `<span class="warn-badge">PIN</span>` : ''].join(' ');
   const note = p.error ? `<p class="err small">${esc(p.error)}</p>`
-    : p.needPin ? `<p class="small">${p.pinError ? t('<b>Fel PIN.</b> ') : ''}${t('Profilen har PIN i Plex. Ange den för att få med påbörjade titlar – utan PIN tas bara sedda titlar ur serverns historik.')}</p>
+    : p.needPin ? `<p class="small">${p.pinError ? t('<b>Fel PIN.</b> ') : ''}${t('Profilen har PIN i Plex. Ange den för att få med påbörjade titlar, utan PIN tas bara sedda titlar ur serverns historik.')}</p>
       <div class="row"><label for="imppin${i}" class="small">PIN</label><input id="imppin${i}" data-pin="${esc(p.key)}" type="password" inputmode="numeric" autocomplete="off" maxlength="12" style="width:110px"></div>`
     : p.partial ? `<p class="muted small">${t('Bara sedda titlar (Plex visar inte delade vänners påbörjade titlar).')}</p>` : '';
   return `<div class="impp" data-key="${esc(p.key)}" style="border-top:1px solid var(--line);padding:10px 0">
@@ -53,7 +53,7 @@ function syncHtml(S) {
   if (!S?.configured) return '';
   const res = S.result ? t('senast {at}: {watched} sedda och {progress} påbörjade på {profiles} profiler', { at: esc(fmtDate(S.result.at)), watched: +S.result.watched, progress: +S.result.progress, profiles: +S.result.profiles }) : '';
   return `<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:10px"><h3>${t('Löpande synk från Plex {v}', { v: S.on ? t('<span class="ok-badge">På</span>') : '' })}</h3>
-    <p class="muted small">${t('Hämtar bara det som ändrats i Plex sedan förra gången och för in det på de kopplade profilerna (envägs – inget skickas till Plex, inget här skrivs över). Källa: {src}.', { src: esc(S.mode === 'db' ? S.dbPath || '' : S.url || '') })}</p>
+    <p class="muted small">${t('Hämtar bara det som ändrats i Plex sedan förra gången och för in det på de kopplade profilerna (envägs, inget skickas till Plex, inget här skrivs över). Källa: {src}.', { src: esc(S.mode === 'db' ? S.dbPath || '' : S.url || '') })}</p>
     ${S.error ? `<p class="err small">${esc(S.error)}</p>` : res ? `<p class="small">${res}</p>` : ''}
     ${S.links.length ? `<p class="muted small">${S.links.map(l => esc(l.name) + ' → ' + (l.userName ? esc(l.userName) : t('hoppas över'))).join(' · ')}</p>` : ''}
     <form id="impsf" class="row"><label class="switch"><input type="checkbox" id="impson" ${S.on ? 'checked' : ''}> ${t('Synka automatiskt')}</label>

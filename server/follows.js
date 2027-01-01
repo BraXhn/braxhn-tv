@@ -171,7 +171,7 @@ export function setPersonal(uid, { kind, url, token }) {
   let parsed;
   try { parsed = new URL(u); } catch { throw Object.assign(new Error('Ogiltig adress'), { status: 400 }); }
   if (!['http:', 'https:'].includes(parsed.protocol) || u.length > 500) throw Object.assign(new Error('Adressen måste börja med https:// (eller http://)'), { status: 400 });
-  if (parsed.username || parsed.password) throw Object.assign(new Error('Adresser med inloggning stöds inte – använd fältet för token'), { status: 400 });
+  if (parsed.username || parsed.password) throw Object.assign(new Error('Adresser med inloggning stöds inte. Använd fältet för token'), { status: 400 });
   if (kind === 'ntfy' && !parsed.pathname.replace(/\//g, '')) throw Object.assign(new Error('Ange ntfy-adressen med ämne, t.ex. https://ntfy.sh/mitt-hemliga-amne'), { status: 400 });
   const old = personalOf(uid);
   const tok = token === undefined ? old?.token || '' : String(token || '').slice(0, 300);

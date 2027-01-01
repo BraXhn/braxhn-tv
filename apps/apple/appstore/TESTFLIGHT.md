@@ -13,7 +13,7 @@ Allt som skickar något till Apple (*Skicka till granskning*, *Skicka för grans
 ### Extern test i TestFlight
 
 1. **Bygget:** kör *Apple-app till TestFlight och App Store* (APPSTORE.md → *2. Ladda upp ett bygge*) från `main` för
-   båda plattformarna. Vänta tills bygget **1.7.12 (18.1) eller senare** syns under *TestFlight* för både iOS och
+   båda plattformarna. Vänta tills bygget **1.7.14 (20.1) eller senare** syns under *TestFlight* för både iOS och
    tvOS och har lämnat läget *Bearbetas*. Exportfrågan om kryptering ska inte dyka upp (se *Vanliga frågor* nedan);
    gör den det ändå: svara *Inga av algoritmerna ovan*.
 2. **Testinformation:** *TestFlight* → *Testinformation* (vänstermenyn). Fyll i avsnitt 2 nedan på engelska:
@@ -54,7 +54,7 @@ Allt som skickar något till Apple (*Skicka till granskning*, *Skicka för grans
     näringsidkare är besvarad (APPSTORE.md, steg 4), annars syns appen inte i EU.
 12. **Versionen för iOS och för tvOS:** välj bygget (samma som i TestFlight), fyll i *App Review Information* på samma
     sätt som i steg 2 (demokontot och avsnitt 5), och *Copyright* om flödet inte gjort det.
-13. Demoservern igång igen? Då **Skicka för granskning** – för iOS och tvOS. Låt demoservern vara igång tills båda är
+13. Demoservern igång igen? Då **Skicka för granskning**, för iOS och tvOS. Låt demoservern vara igång tills båda är
     godkända (oftast 1–3 dygn; svarar granskaren med en fråga kan det ta längre).
 
 ## 2. Testinformation (TestFlight → Testinformation)
@@ -78,7 +78,7 @@ Please tell us what works and what doesn't: use Settings → Send feedback in th
 | Sign-in required | Ja: demokontots **användarnamn** och **lösenord** (avsnitt 4). Skriv dem bara där, aldrig i en fil i repot |
 | Review Notes | Avsnitt 5 |
 
-## 3. Vad ska testas – 1.7.12
+## 3. Vad ska testas – 1.7.14
 
 TestFlight visar texten för testarnas språk. Fyll i båda om du har lagt till svenska under *Testinformation*,
 annars bara den engelska.
@@ -86,7 +86,7 @@ annars bara den engelska.
 **English (What to Test):**
 
 ```text
-Thank you for testing BraXhn TV 1.7.12! Please try:
+Thank you for testing BraXhn TV 1.7.14! Please try:
 • Sign in to your server, at home and away from home (mobile data)
 • Movies and shows: start, pause, scrub, Continue watching and next episode
 • Audio and subtitles: pick them on the title page before playing, and try Search subtitles… when a movie has none
@@ -101,7 +101,7 @@ Send feedback in the app (Settings → Send feedback) or email support@braxhn.ne
 **Svenska (Vad ska testas):**
 
 ```text
-Tack för att du testar BraXhn TV 1.7.12! Prova gärna:
+Tack för att du testar BraXhn TV 1.7.14! Prova gärna:
 • Logga in på din server, hemma och utanför hemmet (mobilnät)
 • Filmer och serier: starta, pausa, spola, Fortsätt titta och nästa avsnitt
 • Ljud och undertext: välj på titelsidan innan filmen startar, och prova Sök undertext… när en film saknar undertext
@@ -114,14 +114,14 @@ Skicka feedback i appen (Inställningar → Skicka feedback) eller mejla support
 ```
 
 **Nyheter i versionen** (*What's New*): visas inte för den allra första versionen i App Store. Till nästa version,
-eller om du vill ha en rad för 1.7.12 i TestFlight:
+eller om du vill ha en rad för 1.7.14 i TestFlight:
 
 ```text
-Välj ljud och undertext innan filmen startar, och sök en undertext på nätet när den saknas – nu även i spelaren på Apple TV. 4K HDR-filmer startar snabbare och buffrar mindre, filmer med undertext från Blu-ray startar utan omkodning, och du kan önska poddar och musik.
+Välj ljud och undertext innan filmen startar, och sök en undertext på nätet när den saknas, nu även i spelaren på Apple TV. 4K HDR-filmer startar snabbare och buffrar mindre, filmer med undertext från Blu-ray startar utan omkodning, och du kan önska poddar och musik.
 ```
 
 ```text
-Pick audio and subtitles before the movie starts, and search for subtitles online when they are missing – now also in the player on Apple TV. 4K HDR movies start faster and buffer less, movies with Blu-ray subtitles start without transcoding, and you can request podcasts and music.
+Pick audio and subtitles before the movie starts, and search for subtitles online when they are missing, now also in the player on Apple TV. 4K HDR movies start faster and buffer less, movies with Blu-ray subtitles start without transcoding, and you can request podcasts and music.
 ```
 
 CarPlay står inte med någonstans: bilen visar appen först när Apple har gett rätten för CarPlay (apps/apple/README.md
@@ -167,7 +167,7 @@ bara fritt innehåll. Gör så här (på en dator eller server som får stå på
 
 **Innehållet i demon** (fritt licensierat): korta klipp ur filmerna *Big Buck Bunny*, *Elephants Dream*, *Sintel*,
 *Tears of Steel* och *Caminandes: Gran Dillama* © Blender Foundation | www.blender.org, Creative Commons Attribution (CC BY).
-Musiken: *Elephants Dream* – Jan Morgenstern (CC BY), även som ljudboken *Dream of the Elephants*; *Tears of Steel* –
+Musiken: *Elephants Dream* av Jan Morgenstern (CC BY), även som ljudboken *Dream of the Elephants*; *Tears of Steel*,
 © Joram Letwory, www.tearsofsteel.org (CC BY-ND 3.0). Serien *Open Movies* är delar av samma filmer.
 
 ## 5. Granskningsanteckningar (App Review Information → Notes)
@@ -176,33 +176,38 @@ Samma text för beta-granskningen (TestFlight) och App Store. Byt adressen innan
 lösenord står i fälten *Sign-in information*, inte här.
 
 ```text
-BraXhn TV is a client for the user's own media server. The server is free, open-source software (https://github.com/BraXhn/braxhn-tv) that people install at home, for example on a NAS. The app contains no content and no built-in catalog: everything shown comes from the server the user signs in to.
+Hello, and thank you for reviewing BraXhn TV.
+
+I am the developer. BraXhn TV is a client for the user's own media server. The server is free, open-source software that I also develop (https://github.com/BraXhn/braxhn-tv) and that people install at home, for example on a NAS. The app contains no movies, channels or other content. Everything it shows comes from the server the user signs in to.
 
 HOW TO SIGN IN
-1. Open the app. On the sign-in screen, enter the server address: https://demo.example.com
+1. Open the app and enter the server address: https://demo.example.com
 2. Enter the username and password from the Sign-in information fields and tap Sign in.
-The same account works on iPhone, iPad and Apple TV. On Apple TV you can also type with the iPhone keyboard.
+The same account works on iPhone, iPad and Apple TV.
 
 DEMO CONTENT
-The demo server only contains freely licensed content: the Blender Foundation open movies Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel and Caminandes: Gran Dillama (CC BY, www.blender.org), the music from Elephants Dream by Jan Morgenstern (CC BY, also shown as an audiobook) and from Tears of Steel by Joram Letwory (CC BY-ND 3.0). The TV show "Open Movies" is made of parts of the same films.
+My demo server only has freely licensed content: the Blender Foundation open movies Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel and Caminandes: Gran Dillama (CC BY, www.blender.org), music from Elephants Dream by Jan Morgenstern (CC BY, also used as an audiobook) and from Tears of Steel by Joram Letwory (CC BY-ND 3.0). The TV show "Open Movies" is made of parts of the same films.
 
-FEATURES THAT NEED A REAL SERVER OR CONTENT
-The demo server has movies, a TV show, music and an audiobook. These features depend on what the user's own server has and are empty or hidden on the demo: live TV and recordings (needs TV channels on the server), podcasts, photos, searching subtitles online (needs a subtitle service key on the server), 4K/HDR/Dolby Vision and Dolby Atmos (needs such files and a screen or speakers that support them), and SSO sign-in. Requests ("Request") only send a wish to the server's administrator; the app never downloads anything from the internet by itself. Downloads for offline use are available on iPhone and iPad (not on Apple TV).
+WHAT YOU WILL NOT SEE ON THE DEMO SERVER
+These depend on what the user's own server has, so they are empty or hidden: live TV and recordings, podcasts, photos, online subtitle search, 4K/HDR/Dolby Vision/Atmos and single sign-on. "Request" sends a wish to the person who runs the server. Offline downloads are available on iPhone and iPad, not on Apple TV.
 
 PERMISSIONS
-- Local network: used only to find the user's own server on the home network (faster start and full quality).
-- Background audio: music, audiobooks and podcasts keep playing when the app is in the background.
+- Local network: only to find the user's own server at home.
+- Background audio: music, audiobooks and podcasts keep playing in the background.
 - Push notifications (iPhone and iPad, optional): replies to the user's own support tickets and requests.
-- NSAllowsArbitraryLoads: users connect to their own server, which on a home network is usually reached by IP address or a local name (e.g. http://192.168.1.10:8420 or http://nas.local) without a public certificate. Plain http is only used for addresses on the local network and for the address the user typed in; the sign-in is only sent to the saved server address or to a home address the server has proven to be itself.
+- NSAllowsArbitraryLoads: users connect to their own server, which at home often has only an IP address or a local name (http://192.168.1.10:8420) and no public certificate. Plain http is only used on the local network and for an address the user typed in.
+
+ACCOUNTS
+- Accounts are created by the person who runs the server, or with an invitation link from them. There is no public sign-up.
+- Users can delete their account in the app: Settings > Delete My Account, below Sign out (iPhone and iPad: More > Settings; Apple TV: the Settings tab). If you delete the demo account, please contact me and I will create a new one.
+- Ratings and reviews are only visible to accounts on the same server. The author and the server's administrator can delete them.
 
 OTHER
-- No in-app purchases, no subscriptions, no ads, no tracking and no third-party analytics.
-- Accounts are created by the person who runs the server (or with an invitation link from them); there is no public sign-up. Single sign-on, if the server has it, uses the server's own identity provider.
-- Account deletion: users can delete their account in the app under Settings → Delete My Account, right below Sign out (on iPhone and iPad: More → Settings; on Apple TV: the Settings tab). The app explains what is deleted, asks for the password and then deletes the account and its profiles on the server. Server administrators and sub-profiles are shown who can delete them instead. The demo account can be deleted this way.
-- Ratings and reviews are only visible to people with an account on the same server; the author and the server's administrator can delete them.
-- Encryption: the app only uses Apple's standard HTTPS and Keychain (ITSAppUsesNonExemptEncryption = NO).
+- No in-app purchases, subscriptions, ads, tracking or third-party analytics.
+- Encryption: only Apple's standard HTTPS and Keychain.
 
-Contact: support@braxhn.net
+Questions? Write to me at support@braxhn.net.
+Anton, BraXhn
 ```
 
 ## 6. Vanliga granskningsfrågor

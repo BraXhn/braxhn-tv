@@ -211,7 +211,7 @@ function limited(key, n, ms) {
 
 /** Skickar ett kommando till enheten d från användaren user (from = den styrandes egen enhet, valfri) */
 export function command(user, d, cmd, from) {
-  if (limited('c' + user.id, 40, 10e3)) throw err(429, 'För många kommandon – vänta en stund');
+  if (limited('c' + user.id, 40, 10e3)) throw err(429, 'För många kommandon. Vänta en stund');
   if (!d.conn) throw err(409, 'Enheten är inte ansluten');
   if (!sessionValid(d)) { drop(d, 'closed'); throw err(409, 'Enheten är inte längre inloggad'); }
   if (cmd.cmd === 'play') {

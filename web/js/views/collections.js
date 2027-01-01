@@ -12,7 +12,7 @@ import { emptyState } from '../ui/states.js';
 views.collections = async () => {
   const [own, tmdb] = await Promise.all([api('/custom-collections'), api('/collections').catch(e => { if (e?.aborted) throw e; return []; })]);
   main.innerHTML = `<div class="toolbar"><h1>${t('Samlingar')}</h1><button class="primary" id="newcol">${t('+ Ny samling')}</button></div>
-    ${own.length ? shelfHtml(t('Egna samlingar'), own.map(colCard).join('')) : emptyState({ icon: '🗂', title: t('Inga egna samlingar ännu'),
+    ${own.length ? shelfHtml(t('Egna samlingar'), own.map(colCard).join('')) : emptyState({ icon: 'box', title: t('Inga egna samlingar ännu'),
       text: t('Skapa en samling här, eller välj ⋮ → ”Lägg till i samling…” på en film eller serie.'), compact: true })}
     ${tmdb.length ? `<section class="section"><h2>${t('Filmserier')}</h2><div class="grid">${tmdb.map(colCard).join('')}</div></section>` : ''}`;
   $('#newcol').onclick = act(async () => { const id = await collectionForm(); if (id) location.hash = `#/ucollection/${id}`; });
@@ -29,14 +29,14 @@ views.ucollection = async (id) => {
     <div class="in"><div><p><a class="muted" href="#/collections">${t('← Samlingar')}</a></p><h1>${esc(c.name)}</h1>
     <div class="meta">${meta.map(m => `<span>${esc(m)}</span>`).join('')}</div>${c.overview ? `<p class="overview">${esc(c.overview)}</p>` : ''}
     <div class="row">${first ? `<button class="primary" id="playfirst">${t('▶ Spela {title}', { title: esc(first.title) })}</button>` : ''}
-    ${c.items.length ? t('<button class="ghost" id="cshuffle" title="Spela en slumpad titel ur samlingen">🔀 Blanda</button>') : ''}
+    ${c.items.length ? t('<button class="ghost" id="cshuffle" title="Spela en slumpad titel ur samlingen">Blanda</button>') : ''}
     ${filterUrl ? `<a class="btn ghost" href="${esc(filterUrl)}">${c.editable ? t('Ändra filter') : t('Visa i biblioteket')}</a>` : ''}
     ${c.editable ? `<button class="ghost" id="cedit">${t('Ändra')}</button>${!c.smart && c.sort === 'manual' && c.items.length > 1 ? t('<button class="ghost" id="corder" aria-pressed="false">Ändra ordning</button>') : ''}
       <button class="ghost danger" id="cdel">${t('Ta bort samlingen')}</button>` : ''}</div></div></div></div>
     <div id="cbody" style="margin-top:20px"></div><p class="sr-only" aria-live="polite" id="clive"></p>`;
   const grid = () => {
     $('#cbody').innerHTML = c.items.length ? `<div class="grid" data-row="ucol" data-ucol="${+c.id}"${c.editable && !c.smart ? ' data-edit="1"' : ''}>${c.items.map(i => card(i)).join('')}</div>`
-      : emptyState({ icon: '🗂', title: t('Samlingen är tom'), text: c.smart ? t('Inget i biblioteket matchar filtret just nu.') : t('Lägg till filmer och serier med ⋮ → ”Lägg till i samling…” eller från titelsidan.') });
+      : emptyState({ icon: 'box', title: t('Samlingen är tom'), text: c.smart ? t('Inget i biblioteket matchar filtret just nu.') : t('Lägg till filmer och serier med ⋮ → ”Lägg till i samling…” eller från titelsidan.') });
   };
   grid();
   if (first) $('#playfirst').onclick = (e) => startPlay(e.currentTarget, first.id, first.position || 0);

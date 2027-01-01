@@ -56,7 +56,7 @@ function render(cur, sub) {
   box.innerHTML = `<span class="small psyncs" role="status" aria-live="polite">${esc(g.text || now)}</span>
     <span class="row"><button class="ghost small" id="psyncgo" ${g.busy ? 'disabled' : ''}>${t('Synka automatiskt')}</button>
     ${g.undo ? t('<button class="ghost small" id="psyncundo">Ångra</button>') : ''}
-    ${extra ? `<button class="ghost small" id="psyncsave" title="${t('Sparar justeringen för den här undertexten – gäller alla som tittar')}">${t('Spara {v}', { v: esc(sec(extra)) })}</button>` : ''}</span>`;
+    ${extra ? `<button class="ghost small" id="psyncsave" title="${t('Sparar justeringen för den här undertexten, gäller alla som tittar')}">${t('Spara {v}', { v: esc(sec(extra)) })}</button>` : ''}</span>`;
   $('#psyncgo', box).onclick = () => start(cur, sub, !!sub.sync);
   const u = $('#psyncundo', box); if (u) u.onclick = () => undo(cur, sub);
   const s = $('#psyncsave', box); if (s) s.onclick = () => saveManual(cur, sub);
@@ -87,11 +87,11 @@ function follow(cur, sub, st) {
   g.busy = false;
   if (j?.state === 'done' && j.result) {
     g.undo = j.previous || { offset: 0, ratio: 1 };
-    g.text = t('Klar – {result}', { result: describe(j.result) });
+    g.text = t('Klar: {result}', { result: describe(j.result) });
     apply(cur, sub, st);
-    toast(t('Undertexten synkad – {result}', { result: describe(j.result) }));
+    toast(t('Undertexten synkad: {result}', { result: describe(j.result) }));
   } else if (j?.state === 'unsure') {
-    g.text = t('Hittade ingen säker förskjutning – justera med − och +');
+    g.text = t('Hittade ingen säker förskjutning. Justera med − och +');
     render(cur, sub);
   } else if (j?.state === 'error') {
     g.text = j.error || t('Synkningen misslyckades');
@@ -125,5 +125,5 @@ async function saveManual(cur, sub) {
   const g = cur.sync; if (!g) return;
   const was = sub.sync || { offset: 0, ratio: 1 };
   const body = { offset: Math.round(((was.offset || 0) + (cur.offset || 0)) * 1000) / 1000, ratio: was.ratio || 1 };
-  if (await put(cur, sub, body)) { g.undo = was; g.text = t('Sparad – {body}', { body: describe(body) }); render(cur, sub); }
+  if (await put(cur, sub, body)) { g.undo = was; g.text = t('Sparad: {body}', { body: describe(body) }); render(cur, sub); }
 }

@@ -21,7 +21,7 @@ export const AREA = (): Record<string, string> => ({
 });
 export type Tone = 'warn' | 'ok' | 'info' | 'err';
 const STATUS = (): Record<string, [string, Tone]> => ({
-  pending: [t('Väntar på granskning'), 'warn'], approved: [t('Godkänt – skickat till teamet'), 'info'], working: [t('Åtgärdas'), 'info'],
+  pending: [t('Väntar på granskning'), 'warn'], approved: [t('Godkänt, skickat till teamet'), 'info'], working: [t('Åtgärdas'), 'info'],
   needinfo: [t('Behöver mer information'), 'warn'], fixed: [t('Åtgärdat'), 'ok'], rejected: [t('Avslaget'), 'err'],
 });
 export const FROM = (): Record<string, string> => ({ team: t('Teamet'), admin: t('Administratören'), user: t('Du') });

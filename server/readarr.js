@@ -52,7 +52,7 @@ async function rd(f, p, { method = 'GET', body, timeout = 20000 } = {}) {
       method, headers: { 'X-Api-Key': c.key, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout)
     });
-  } catch (e) { throw new Error(`${NAME[f]} svarar inte – kontrollera adressen (${e.cause?.code || e.name})`); }
+  } catch (e) { throw new Error(`${NAME[f]} svarar inte. Kontrollera adressen (${e.cause?.code || e.name})`); }
   const t = await r.text();
   let j; try { j = JSON.parse(t); } catch { j = t; }
   if (r.status === 401) throw new Error(`${NAME[f]}: fel API-nyckel (Settings → General i Readarr)`);
@@ -219,7 +219,7 @@ export async function create(user, { format, bookId, title, author }) {
   if (ex) return { row: ex, existing: true };
   let b = seen.get(bookId)?.b;
   if (!b && title) b = (await lookup(`${title} ${author || ''}`, f)).find(x => String(x.foreignBookId) === bookId);
-  if (!b) throw Object.assign(new Error('Boken hittades inte – sök igen'), { status: 404 });
+  if (!b) throw Object.assign(new Error('Boken hittades inte. Sök igen'), { status: 404 });
   const s = bookShape(b, f);
   const id = Number(run(`INSERT INTO book_requests(user_id,user_name,format,foreign_book_id,foreign_author_id,title,author,year,cover,overview,data,created)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, user.id, user.name, f, bookId, s.authorId, s.title, s.author, s.year, coverSrc(b), s.overview, slim(b), now()).lastInsertRowid);
@@ -277,11 +277,11 @@ export async function send(row) {
 }
 /** Skicka och spara utfallet: sent (eller approved med en förklaring när instansen saknas), failed vid fel */
 export async function sendAndMark(row) {
-  if (!configured(row.format)) { setStatus(row.id, 'approved', `Godkänd – lägg till manuellt (${NAME[row.format]} är inte inställt)`); return; }
+  if (!configured(row.format)) { setStatus(row.id, 'approved', `Godkänd. Lägg till manuellt (${NAME[row.format]} är inte inställt)`); return; }
   try {
     const r = await send(row);
     run('UPDATE book_requests SET readarr_book_id=? WHERE id=?', r.bookId || null, row.id);
-    setStatus(row.id, 'sent', r.already ? 'Fanns redan i Readarr – söker' : null);
+    setStatus(row.id, 'sent', r.already ? 'Fanns redan i Readarr, söker' : null);
   } catch (e) { setStatus(row.id, 'failed', e.message); throw e; }
 }
 

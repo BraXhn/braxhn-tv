@@ -60,7 +60,7 @@ export interface QualityOption { q: string; label: string; hint: string; bytes: 
 /** Kvaliteterna som går att välja för en titel (inga steg över filmens egen höjd, utom 480 som alltid finns) */
 export function qualityOptions(height?: number | null, duration?: number | null): QualityOption[] {
   const all: QualityOption[] = [
-    { q: '480', label: '480p', hint: t('minst – räcker på telefonen'), bytes: estimateBytes('480', duration) },
+    { q: '480', label: '480p', hint: t('minst, räcker på telefonen'), bytes: estimateBytes('480', duration) },
     { q: '720', label: '720p', hint: t('skarpare'), bytes: estimateBytes('720', duration) },
     { q: '1080', label: '1080p', hint: t('för surfplatta'), bytes: estimateBytes('1080', duration) },
     { q: 'orig', label: t('Full upplösning'), hint: t('störst'), bytes: 0 },

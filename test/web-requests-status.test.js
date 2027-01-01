@@ -1,5 +1,5 @@
 // Önskningarnas nedladdningsstatus i riktig Chrome mot en riktig server och en låtsad Radarr/Sonarr: den som önskat ser
-// "Laddas ner – 64 %, klar om 12 min" och "3 av 10 avsnitt klara, 2 laddas ner", bara sina egna önskningar; administratören
+// "Laddas ner: 64 %, klar om 12 min" och "3 av 10 avsnitt klara, 2 laddas ner", bara sina egna önskningar; administratören
 // ser alla; barnprofilen inga. Seriens titelsida visar statusen medan avsnitt laddas ner. SHOTS=mapp sparar skärmbilder
 // (1280×800 och 390×844). Hoppas över utan ffmpeg, Playwright eller Chrome.
 import { test, before, after } from 'node:test';
@@ -145,7 +145,7 @@ for (const [w, h] of [[1280, 800], [390, 844]]) {
     await page.goto(B + '/#/requests');
     await page.waitForSelector(`[data-dl="${S.movie}"] .dlstat`, { timeout: 15000 });
     const movie = await page.textContent(`[data-dl="${S.movie}"]`);
-    assert.match(movie, /Laddas ner – 64 %, klar om 12 min/);
+    assert.match(movie, /Laddas ner: 64 %, klar om 12 min/);
     assert.equal(await page.getAttribute(`[data-dl="${S.movie}"] [role=progressbar]`, 'aria-valuenow'), '64');
     await page.waitForSelector(`[data-dl="${S.show}"] .dlstat`);
     const show = await page.textContent(`[data-dl="${S.show}"]`);
@@ -160,7 +160,7 @@ for (const [w, h] of [[1280, 800], [390, 844]]) {
     // Seriens titelsida: "Din önskan" med avsnitten
     await page.goto(B + `/#/item/${S.showItem}`);
     await page.waitForSelector('#reqdl:not([hidden]) .dlstat', { timeout: 15000 });
-    assert.match(await page.textContent('#reqdl'), /Din önskan.*Laddas ner – \d+ %.*3 av 10 avsnitt klara, 2 laddas ner/s);
+    assert.match(await page.textContent('#reqdl'), /Din önskan.*Laddas ner: \d+ %.*3 av 10 avsnitt klara, 2 laddas ner/s);
     if (SHOTS) await page.locator('#reqdl').scrollIntoViewIfNeeded();
     if (SHOTS) await page.screenshot({ path: path.join(SHOTS, `titelsida-${w}x${h}.png`) });
     assert.deepEqual(errors, []);
@@ -174,7 +174,7 @@ t('administratören ser alla önskningar med status', async () => {
   await page.waitForSelector(`[data-dl="${S.cia}"] .dlstat`, { timeout: 15000 });
   assert.equal(await page.locator('[data-dl]').count(), 3);
   assert.equal(await page.textContent('.rq-mine h2'), 'Alla önskemål');
-  assert.match(await page.textContent(`[data-dl="${S.cia}"]`), /Hittades inte än – Radarr letar vidare/);
+  assert.match(await page.textContent(`[data-dl="${S.cia}"]`), /Hittades inte än: Radarr letar vidare/);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'onskningar-admin-1280x800.png'), fullPage: true });
   assert.deepEqual(errors, []);
   await ctx.close();

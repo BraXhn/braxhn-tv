@@ -72,7 +72,7 @@ function originalOk(it) {
 const GONE = () => ({ status: 'missing', error: 'Filen finns inte längre' });
 // q = 'src' (webbappen): källfilen som den är, oavsett format – webbappen väljer det bara när webbläsaren kan spela
 // filen direkt (uppspelningsbeslutet). Apparna skickar aldrig 'src'; för dem gäller orig/1080/720/480 som förut.
-const srcStatus = (it) => { if (isStack(it)) return { status: 'missing', error: 'Filmen är delad i flera filer – välj en kvalitet' }; try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(); } };
+const srcStatus = (it) => { if (isStack(it)) return { status: 'missing', error: 'Filmen är delad i flera filer. Välj en kvalitet' }; try { return { status: 'ready', original: true, size: fs.statSync(it.path).size }; } catch { return GONE(); } };
 export function status(it, q = '720', uid = null) {
   if (q === 'src') return srcStatus(it);
   if (!Q[q]) q = '720';

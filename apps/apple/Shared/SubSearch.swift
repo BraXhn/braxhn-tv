@@ -49,7 +49,7 @@ enum SubSearchCalls {
 
     /// Beskedet efter en nedladdning
     static func note(_ r: SubDownloadReply) -> String {
-        var t = r.syncing == true ? L("Undertexten är tillagd – den synkas mot ljudet") : L("Undertexten är tillagd")
+        var t = r.syncing == true ? L("Undertexten är tillagd. Den synkas mot ljudet") : L("Undertexten är tillagd")
         if let n = r.remaining { t += " · " + String(format: L("%d nedladdningar kvar idag"), n) }
         return t
     }

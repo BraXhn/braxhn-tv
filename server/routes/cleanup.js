@@ -55,7 +55,7 @@ route('POST', '/api/admin/cleanup/run', admin, (c) => {
 route('POST', '/api/admin/cleanup/keep', admin, async (c) => {
   const { itemId, keep } = await readJson(c.req);
   const id = cleanup.keep(+itemId, keep !== false, c.user);
-  if (!id) return fail(c.res, 404, 'Titeln finns inte – ladda om sidan');
+  if (!id) return fail(c.res, 404, 'Titeln finns inte. Ladda om sidan');
   const it = get('SELECT title FROM items WHERE id=?', id);
   audit('settings_changed', { ...ctx(c), detail: `rensning: ${keep !== false ? 'behåll alltid' : 'behåll inte'} ${it?.title || id}` });
   send(c.res, 200, cleanup.itemState(id));
@@ -70,7 +70,7 @@ route('GET', '/api/admin/cleanup/items/:id', admin, (c) => {
 route('PUT', '/api/admin/cleanup/collections/:id', admin, async (c) => {
   const { protected: on } = await readJson(c.req);
   const col = get('SELECT id FROM custom_collections WHERE id=? AND (shared=1 OR owner_id=?)', +c.p.id, c.user.id);
-  if (!col) return fail(c.res, 404, 'Samlingen finns inte – ladda om sidan');
+  if (!col) return fail(c.res, 404, 'Samlingen finns inte. Ladda om sidan');
   run('UPDATE custom_collections SET cleanup_protect=? WHERE id=?', on ? 1 : 0, col.id);
   if (cleanup.settings().enabled) cleanup.refresh();
   send(c.res, 200, overview(c));

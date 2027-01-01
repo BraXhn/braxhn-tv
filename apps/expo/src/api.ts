@@ -112,7 +112,7 @@ export const listProfiles = () => api<{ current: number; profiles: Profile[] }>(
  *  när en barnprofil byter till en profil utan PIN med högre åldersgräns – då krävs huvudkontots lösenord). */
 export async function switchProfile(id: number, secret: { pin?: string; password?: string } = {}): Promise<UserInfo> {
   const r = await api<{ token: string; user: UserInfo }>('/api/profiles/switch', { method: 'POST', body: { id, ...secret } });
-  if (!r?.token || !r.user) throw new ApiError(t('Kunde inte byta profil – försök igen.'));
+  if (!r?.token || !r.user) throw new ApiError(t('Kunde inte byta profil. Försök igen.'));
   session.token = r.token;
   if (currentId) await store.set(tokenKey(currentId), r.token);
   await rememberProfile(r.user.name);
@@ -129,16 +129,16 @@ export async function signOut() {
 
 function netError(e: any): ApiError {
   const m = String(e?.message || e);
-  if (/abort|timed? ?out/i.test(m)) return new ApiError(t('Servern svarade inte i tid – försök igen.'));
+  if (/abort|timed? ?out/i.test(m)) return new ApiError(t('Servern svarade inte i tid. Försök igen.'));
   return new ApiError(t('Kunde inte ansluta till servern. Kontrollera adressen och att telefonen är på samma nät. Utanför hemmet behövs en https-adress.'));
 }
 function httpText(code: number): string {
-  if (code === 401) return t('Inloggningen gäller inte längre – logga in igen.');
+  if (code === 401) return t('Inloggningen gäller inte längre. Logga in igen.');
   if (code === 404) return t('Finns inte på servern (404). Servern kan vara äldre än appen.');
-  if (code === 429) return t('För många försök – vänta en stund och försök igen.');
+  if (code === 429) return t('För många försök. Vänta en stund och försök igen.');
   if (code === 502 || code === 504) return t('Servern svarar inte ({code}). Via BraXhn Relay kan hemservern vara avstängd.', { code });
-  if (code === 503) return t('Servern är tillfälligt otillgänglig – försök igen om en stund.');
-  if (code === 507) return t('Serverns disk är full – säg till den som sköter servern.');
+  if (code === 503) return t('Servern är tillfälligt otillgänglig. Försök igen om en stund.');
+  if (code === 507) return t('Serverns disk är full, säg till den som sköter servern.');
   return t('Servern svarade {code}', { code });
 }
 

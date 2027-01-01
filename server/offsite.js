@@ -101,17 +101,17 @@ export async function list() {
 /** Filfel i målmappen → svensk text som säger vad man ska göra (i stället för "ENOENT: no such file or directory, open …") */
 export function folderError(e, dir) {
   const t = {
-    EACCES: `Mappen ${dir} går inte att skriva i – ge containerns användare (PUID/PGID) skrivrätt till den`,
-    EPERM: `Mappen ${dir} går inte att skriva i – ge containerns användare (PUID/PGID) skrivrätt till den`,
-    EROFS: `Mappen ${dir} är skrivskyddad – mappa den med skrivrätt (Read/Write) i Unraid`,
-    ENOENT: `Mappen ${dir} går inte att skriva i – välj en mapp som är mappad från Unraid, t.ex. /backup`,
-    ENOTDIR: `${dir} är ingen mapp – ange en mapp, t.ex. /backup`,
-    ENOSPC: `Disken för ${dir} är full – frigör utrymme eller välj en annan mapp`,
-    EDQUOT: `Disken för ${dir} är full – frigör utrymme eller välj en annan mapp`,
-    EIO: `Nätverksresursen eller disken för ${dir} svarar inte – kontrollera att den är monterad`,
-    ESTALE: `Nätverksresursen för ${dir} har tappats – montera den igen`,
-    ENOTCONN: `Nätverksresursen för ${dir} är inte ansluten – montera den igen`,
-    EHOSTDOWN: `Nätverksresursen för ${dir} svarar inte – kontrollera att den är monterad`
+    EACCES: `Mappen ${dir} går inte att skriva i. Ge containerns användare (PUID/PGID) skrivrätt till den`,
+    EPERM: `Mappen ${dir} går inte att skriva i. Ge containerns användare (PUID/PGID) skrivrätt till den`,
+    EROFS: `Mappen ${dir} är skrivskyddad. Mappa den med skrivrätt (Read/Write) i Unraid`,
+    ENOENT: `Mappen ${dir} går inte att skriva i. Välj en mapp som är mappad från Unraid, t.ex. /backup`,
+    ENOTDIR: `${dir} är ingen mapp. Ange en mapp, t.ex. /backup`,
+    ENOSPC: `Disken för ${dir} är full. Frigör utrymme eller välj en annan mapp`,
+    EDQUOT: `Disken för ${dir} är full. Frigör utrymme eller välj en annan mapp`,
+    EIO: `Nätverksresursen eller disken för ${dir} svarar inte. Kontrollera att den är monterad`,
+    ESTALE: `Nätverksresursen för ${dir} har tappats. Montera den igen`,
+    ENOTCONN: `Nätverksresursen för ${dir} är inte ansluten. Montera den igen`,
+    EHOSTDOWN: `Nätverksresursen för ${dir} svarar inte. Kontrollera att den är monterad`
   }[e?.code];
   return t ? Object.assign(new Error(t), { code: e.code }) : e;
 }
@@ -120,10 +120,10 @@ const inFolder = (c, fn) => { try { return fn(); } catch (e) { throw folderError
 
 function validate(c) {
   if (c.kind === 'none') throw new Error('Ingen extern säkerhetskopiering vald');
-  if (!c.passphrase || c.passphrase.length < 12) throw new Error('Ange en lösenfras på minst 12 tecken – utan den går kopian inte att läsa');
+  if (!c.passphrase || c.passphrase.length < 12) throw new Error('Ange en lösenfras på minst 12 tecken. Utan den går kopian inte att läsa');
   if (c.kind === 'folder') {
     if (!c.dir || !path.isAbsolute(c.dir)) throw new Error('Ange en absolut sökväg, t.ex. /backup');
-    if (!fs.existsSync(c.dir)) throw new Error(`Mappen ${c.dir} finns inte i containern – lägg till en sökvägsmappning i Unraid`);
+    if (!fs.existsSync(c.dir)) throw new Error(`Mappen ${c.dir} finns inte i containern. Lägg till en sökvägsmappning i Unraid`);
   }
   if (c.kind === 's3' && (!c.endpoint || !c.bucket || !c.accessKey || !c.secretKey)) throw new Error('Fyll i adress, bucket, nyckel-id och hemlig nyckel');
 }

@@ -127,7 +127,7 @@ export async function scanPhotos(lib, status = {}) {
   const res = { found: 0, changed: 0, removed: 0, skippedHeic: 0, notImages: 0 };
   const notImages = [];
   for (const w of listWarnings(lib.name, list)) scanWarning(w);
-  if (!list.rootOk) { scanWarning(`${lib.name}: biblioteksmappen går inte att läsa – inga foton tas bort (är disken/NAS:en monterad?)`); return res; }
+  if (!list.rootOk) { scanWarning(`${lib.name}: biblioteksmappen går inte att läsa. Inga foton tas bort (är disken/NAS:en monterad?)`); return res; }
   const known = new Map(all('SELECT id, path, size, mtime, kind, width, item_id FROM photos WHERE library_id=?', lib.id).map(r => [r.path, r]));
   const seen = new Set();
   let files = list.files;
@@ -137,7 +137,7 @@ export async function scanPhotos(lib, status = {}) {
       files = files.filter(f => !isHeic(f));
       for (const f of heic) seen.add(f); // redan inlästa HEIC-bilder behålls
       res.skippedHeic = heic.length;
-      const msg = `${lib.name}: ${heic.length} HEIC/HEIF-bilder hoppades över – ffmpeg ${await ffmpegVersion()} i imagen kan inte avkoda HEIC (kräver ffmpeg 7.1 eller senare). Exportera som JPEG eller välj "Mest kompatibel" i iPhonens kamerainställningar.`;
+      const msg = `${lib.name}: ${heic.length} HEIC/HEIF-bilder hoppades över, ffmpeg ${await ffmpegVersion()} i imagen kan inte avkoda HEIC (kräver ffmpeg 7.1 eller senare). Exportera som JPEG eller välj "Mest kompatibel" i iPhonens kamerainställningar.`;
       scanWarning(msg);
     }
   }
@@ -173,8 +173,8 @@ export async function scanPhotos(lib, status = {}) {
   } finally { flush(); }
   res.notImages = notImages.length;
   if (notImages.length) scanWarning(notImages.length === 1
-    ? `${lib.name}: 1 fil är ingen bild som går att visa och hoppas över (${notImages[0]}) – ta bort den eller ersätt den med originalet`
-    : `${lib.name}: ${notImages.length} filer är inga bilder som går att visa och hoppas över (t.ex. ${notImages[0]}) – ta bort dem eller ersätt dem med originalen`);
+    ? `${lib.name}: 1 fil är ingen bild som går att visa och hoppas över (${notImages[0]}). Ta bort den eller ersätt den med originalet`
+    : `${lib.name}: ${notImages.length} filer är inga bilder som går att visa och hoppas över (t.ex. ${notImages[0]}). Ta bort dem eller ersätt dem med originalen`);
   const missing = removable({ name: lib.name, list, rows: [...known.values()], seen, found: files,
     allowMass: getSetting('scan_allow_mass_delete', '0') === '1', warn: scanWarning });
   if (missing.length) {

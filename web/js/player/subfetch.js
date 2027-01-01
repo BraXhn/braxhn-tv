@@ -71,7 +71,7 @@ export function follow(cur, langs) {
       const got = added.find(s => g.langs.some(l => sameLang(s.lang, l)));
       if (got) {
         const syncing = got.fetched && !got.fetched.exact;
-        note(cur, syncing ? t('Undertexten är tillagd – den synkas mot ljudet') : t('Undertexten är tillagd'), 6000);
+        note(cur, syncing ? t('Undertexten är tillagd. Den synkas mot ljudet') : t('Undertexten är tillagd'), 6000);
         cur.subFetch = null;
         return;
       }

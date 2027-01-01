@@ -9,7 +9,7 @@ const when = (ms) => ms ? new Date(ms).toLocaleString(locale) : '';
 
 export function relayHtml(R) {
   const badge = !R.paired ? '' : R.connected ? t('<span class="ok-badge">Ansluten</span>') : t('<span class="warn-badge">Frånkopplad</span>');
-  const intro = `<p class="muted small">${t('Nå BraXhn TV utanför hemmet utan portöppning, VPN eller omvänd proxy: servern ansluter själv ut till ett relä som du kör på en server som nås från internet (t.ex. en VPS), och appar och webbläsare ansluter till reläets adress. Allt som kommer via reläet räknas som <b>utanför hemmet</b> – administration kräver fortfarande hemnätet. Se README → <i>Fjärråtkomst via BraXhn Relay</i>.')}</p>`;
+  const intro = `<p class="muted small">${t('Nå BraXhn TV utanför hemmet utan portöppning, VPN eller omvänd proxy: servern ansluter själv ut till ett relä som du kör på en server som nås från internet (t.ex. en VPS), och appar och webbläsare ansluter till reläets adress. Allt som kommer via reläet räknas som <b>utanför hemmet</b>, administration kräver fortfarande hemnätet. Se README → <i>Fjärråtkomst via BraXhn Relay</i>.')}</p>`;
   if (!R.paired) return `<h2>${t('Fjärråtkomst via relä')}</h2>${intro}
     <form id="rlform"><div class="row"><div style="flex:2;min-width:200px"><label for="rlurl">${t('Reläets adress')}</label><input id="rlurl" type="url" required placeholder="https://tv.example.com" autocomplete="off"></div>
       <div style="flex:1;min-width:200px"><label for="rlcode">${t('Parningskod')}</label><input id="rlcode" required placeholder="ABCD-EFGH-JKLM-NPQR" autocomplete="off" spellcheck="false" style="text-transform:uppercase"></div></div>
@@ -20,7 +20,7 @@ export function relayHtml(R) {
     : R.connecting ? t('Ansluter…') : R.nextRetryAt ? t('Försöker igen {v}.', { v: esc(new Date(R.nextRetryAt).toLocaleTimeString(locale)) }) : '';
   return `<h2>${t('Fjärråtkomst via relä {v}', { v: badge })}</h2>${intro}
     <p class="small">${t('Nås utifrån på <a href="{v}" target="_blank" rel="noopener">{v}</a>', { v: esc(R.publicUrl) })} · ${t('relä {v}', { v: `<code>${esc(R.url)}</code>` })}</p>
-    ${R.insecure ? `<p class="err small">${t('Reläet nås med okrypterad http:// – trafiken (även inloggningar) kan avlyssnas. Använd https:// (Caddy i exemplet i README ordnar certifikatet).')}</p>` : ''}
+    ${R.insecure ? `<p class="err small">${t('Reläet nås med okrypterad http://, trafiken (även inloggningar) kan avlyssnas. Använd https:// (Caddy i exemplet i README ordnar certifikatet).')}</p>` : ''}
     <p class="small" role="status">${status}</p>
     ${R.lastError && !R.connected ? `<p class="err small">${t('Senaste fel ({v}): {v2}', { v: esc(when(R.lastErrorAt)), v2: esc(R.lastError) })}</p>` : ''}
     <div class="tiles"><div class="tile"><b>${+R.requests}</b><span>${t('förfrågningar')}</span></div><div class="tile"><b>${+R.active}</b><span>${t('pågående')}</span></div>
@@ -61,14 +61,14 @@ export async function adminRelay() {
   if ($('#rlform', el)) $('#rlform', el).onsubmit = act(async (e) => {
     e.preventDefault();
     const r = await api('/relay/pair', { method: 'POST', body: { url: $('#rlurl', el).value.trim(), code: $('#rlcode', el).value.trim() } });
-    toast(t('Parad med reläet – nås på {v}', { v: r.publicUrl }));
+    toast(t('Parad med reläet, nås på {v}', { v: r.publicUrl }));
     later(again, 1500);
   });
   if ($('#rlnow', el)) $('#rlnow', el).onclick = act(async () => { await api('/relay/reconnect', { method: 'POST' }); later(again, 1500); });
   if ($('#rloff', el)) $('#rloff', el).onclick = act(async () => {
     if (!await confirmDialog(t('Koppla bort från reläet? BraXhn TV går då inte att nå via reläets adress förrän du parar igen.'), { okLabel: t('Koppla bort'), danger: true })) return;
     const r = await api('/relay', { method: 'DELETE' });
-    toast(r.relayForgot ? t('Bortkopplad') : t('Bortkopplad här – reläet kunde inte nås, ta bort servern på reläets adminsida'));
+    toast(r.relayForgot ? t('Bortkopplad') : t('Bortkopplad här, reläet kunde inte nås, ta bort servern på reläets adminsida'));
     again();
   });
   if (R.paired) adminPush(el).catch(() => {});
@@ -111,7 +111,7 @@ function homeWanHtml(S) {
   const L = S.homeWan || [];
   const rows = L.map(a => `<tr><td><code>${esc(a.ip)}</code></td><td class="muted small">${t('bevisad {v}', { v: esc(when(a.at * 1000)) })}</td></tr>`).join('');
   return `<h3 style="font-size:.9375rem;margin:18px 0 4px">${t('Hemmets publika adress')}</h3>
-    <p class="muted small">${t('Hemma men via domänen, tunneln eller reläet? När en app hemma når hemadressen lär sig servern hemmets publika adress. Uppspelning därifrån får då full kvalitet utan omkodning. Det gäller bara kvaliteten – inte inloggning, administration eller annan åtkomst. En adress glöms {n} dagar efter senaste bevis.', { n: +S.homeWanDays || 14 })}</p>
+    <p class="muted small">${t('Hemma men via domänen, tunneln eller reläet? När en app hemma når hemadressen lär sig servern hemmets publika adress. Uppspelning därifrån får då full kvalitet utan omkodning. Det gäller bara kvaliteten, inte inloggning, administration eller annan åtkomst. En adress glöms {n} dagar efter senaste bevis.', { n: +S.homeWanDays || 14 })}</p>
     ${L.length ? `<table>${rows}</table><div class="row" style="margin-top:8px"><button type="button" class="ghost" id="hwforget">${t('Glöm adresserna')}</button></div>`
       : `<p class="small">${t('Ingen publik adress räknas som hemma än.')}</p>`}`;
 }

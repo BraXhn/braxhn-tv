@@ -52,7 +52,7 @@ export function checkMemory(rss = process.memoryUsage.rss(), limit = memState.li
   for (const fn of clearers) { try { fn(); } catch {} }
   if (Date.now() - warned > 30 * 60e3) {
     warned = Date.now();
-    console.warn(`[minne] servern använder ${Math.round(rss / 2 ** 20)} MB av containerns gräns ${Math.round(limit / 2 ** 20)} MB – cacher töms. Höj gränsen (--memory i Extra Parameters) eller sänk antalet samtidiga omkodningar.`);
+    console.warn(`[minne] servern använder ${Math.round(rss / 2 ** 20)} MB av containerns gräns ${Math.round(limit / 2 ** 20)} MB, cacher töms. Höj gränsen (--memory i Extra Parameters) eller sänk antalet samtidiga omkodningar.`);
   }
   return true;
 }
@@ -63,7 +63,7 @@ export function startMemoryWatch() {
   if (memState.limit) {
     console.log(`[minne] containerns minnesgräns ${mb(memState.limit)} MB, ${cores()} kärnor`);
     // V8:s gräns för JavaScript-minnet över containerns: processen dödas av OOM-killern i stället för att städa själv
-    if (memState.heapLimit > memState.limit * 0.9) console.warn(`[minne] Nodes heapgräns (${mb(memState.heapLimit)} MB) är större än containerns minnesgräns – sätt NODE_OPTIONS=--max-old-space-size=${Math.max(256, Math.round(mb(memState.limit) * 0.6))}`);
+    if (memState.heapLimit > memState.limit * 0.9) console.warn(`[minne] Nodes heapgräns (${mb(memState.heapLimit)} MB) är större än containerns minnesgräns. Sätt NODE_OPTIONS=--max-old-space-size=${Math.max(256, Math.round(mb(memState.limit) * 0.6))}`);
   }
   if (memState.limit) setInterval(() => checkMemory(), 30e3).unref();
 }
@@ -73,15 +73,15 @@ export function checkItems(lang = 'sv') {
   const en = lang === 'en', L = (sv, e) => en ? e : sv, out = [];
   memState.rss = process.memoryUsage.rss();
   if (dbHealth.problem) out.push({ level: 'bad', title: L('Databasen kan inte skriva', 'The database cannot write'),
-    detail: `${en ? { full: 'The disk that holds /config is full – changes are not saved until there is free space again', readonly: 'The database in /config is read-only – check that the folder is writable for the container user (PUID/PGID)', ioerr: 'Read or write error on the disk that holds /config', busy: 'The database is locked by another program', corrupt: 'The database is damaged – restore from a backup (see README, Troubleshooting)', cantopen: 'The database file cannot be opened' }[dbHealth.problem] : DB_TEXT[dbHealth.problem]} (${dbHealth.error})` });
+    detail: `${en ? { full: 'The disk that holds /config is full, changes are not saved until there is free space again', readonly: 'The database in /config is read-only. Check that the folder is writable for the container user (PUID/PGID)', ioerr: 'Read or write error on the disk that holds /config', busy: 'The database is locked by another program', corrupt: 'The database is damaged. Restore from a backup (see README, Troubleshooting)', cantopen: 'The database file cannot be opened' }[dbHealth.problem] : DB_TEXT[dbHealth.problem]} (${dbHealth.error})` });
   for (const s of netInfo()) out.push({ level: 'warn', title: L(`${s.svc.toUpperCase()} går inte att nå`, `${s.svc.toUpperCase()} cannot be reached`),
-    detail: L(`${s.error}. Metadata hämtas när tjänsten svarar igen – uppspelning och skanning påverkas inte. Kontrollera DNS och brandvägg för containern.`,
-      `${s.error}. Metadata is fetched when the service answers again – playback and scanning are not affected. Check DNS and the firewall for the container.`) });
+    detail: L(`${s.error}. Metadata hämtas när tjänsten svarar igen, uppspelning och skanning påverkas inte. Kontrollera DNS och brandvägg för containern.`,
+      `${s.error}. Metadata is fetched when the service answers again, playback and scanning are not affected. Check DNS and the firewall for the container.`) });
   if (memState.limit) {
     const pct = Math.round(memState.rss / memState.limit * 100);
     out.push({ level: memState.pressure && Date.now() - memState.lastPressure < 3600e3 ? 'warn' : 'ok',
       title: L(`Minne: ${Math.round(memState.rss / 2 ** 20)} MB av ${Math.round(memState.limit / 2 ** 20)} MB (${pct} %)`, `Memory: ${Math.round(memState.rss / 2 ** 20)} MB of ${Math.round(memState.limit / 2 ** 20)} MB (${pct} %)`),
-      detail: memState.pressure ? L(`Nära gränsen ${memState.pressure} gånger – cacher har tömts. Höj containerns minnesgräns eller sänk antalet samtidiga omkodningar.`, `Close to the limit ${memState.pressure} times – caches were cleared. Raise the container memory limit or lower the number of simultaneous transcodes.`) : '' });
+      detail: memState.pressure ? L(`Nära gränsen ${memState.pressure} gånger, cacher har tömts. Höj containerns minnesgräns eller sänk antalet samtidiga omkodningar.`, `Close to the limit ${memState.pressure} times, caches were cleared. Raise the container memory limit or lower the number of simultaneous transcodes.`) : '' });
   }
   return out;
 }

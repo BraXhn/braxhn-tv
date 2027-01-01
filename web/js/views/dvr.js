@@ -89,7 +89,7 @@ export async function ruleDialog(o = {}) {
         box.innerHTML = airings.length ? `<ul class="dvrpv">${airings.slice(0, 12).map(a => `<li>${dayName(a.start)} ${hhmm(a.start)} · ${esc(a.channel)}
           ${a.season != null ? ` · S${a.season}E${a.episode}` : ''}${a.subtitle ? ' ' + esc(a.subtitle) : ''}${a.isNew ? t(' <span class="ok-badge">Nytt</span>') : ''}
           ${a.record ? t(' <span class="ok-badge">Spelas in</span>') : ` <span class="muted">– ${esc(a.reason || '')}</span>`}</li>`).join('')}</ul>`
-          : t('Inga sändningar i guiden just nu – regeln bokar när de dyker upp.');
+          : t('Inga sändningar i guiden just nu. Regeln bokar när de dyker upp.');
       } catch (e) { if (box.isConnected) box.textContent = e.message; }
     }, 250);
   };
@@ -106,13 +106,13 @@ async function editRecording(r) {
     ${sched ? `<div class="field"><label for="erb">${t('Starta före (min)')}</label><input id="erb" type="number" min="0" max="30" placeholder="standard" value="${r.pad_before != null ? Math.round(r.pad_before / 60) : ''}" style="width:90px"></div>` : ''}
     <div class="field"><label for="era">${t('Sluta efter (min)')}</label><input id="era" type="number" min="0" max="60" placeholder="standard" value="${r.pad_after != null ? Math.round(r.pad_after / 60) : ''}" style="width:90px"></div>
     ${sched ? `<div class="field"><label for="erf">Format</label><select id="erf">${opts(fmtLabel, r.format)}</select></div>` : ''}</div>
-    <p class="muted small">${t('Högre prioritet vinner när tunrarna inte räcker – en inspelning med lägre prioritet avbryts då (det inspelade sparas).')}</p>`,
+    <p class="muted small">${t('Högre prioritet vinner när tunrarna inte räcker, en inspelning med lägre prioritet avbryts då (det inspelade sparas).')}</p>`,
     actions: [{ label: t('Avbryt'), value: false }, { label: t('Spara'), kind: 'primary', submit: true, onClick: async (h) => {
       const v = (s) => h.$(s) && h.$(s).value !== '' ? +h.$(s).value * 60 : null;
       const b = { priority: +h.$('#erp').value, padAfter: v('#era') };
       if (sched) Object.assign(b, { padBefore: v('#erb'), format: h.$('#erf').value || null });
       const res = await api('/dvr/recordings/' + r.id, { method: 'PUT', body: b });
-      toast(res.plan && res.plan !== 'ok' ? t('Sparat – men ') + PLAN[res.plan].toLowerCase() : t('Sparat'));
+      toast(res.plan && res.plan !== 'ok' ? t('Sparat, men ') + PLAN[res.plan].toLowerCase() : t('Sparat'));
       return true;
     } }] });
   return !!(await h.closed);
@@ -135,13 +135,13 @@ views.dvr = async (tab) => {
   const items = [{ key: 'upcoming', label: t('Kommande ({schedN})', { schedN: sched.length }) }, { key: 'now', label: t('Pågår ({v})', { v: rec.length + proc.length }) },
     { key: 'done', label: t('Inspelat ({doneN})', { doneN: done.length }) }, { key: 'rules', label: t('Serier ({rulesN})', { rulesN: D.rules.length }) }, { key: 'conflicts', label: t('Konflikter ({v})', { v: D.conflicts || 0 }) }];
   if (!items.some(t => t.key === tab)) tab = rec.length ? 'now' : sched.length || !done.length ? 'upcoming' : 'done';
-  main.innerHTML = `<div class="toolbar"><h1>${t('Inspelningar')}</h1><div class="row" style="margin-left:auto;flex-wrap:wrap"><a class="btn ghost" href="#/guide">📅 TV-guide</a><a class="btn ghost" href="#/live">Live-TV</a>
+  main.innerHTML = `<div class="toolbar"><h1>${t('Inspelningar')}</h1><div class="row" style="margin-left:auto;flex-wrap:wrap"><a class="btn ghost" href="#/guide">TV-guide</a><a class="btn ghost" href="#/live">Live-TV</a>
       <button class="ghost" id="dvrnew">${t('⏺⏺ Ny serieinspelning')}</button></div></div>
     ${diskBar(D.disk)}
-    ${D.conflicts && tab !== 'conflicts' ? `<p class="dvrwarn" role="status">${t('⚠ {v} får inte plats på tunrarna. <a href="#/dvr/conflicts">Visa konflikter och förslag</a>', { v: D.conflicts === 1 ? t('En bokning') : D.conflicts + t(' bokningar') })}</p>` : ''}
+    ${D.conflicts && tab !== 'conflicts' ? `<p class="dvrwarn" role="status">${t('{v} får inte plats på tunrarna. <a href="#/dvr/conflicts">Visa konflikter och förslag</a>', { v: D.conflicts === 1 ? t('En bokning') : D.conflicts + t(' bokningar') })}</p>` : ''}
     ${tabsHtml({ label: t('Inspelningar'), items: items.map(t => ({ ...t, href: '#/dvr/' + t.key })), current: tab, panel: 'dvrpanel' })}
     <div id="dvrpanel" role="tabpanel" class="section"></div>
-    ${D.dir ? `<p class="muted small">${t('Inspelningar sparas i <code>{dir}</code> som <i>Serie/Season 01/Serie - S01E02 - Titel</i> med NFO – lägg till mappen i seriebiblioteket så hamnar de under rätt serie.', { dir: esc(D.dir) })}</p>` : ''}`;
+    ${D.dir ? `<p class="muted small">${t('Inspelningar sparas i <code>{dir}</code> som <i>Serie/Season 01/Serie - S01E02 - Titel</i> med NFO. Lägg till mappen i seriebiblioteket så hamnar de under rätt serie.', { dir: esc(D.dir) })}</p>` : ''}`;
   const P = $('#dvrpanel');
   $('#dvrnew').onclick = act(async () => { if (await ruleDialog()) route(); });
   const row = (r, actions, extra = '') => `<div class="rec"><div><b>${esc(r.title)}</b>${r.subtitle ? ' – ' + esc(r.subtitle) : ''}${r.season != null && r.episode != null ? ` <span class="muted small">S${r.season}E${r.episode}</span>` : ''}
@@ -159,7 +159,7 @@ views.dvr = async (tab) => {
         <label class="small" title="${t('Tas aldrig bort av Behåll senaste N')}"><input type="checkbox" data-rkeep="${r.id}" ${r.keep_forever ? 'checked' : ''}> ${t('Behåll alltid')}</label>
         ${me.adminHere && D.comskip?.enabled ? `<button class="ghost small" data-rcs="${r.id}" title="${t('Analysera reklamavbrott igen')}">${t('Leta reklam')}</button>` : ''}<button class="ghost small" data-rdel="${r.id}">${t('Ta bort')}</button>`,
       ` · ${fmtDur(r.stop - r.start)}${r.size ? ' · ' + fmtSize(r.size) : ''}${r.file ? ' · ' + esc(r.file.split('.').pop().toUpperCase()) : ''}${r.commercials?.length ? ` ${t('· {commercialsN} reklamavbrott', { commercialsN: r.commercials.length })}` : ''}${['pending', 'running'].includes(r.commercials_status) ? t(' · letar reklam…') : ''}${r.error ? ' · ' + esc(r.error) : ''}`)).join('')}</div>`
-      : emptyState({ icon: '🎞', title: t('Inget inspelat ännu'), compact: true }))
+      : emptyState({ icon: 'film', title: t('Inget inspelat ännu'), compact: true }))
       + (failed.length ? `<h2 style="margin-top:20px">${t('Misslyckade')}</h2><div class="reclist">${failed.map(r => row(r, `<button class="ghost small" data-rdel="${r.id}">${t('Ta bort')}</button>`, ` · <span class="err">${esc(r.error || t('Misslyckades'))}</span>`)).join('')}</div>` : '');
   } else if (tab === 'rules') {
     P.innerHTML = D.rules.length ? `<div class="reclist">${D.rules.map(r => `<div class="rec"><div><b>${esc(r.title)}</b><div class="muted small">${esc(ruleSummary(r))}</div>
@@ -173,7 +173,7 @@ views.dvr = async (tab) => {
       const r = c.recording;
       return `<div class="rec"><div><b>${esc(r.title)}</b>${r.subtitle ? ' – ' + esc(r.subtitle) : ''}<div class="muted small">${esc(r.channel_name || '')} · ${when(r)}</div>
         <div class="small"><span class="warn-badge">${PLAN[c.outcome]}</span> ${c.outcome === 'late' && c.from ? t('från {from}', { from: hhmm(c.from) }) : c.outcome === 'cut' && c.to ? t('vid {time}', { time: hhmm(c.to) }) : ''}
-          ${c.with.length ? ` ${t('– krockar med {v}', { v: c.with.map(w => `<b>${esc(w.title)}</b> (${esc(w.channel_name || '')} ${hhmm(w.start)})`).join(', ') })}` : ''}</div>
+          ${c.with.length ? `${t(', krockar med {v}', { v: c.with.map(w => `<b>${esc(w.title)}</b> (${esc(w.channel_name || '')} ${hhmm(w.start)})`).join(', ') })}` : ''}</div>
         ${c.alternatives.length ? `<div class="row" style="margin-top:6px;flex-wrap:wrap"><span class="small">${t('Annan sändning:')}</span>${c.alternatives.map(a => `<button class="ghost small" data-swap="${r.id}" data-pid="${a.programId}">${dayName(a.start)} ${hhmm(a.start)} · ${esc(a.channel)}</button>`).join('')}</div>` : ''}</div>
         <div class="row">${r.status === 'scheduled' ? `<button class="ghost small" data-rprio="${r.id}" data-to="${Math.min(10, Math.max(0, ...c.with.map(w => w.priority || 0)) + 1)}">${t('Prioritera')}</button><button class="ghost small" data-rdel="${r.id}">${t('Avboka')}</button>` : ''}</div></div>`;
     }).join('')}</div>` : emptyState({ icon: '✓', title: t('Inga konflikter'), text: t('Alla bokningar får en tuner.'), compact: true });
@@ -188,9 +188,9 @@ views.dvr = async (tab) => {
   $$('[data-rprio]', P).forEach(b => b.onclick = act(async () => { await api('/dvr/recordings/' + b.dataset.rprio, { method: 'PUT', body: { priority: +b.dataset.to } }); toast(t('Prioriterad')); route(); }));
   $$('[data-swap]', P).forEach(b => b.onclick = act(async () => {
     const r = await api(`/dvr/recordings/${b.dataset.swap}/swap`, { method: 'POST', body: { programId: +b.dataset.pid } });
-    toast(r.plan === 'ok' ? t('Flyttad – får en tuner') : t('Flyttad')); route();
+    toast(r.plan === 'ok' ? t('Flyttad, får en tuner') : t('Flyttad')); route();
   }));
-  $$('[data-rstop]', P).forEach(b => b.onclick = act(async () => { await api(`/dvr/recordings/${b.dataset.rstop}/stop`, { method: 'POST' }); toast(t('Stoppad – sparas')); later(route, 1500); }));
+  $$('[data-rstop]', P).forEach(b => b.onclick = act(async () => { await api(`/dvr/recordings/${b.dataset.rstop}/stop`, { method: 'POST' }); toast(t('Stoppad, sparas')); later(route, 1500); }));
   $$('[data-rcs]', P).forEach(b => b.onclick = act(async () => { await api(`/dvr/recordings/${b.dataset.rcs}/commercials`, { method: 'POST' }); toast(t('Letar reklamavbrott i bakgrunden')); later(route, 1500); }));
   $$('[data-rkeep]', P).forEach(b => b.onchange = async () => { try { await api('/dvr/recordings/' + b.dataset.rkeep, { method: 'PUT', body: { keepForever: b.checked } }); toast(b.checked ? t('Behålls alltid') : t('Följer regelns Behåll senaste')); } catch (e) { b.checked = !b.checked; toastErr(e); } });
   $$('[data-rule]', P).forEach(b => b.onclick = act(async () => { if (await confirmDialog(t('Ta bort serieinspelningen och dess bokningar? Det som redan spelats in finns kvar.'), { okLabel: t('Ta bort'), danger: true })) { await api('/dvr/rules/' + b.dataset.rule, { method: 'DELETE' }); route(); } }));

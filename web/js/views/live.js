@@ -11,11 +11,11 @@ import '../player/iptv.js'; // kanalbyte, favoriter och återanslutning i livesp
 export { chLogo };
 function loadLogos() {}
 /** Tom vy utan TV-källa (Live-TV och TV-guiden) */
-const noChannels = () => emptyState({ icon: '📺', title: t('Inga kanaler ännu'), text: me.adminHere ? t('Lägg till en HDHomeRun eller en IPTV-lista under Administration → Live-TV.') : t('En administratör behöver lägga till en TV-källa.'),
+const noChannels = () => emptyState({ icon: 'tv', title: t('Inga kanaler ännu'), text: me.adminHere ? t('Lägg till en HDHomeRun eller en IPTV-lista under Administration → Live-TV.') : t('En administratör behöver lägga till en TV-källa.'),
   action: me.adminHere ? { label: t('Till Administration'), href: '#/admin' } : null });
 views.live = async () => {
   const D = await api('/live/channels');
-  main.innerHTML = `<div class="toolbar"><h1>${t('Live-TV')}</h1><a class="btn ghost" href="#/epg">📅 ${t('TV-guide')}</a><a class="btn ghost" href="#/dvr">${t('⏺ Inspelningar')}</a>${me.iptvVod ? t('<a class="btn ghost" href="#/vod">🎬 Filmer &amp; serier</a>') : ''}</div>
+  main.innerHTML = `<div class="toolbar"><h1>${t('Live-TV')}</h1><a class="btn ghost" href="#/epg">${t('TV-guide')}</a><a class="btn ghost" href="#/dvr">${t('⏺ Inspelningar')}</a>${me.iptvVod ? t('<a class="btn ghost" href="#/vod">Filmer &amp; serier</a>') : ''}</div>
     ${D.channels.length ? `<div class="chgrid">${D.channels.map((c, i) => `<button class="chcard" data-ch="${i}">${chLogo(c)}<div class="chinfo"><b>${esc(c.name)}</b>
       ${c.now ? `<div class="small">${esc(c.now.title)}</div><div class="prog"><i style="width:${Math.min(100, (Date.now() / 1000 - c.now.start) / (c.now.stop - c.now.start) * 100)}%"></i></div>` : t('<div class="small muted">Ingen guide</div>')}
       ${c.next ? `<div class="small muted">${hhmm(c.next.start)} ${esc(c.next.title)}</div>` : ''}</div></button>`).join('')}</div>`
@@ -72,7 +72,7 @@ export async function programDialog(id) {
   const d = h.el, close = () => h.close();
   if ($('#pdw', d)) $('#pdw', d).focus();
   if ($('#pdw', d)) $('#pdw', d).onclick = act(async () => { close(); const D = await api('/live/channels'); const ch = D.channels.find(c => c.id === p.channel_id); if (ch) playLive(ch); });
-  if ($('#pdr', d)) $('#pdr', d).onclick = async () => { try { const r = await api('/dvr/program', { method: 'POST', body: { programId: id }, bg: true }); toast(r.plan && r.plan !== 'ok' ? t('Bokad – men tunrarna räcker inte då. Se Inspelningar → Konflikter för förslag.') : r.conflict ? t('Bokad – men alla tuners är upptagna då. Inspelningen väntar på en ledig tuner.') : t('Inspelning bokad')); close(); } catch (e) { toastErr(e); } };
+  if ($('#pdr', d)) $('#pdr', d).onclick = async () => { try { const r = await api('/dvr/program', { method: 'POST', body: { programId: id }, bg: true }); toast(r.plan && r.plan !== 'ok' ? t('Bokad, men tunrarna räcker inte då. Se Inspelningar → Konflikter för förslag.') : r.conflict ? t('Bokad, men alla tuners är upptagna då. Inspelningen väntar på en ledig tuner.') : t('Inspelning bokad')); close(); } catch (e) { toastErr(e); } };
   if ($('#pdc', d)) $('#pdc', d).onclick = act(async () => { await api('/dvr/recordings/' + p.recording.id, { method: 'DELETE' }); toast(t('Avbokad')); close(); });
   // Serieinspelning: regeldialogen (kanal, dagar, tidsfönster, bara nya, behåll, prioritet) i views/dvr.js
   if ($('#pds', d)) $('#pds', d).onclick = act(async () => {

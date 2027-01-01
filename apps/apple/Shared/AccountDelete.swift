@@ -112,7 +112,7 @@ struct AccountDeleteView: View {
         } header: {
             Text("Vad raderas?")
         } footer: {
-            Text("Det går inte att ångra. Filmerna, serierna och musiken på servern finns kvar – de hör till servern, inte till kontot.")
+            Text("Det går inte att ångra. Filmerna, serierna och musiken på servern finns kvar. De hör till servern, inte till kontot.")
         }
         Section {
             switch confirm {

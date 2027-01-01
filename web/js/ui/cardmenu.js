@@ -106,7 +106,7 @@ async function removeFromCollection(it, el) {
 async function setFollow(it, follow) {
   const r = await api(`/items/${it.id}/follow`, { method: 'POST', body: { follow }, bg: true });
   const name = it.kind === 'episode' ? it.showTitle || t('serien') : it.title;
-  toast(r.following ? t('Du följer {name} – nya avsnitt visas under Nytt för dig', { name }) : t('Du följer inte längre {name}', { name }));
+  toast(r.following ? t('Du följer {name}, nya avsnitt visas under Nytt för dig', { name }) : t('Du följer inte längre {name}', { name }));
 }
 async function seasonWatched(it) {
   await api(`/items/${it.show}/watched?season=${it.season}`, { method: 'POST', body: { watched: true }, bg: true });
@@ -130,13 +130,13 @@ export function cardActions(it, st, el) {
     { icon: st.inWatchlist ? '−' : '+', label: st.inWatchlist ? t('Ta bort från Min lista') : (ep ? t('Lägg serien i Min lista') : t('Lägg till i Min lista')),
       onSelect: () => setWatchlist(it, el, !st.inWatchlist) },
     { icon: '▤', label: ep ? t('Lägg serien i en samling…') : t('Lägg till i samling…'), onSelect: () => addToCollection(it) },
-    { icon: '★', label: it.userRating ? t('Mitt betyg: {userRating} – ändra…', { userRating: fmtStars(it.userRating) }) : t('Betygsätt…'),
+    { icon: '★', label: it.userRating ? t('Mitt betyg: {userRating}. Ändra…', { userRating: fmtStars(it.userRating) }) : t('Betygsätt…'),
       onSelect: () => rateDialog({ kind: 'item', id: it.id, title: it.title, value: it.userRating, onSaved: (v) => redraw(Object.assign(it, { userRating: v ?? undefined })) }) },
     { icon: '−', label: t('Ta bort från samlingen'), hidden: !ucolOf(el), onSelect: () => removeFromCollection(it, el) },
     { icon: '✕', label: t('Ta bort från Fortsätt titta'), hidden: rowOf(el) !== 'continue' || !media, onSelect: () => hideContinue(it, el) },
-    { icon: st.following ? '🔕' : '🔔', label: st.following ? t('Sluta följa serien') : t('Följ serien'), hidden: st.following == null,
+    { icon: st.following ? 'belloff' : 'bell', label: st.following ? t('Sluta följa serien') : t('Följ serien'), hidden: st.following == null,
       onSelect: act(() => setFollow(it, !st.following)) },
-    { icon: '👥', label: t('Titta tillsammans…'), hidden: !media || !!me?.kid, onSelect: () => play(it.id, pos, { startParty: true }).catch(toastErr) },
+    { icon: 'users', label: t('Titta tillsammans…'), hidden: !media || !!me?.kid, onSelect: () => play(it.id, pos, { startParty: true }).catch(toastErr) },
     { icon: '⤓', label: t('Spara offline…'), hidden: !media || me?.canDownload === false || !window.caches, onSelect: () => saveOffline(it) },
     { icon: '⤓', label: t('Ladda ner filen'), hidden: !media || me?.canDownload === false || me?.canDownloadFile === false, href: `/api/stream/${+it.id}/download`, download: true },
     'separator',
@@ -146,8 +146,8 @@ export function cardActions(it, st, el) {
     { icon: '⟳', label: t('Uppdatera metadata'), hidden: !curate, onSelect: () => refreshMeta(it) },
     { icon: '?', label: t('Fel titel?'), hidden: !curate || ep, onSelect: () => matchItem(it) },
     // Listorna saknar beskrivningen – hämta hela titeln så att Redigera inte tömmer den
-    { icon: '✎', label: t('Redigera…'), hidden: !curate, onSelect: () => editItem(it) },
-    { icon: '🖼', label: t('Byt bild…'), hidden: !curate, onSelect: () => editItem(it, 'images') },
+    { icon: 'edit', label: t('Redigera…'), hidden: !curate, onSelect: () => editItem(it) },
+    { icon: 'image', label: t('Byt bild…'), hidden: !curate, onSelect: () => editItem(it, 'images') },
     { icon: '⟲', label: t('Analysera intro och eftertexter igen'), hidden: !admin || !ep,
       onSelect: act(async () => { await api(`/items/${it.id}/markers/redetect`, { method: 'POST', bg: true }); toast(t('Analyserar i bakgrunden')); }) },
   ];
@@ -211,7 +211,7 @@ export function seasonActions(g, el) {
     { icon: '☰', label: t('Visa {sn}', { sn }), href: `#/item/${+g.show}/${+g.season}` },
     { icon: 'ℹ', label: t('Gå till serien'), href: `#/item/${+g.show}` },
     'separator',
-    { icon: '✎', label: t('Redigera serien…'), hidden: !admin, onSelect: act(async () => editItem(await api('/items/' + g.show, { bg: true }))) },
+    { icon: 'edit', label: t('Redigera serien…'), hidden: !admin, onSelect: act(async () => editItem(await api('/items/' + g.show, { bg: true }))) },
   ];
 }
 

@@ -21,7 +21,7 @@ views.read = async (id) => {
   const b = await api(`/ebooks/${+id}`);
   if (b.format === 'pdf') {
     main.innerHTML = `<div class="toolbar"><a class="ghost" href="#/ebook/${+b.id}">← ${esc(b.title)}</a><h1>${t('PDF')}</h1></div>
-      ${emptyState({ icon: '📄', title: t('PDF:er läses i webbläsarens egen läsare'), html: `<a class="btn primary" href="/api/ebooks/${+b.id}/pdf" target="_blank" rel="noopener">${t('Öppna PDF:en')}</a>` })}`;
+      ${emptyState({ icon: 'file', title: t('PDF:er läses i webbläsarens egen läsare'), html: `<a class="btn primary" href="/api/ebooks/${+b.id}/pdf" target="_blank" rel="noopener">${t('Öppna PDF:en')}</a>` })}`;
     return;
   }
   const comic = b.format === 'cbz';
@@ -40,11 +40,11 @@ views.read = async (id) => {
       ${iconButton({ icon: '←', label: t('Tillbaka till boken (Esc)'), id: 'rdback', cls: 'rdb' })}
       <div class="rd-title"><b>${esc(b.title)}</b><span id="rdch"></span></div>
       ${comic ? '' : iconButton({ icon: '☰', label: t('Innehåll (t)'), id: 'rdtoc', cls: 'rdb', haspopup: 'dialog' })}
-      ${iconButton({ icon: '🔖', label: t('Bokmärk sidan (b)'), id: 'rdbm', cls: 'rdb', pressed: false })}
-      ${iconButton({ icon: '☷', label: t('Bokmärken och markeringar'), id: 'rdmarks', cls: 'rdb', haspopup: 'dialog' })}
+      ${iconButton({ icon: 'bookmark', label: t('Bokmärk sidan (b)'), id: 'rdbm', cls: 'rdb', pressed: false })}
+      ${iconButton({ icon: 'list', label: t('Bokmärken och markeringar'), id: 'rdmarks', cls: 'rdb', haspopup: 'dialog' })}
       ${comic ? iconButton({ icon: '−', label: t('Zooma ut (−)'), id: 'rdzout', cls: 'rdb' }) + iconButton({ icon: '+', label: t('Zooma in (+)'), id: 'rdzin', cls: 'rdb' }) : ''}
       ${iconButton({ icon: 'Aa', label: t('Läsinställningar'), id: 'rdset', cls: 'rdb', haspopup: 'dialog' })}
-      ${document.fullscreenEnabled ? iconButton({ icon: '⛶', label: t('Helskärm (f)'), id: 'rdfs', cls: 'rdb', pressed: false }) : ''}
+      ${document.fullscreenEnabled ? iconButton({ icon: 'full', label: t('Helskärm (f)'), id: 'rdfs', cls: 'rdb', pressed: false }) : ''}
     </div>
     <div class="rd-stage" id="rdstage" tabindex="0" role="region" aria-label="${esc(comic ? t('Sidorna') : t('Bokens text'))}" aria-describedby="rdhelp"></div>
     <p class="sr-only" id="rdhelp">${t('Byt sida med vänster- och högerpil. Pil upp når verktygsfältet.')}</p>
@@ -110,7 +110,7 @@ views.read = async (id) => {
   function markMenu(mid, pt) {
     const m = R.marks.find(x => x.id === mid); if (!m) return;
     openMenu(stage, [...COLORS.map(([c, name]) => ({ label: t('Färg: {c}', { c: name }), icon: m.color === c ? '✓' : '', onSelect: act(async () => { await api(`/ebooks/marks/${m.id}`, { method: 'PUT', body: { color: c }, bg: true }); store.set('reader.hl', c); await reloadMarks(); }) })),
-      'separator', { label: m.note ? t('Ändra anteckningen') : t('Lägg till en anteckning'), icon: '✎', onSelect: () => editNote(m) },
+      'separator', { label: m.note ? t('Ändra anteckningen') : t('Lägg till en anteckning'), icon: 'edit', onSelect: () => editNote(m) },
       { label: t('Ta bort markeringen'), icon: '✕', danger: true, onSelect: act(async () => { await api(`/ebooks/marks/${m.id}`, { method: 'DELETE', bg: true }); await reloadMarks(); toast(t('Markeringen togs bort')); }) }],
     { point: pt, title: (m.text || '').slice(0, 60) });
   }
@@ -133,10 +133,10 @@ views.read = async (id) => {
   function marksDialog() {
     const list = R.marks;
     const d = openDialog({ title: t('Bokmärken och markeringar'), size: 'wide', body: list.length ? `<ul class="ebmarks">${list.map(m => `<li>
-      <button type="button" class="linkish" data-go="${+m.id}">${m.kind === 'highlight' ? `<mark class="ebhl" data-c="${esc(m.color || 'yellow')}">${esc(m.text || '')}</mark>` : `🔖 ${esc(m.text || markWhere(b, m))}`}</button>
+      <button type="button" class="linkish" data-go="${+m.id}">${m.kind === 'highlight' ? `<mark class="ebhl" data-c="${esc(m.color || 'yellow')}">${esc(m.text || '')}</mark>` : `${esc(m.text || markWhere(b, m))}`}</button>
       <span class="muted small">${esc(markWhere(b, m))}</span>${m.note ? `<div class="small">${esc(m.note)}</div>` : ''}
       ${iconButton({ icon: '✕', label: m.kind === 'highlight' ? t('Ta bort markeringen') : t('Ta bort bokmärket'), data: { del: m.id } })}</li>`).join('')}</ul>`
-      : emptyState({ compact: true, icon: '🔖', title: t('Inga bokmärken än'), text: comic ? t('Bokmärk en sida med knappen 🔖 eller tangenten b.') : t('Bokmärk en sida med 🔖 eller b, och markera text genom att välja den.') }),
+      : emptyState({ compact: true, icon: 'bookmark', title: t('Inga bokmärken än'), text: comic ? t('Bokmärk en sida med bokmärkesknappen eller tangenten b.') : t('Bokmärk en sida med bokmärkesknappen eller b, och markera text genom att välja den.') }),
     actions: [{ label: t('Stäng') }] });
     $$('[data-go]', d.el).forEach(x => x.onclick = () => { const m = list.find(y => y.id === +x.dataset.go); d.close(); goMark(m); });
     $$('[data-del]', d.el).forEach(x => x.onclick = act(async () => { await api(`/ebooks/marks/${+x.dataset.del}`, { method: 'DELETE', bg: true }); x.closest('li').remove(); await reloadMarks(); }));

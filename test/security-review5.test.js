@@ -298,7 +298,7 @@ test('inbjudan och diagnostik: lokal dag strax efter midnatt (audit-texten och f
       assert.equal(inv.status, 200);
       const until = util.localDate(new Date(Date.parse(utc) + 86400000));
       const row = D.get("SELECT detail FROM audit WHERE event='invite_created' ORDER BY rowid DESC LIMIT 1");
-      assert.equal(row.detail, `test ${utc} – giltig till ${until}`, `${utc}: audit-texten`);
+      assert.equal(row.detail, `test ${utc}, giltig till ${until}`, `${utc}: audit-texten`);
       D.run('DELETE FROM invites WHERE id=?', inv.data.id);
       // Diagnostiken i loggvyn och paketet i Hälsokontrollen
       const cd = (await req('/api/logs/diagnostics', { tok })).headers.get('content-disposition') || '';

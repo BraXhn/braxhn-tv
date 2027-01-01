@@ -75,7 +75,7 @@ export function prove(ip) {
   const t = nowS();
   const v = [{ ip: k, at: t }, ...list().filter(e => e.ip !== k && fresh(e, t))].sort((a, b) => b.at - a.at).slice(0, MAX);
   const old = list().find(e => e.ip === k);
-  if (!old) console.log(`[hemma] ${k} är bevisat hemmets publika adress – full kvalitet därifrån`);
+  if (!old) console.log(`[hemma] ${k} är bevisat hemmets publika adress, full kvalitet därifrån`);
   save(v);
   return k;
 }

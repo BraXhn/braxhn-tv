@@ -12,7 +12,7 @@ const mbit = (bps) => (bps / 1e6).toFixed(1).replace('.', ',');
 export function stallCause(srv, cl = {}, loop = {}, at = Date.now()) {
   const b = loop.block;
   if (b && b.ms >= 200) {
-    return { cause: 'server-busy', text: `servern var upptagen – händelseslingan stod still ${b.ms} ms${b.jobs?.length ? ` (${b.jobs.join(', ')})` : ''}` };
+    return { cause: 'server-busy', text: `servern var upptagen, händelseslingan stod still ${b.ms} ms${b.jobs?.length ? ` (${b.jobs.join(', ')})` : ''}` };
   }
   const w = srv?.lastWait && at - srv.lastWait.at < 60e3 ? srv.lastWait : null;
   // Väntan på ett segment som är nästan lika lång som segmentet: spelarens buffert tog slut på servern
@@ -31,5 +31,5 @@ export function stallCause(srv, cl = {}, loop = {}, at = Date.now()) {
     return { cause: 'network', text: `nätet hann inte med${why.length ? ` (${why.join(', ')})` : ''}` };
   }
   const dropped = cl.dropped > 0 ? `, ${cl.dropped} tappade bildrutor` : '';
-  return { cause: 'client', text: `klienten – servern och nätet hann med (avkodningen eller webbläsaren${dropped})` };
+  return { cause: 'client', text: `klienten: servern och nätet hann med (avkodningen eller webbläsaren${dropped})` };
 }

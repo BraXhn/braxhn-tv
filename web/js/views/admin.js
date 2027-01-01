@@ -33,7 +33,7 @@ function tmdbUpkeepLine(u) {
   if (!u?.at) return '';
   const l = u.last, tot = u.total || {};
   const what = l ? t('senast {date}: {renewed} förnyade, {purged} rensade', { date: fmtDate(l.at), renewed: l.renewed || 0, purged: l.purged || 0 }) : t('inget har behövt förnyas än');
-  return `<p class="muted small" style="margin:4px 0 0" id="tmdb-upkeep">${t('Uppgifter från TMDB förnyas efter ungefär fem månader och rensas efter sex om de inte går att förnya – {what} (totalt {renewed} förnyade, {purged} rensade).',
+  return `<p class="muted small" style="margin:4px 0 0" id="tmdb-upkeep">${t('Uppgifter från TMDB förnyas efter ungefär fem månader och rensas efter sex om de inte går att förnya: {what} (totalt {renewed} förnyade, {purged} rensade).',
     { what, renewed: tot.renewed || 0, purged: tot.purged || 0 })}</p>`;
 }
 
@@ -49,10 +49,10 @@ function editLibrary(l, mediaRoot) {
     <label for="le-add" style="margin-top:12px">${t('Lägg till en mapp (under {mediaRoot})', { mediaRoot: esc(mediaRoot) })}</label>
     <div class="row"><input id="le-add" value="${esc(mediaRoot)}" style="flex:1;min-width:0"><button type="button" class="ghost small" id="le-addb">${t('Lägg till mappen')}</button></div>
     <div class="fsb" id="le-fsb"></div>
-    ${video ? `<label class="switch" style="margin-top:14px"><input type="checkbox" id="le-nfo" ${l.nfo !== 0 ? 'checked' : ''}> ${t('Använd NFO-filer (movie.nfo, tvshow.nfo, &lt;avsnitt&gt;.nfo från Kodi, Jellyfin eller tinyMediaManager) – värdena går före TMDB')}</label>` : ''}
+    ${video ? `<label class="switch" style="margin-top:14px"><input type="checkbox" id="le-nfo" ${l.nfo !== 0 ? 'checked' : ''}> ${t('Använd NFO-filer (movie.nfo, tvshow.nfo, &lt;avsnitt&gt;.nfo från Kodi, Jellyfin eller tinyMediaManager), värdena går före TMDB')}</label>` : ''}
     ${l.type === 'photo' ? `<label class="switch" style="margin-top:14px"><input type="checkbox" id="le-kids" ${l.kids ? 'checked' : ''}> ${t('Barnprofiler får se fotona (foton har ingen åldersgräns)')}</label>` : ''}
     ${l.type === 'ebook' ? `<label class="switch" style="margin-top:14px"><input type="checkbox" id="le-kids" ${l.kids ? 'checked' : ''}> ${t('Barnprofiler får se e-böckerna (inom åldersgränsen i ComicInfo, okänd ålder visas)')}</label>` : ''}
-    ${l.type === 'movie' ? `<label class="switch"><input type="checkbox" id="le-hv" ${l.home_video ? 'checked' : ''}> ${t('Hemvideor / andra videor – ingen TMDB, titel från filnamnet, datum från filen, mapparna blir navigering')}</label>` : ''}
+    ${l.type === 'movie' ? `<label class="switch"><input type="checkbox" id="le-hv" ${l.home_video ? 'checked' : ''}> ${t('Hemvideor / andra videor. Ingen TMDB, titel från filnamnet, datum från filen, mapparna blir navigering')}</label>` : ''}
     <p class="small libwarn" id="le-warn" role="status" hidden></p>`;
   const d = openDialog({ title: t('Ändra {name}', { name: l.name }), body, form: true, size: 'wide', actions: [{ label: t('Avbryt') }, { label: t('Spara'), kind: 'primary', submit: true, onClick: async (h) => {
     const b = { name: h.$('#le-name').value.trim(), paths };
@@ -60,7 +60,7 @@ function editLibrary(l, mediaRoot) {
     if (h.$('#le-hv')) b.homeVideo = h.$('#le-hv').checked;
     if (h.$('#le-kids')) b.kids = h.$('#le-kids').checked;
     await api('/libraries/' + l.id, { method: 'PUT', body: b });
-    toast(t('Biblioteket sparat – skannar'));
+    toast(t('Biblioteket sparat, skannar'));
     await loadLibs();
     route();
   } }] });
@@ -78,7 +78,7 @@ function editLibrary(l, mediaRoot) {
       const r = await api('/fs?path=' + encodeURIComponent(p));
       if (!d.el.isConnected) return;
       d.$('#le-add').value = r.path;
-      d.$('#le-fsb').innerHTML = (r.parent ? `<div data-p="${esc(r.parent)}">⬆ ..</div>` : '') + r.dirs.map(x => `<div data-p="${esc(r.path + '/' + x)}">📁 ${esc(x)}</div>`).join('')
+      d.$('#le-fsb').innerHTML = (r.parent ? `<div data-p="${esc(r.parent)}">..</div>` : '') + r.dirs.map(x => `<div data-p="${esc(r.path + '/' + x)}">${esc(x)}</div>`).join('')
         || t('<div class="muted" role="status">Inga undermappar</div>');
       d.el.querySelectorAll('#le-fsb [data-p]').forEach(el => keyClick(el).onclick = () => browse(el.dataset.p));
     } catch (e) { if (!e.aborted && d.el.isConnected) d.$('#le-fsb').innerHTML = errorState(e, { compact: true }); }
@@ -137,7 +137,7 @@ async function unsureAdmin(panel) {
   bindSuggestions(box, r.items, reload);
   $('#uns-retry', box).onclick = act(async () => {
     const res = await api('/unmatched/retry', { method: 'POST', body: { unsure: true } });
-    toast(t('{count} {v} matchas på nytt – skanningen har startat', { count: res.count, v: res.count === 1 ? t('titel') : t('titlar') }));
+    toast(t('{count} {v} matchas på nytt. Skanningen har startat', { count: res.count, v: res.count === 1 ? t('titel') : t('titlar') }));
   });
 }
 
@@ -147,7 +147,7 @@ async function unmatchedAdmin(panel) {
   let r;
   try { r = await api('/unmatched'); } catch (e) { if (box.isConnected) box.innerHTML = errorState(e, { compact: true }); return; }
   if (!box.isConnected) return;
-  const head = `<p class="muted small">${t('Titlar som inte hittades i TMDB. Matcha dem för hand, eller döp om filen/mappen till "Titel (år)" – eller lägg till <code>{tmdb-12345}</code> i namnet.')}</p>`;
+  const head = `<p class="muted small">${t('Titlar som inte hittades i TMDB. Matcha dem för hand, eller döp om filen/mappen till "Titel (år)", eller lägg till <code>{tmdb-12345}</code> i namnet.')}</p>`;
   if (!r.items.length) { box.innerHTML = emptyState({ compact: true, icon: '✓', title: t('Allt är matchat'), text: r.tmdb ? t('Alla filmer och serier har hittats i TMDB.') : t('Ange en TMDB-nyckel under Inställningar för att hämta metadata.') }); return; }
   box.innerHTML = `${head}<div class="row" style="margin:8px 0 12px"><button class="ghost" id="unm-retry"${r.tmdb ? '' : ' disabled'}>${t('Försök matcha omatchade igen')}</button>
     <span class="muted small">${r.total > r.items.length ? t('Visar {itemsN} av {total}', { itemsN: r.items.length, total: r.total }) : `${r.total} ${r.total === 1 ? t('titel') : t('titlar')}`}</span></div>
@@ -164,17 +164,17 @@ async function unmatchedAdmin(panel) {
   bindSuggestions(box, r.items, () => unmatchedAdmin(panel));
   $('#unm-retry', box).onclick = act(async () => {
     const res = await api('/unmatched/retry', { method: 'POST' });
-    toast(t('{count} {v} matchas på nytt – skanningen har startat', { count: res.count, v: res.count === 1 ? t('titel') : t('titlar') }));
+    toast(t('{count} {v} matchas på nytt. Skanningen har startat', { count: res.count, v: res.count === 1 ? t('titel') : t('titlar') }));
   });
 }
 
 views.admin = async (sec) => {
   if (!me.is_admin) { location.hash = '#/'; return; }
-  if (!me.adminHere) { main.innerHTML = emptyState({ icon: '🔒', title: t('Administration är spärrad härifrån'), text: t('Av säkerhetsskäl kan servern bara administreras från hemnätverket eller via VPN (t.ex. NetBird).') }); return; }
+  if (!me.adminHere) { main.innerHTML = emptyState({ icon: 'lock', title: t('Administration är spärrad härifrån'), text: t('Av säkerhetsskäl kan servern bara administreras från hemnätverket eller via VPN (t.ex. NetBird).') }); return; }
   const [IN, LT, L, U, S, SC, AU, AC, NO, UP, LI, MC] = await Promise.all([api('/integrations'), api('/live/tuners'), api('/libraries'), api('/users'), api('/settings'), api('/security-check'), api('/audit?limit=60'), api('/acme'), api('/notify'), api('/updates'), api('/integrations/lidarr'), api('/iptv/manual')]);
   const lvl = { ok: '✓', info: 'ℹ', warn: '!', bad: '✕' };
   main.innerHTML = `
-  <div class="panel row" style="justify-content:space-between"><div><b>${t('Installationsguiden')}</b><div class="muted small">${t('Bibliotek, metadata, omkodning, åtkomst utanför hemmet och hushållet – steg för steg.')}</div></div>
+  <div class="panel row" style="justify-content:space-between"><div><b>${t('Installationsguiden')}</b><div class="muted small">${t('Bibliotek, metadata, omkodning, åtkomst utanför hemmet och hushållet, steg för steg.')}</div></div>
     <a class="btn ghost" href="#/setup/welcome">${t('Kör guiden igen')}</a></div>
   <div class="panel" id="adm-security"><h2>${t('Säkerhetskontroll')}</h2>
     <div class="checks">${SC.map(i => `<div class="check ${i.level}"><span class="dot">${lvl[i.level]}</span><div><b>${esc(i.title)}</b>${i.detail ? `<div class="muted small">${esc(i.detail)}</div>` : ''}</div></div>`).join('')}</div>
@@ -191,8 +191,8 @@ views.admin = async (sec) => {
     <form id="addlib"><div class="row"><div style="flex:1;min-width:180px"><label for="ln">${t('Namn')}</label><input id="ln" placeholder="${t('Filmer')}" required></div>
       <div><label for="lt">${t('Typ')}</label><select id="lt"><option value="movie">${t('Filmer')}</option><option value="show">${t('Serier')}</option><option value="music">${t('Musik')}</option><option value="audiobook">${t('Ljudböcker')}</option><option value="photo">${t('Foton')}</option><option value="ebook">${t('E-böcker och serietidningar')}</option></select></div></div>
       <label class="switch" id="lanimew" hidden><input type="checkbox" id="lanime"> ${t('Anime (absolut avsnittsnumrering som "Serie - 1071" mappas till säsonger)')}</label>
-      <label class="switch" id="lkidsw" hidden><input type="checkbox" id="lkids"> ${t('Barnprofiler får se biblioteket (standard nej – för e-böcker gäller dessutom åldersgränsen i ComicInfo)')}</label>
-      <label class="switch" id="lhvw"><input type="checkbox" id="lhv"> ${t('Hemvideor / andra videor (ingen TMDB – titel från filnamnet, sorteras på datum, mapparna blir navigering)')}</label>
+      <label class="switch" id="lkidsw" hidden><input type="checkbox" id="lkids"> ${t('Barnprofiler får se biblioteket (standard nej, för e-böcker gäller dessutom åldersgränsen i ComicInfo)')}</label>
+      <label class="switch" id="lhvw"><input type="checkbox" id="lhv"> ${t('Hemvideor / andra videor (ingen TMDB, titel från filnamnet, sorteras på datum, mapparna blir navigering)')}</label>
       <label for="lp">${t('Mapp (under {mediaRoot})', { mediaRoot: esc(S.mediaRoot) })}</label><input id="lp" value="${esc(S.mediaRoot)}" required>
       <div class="fsb" id="fsb"></div>
       <div class="row" style="margin-top:14px"><button class="primary">${t('Lägg till och skanna')}</button><button type="button" class="ghost" id="scanall">${t('Skanna alla nu')}</button></div></form>
@@ -224,26 +224,26 @@ views.admin = async (sec) => {
     <p><a class="btn ghost small" href="#/sso">${t('Enkel inloggning: OpenID Connect (Authentik, Keycloak, Google …) och LDAP →')}</a></p><form id="secform">
     <label class="switch"><input type="checkbox" id="s2fa" ${S.require2faRemote ? 'checked' : ''}> ${t('Kräv tvåstegsverifiering för inloggning utanför hemmet')}</label>
     <label class="switch"><input type="checkbox" id="sqc" ${S.quickConnect !== false ? 'checked' : ''}> ${t('Tillåt inloggning med kod på TV (en inloggad användare godkänner koden från mobilen)')}</label>
-    <label class="switch"><input type="checkbox" id="ssub" ${S.subsonic !== false ? 'checked' : ''}> ${t('Tillåt musikappar (Subsonic: Symfonium, Amperfy, play:Sub …) – var och en skapar ett eget lösenord för musikappar under Mitt konto')}</label>
+    <label class="switch"><input type="checkbox" id="ssub" ${S.subsonic !== false ? 'checked' : ''}> ${t('Tillåt musikappar (Subsonic: Symfonium, Amperfy, play:Sub …), var och en skapar ett eget lösenord för musikappar under Mitt konto')}</label>
     <label class="switch"><input type="checkbox" id="sadm" ${S.adminAnywhere ? 'checked' : ''} ${S.youAreLocal ? '' : 'disabled'}> ${t('Tillåt administration från internet')} <span class="muted">${t('(rekommenderas inte)')}</span></label>
-    <label class="switch"><input type="checkbox" id="scur" ${S.curateAnywhere ? 'checked' : ''} ${S.youAreLocal ? '' : 'disabled'}> ${t('Rätta matchning och metadata utanför hemmet')} <span class="muted">${t('(bara administratörer – övrig administration kräver hemnätet)')}</span></label>
+    <label class="switch"><input type="checkbox" id="scur" ${S.curateAnywhere ? 'checked' : ''} ${S.youAreLocal ? '' : 'disabled'}> ${t('Rätta matchning och metadata utanför hemmet')} <span class="muted">${t('(bara administratörer, övrig administration kräver hemnätet)')}</span></label>
     <label class="switch"><input type="checkbox" id="scur2fa" ${S.curateRequire2fa ? 'checked' : ''} ${S.youAreLocal ? '' : 'disabled'}> ${t('Kräv tvåstegsverifiering för att rätta matchning utanför hemmet')}</label>
     <label class="switch"><input type="checkbox" id="svpn" ${S.trustVpnRange ? 'checked' : ''} ${S.youAreLocal ? '' : 'disabled'}> ${t('Räkna VPN-nätet 100.64.0.0/10 (NetBird/Tailscale) som hemma')} <span class="muted">${t('(behövs normalt inte om VPN:et routas via routern)')}</span></label>
     <label for="stn">${t('Extra betrodda nät utöver hemnätet, t.ex. 10.8.0.0/24 (minst /16)')}</label><input id="stn" value="${esc(S.trustedNetworks)}" placeholder="${t('kommaseparerade CIDR')}">
     <label class="switch"><input type="checkbox" id="sunr" ${S.allowUnrated ? 'checked' : ''}> ${t('Barnprofiler får se titlar utan känd åldersgräns')}</label>
     <label class="switch"><input type="checkbox" id="strick" ${S.trickplay ? 'checked' : ''}> ${t('Skapa förhandsbilder för spolning (kräver lite diskutrymme och tid vid skanning)')}</label>
     <label class="switch"><input type="checkbox" id="srecap" ${S.detectRecap ? 'checked' : ''}> ${t('Leta efter "tidigare i serien" (analyserar hela föregående avsnitt)')}</label>
-    <label class="switch"><input type="checkbox" id="swatch" ${S.watchEnabled ? 'checked' : ''}> ${t('Skanna direkt när filer läggs till (filbevakning – {watching} bibliotek bevakas)', { watching: S.watching })}</label>
+    <label class="switch"><input type="checkbox" id="swatch" ${S.watchEnabled ? 'checked' : ''}> ${t('Skanna direkt när filer läggs till (filbevakning: {watching} bibliotek bevakas)', { watching: S.watching })}</label>
     <div class="row"><div style="flex:1"><label for="smt">${t('Max samtidiga omkodningar (totalt)')}</label><input id="smt" type="number" min="1" max="32" value="${S.maxTranscodes}"></div>
     <div style="flex:1"><label for="smu">${t('Max samtidiga omkodningar per användare')}</label><input id="smu" type="number" min="1" max="16" value="${S.maxTranscodesUser}"></div></div>
     <div class="row" style="margin-top:14px"><button class="primary">${t('Spara säkerhetsinställningar')}</button></div></form>
   </div>
   <div class="panel"><h2>Version ${esc(UP.current)} ${UP.available ? `<span class="warn-badge">${t('{latest} finns', { latest: esc(UP.latest) })}</span>` : UP.latest ? t('<span class="ok-badge">Senaste</span>') : ''}</h2>
     ${UP.available ? `<p>${t('Uppdatera i Unraid: <b>Docker → BraXhn TV → Check for updates → Apply update</b>. Databasen uppgraderas automatiskt.')}</p>${UP.notes ? `<pre class="small" style="white-space:pre-wrap;max-height:240px;overflow:auto">${esc(UP.notes)}</pre>` : ''}${UP.url ? `<p class="small"><a href="${esc(UP.url)}" target="_blank" rel="noopener">${t('Läs om utgåvan på GitHub')}</a></p>` : ''}` : ''}
-    <p class="muted small">${t('{v}{v2}. Servern frågar GitHub ({repo}) högst en gång per dygn om senaste utgåvan och skickar ingenting om dig.', { v: UP.checked ? t('Senast kontrollerat ') + new Date(UP.checked).toLocaleString(locale) : t('Inte kontrollerat än'), v2: UP.error ? t(' – fel: ') + esc(t(UP.error)) : '', repo: esc(UP.repo) })}</p>
+    <p class="muted small">${t('{v}{v2}. Servern frågar GitHub ({repo}) högst en gång per dygn om senaste utgåvan och skickar ingenting om dig.', { v: UP.checked ? t('Senast kontrollerat ') + new Date(UP.checked).toLocaleString(locale) : t('Inte kontrollerat än'), v2: UP.error ? t(', fel: ') + esc(t(UP.error)) : '', repo: esc(UP.repo) })}</p>
     <div class="row"><label class="switch" style="margin:0"><input type="checkbox" id="upen" ${UP.enabled ? 'checked' : ''}> ${t('Leta efter nya versioner')}</label><button class="ghost small" id="upchk">${t('Kontrollera nu')}</button></div>
     ${S.donateUrl ? `<label class="switch"><input type="checkbox" id="sdon" ${S.showDonate ? 'checked' : ''}> ${t('Visa länken Stöd projektet')} <span class="muted">${t('(i Mitt konto och här, inte för barnprofiler)')}</span></label>
-    <p class="muted small" id="donate" ${S.showDonate ? '' : 'hidden'}>${t('BraXhn TV är gratis och utan reklam. Vill du hjälpa till med kostnader och en riktig iOS-app kan du donera via PayPal – helt frivilligt.')} <a href="${esc(S.donateUrl)}" target="_blank" rel="noopener noreferrer">${t('Stöd projektet')}</a></p>` : ''}
+    <p class="muted small" id="donate" ${S.showDonate ? '' : 'hidden'}>${t('BraXhn TV är gratis och utan reklam. Vill du hjälpa till med kostnader och en riktig iOS-app kan du donera via PayPal, helt frivilligt.')} <a href="${esc(S.donateUrl)}" target="_blank" rel="noopener noreferrer">${t('Stöd projektet')}</a></p>` : ''}
   </div>
   <div class="panel" id="adm-privacy"><h2>${t('Integritet (GDPR)')}</h2>
     <p class="muted small">${t('Du som kör servern ansvarar för uppgifterna om dem du bjuder in. Användarna ser vad som sparas, hur länge och vilka tjänster som är på under <a href="#/privacy">Integritet</a>, där de också kan ladda ner sina uppgifter.')}</p>
@@ -255,7 +255,7 @@ views.admin = async (sec) => {
     <div class="row" style="margin-top:12px"><button class="primary">${t('Spara')}</button></div></form>
   </div>
   <div class="panel"><h2>${t('Live-TV och inspelning')}</h2>
-    <p class="muted small">${t('<b>HDHomeRun</b> (antenn/kabel) eller <b>IPTV</b> med en M3U-lista. TV-guide från en XMLTV-adress (t.ex. från din IPTV-leverantör eller <i>xmltv.se</i>) – HDHomeRun har egen guide om ingen anges. Inspelningar sparas i <code>{dvrDir}</code> – lägg till sökvägen <code>/recordings</code> i Unraid-mallen.', { dvrDir: esc(LT.settings.dvrDir) })}</p>
+    <p class="muted small">${t('<b>HDHomeRun</b> (antenn/kabel) eller <b>IPTV</b> med en M3U-lista. TV-guide från en XMLTV-adress (t.ex. från din IPTV-leverantör eller <i>xmltv.se</i>). HDHomeRun har egen guide om ingen anges. Inspelningar sparas i <code>{dvrDir}</code>. Lägg till sökvägen <code>/recordings</code> i Unraid-mallen.', { dvrDir: esc(LT.settings.dvrDir) })}</p>
     ${LT.tuners.length ? `<table>${LT.tuners.map(tm => `<tr><td><b>${esc(tm.name)}</b><div class="muted small">${tm.kind === 'hdhr' ? 'HDHomeRun' : tm.iptv_type === 'manual' ? t('Egna kanaler') : 'IPTV · ' + esc(tm.url)}${tm.epg_url ? ' · guide: ' + esc(tm.epg_url) : ''}</div>${tm.error ? `<div class="err small">${esc(tm.error)}</div>` : ''}</td>
       <td>${t('{channels} kanaler · {v}/{tuner_count} tuners används', { channels: tm.channels, v: LT.inUse[tm.id] || 0, tuner_count: tm.tuner_count })}</td>
       <td class="r"><button class="ghost small" data-trf="${tm.id}">${t('Uppdatera')}</button><button class="ghost small" data-tepg="${tm.id}">TV-guide…</button><button class="danger small" data-tdel="${tm.id}">${t('Ta bort')}</button></td></tr>${tm.iptv_type === 'manual' ? `<tr><td colspan="3" id="ltmanual">${manualListHtml(MC)}</td></tr>` : ''}`).join('')}</table>` : ''}
@@ -265,7 +265,7 @@ views.admin = async (sec) => {
       <div style="flex:2;min-width:220px"><label for="lte">${t('TV-guide, XMLTV (valfri)')}</label><input id="lte" placeholder="https://…/guide.xml.gz"></div>
       <div id="ltnw" hidden><label for="ltn">${t('Samtidiga strömmar')}</label><input id="ltn" type="number" min="1" max="20" value="2" style="width:80px"></div></div>
       <div class="row" style="margin-top:10px"><button class="primary">${t('Lägg till')}</button><button type="button" class="ghost" id="ltdisc">${t('Sök efter HDHomeRun')}</button><button type="button" class="ghost" id="ltpreset">${t('Lägg till färdig källa')}</button><button type="button" class="ghost" id="ltone">${t('Lägg till en kanal')}</button><button type="button" class="ghost" id="ltantenna">${t('Antenn-TV med HDHomeRun')}</button><button type="button" class="ghost" id="ltgr">${t('Uppdatera TV-guiden')}</button></div></form>
-    ${LT.channels.length ? `<details style="margin-top:12px"><summary>${t('Kanaler ({channelsN}) – dölj eller markera favoriter', { channelsN: LT.channels.length })}</summary><table>${LT.channels.map(c => `<tr><td>${esc(c.number || '')}</td><td>${esc(c.name)}</td><td class="muted small">${c.now ? esc(c.now.title) : t('ingen guide')}${c.epgId ? '' : t(' · <span class="warn-badge">ej kopplad</span>')}</td>
+    ${LT.channels.length ? `<details style="margin-top:12px"><summary>${t('Kanaler ({channelsN}). Dölj eller markera favoriter', { channelsN: LT.channels.length })}</summary><table>${LT.channels.map(c => `<tr><td>${esc(c.number || '')}</td><td>${esc(c.name)}</td><td class="muted small">${c.now ? esc(c.now.title) : t('ingen guide')}${c.epgId ? '' : t(' · <span class="warn-badge">ej kopplad</span>')}</td>
       <td><label class="small"><input type="checkbox" data-chfav="${c.id}" ${c.favorite ? 'checked' : ''}> ${t('favorit')}</label> <label class="small"><input type="checkbox" data-chhide="${c.id}" ${c.hidden ? 'checked' : ''}> ${t('dold')}</label> <button class="ghost small" data-chepg="${c.id}" data-epgid="${esc(c.epgId || '')}">Guide-id</button></td></tr>`).join('')}</table></details>` : ''}
     <form id="ltset" class="row" style="margin-top:12px;align-items:flex-end"><div style="flex:1;min-width:160px"><label for="lsd">${t('Inspelningsmapp')}</label><input id="lsd" value="${esc(LT.settings.dvrDir)}"></div>
       <div><label for="lsb">${t('Starta före (s)')}</label><input id="lsb" type="number" min="0" value="${LT.settings.padBefore}" style="width:90px"></div><div><label for="lsa">${t('Sluta efter (s)')}</label><input id="lsa" type="number" min="0" value="${LT.settings.padAfter}" style="width:90px"></div>
@@ -317,11 +317,11 @@ views.admin = async (sec) => {
     ${NO.recent.length ? `<details style="margin-top:10px"><summary class="muted small">${t('Senaste notiser')}</summary><table>${NO.recent.map(n => `<tr><td class="muted small">${new Date(n.at).toLocaleString(locale)}</td><td>${esc(n.title)}</td><td class="muted small">${esc(n.message)}</td></tr>`).join('')}</table></details>` : ''}
   </div>
   <div class="panel" id="adm-acme"><h2>${t('HTTPS med Let\'s Encrypt {v}', { v: AC.cert ? `<span class="ok-badge">${t('{daysLeft} dagar kvar', { daysLeft: AC.cert.daysLeft })}</span>` : t('<span class="warn-badge">Inget certifikat</span>') })}</h2>
-    <p class="muted small">${t('Inbyggt gratis certifikat som förnyas automatiskt. Kräver ett domännamn som pekar på din publika IP (t.ex. via DuckDNS eller din DNS-leverantör) och att port <b>80</b> i routern vidarebefordras till BraXhn TV:s port 8420 under valideringen. HTTPS serveras på port {httpsPort} – vidarebefordra 443 dit. Använder du redan en omvänd proxy (Nginx Proxy Manager, SWAG) behövs inte detta.', { httpsPort: AC.httpsPort })}</p>
+    <p class="muted small">${t('Inbyggt gratis certifikat som förnyas automatiskt. Kräver ett domännamn som pekar på din publika IP (t.ex. via DuckDNS eller din DNS-leverantör) och att port <b>80</b> i routern vidarebefordras till BraXhn TV:s port 8420 under valideringen. HTTPS serveras på port {httpsPort}. Vidarebefordra 443 dit. Använder du redan en omvänd proxy (Nginx Proxy Manager, SWAG) behövs inte detta.', { httpsPort: AC.httpsPort })}</p>
     ${AC.cert ? `<p class="small">${t('Certifikat för <b>{v}</b> från {v2}, gäller till {validTo}.', { v: esc(AC.cert.san || AC.cert.subject), v2: esc(AC.cert.issuer || ''), validTo: esc(AC.cert.validTo) })}</p>` : ''}
     <form id="acmeform"><div class="row"><div style="flex:1;min-width:180px"><label for="acd">${t('Domän')}</label><input id="acd" value="${esc(AC.domain)}" placeholder="${t('tv.dindomän.se')}"></div>
       <div style="flex:1;min-width:180px"><label for="ace">${t('E-post för påminnelser (valfri)')}</label><input id="ace" type="email" value="${esc(AC.email)}"></div></div>
-      <label class="switch"><input type="checkbox" id="acs" ${AC.staging ? 'checked' : ''}> ${t('Testmiljö (staging) – prova först utan att riskera Let\'s Encrypts gränser')}</label>
+      <label class="switch"><input type="checkbox" id="acs" ${AC.staging ? 'checked' : ''}> ${t('Testmiljö (staging). Prova först utan att riskera Let\'s Encrypts gränser')}</label>
       <label class="switch"><input type="checkbox" id="aca" ${AC.auto ? 'checked' : ''}> ${t('Förnya automatiskt (30 dagar före utgång)')}</label>
       <div class="row" style="margin-top:12px"><button class="ghost">${t('Spara')}</button><button type="button" class="primary" id="acgo" ${AC.running ? 'disabled' : ''}>${AC.cert ? t('Förnya nu') : t('Hämta certifikat')}</button></div></form>
     <pre id="aclog" class="small muted" style="white-space:pre-wrap;margin-top:10px;${AC.log.length ? '' : 'display:none'}">${esc(AC.log.join('\n'))}</pre>
@@ -342,8 +342,8 @@ views.admin = async (sec) => {
   <div class="panel" id="adm-mmeta"></div>
   <div class="panel" id="adm-hwprobe"><h2>${t('Hårdvaruomkodning')}</h2><div id="hwp">${loadingState({ kind: 'inline', label: t('Läser…') })}</div></div>
   <div class="panel"><h2>${t('Inställningar')}</h2><form id="settings">
-    <label for="tk">${t('TMDB API-nyckel (gratis på themoviedb.org – ger affischer, beskrivningar och betyg)')}</label>
-    <input id="tk" type="password" placeholder="${S.tmdbKeySet ? (S.tmdbFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad – lämna tomt för att behålla)')) : t('Ingen nyckel – endast filnamn och miniatyrer används')}">
+    <label for="tk">${t('TMDB API-nyckel (gratis på themoviedb.org, ger affischer, beskrivningar och betyg)')}</label>
+    <input id="tk" type="password" placeholder="${S.tmdbKeySet ? (S.tmdbFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad, lämna tomt för att behålla)')) : t('Ingen nyckel, endast filnamn och miniatyrer används')}">
     ${tmdbUpkeepLine(S.tmdbUpkeep)}
     <div class="row"><div style="flex:1"><label for="lang">${t('Språk för metadata')}</label><select id="lang">
       ${[['sv-SE', t('Svenska')], ['en-US', t('Engelska')], ['nb-NO', t('Norska')], ['da-DK', t('Danska')], ['fi-FI', t('Finska')], ['de-DE', t('Tyska')]].map(([v, n]) => `<option value="${v}" ${S.language === v ? 'selected' : ''}>${n}</option>`).join('')}
@@ -355,21 +355,21 @@ views.admin = async (sec) => {
     <div style="flex:1"><label for="osp">${t('Lösenord')}</label><input id="osp" type="password" autocomplete="new-password" placeholder="${S.osPassSet ? t('•••••••• (sparat)') : ''}"></div></div>
     <label for="osl">${t('Språk att söka (kommaseparerade, t.ex. sv,en)')}</label><input id="osl" value="${esc(S.subLangs)}">
     <label class="switch"><input type="checkbox" id="osa" ${S.subAuto ? 'checked' : ''}> ${t('Hämta och synka saknade undertexter automatiskt')}</label>
-    <p class="muted small" style="margin:4px 0 0">${S.osKeySet ? t('Saknas en undertext på språken nedan hämtas den när biblioteket skannas, och när någon börjar titta och har valt att se undertext. En exakt träff mot filen väljs först, annars den bästa träffen – den synkas då mot ljudet automatiskt.') : t('Lägg in en API-nyckel ovan, så hämtas saknade undertexter automatiskt.')}</p>
+    <p class="muted small" style="margin:4px 0 0">${S.osKeySet ? t('Saknas en undertext på språken nedan hämtas den när biblioteket skannas, och när någon börjar titta och har valt att se undertext. En exakt träff mot filen väljs först, annars den bästa träffen. Den synkas då mot ljudet automatiskt.') : t('Lägg in en API-nyckel ovan, så hämtas saknade undertexter automatiskt.')}</p>
     <div class="row"><div style="flex:1"><label for="osal">${t('Språk att hämta automatiskt')}</label><input id="osal" value="${esc(S.subAutoLangs)}"></div>
     <div><label for="osam">${t('Max per skanning')}</label><input id="osam" type="number" min="1" max="100" value="${S.subAutoMax}" style="width:110px"></div></div>
-    <label class="switch"><input type="checkbox" id="osah" ${S.subAutoHash ? 'checked' : ''}> ${t('Bara exakta träffar (filhash) – annars hämtas bästa träffen och synkas mot ljudet')}</label>
+    <label class="switch"><input type="checkbox" id="osah" ${S.subAutoHash ? 'checked' : ''}> ${t('Bara exakta träffar (filhash). Annars hämtas bästa träffen och synkas mot ljudet')}</label>
     <p class="muted small" style="margin:4px 0 0" id="osastat">${subAutoText(S)}</p>
     <h4 style="margin:16px 0 0;font-size:.875rem">${t('Reservkällor')}</h4>
     <p class="muted small" style="margin:4px 0 0">${t('Används i tur och ordning när OpenSubtitles saknar undertexten på språket, inte har någon nyckel eller har bett om en paus. Undertexter därifrån synkas alltid mot ljudet. Sökningen på titelsidan och i spelaren visar träffar från alla påslagna källor.')}</p>
-    <label class="switch"><input type="checkbox" id="sdlon" ${S.subdlOn ? 'checked' : ''}> ${t('Subdl (subdl.com) – kräver en gratis API-nyckel från kontot')}</label>
+    <label class="switch"><input type="checkbox" id="sdlon" ${S.subdlOn ? 'checked' : ''}> ${t('Subdl (subdl.com), kräver en gratis API-nyckel från kontot')}</label>
     <label for="sdlk">${t('Subdl API-nyckel')}</label><input id="sdlk" type="password" autocomplete="off" placeholder="${S.subdlKeySet ? (S.subdlFromEnv ? t('Satt via miljövariabel') : t('•••••••• (sparad)')) : t('Ingen nyckel')}">
-    <label class="switch"><input type="checkbox" id="pnon" ${S.podnapisiOn ? 'checked' : ''}> ${t('Podnapisi (podnapisi.net) – ingen nyckel behövs')}</label>
+    <label class="switch"><input type="checkbox" id="pnon" ${S.podnapisiOn ? 'checked' : ''}> ${t('Podnapisi (podnapisi.net). Ingen nyckel behövs')}</label>
     <p class="muted small" style="margin:4px 0 0">${t('Automatisk hämtning kräver en nyckel till OpenSubtitles eller Subdl. Podnapisi används då som sista reserv, och alltid i sökningen.')}</p>
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Ljudböcker')}</h3>
     <label class="switch"><input type="checkbox" id="bmeta" ${S.bookMeta ? 'checked' : ''}> ${t('Hämta beskrivning, omslag, serie och kapitel från nätet (Audible, Audnexus, Google Books, Open Library)')}</label>
     <label for="bmreg">${t('Audible-butik (region)')}</label><select id="bmreg">${(S.bookMetaRegions || ['us']).map(r => `<option value="${esc(r)}" ${r === S.bookMetaRegion ? 'selected' : ''}>${esc(r.toUpperCase())}</option>`).join('')}</select>
-    <p class="muted small" style="margin:4px 0 0">${t('Körs i bakgrunden efter skanningen, en bok i taget. Matchade böcker hämtas inte om – använd <i>Fel bok?</i> på bokens sida.{v}{v2}', { v: S.bookMetaStatus?.running ? ` ${t('Pågår: {v} {done}/{total}.', { v: esc(S.bookMetaStatus.library || ''), done: S.bookMetaStatus.done, total: S.bookMetaStatus.total })}` : '', v2: S.bookMetaStatus?.error ? t(' Senaste fel: ') + esc(S.bookMetaStatus.error) : '' })}</p>
+    <p class="muted small" style="margin:4px 0 0">${t('Körs i bakgrunden efter skanningen, en bok i taget. Matchade böcker hämtas inte om. Använd <i>Fel bok?</i> på bokens sida.{v}{v2}', { v: S.bookMetaStatus?.running ? ` ${t('Pågår: {v} {done}/{total}.', { v: esc(S.bookMetaStatus.library || ''), done: S.bookMetaStatus.done, total: S.bookMetaStatus.total })}` : '', v2: S.bookMetaStatus?.error ? t(' Senaste fel: ') + esc(S.bookMetaStatus.error) : '' })}</p>
     <h3 style="margin:22px 0 0;font-size:.9375rem">${t('Bio-läge')}</h3>
     <p class="muted small" style="margin:4px 0 0">${t('Var och en väljer under <i>Mitt konto</i> om trailers ska spelas före filmer. Här kan du dessutom ange en egen förfilm (t.ex. en "stäng av mobilen"-film) som spelas allra sist före filmen: en videofil eller en mapp att slumpa från, under {mediaRoot}. Lägg den utanför biblioteksmapparna, annars blir den en egen film.', { mediaRoot: esc(S.mediaRoot) })}</p>
     <label for="cpre">${t('Förfilm (fil eller mapp, tomt = ingen)')}</label><input id="cpre" value="${esc(S.cinemaPreroll || '')}" placeholder="${t('{mediaRoot}/Förfilmer', { mediaRoot: esc(S.mediaRoot) })}">
@@ -383,7 +383,7 @@ views.admin = async (sec) => {
     <label for="tvc">${t('Videoformat när något måste omkodas')}</label><select id="tvc">
       ${[['auto', t('HEVC/AV1 med grafikkortet, annars H.264')], ['cpu', t('HEVC/AV1 även med processorn (tungt)')], ['h264', t('Alltid H.264')]].map(([v, n]) => `<option value="${v}" ${S.transcodeVcodec === v ? 'selected' : ''}>${n}</option>`).join('')}
     </select>
-    ${S.transcode ? `<p class="muted small" style="margin:4px 0 0">${t('HEVC och AV1 ger samma bild med 40–50 % lägre bithastighet – mest märkbart utanför hemmet – när enheten kan spela det; annars blir det H.264. Med processorn (x265/SVT-AV1) krävs en snabb processor. ffmpeg {v} · HEVC: {v2} · AV1: {v3}{v4} · HDR-tonmappning: {v5}{v6}.{v7}', { v: esc(S.transcode.ffmpeg || '?'), v2: esc(S.transcode.hevc || t('ingen kodare')), v3: esc(S.transcode.av1 || t('ingen kodare')), v4: S.transcode.cpu && (S.transcode.cpu.hevc || S.transcode.cpu.av1) && S.transcodeVcodec !== 'cpu' ? ` ${t('(processorn klarar {v})', { v: esc([S.transcode.cpu.hevc, S.transcode.cpu.av1].filter(Boolean).join(', ')) })}` : '', v5: esc(S.transcode.tonemap === 'processor' ? t('processorn') : S.transcode.tonemap), v6: S.transcode.dv5 ? t(' (även Dolby Vision profil 5)') : '', v7: S.transcode.failed?.length ? ` <span class="err">${t('Avstängd efter fel: {v}.', { v: esc(S.transcode.failed.join(', ')) })}</span>` : '' })}</p>` : ''}
+    ${S.transcode ? `<p class="muted small" style="margin:4px 0 0">${t('HEVC och AV1 ger samma bild med 40–50 % lägre bithastighet, mest märkbart utanför hemmet, när enheten kan spela det; annars blir det H.264. Med processorn (x265/SVT-AV1) krävs en snabb processor. ffmpeg {v} · HEVC: {v2} · AV1: {v3}{v4} · HDR-tonmappning: {v5}{v6}.{v7}', { v: esc(S.transcode.ffmpeg || '?'), v2: esc(S.transcode.hevc || t('ingen kodare')), v3: esc(S.transcode.av1 || t('ingen kodare')), v4: S.transcode.cpu && (S.transcode.cpu.hevc || S.transcode.cpu.av1) && S.transcodeVcodec !== 'cpu' ? ` ${t('(processorn klarar {v})', { v: esc([S.transcode.cpu.hevc, S.transcode.cpu.av1].filter(Boolean).join(', ')) })}` : '', v5: esc(S.transcode.tonemap === 'processor' ? t('processorn') : S.transcode.tonemap), v6: S.transcode.dv5 ? t(' (även Dolby Vision profil 5)') : '', v7: S.transcode.failed?.length ? ` <span class="err">${t('Avstängd efter fel: {v}.', { v: esc(S.transcode.failed.join(', ')) })}</span>` : '' })}</p>` : ''}
     <p class="muted" style="font-size:.8125rem;margin:14px 0 0">${t('Hårdvaruomkodning: <b>{hwaccel}</b> (sätts med miljövariabeln HWACCEL) · Pågående omkodningar: {activeTranscodes} · Version {version}', { hwaccel: esc(S.hwaccel), activeTranscodes: S.activeTranscodes, version: esc(S.version) })}</p>
     <div class="row" style="margin-top:16px"><button class="primary">${t('Spara')}</button><button type="button" class="ghost" id="remeta">${t('Hämta om all metadata')}</button><button type="button" class="ghost" id="remark">${t('Leta intro igen')}</button></div></form></div>`;
 
@@ -397,7 +397,7 @@ views.admin = async (sec) => {
     try {
       const r = await api('/fs?path=' + encodeURIComponent(p));
       $('#lp').value = r.path;
-      $('#fsb').innerHTML = (r.parent ? `<div data-p="${esc(r.parent)}">⬆ ..</div>` : '') + r.dirs.map(d => `<div data-p="${esc(r.path + '/' + d)}">📁 ${esc(d)}</div>`).join('')
+      $('#fsb').innerHTML = (r.parent ? `<div data-p="${esc(r.parent)}">..</div>` : '') + r.dirs.map(d => `<div data-p="${esc(r.path + '/' + d)}">${esc(d)}</div>`).join('')
         || t('<div class="muted" role="status">Inga undermappar</div>');
       $$('#fsb [data-p]').forEach(el => keyClick(el).onclick = () => browse(el.dataset.p));
     } catch (e) { if (!e.aborted && $('#fsb')) $('#fsb').innerHTML = errorState(e, { compact: true }); }
@@ -405,14 +405,14 @@ views.admin = async (sec) => {
   browse(S.mediaRoot);
   $('#addlib').onsubmit = async (e) => {
     e.preventDefault();
-    try { await api('/libraries', { method: 'POST', body: { name: $('#ln').value, type: $('#lt').value, path: $('#lp').value, anime: $('#lanime').checked, homeVideo: $('#lt').value === 'movie' && $('#lhv').checked, kids: ($('#lt').value === 'photo' || $('#lt').value === 'ebook') && $('#lkids').checked } }); toast(t('Bibliotek tillagt – skannar')); await loadLibs(); route(); }
+    try { await api('/libraries', { method: 'POST', body: { name: $('#ln').value, type: $('#lt').value, path: $('#lp').value, anime: $('#lanime').checked, homeVideo: $('#lt').value === 'movie' && $('#lhv').checked, kids: ($('#lt').value === 'photo' || $('#lt').value === 'ebook') && $('#lkids').checked } }); toast(t('Bibliotek tillagt, skannar')); await loadLibs(); route(); }
     catch (er) { toastErr(er); }
   };
   const typeOpts = () => { $('#lanimew').hidden = $('#lt').value !== 'show'; $('#lhvw').hidden = $('#lt').value !== 'movie'; $('#lkidsw').hidden = $('#lt').value !== 'photo' && $('#lt').value !== 'ebook'; };
   $('#lt').onchange = typeOpts;
   typeOpts();
   $$('[data-ledit]').forEach(b => b.onclick = () => editLibrary(L.find(l => l.id === +b.dataset.ledit), S.mediaRoot));
-  $$('[data-anime]').forEach(b => b.onchange = act(async () => { await api('/libraries/' + b.dataset.anime, { method: 'PUT', body: { anime: b.checked } }); toast(t('Sparat – serierna matchas om')); }));
+  $$('[data-anime]').forEach(b => b.onchange = act(async () => { await api('/libraries/' + b.dataset.anime, { method: 'PUT', body: { anime: b.checked } }); toast(t('Sparat. Serierna matchas om')); }));
   $('#scanall').onclick = act(async () => { await api('/scan', { method: 'POST' }); toast(t('Skanning startad')); poll(); });
   $$('[data-scan]').forEach(b => b.onclick = act(async () => { await api(`/libraries/${b.dataset.scan}/scan`, { method: 'POST' }); toast(t('Skanning startad')); poll(); }));
   $$('[data-del]').forEach(b => b.onclick = act(async () => {
@@ -463,14 +463,14 @@ views.admin = async (sec) => {
   $('#ltone').onclick = () => manualDialog();
   if ($('#ltmanual')) bindManual($('#ltmanual'), MC);
   $('#ltantenna').onclick = () => antennaGuide();
-  $('#ltdisc').onclick = act(async () => { toast(t('Söker…')); const r = await api('/live/discover', { method: 'POST' }); if (r.found.length) { $('#ltk').value = 'hdhr'; $('#ltk').onchange(); $('#ltu').value = r.found[0]; toast(t('Hittade ') + r.found.join(', ')); } else toast(t('Ingen hittades – ange IP-adressen (sökning kräver host-nätverk i Docker)')); });
+  $('#ltdisc').onclick = act(async () => { toast(t('Söker…')); const r = await api('/live/discover', { method: 'POST' }); if (r.found.length) { $('#ltk').value = 'hdhr'; $('#ltk').onchange(); $('#ltu').value = r.found[0]; toast(t('Hittade ') + r.found.join(', ')); } else toast(t('Ingen hittades. Ange IP-adressen (sökning kräver host-nätverk i Docker)')); });
   $('#ltgr').onclick = async () => { toast(t('Uppdaterar guiden…')); try { await api('/live/guide/refresh', { method: 'POST' }); toast(t('Guiden uppdaterad')); route(); } catch (er) { toastErr(er); } };
   $$('[data-trf]').forEach(b => b.onclick = async () => { try { const r = await api(`/live/tuners/${b.dataset.trf}/refresh`, { method: 'POST' }); toast(t('{channels} kanaler', { channels: r.channels })); route(); } catch (er) { toastErr(er); } });
   $$('[data-tdel]').forEach(b => b.onclick = act(async () => { if (await confirmDialog(t('Ta bort källan och dess kanaler?'), { okLabel: t('Ta bort'), danger: true })) { await api('/live/tuners/' + b.dataset.tdel, { method: 'DELETE' }); await boot(); route(); } }));
   $$('[data-tepg]').forEach(b => b.onclick = async () => { const u = await promptDialog(t('Adress till XMLTV-guiden'), { title: 'TV-guide', inputmode: 'url', hint: t('Tomt = ingen guide (HDHomeRun använder då sin egen).'), value: LT.tuners.find(t => t.id === +b.dataset.tepg)?.epg_url || '', okLabel: t('Spara') }); if (u === null) return; try { await api('/live/tuners/' + b.dataset.tepg, { method: 'PUT', body: { epgUrl: u } }); await api(`/live/tuners/${b.dataset.tepg}/refresh`, { method: 'POST' }); toast(t('Sparat')); route(); } catch (er) { toastErr(er); } });
   $$('[data-chfav]').forEach(b => b.onchange = act(() => api('/live/channels/' + b.dataset.chfav, { method: 'PUT', body: { favorite: b.checked } })));
   $$('[data-chhide]').forEach(b => b.onchange = act(() => api('/live/channels/' + b.dataset.chhide, { method: 'PUT', body: { hidden: b.checked } })));
-  $$('[data-chepg]').forEach(b => b.onclick = act(async () => { const v = await promptDialog(t('Kanalens id i XMLTV-guiden'), { title: 'Guide-id', placeholder: 'svt1.svt.se', value: b.dataset.epgid, okLabel: t('Spara') }); if (v === null) return; await api('/live/channels/' + b.dataset.chepg, { method: 'PUT', body: { epgId: v } }); toast(t('Sparat – uppdatera guiden')); }));
+  $$('[data-chepg]').forEach(b => b.onclick = act(async () => { const v = await promptDialog(t('Kanalens id i XMLTV-guiden'), { title: 'Guide-id', placeholder: 'svt1.svt.se', value: b.dataset.epgid, okLabel: t('Spara') }); if (v === null) return; await api('/live/channels/' + b.dataset.chepg, { method: 'PUT', body: { epgId: v } }); toast(t('Sparat. Uppdatera guiden')); }));
   $('#ltset').onsubmit = async (e) => { e.preventDefault(); try { await api('/live/settings', { method: 'PUT', body: { dvrDir: $('#lsd').value, padBefore: $('#lsb').value, padAfter: $('#lsa').value, liveTranscode: $('#lst').value,
     timeshiftMinutes: $('#lsts').value, timeshiftMaxGb: $('#lstg').value, comskip: $('#lscs').checked, comskipAutoSkip: $('#lsca').checked, format: $('#lsfm').value, transcode: $('#lstc').value, nfo: $('#lsnfo').checked } }); toast(t('Sparat')); } catch (er) { toastErr(er); } };
   $('#whcopy').onclick = () => navigator.clipboard?.writeText($('#whurl').value).then(() => toast(t('Kopierat')));
@@ -508,7 +508,7 @@ views.admin = async (sec) => {
     const a = await api('/acme').catch(e => { if (e.aborted) throw e; return null; }); if (!a || !$('#aclog')) return;
     $('#aclog').style.display = ''; $('#aclog').textContent = a.log.join('\n');
     if (a.running) cancelAc = later(acPoll, 1500);
-    else { $('#acgo').disabled = false; toast(a.error ? t('Certifikatet kunde inte hämtas: ') + a.error : t('Certifikatet är klart – HTTPS är igång')); if (!a.error) later(route, 1500); }
+    else { $('#acgo').disabled = false; toast(a.error ? t('Certifikatet kunde inte hämtas: ') + a.error : t('Certifikatet är klart. HTTPS är igång')); if (!a.error) later(route, 1500); }
   };
   $('#acgo').onclick = async () => {
     try { await acSave(); await api('/acme/obtain', { method: 'POST' }); $('#acgo').disabled = true; if (cancelAc) cancelAc(); cancelAc = later(acPoll, 800); } catch (er) { toastErr(er); }
@@ -555,7 +555,7 @@ views.admin = async (sec) => {
       el.innerHTML = (s.running ? `${t('Skannar <b>{v}</b>: {phase} {done}/{total}{v2}{s}', { v: esc(s.library || ''), phase: esc(s.phase), done: s.done, total: s.total, v2: s.queued ? ` ${t('· {queued} till i kö', { queued: s.queued })}` : '', s: bar(s) })}`
         : s.last ? t('Senaste skanning: {v}', { v: new Date(s.last * 1000).toLocaleString(locale) }) : '')
         // Tunga analyser körs för sig och hindrar inte skanning eller metadata
-        + (a?.running ? `<div class="muted small" style="margin-top:8px">${t('I bakgrunden: <b>{v}</b> – {phase} {done}/{total}{v2}{a}', { v: esc(a.library || ''), phase: esc(a.phase), done: a.done, total: a.total, v2: a.queued ? ` ${t('· {queued} bibliotek till i kö', { queued: a.queued })}` : '', a: bar(a) })}</div>` : '');
+        + (a?.running ? `<div class="muted small" style="margin-top:8px">${t('I bakgrunden: <b>{v}</b>: {phase} {done}/{total}{v2}{a}', { v: esc(a.library || ''), phase: esc(a.phase), done: a.done, total: a.total, v2: a.queued ? ` ${t('· {queued} bibliotek till i kö', { queued: a.queued })}` : '', a: bar(a) })}</div>` : '');
       cancelPoll = later(poll, s.running || a?.running ? 1500 : 6000);
     } catch {}
   }
@@ -583,6 +583,6 @@ function subAutoText(S) {
   // Per källa (OpenSubtitles, Subdl, Podnapisi)
   const by = c.bySource;
   if (by && c.total) parts.push(t('{os} från OpenSubtitles, {sd} från Subdl, {pn} från Podnapisi', { os: by.opensubtitles || 0, sd: by.subdl || 0, pn: by.podnapisi || 0 }));
-  return t('Hämtade hittills: {total} ({parts}){v}. Gratiskonton får ett begränsat antal nedladdningar per dygn – resten hämtas senare.',
+  return t('Hämtade hittills: {total} ({parts}){v}. Gratiskonton får ett begränsat antal nedladdningar per dygn, resten hämtas senare.',
     { total: c.total || 0, parts: parts.join(', '), v: S.subAutoStats?.error ? t(' · senaste fel: ') + esc(S.subAutoStats.error) : '' });
 }

@@ -61,7 +61,7 @@ export default function Downloads({ navigation, offline, onRetry }: Props<'Downl
         ) : null}
         {notice ? <Pressable onPress={off.clearNotice} style={st.banner} accessibilityRole="button" accessibilityLabel={notice + ' ' + t('Tryck för att stänga.')}><Ionicons name="information-circle-outline" size={22} color={C.dim} /><Text style={[st.bannerT, { flex: 1 }]}>{notice}</Text></Pressable> : null}
         {!off.supported ? <Empty text={t('Nedladdning finns i appen på telefonen (Expo Go eller ett eget bygge), inte i webbläsaren.')} /> : null}
-        {off.supported && !list.length ? <Text style={st.dim}>{t('Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt, ett album, en ljudbok eller ett poddavsnitt när du har nät – sedan kan du titta och lyssna här utan nät, till exempel på resan.')}</Text> : null}
+        {off.supported && !list.length ? <Text style={st.dim}>{t('Inget nedladdat än. Tryck Ladda ner på en film, ett avsnitt, ett album, en ljudbok eller ett poddavsnitt när du har nät. Sedan kan du titta och lyssna här utan nät, till exempel på resan.')}</Text> : null}
         {list.length ? <Text style={st.dim}>{t('Nedladdningarna tar {v}', { v: fmtSize(used) }) + (free ? ' · ' + t('ledigt på telefonen: {v}', { v: fmtSize(free) }) : '')}</Text> : null}
         {waiting ? <Text style={st.dim}>{tn(waiting, 'En position skickas till servern när nätet är tillbaka.', '{n} positioner skickas till servern när nätet är tillbaka.')}</Text> : null}
         {listens ? <Text style={st.dim}>{tn(listens, 'En lyssning skickas till servern när nätet är tillbaka.', '{n} lyssningar skickas till servern när nätet är tillbaka.')}</Text> : null}

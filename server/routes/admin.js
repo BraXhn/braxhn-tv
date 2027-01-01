@@ -145,10 +145,10 @@ route('PUT', '/api/users/:id', admin, async (c) => {
   if (!target) return fail(c.res, 404, 'Finns inte');
   let perms; try { perms = permsBody(b); } catch (e) { return fail(c.res, 400, e.message); }
   // Samtidiga strömmar och kvalitetstak gäller hushållet och sätts på kontot (profilerna ärver)
-  if (target.parent_id != null && (perms.maxStreams !== undefined || perms.remoteQuality !== undefined)) return fail(c.res, 400, 'Ändra kvalitetstak och samtidiga strömmar på kontot – profilerna ärver dem');
+  if (target.parent_id != null && (perms.maxStreams !== undefined || perms.remoteQuality !== undefined)) return fail(c.res, 400, 'Ändra kvalitetstak och samtidiga strömmar på kontot, profilerna ärver dem');
   // Administratören skriver in adressen åt användaren: den räknas som bekräftad (tom = ta bort). Profiler har ingen egen.
   const mailAddr = String(b.email ?? '').trim().toLowerCase();
-  if (b.email !== undefined && target.parent_id != null) return fail(c.res, 400, 'Profiler har ingen egen e-postadress – lägg till den på huvudkontot');
+  if (b.email !== undefined && target.parent_id != null) return fail(c.res, 400, 'Profiler har ingen egen e-postadress. Lägg till den på huvudkontot');
   if (b.email !== undefined && mailAddr && !validAddress(mailAddr)) return fail(c.res, 400, 'Skriv en e-postadress som namn@example.se');
   const changes = [];
   if (Object.keys(perms).length) { savePerms(target.id, perms); changes.push(...permsText(perms)); }
@@ -187,10 +187,10 @@ route('GET', '/api/invites', admin, (c) => send(c.res, 200, { invites: invites.l
 route('POST', '/api/invites', admin, async (c) => {
   const b = await readJson(c.req);
   try {
-    if (b.email && !email.kindOn('invite')) return fail(c.res, 400, 'Inbjudningar per e-post är inte påslagna – slå på e-post under Administration → E-post, eller kopiera länken');
-    if (b.email && !email.publicBase()) return fail(c.res, 400, 'Servern har ingen publik adress för länken – ange den under Inställningar, eller kopiera länken');
+    if (b.email && !email.kindOn('invite')) return fail(c.res, 400, 'Inbjudningar per e-post är inte påslagna. Slå på e-post under Administration → E-post, eller kopiera länken');
+    if (b.email && !email.publicBase()) return fail(c.res, 400, 'Servern har ingen publik adress för länken. Ange den under Inställningar, eller kopiera länken');
     const r = invites.create(c.user.id, b);
-    audit('invite_created', { ...ctx(c), detail: `${r.invite.note || 'inbjudan'} – giltig till ${localDate(new Date(r.invite.expires * 1000))}${r.invite.email ? ' – skickad med e-post' : ''}` });
+    audit('invite_created', { ...ctx(c), detail: `${r.invite.note || 'inbjudan'}, giltig till ${localDate(new Date(r.invite.expires * 1000))}${r.invite.email ? ', skickad med e-post' : ''}` });
     // Med e-post: mejlet köas (ett e-postfel stoppar inte inbjudan – länken visas ändå)
     let emailed = false;
     if (r.invite.email) emailed = !!(await email.sendInvite(r.invite.email, `${email.publicBase()}/#/invite/${r.token}`, { lang: reqLang(c.req), by: c.user.name, days: Math.round((r.invite.expires - r.invite.created) / 86400) }));
@@ -315,7 +315,7 @@ route('PUT', '/api/settings', admin, async (c) => {
   if (typeof b.trustedNetworks === 'string') {
     const nets = b.trustedNetworks.split(',').map(s => s.trim()).filter(Boolean);
     if (nets.some(n => !/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$|^[0-9a-f:]+$/i.test(n))) return fail(c.res, 400, 'Ange nät som t.ex. 10.8.0.0/24, kommaseparerade');
-    if (nets.some(n => n.includes('/') && parseInt(n.split('/')[1]) < 16)) return fail(c.res, 400, 'För stora nät (minst /16) – annars kan hela internet räknas som hemma');
+    if (nets.some(n => n.includes('/') && parseInt(n.split('/')[1]) < 16)) return fail(c.res, 400, 'För stora nät (minst /16). Annars kan hela internet räknas som hemma');
     if (!isTrusted(c.req)) return fail(c.res, 403, 'Kan bara ändras från hemnätverket');
     setSetting('trusted_networks', nets.join(','));
   }
@@ -477,20 +477,20 @@ route('GET', '/api/security-check', admin, (c) => {
   if (!isLocalReq(c.req) && !https) add('bad', L('Du är ansluten utifrån utan HTTPS', 'You are connected from outside without HTTPS'), L('Den här anslutningen är okrypterad.', 'This connection is unencrypted.'));
   const cip = clientIp(c.req), pip = peerIp(c.req);
   add('info', L(`Din adress enligt servern: ${cip}`, `Your address according to the server: ${cip}`), pip !== cip ? L(`Via proxy ${pip}. Stämmer inte adressen? Kontrollera att proxyn skickar X-Forwarded-For.`, `Via proxy ${pip}. Is the address wrong? Check that the proxy sends X-Forwarded-For.`) :
-    (isPrivate(pip) && pub ? L('Om du ansluter utifrån och ändå ser en lokal adress här skickar proxyn/NAT inte klientens adress – då räknas alla som "hemma". Se README.', 'If you connect from outside and still see a local address here, the proxy/NAT does not pass on the client\'s address – then everyone counts as "at home". See README.') : ''));
+    (isPrivate(pip) && pub ? L('Om du ansluter utifrån och ändå ser en lokal adress här skickar proxyn/NAT inte klientens adress. Då räknas alla som "hemma". Se README.', 'If you connect from outside and still see a local address here, the proxy/NAT does not pass on the client\'s address. Then everyone counts as "at home". See README.') : ''));
   const pf = lastPortForward();
   if (pf && Date.now() - pf < 7 * 86400e3 && !String(process.env.TRUSTED_PROXIES || '').trim()) add(pub ? 'bad' : 'warn',
     L('Anslutningar via Dockers vidarebefordran räknas som hemma', 'Connections through Docker port forwarding count as home'),
-    L(`Förfrågningar kommer från värdens adress i Docker-nätet (${dockerGateway()}) utan proxy-rubrik. Det händer när någon ansluter via IPv6 eller via värdens egen adress – även från internet. Öppna inte porten för IPv6 i routern, eller kör servern bakom en omvänd proxy och ange TRUSTED_PROXIES.`,
-      `Requests come from the host's address in the Docker network (${dockerGateway()}) without a proxy header. This happens when someone connects over IPv6 or through the host's own address – even from the internet. Do not open the port for IPv6 in the router, or run the server behind a reverse proxy and set TRUSTED_PROXIES.`));
+    L(`Förfrågningar kommer från värdens adress i Docker-nätet (${dockerGateway()}) utan proxy-rubrik. Det händer när någon ansluter via IPv6 eller via värdens egen adress, även från internet. Öppna inte porten för IPv6 i routern, eller kör servern bakom en omvänd proxy och ange TRUSTED_PROXIES.`,
+      `Requests come from the host's address in the Docker network (${dockerGateway()}) without a proxy header. This happens when someone connects over IPv6 or through the host's own address, even from the internet. Do not open the port for IPv6 in the router, or run the server behind a reverse proxy and set TRUSTED_PROXIES.`));
   const admins = all('SELECT name, totp_enabled FROM users WHERE is_admin=1');
   const no2fa = admins.filter(a => !a.totp_enabled).map(a => a.name);
-  if (no2fa.length) add(pub ? 'bad' : 'warn', L('Administratörer utan tvåstegsverifiering', 'Administrators without two-step verification'), no2fa.join(', ') + L(' – aktivera under Mitt konto.', ' – enable it under My account.'));
+  if (no2fa.length) add(pub ? 'bad' : 'warn', L('Administratörer utan tvåstegsverifiering', 'Administrators without two-step verification'), no2fa.join(', ') + L('. Aktivera under Mitt konto.', ', enable it under My account.'));
   else add('ok', L('Alla administratörer har tvåstegsverifiering', 'All administrators have two-step verification'), '');
   // Profiler loggar aldrig in med eget lösenord (bara via profilbyte i hushållet) – de har ingen egen 2FA att slå på
   const users = all('SELECT name, totp_enabled, remote_allowed FROM users WHERE is_admin=0 AND parent_id IS NULL');
   const uNo = users.filter(u => !u.totp_enabled && u.remote_allowed).map(u => u.name);
-  if (uNo.length) add(require2faRemote() ? 'ok' : 'warn', L('Användare med fjärråtkomst utan tvåstegsverifiering', 'Users with remote access without two-step verification'), uNo.join(', ') + (require2faRemote() ? L(' – de kan bara logga in på hemnätet tills 2FA aktiverats.', ' – they can only sign in on the home network until 2FA is enabled.') : L(' – överväg "Kräv tvåstegsverifiering utanför hemmet".', ' – consider "Require two-step verification away from home".')));
+  if (uNo.length) add(require2faRemote() ? 'ok' : 'warn', L('Användare med fjärråtkomst utan tvåstegsverifiering', 'Users with remote access without two-step verification'), uNo.join(', ') + (require2faRemote() ? L('. De kan bara logga in på hemnätet tills 2FA aktiverats.', '. They can only sign in on the home network until 2FA is enabled.') : L(', överväg "Kräv tvåstegsverifiering utanför hemmet".', ', consider "Require two-step verification away from home".')));
   add(adminAnywhere() ? 'warn' : 'ok', adminAnywhere() ? L('Administration tillåten från internet', 'Administration allowed from the internet') : L('Administration endast från hemnät/VPN', 'Administration only from the home network/VPN'), adminAnywhere() ? L('Slå av om du inte behöver administrera utifrån.', 'Turn off if you do not need to administer from outside.') : '');
   add(require2faRemote() ? 'ok' : 'warn', require2faRemote() ? L('Tvåstegsverifiering krävs utanför hemmet', 'Two-step verification is required away from home') : L('Tvåstegsverifiering krävs inte utanför hemmet', 'Two-step verification is not required away from home'), '');
   const fails = get(`SELECT COUNT(*) AS n FROM audit WHERE event IN ('login_fail','login_locked','login_denied') AND ts > ?`, now() - 86400).n;
@@ -498,14 +498,14 @@ route('GET', '/api/security-check', admin, (c) => {
   if (typeof process.getuid === 'function' && process.getuid() === 0) add('warn', L('Servern körs som root', 'The server runs as root'), L('Kör containern med PUID/PGID (standard i Unraid-mallen).', 'Run the container with PUID/PGID (default in the Unraid template).'));
   else add('ok', L('Servern körs utan root-rättigheter', 'The server runs without root privileges'), '');
   const old = all(`SELECT name FROM users WHERE pass NOT LIKE 's2:%'`).map(u => u.name);
-  if (st.hwStatus.error) add('warn', L(`Hårdvaruomkodning (${st.hwStatus.wanted}) fungerar inte – processorn används`, `Hardware transcoding (${st.hwStatus.wanted}) does not work – the processor is used`),
+  if (st.hwStatus.error) add('warn', L(`Hårdvaruomkodning (${st.hwStatus.wanted}) fungerar inte. Processorn används`, `Hardware transcoding (${st.hwStatus.wanted}) does not work. The processor is used`),
     L(`Fel: ${st.hwStatus.error}. ${st.hwStatus.hint ? 'Åtgärd: ' + st.hwStatus.hint : 'För NVIDIA krävs pluginen Nvidia-Driver och --runtime=nvidia i Extra Parameters; för Intel/AMD enheten /dev/dri.'} Annars: sätt HWACCEL=none.`,
       `Error: ${st.hwStatus.error}. ${st.hwStatus.hint ? 'Action: ' + st.hwStatus.hint : 'NVIDIA requires the Nvidia-Driver plugin and --runtime=nvidia in Extra Parameters; Intel/AMD requires the device /dev/dri.'} Otherwise: set HWACCEL=none.`));
-  if (old.length) add('warn', L('Konton med äldre lösenordsformat', 'Accounts with an older password format'), old.join(', ') + L(' – uppgraderas automatiskt vid nästa lösenordsbyte.', ' – upgraded automatically at the next password change.'));
+  if (old.length) add('warn', L('Konton med äldre lösenordsformat', 'Accounts with an older password format'), old.join(', ') + L(', uppgraderas automatiskt vid nästa lösenordsbyte.', ', upgraded automatically at the next password change.'));
   items.push(...diskmon.checkItems(en ? 'en' : 'sv'));
   items.push(...envcheck.checkItems(en ? 'en' : 'sv')); // databas som inte kan skriva, tjänster som inte nås, minne
   const rf = restoreFailed();
-  if (rf) add('warn', L('Återställningen gjordes inte', 'The restore was not done'), L(`Säkerhetskopian som skulle återställas var trasig eller ofullständig och användes inte – databasen är oförändrad. Filen sparades som ${rf.file} i /config. Välj en annan kopia under Statistik → Säkerhetskopior.`, `The backup to restore was damaged or incomplete and was not used – the database is unchanged. The file was saved as ${rf.file} in /config. Choose another copy under Statistics → Backups.`));
+  if (rf) add('warn', L('Återställningen gjordes inte', 'The restore was not done'), L(`Säkerhetskopian som skulle återställas var trasig eller ofullständig och användes inte, databasen är oförändrad. Filen sparades som ${rf.file} i /config. Välj en annan kopia under Statistik → Säkerhetskopior.`, `The backup to restore was damaged or incomplete and was not used. The database is unchanged. The file was saved as ${rf.file} in /config. Choose another copy under Statistics → Backups.`));
   if (metrics.envProblem()) add('warn', L('METRICS_TOKEN fungerar inte', 'METRICS_TOKEN does not work'), metrics.ENV_TEXT[metrics.envProblem()][en ? 1 : 0]);
   if (dlna.enabled()) add('info', L('DLNA är påslaget', 'DLNA is on'), L('Alla enheter på hemnätet kan se och spela upp det som DLNA visar, utan inloggning', 'All devices on the home network can see and play what DLNA shows, without signing in') + (dlna.maxAge() != null ? L(` (titlar upp till ${dlna.maxAge()} år).`, ` (titles up to ${dlna.maxAge()} years).`) : '.'));
   send(c.res, 200, items);
@@ -581,7 +581,7 @@ route('POST', '/api/import/run', admin, async (c) => {
     let r;
     try { r = await mediaImport.runProfiles(b.id, b.profiles, { overwrite: !!b.overwrite, rootId: rootOf(c), sync: b.sync || null }); }
     catch (e) { return fail(c.res, e.status || 500, e.message); }
-    for (const u of r.created) audit('profile_created', { ...ctx(c), detail: `${u.name}${u.maxAge != null ? ` (max ${u.maxAge} år)` : ''} – från ${r.source}` });
+    for (const u of r.created) audit('profile_created', { ...ctx(c), detail: `${u.name}${u.maxAge != null ? ` (max ${u.maxAge} år)` : ''}, från ${r.source}` });
     for (const p of r.profiles) if (p.userId) invalidateProfile(p.userId);
     audit('history_imported', { ...ctx(c), detail: `${r.source}: ${r.watched} sedda, ${r.progress} påbörjade, ${r.users} profiler${b.sync?.on ? ', löpande synk på' : ''}` });
     return send(c.res, 200, r);
@@ -629,7 +629,7 @@ route('GET', '/api/logs/diagnostics', admin, async (c) => {
     disk: diskmon.snapshot(), jobb: jobs.list()
   };
   // Samma maskering som diagnostikpaketet i Hälsokontrollen (token, lösenord, e-post, IP-adresser) – filnamnen behålls här
-  const body = maskSupport(`BraXhn TV – diagnostik ${new Date().toISOString()}\n\n${JSON.stringify(info, null, 2)}\n\n--- Logg (senaste ${logs.lines({ limit: 2000 }).length} raderna) ---\n`
+  const body = maskSupport(`BraXhn TV: diagnostik ${new Date().toISOString()}\n\n${JSON.stringify(info, null, 2)}\n\n--- Logg (senaste ${logs.lines({ limit: 2000 }).length} raderna) ---\n`
     + logs.lines({ limit: 2000 }).map(l => `${new Date(l.t).toISOString()} ${l.level.toUpperCase().padEnd(5)} ${l.msg}`).join('\n') + '\n', { names: true });
   send(c.res, 200, Buffer.from(body), { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': `attachment; filename="braxhn-diagnostik-${localDate()}.txt"` });
 });

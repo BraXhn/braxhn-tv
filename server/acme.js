@@ -132,7 +132,7 @@ export async function obtain(onDone) {
   } catch (e) {
     state.error = e.message; log('Fel: ' + e.message);
     const ci = certInfo();
-    notify('cert', msg('Certifikatet kunde inte hämtas'), msg('{domain}: {error}{left}', { domain, error: e.message, left: ci ? msg(' – nuvarande certifikat gäller {n} dagar till.', { n: ci.daysLeft }) : '' }), { priority: 4, key: 'acmefail', minInterval: 86400 });
+    notify('cert', msg('Certifikatet kunde inte hämtas'), msg('{domain}: {error}{left}', { domain, error: e.message, left: ci ? msg(', nuvarande certifikat gäller {n} dagar till.', { n: ci.daysLeft }) : '' }), { priority: 4, key: 'acmefail', minInterval: 86400 });
     throw e;
   } finally { state.running = false; challenges.clear(); }
 }

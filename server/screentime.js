@@ -384,7 +384,7 @@ export function status(uid, d = new Date()) {
 }
 /** Beskedet när det inte går att titta, på språket ('sv' | 'en') – byggt ur statusens fält */
 function messageOf(s, lang) {
-  if (s.reason === 'limit') return tr(lang, 'Tiden är slut för idag – du har tittat {used} av {total} minuter. Fråga en vuxen om du behöver mer tid.',
+  if (s.reason === 'limit') return tr(lang, 'Tiden är slut för idag. Du har tittat {used} av {total} minuter. Fråga en vuxen om du behöver mer tid.',
     { used: Math.round(s.used / 60), total: (s.daily ?? 0) + s.extra });
   if (s.reason !== 'window') return null;
   const win = s.from && s.until ? tr(lang, 'mellan {from} och {until}', { from: s.from, until: s.until })

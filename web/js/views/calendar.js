@@ -47,15 +47,15 @@ views.calendar = async () => {
   const head = `<div class="toolbar"><h1>${t('Kommande')}</h1>
     ${tabsHtml({ id: 'calf', label: t('Vilka serier'), current: mine ? 'mine' : 'all', items: [{ key: 'all', label: t('Alla serier') }, { key: 'mine', label: t('Serier jag följer') }] })}
     ${wide ? tabsHtml({ id: 'calm', label: t('Visning'), current: mode, items: [{ key: 'week', label: t('Vecka') }, { key: 'list', label: t('Lista') }] }) : ''}
-    <a class="btn small" href="#/account" title="${t('Prenumerera i telefonens kalender (Mitt konto)')}">${t('📅 Lägg till i kalendern</a>')}</div>`;
+    <a class="btn small" href="#/account" title="${t('Prenumerera i telefonens kalender (Mitt konto)')}">${t('Lägg till i kalendern</a>')}</div>`;
   let body;
   if (!d.tmdb && !d.sonarr) {
-    body = emptyState({ icon: '📅', title: t('Kalendern behöver en TMDB-nyckel'),
+    body = emptyState({ icon: 'calendar', title: t('Kalendern behöver en TMDB-nyckel'),
       text: me.adminHere ? t('Sändningsdatum hämtas från TMDB. Lägg in en gratis API-nyckel från themoviedb.org under Administration → Inställningar, så fylls kalendern på inom några minuter.')
         : t('Sändningsdatum hämtas från TMDB, och servern har ingen TMDB-nyckel. Be administratören lägga in en (den är gratis).'),
       action: me.adminHere ? { label: t('Till Administration'), href: '#/admin' } : null });
   } else if (!d.items.length && !d.shows && !d.sonarr) {
-    body = emptyState({ icon: '⏳', title: t('Kalendern fylls på'), text: t('Avsnitt och sändningsdatum hämtas från TMDB i bakgrunden, en serie i taget. Titta in igen om en stund.') });
+    body = emptyState({ icon: 'clock', title: t('Kalendern fylls på'), text: t('Avsnitt och sändningsdatum hämtas från TMDB i bakgrunden, en serie i taget. Titta in igen om en stund.') });
   } else if (mode === 'week') {
     const days = Array.from({ length: 7 }, (_, i) => plus(from, i));
     body = `<div class="row calnav"><button class="ghost small" id="calprev">${t('← Förra veckan')}</button>
@@ -70,7 +70,7 @@ views.calendar = async () => {
     const by = new Map();
     for (const e of d.items) { if (!by.has(e.date)) by.set(e.date, []); by.get(e.date).push(e); }
     body = by.size ? [...by].map(([s, l]) => `<section class="callist"><h2>${esc(dayLabel(s, today))}</h2>${l.map(row).join('')}</section>`).join('')
-      : emptyState({ icon: '📅', title: mine ? t('Inget nytt från serierna du följer') : t('Inga avsnitt de närmaste veckorna'),
+      : emptyState({ icon: 'calendar', title: mine ? t('Inget nytt från serierna du följer') : t('Inga avsnitt de närmaste veckorna'),
         text: mine ? t('Följ serier med knappen Följ på seriens sida, eller välj Alla serier.') : t('Pågående serier i biblioteket visas här när nya avsnitt har ett sändningsdatum.') });
   }
   main.innerHTML = head + body;
@@ -109,8 +109,8 @@ export async function calendarFeedPanel(el) {
   try { f = await api('/calendar/feed'); } catch (e) { if (e.aborted) throw e; el.hidden = true; return; }
   const fmt = (tt) => tt ? new Date(tt * 1000).toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' }) : t('aldrig');
   el.innerHTML = `<h2>${t('Kalender i telefonen {v}', { v: f.active ? t('<span class="ok-badge">På</span>') : '' })}</h2>
-    <p class="muted small">${t('Prenumerera på kommande avsnitt i telefonens eller datorns kalender (iPhone, Google Kalender, Outlook). Länken innehåller en egen nyckel som bara ger tillgång till kalendern – inget annat i ditt konto. Kalendern måste kunna nå servern; Google Kalender hämtar via internet.')}</p>
-    ${f.active ? `<p class="cals">${t('Länken skapades {created} · senast hämtad {lastUsed}. Av säkerhetsskäl visas den bara när den skapas – skapa en ny om du behöver den igen (den gamla slutar då fungera).', { created: fmt(f.created), lastUsed: fmt(f.lastUsed) })}</p>` : ''}
+    <p class="muted small">${t('Prenumerera på kommande avsnitt i telefonens eller datorns kalender (iPhone, Google Kalender, Outlook). Länken innehåller en egen nyckel som bara ger tillgång till kalendern, inget annat i ditt konto. Kalendern måste kunna nå servern; Google Kalender hämtar via internet.')}</p>
+    ${f.active ? `<p class="cals">${t('Länken skapades {created} · senast hämtad {lastUsed}. Av säkerhetsskäl visas den bara när den skapas. Skapa en ny om du behöver den igen (den gamla slutar då fungera).', { created: fmt(f.created), lastUsed: fmt(f.lastUsed) })}</p>` : ''}
     <div class="row"><button class="primary" id="calnew">${f.active ? t('Skapa ny länk') : t('Skapa kalenderlänk')}</button>${f.active ? t('<button class="danger" id="caloff">Återkalla länken</button>') : ''}</div>`;
   $('#calnew').onclick = act(async () => {
     if (f.active && !await confirmDialog(t('Skapa en ny länk? Den gamla slutar fungera i kalendrar där den har lagts till.'), { okLabel: t('Skapa ny') })) return;
@@ -123,7 +123,7 @@ export async function calendarFeedPanel(el) {
         <label for="calurl">${t('Alla serier i biblioteket')}</label><input readonly value="${esc(url)}" id="calurl" style="font-family:ui-monospace,monospace">
         <label for="calurl2">${t('Bara serier jag följer')}</label><input readonly value="${esc(urlMine)}" id="calurl2" style="font-family:ui-monospace,monospace">
         <p style="margin-top:12px">${t('<a class="btn" href="{webcal}">Öppna i kalenderappen</a>', { webcal: esc(webcal) })}</p>`,
-      actions: [{ label: t('Kopiera'), onClick: () => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera – markera länken och kopiera den själv')))); return false; } },
+      actions: [{ label: t('Kopiera'), onClick: () => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera. Markera länken och kopiera den själv')))); return false; } },
         { label: t('Klar'), kind: 'primary' }],
       onClose: (v) => { if (v !== 'route') route(); }
     });

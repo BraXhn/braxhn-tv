@@ -33,7 +33,7 @@ function errText(e) {
   }
   if (e.code === 'quota') return t('Dagens gräns hos undertexttjänsten är nådd. Försök igen senare.') + (e.message ? ` (${e.message})` : '');
   if (e.status >= 500) return t('Undertexttjänsterna svarar inte just nu. Försök igen om en stund.');
-  return e.message || t('Något gick fel – försök igen.');
+  return e.message || t('Något gick fel. Försök igen.');
 }
 
 /**
@@ -98,7 +98,7 @@ export async function subSearch(id, { onGot, onClose, title = '', langs } = {}) 
     $('#ssother', d).onclick = () => { const f = $('#ssq', d); f.focus(); f.select(); };
   }
   function show(r, all) {
-    $('#ssm', d).textContent = r.length ? t('{rN} träffar – ✓ = exakt matchning mot din fil', { rN: r.length }) : t('Inga träffar.');
+    $('#ssm', d).textContent = r.length ? t('{rN} träffar, ✓ = exakt matchning mot din fil', { rN: r.length }) : t('Inga träffar.');
     if (!r.length) return retry(all);
     // Högst 60 träffar, men varje källa får synas (OpenSubtitles kan annars fylla hela listan)
     const shown = [], per = {};
@@ -111,7 +111,7 @@ export async function subSearch(id, { onGot, onClose, title = '', langs } = {}) 
       try {
         const res = await api(`/items/${id}/subdownload`, { method: 'POST', body: { fileId: x.fileId, lang: x.lang, source: x.source || 'opensubtitles' }, bg: true });
         b.textContent = t('✓ Hämtad'); got = true;
-        toast(t('Undertext sparad{v}', { v: res.remaining != null ? ` ${t('– {remaining} nedladdningar kvar idag', { remaining: res.remaining })}` : '' }));
+        toast(t('Undertext sparad{v}', { v: res.remaining != null ? `${t(', {remaining} nedladdningar kvar idag', { remaining: res.remaining })}` : '' }));
         onGot?.(res, x);
       } catch (e) { b.textContent = t('Fel'); b.disabled = false; toast(errText(e)); }
     });

@@ -17,7 +17,7 @@ const ageSelect = (v, data, label) => `<select ${data} aria-label="${esc(label)}
 const ago = (tm) => tm ? fmtDate(tm) : t('aldrig');
 
 views.iptvadmin = async (tab = 'sources') => {
-  if (!me.adminHere) { main.innerHTML = emptyState({ icon: '🔒', title: t('Bara för administratörer på hemnätet') }); return; }
+  if (!me.adminHere) { main.innerHTML = emptyState({ icon: 'lock', title: t('Bara för administratörer på hemnätet') }); return; }
   if (!TABS.some(([k]) => k === tab)) tab = 'sources';
   const D = await api('/iptv/admin');
   main.innerHTML = `<div class="toolbar"><h1>IPTV</h1><a class="btn ghost small" href="#/epg">${t('TV-guide')}</a><a class="btn ghost small" href="#/admin">Administration</a></div>
@@ -34,7 +34,7 @@ views.iptvadmin = async (tab = 'sources') => {
 function sources(pane, D) {
   const acct = (a) => a ? t('Konto: {status}{v}{v2}{v3}', { status: esc(a.status), v: a.exp ? t(' · gäller till ') + new Date(a.exp * 1000).toLocaleDateString(locale) : '', v2: a.maxConnections ? ` ${t('· {maxConnections} anslutningar', { maxConnections: a.maxConnections })}` : '', v3: a.trial ? t(' · provkonto') : '' }) : '';
   pane.innerHTML = `<div class="panel"><h2>${t('Källor')}</h2>
-    <p class="muted small">${t('En <b>M3U-lista</b> (adress eller fil under <code>/config</code>) eller ett <b>Xtream Codes-konto</b> (server, användare, lösenord – ger även filmer och serier). Flera källor kan användas samtidigt: samma kanal i flera källor blir reservström om den första inte går att starta. Listan uppdateras enligt schemat, guiden var {guideHours}:e timme.', { guideHours: D.settings.guideHours })}</p>
+    <p class="muted small">${t('En <b>M3U-lista</b> (adress eller fil under <code>/config</code>) eller ett <b>Xtream Codes-konto</b> (server, användare, lösenord, ger även filmer och serier). Flera källor kan användas samtidigt: samma kanal i flera källor blir reservström om den första inte går att starta. Listan uppdateras enligt schemat, guiden var {guideHours}:e timme.', { guideHours: D.settings.guideHours })}</p>
     ${D.sources.length ? `<div class="isrc">${D.sources.map(s => `<div class="isrc-row${s.enabled ? '' : ' off'}">
       <div><b>${esc(s.name)}</b> <span class="muted small">${s.type === 'xtream' ? 'Xtream Codes' : s.type === 'manual' ? t('Egna kanaler') : 'M3U'}${s.enabled ? '' : t(' · avstängd')}</span>
         ${s.type === 'manual' ? '' : `<div class="muted small">${esc(s.url)}${s.type === 'xtream' ? ' · ' + esc(s.username || '') : ''}</div>`}
@@ -44,7 +44,7 @@ function sources(pane, D) {
         ${s.type === 'manual' ? `<div id="smanual">${manualListHtml(D.manual)}</div>` : ''}</div>
       <div class="row"><button class="ghost small" data-srf="${s.id}">${t('Uppdatera')}</button><button class="ghost small" data-sed="${s.id}">${t('Ändra…')}</button>
         <button class="ghost small" data-son="${s.id}">${s.enabled ? t('Stäng av') : t('Slå på')}</button><button class="danger small" data-sdel="${s.id}">${t('Ta bort')}</button></div></div>`).join('')}</div>`
-    : emptyState({ icon: '📡', title: t('Ingen IPTV-källa ännu'), compact: true })}
+    : emptyState({ icon: 'signal', title: t('Ingen IPTV-källa ännu'), compact: true })}
     <div class="row" style="margin-top:12px"><button class="primary" id="sadd-m3u">${t('+ M3U-lista')}</button><button class="primary" id="sadd-xt">${t('+ Xtream Codes-konto')}</button><button class="ghost" id="spreset">${t('Lägg till färdig källa')}</button><button class="ghost" id="sone">${t('Lägg till en kanal')}</button><button class="ghost" id="santenna">${t('Antenn-TV med HDHomeRun')}</button><button class="ghost" id="sguide">${t('Uppdatera TV-guiden nu')}</button></div>
     ${D.guide.error ? `<p class="err small">${t('TV-guiden: {error}', { error: esc(D.guide.error) })}</p>` : ''}${D.guide.last ? `<p class="muted small">${t('Guiden uppdaterades senast {last}.', { last: fmtDate(D.guide.last) })}</p>` : ''}</div>`;
   $('#sadd-m3u', pane).onclick = () => sourceDialog({ type: 'm3u' });
@@ -55,7 +55,7 @@ function sources(pane, D) {
   $('#santenna', pane).onclick = () => antennaGuide();
   $('#sguide', pane).onclick = act(async () => { toast(t('Uppdaterar TV-guiden…')); await api('/live/guide/refresh', { method: 'POST', bg: true }); toast(t('TV-guiden är uppdaterad')); route(); });
   for (const b of $$('[data-srf]', pane)) b.onclick = act(async () => {
-    b.disabled = true; toast(t('Uppdaterar källan – det kan ta en stund…'));
+    b.disabled = true; toast(t('Uppdaterar källan. Det kan ta en stund…'));
     try { const r = await api(`/iptv/sources/${b.dataset.srf}/refresh`, { method: 'POST', bg: true }); toast(t('{channels} kanaler{v}', { channels: r.channels, v: r.vod?.movies != null ? ` ${t('· {movies} filmer · {series} serier', { movies: r.vod.movies, series: r.vod.series })}` : '' })); route(); }
     finally { b.disabled = false; }
   });
@@ -97,7 +97,7 @@ function sourceDialog(s) {
       if (isNew) { toast(t('Hämtar listan…')); const r = await api('/iptv/sources', { method: 'POST', body, bg: true }); void r; toast(t('Källan är tillagd')); }
       else {
         await api('/iptv/sources/' + s.id, { method: 'PUT', body, bg: true });
-        toast(t('Sparat – uppdaterar…'));
+        toast(t('Sparat, uppdaterar…'));
         api(`/iptv/sources/${s.id}/refresh?vod=0`, { method: 'POST', bg: true }).then(() => { toast(t('Källan är uppdaterad')); if (location.hash.startsWith('#/iptvadmin')) route(); }, toastErr);
       }
       route();
@@ -116,7 +116,7 @@ function guides(pane, D) {
       <td class="r"><button class="danger small" data-gdel="${g.id}">${t('Ta bort')}</button></td></tr>`).join('')}</table>` : t('<p class="muted">Inga gemensamma guider.</p>')}
     <form id="gadd" class="row" style="align-items:flex-end;margin-top:12px"><div style="flex:2;min-width:220px"><label for="gu">${t('Adress')}</label><input id="gu" required placeholder="${t('https://…/guide.xml.gz eller /config/guide.xml')}"></div>
       <div><label for="gn">${t('Namn')}</label><input id="gn" placeholder="t.ex. xmltv.se"></div><button class="primary">${t('Lägg till')}</button><button type="button" class="ghost" id="grf">${t('Uppdatera guiden nu')}</button></form></div>`;
-  $('#gadd', pane).onsubmit = act(async (e) => { e.preventDefault(); await api('/iptv/guides', { method: 'POST', body: { url: $('#gu').value.trim(), name: $('#gn').value.trim() } }); toast(t('Tillagd – hämtas vid nästa uppdatering')); route(); });
+  $('#gadd', pane).onsubmit = act(async (e) => { e.preventDefault(); await api('/iptv/guides', { method: 'POST', body: { url: $('#gu').value.trim(), name: $('#gn').value.trim() } }); toast(t('Tillagd, hämtas vid nästa uppdatering')); route(); });
   $('#grf', pane).onclick = act(async () => { toast(t('Uppdaterar TV-guiden…')); await api('/live/guide/refresh', { method: 'POST', bg: true }); toast(t('TV-guiden är uppdaterad')); route(); });
   for (const b of $$('[data-gon]', pane)) b.onchange = act(() => api('/iptv/guides/' + b.dataset.gon, { method: 'PUT', body: { enabled: b.checked } }));
   for (const b of $$('[data-gsh]', pane)) b.onchange = act(() => api('/iptv/guides/' + b.dataset.gsh, { method: 'PUT', body: { shift: +b.value } }));
@@ -164,7 +164,7 @@ async function channels(pane, D) {
         + fieldHtml({ name: 'epgId', label: t('Kanalens id i TV-guiden (tvg-id)'), value: c.epgId || '', hint: t('Tomt = koppla automatiskt på namnet.') }, 'cl2')
         + `<p class="muted small">${t('Listans värden: {v} · {name} · {v2}', { v: esc(c.original.number ?? '–'), name: esc(c.original.name), v2: esc(c.original.group ?? '–') })}</p>`,
       actions: [{ label: t('Avbryt') }, { label: t('Återställ allt'), kind: 'ghost', onClick: async () => { await api('/iptv/admin/channels/' + c.id, { method: 'PUT', body: { name: null, number: null, group: null, logo: '', age: null } }); toast(t('Återställd')); load(); return true; } },
-        { label: t('Spara'), kind: 'primary', submit: true, onClick: async (h) => { await api('/iptv/admin/channels/' + c.id, { method: 'PUT', body: { logo: h.$('#cl1').value.trim(), epgId: h.$('#cl2').value.trim() } }); toast(t('Sparat – uppdatera guiden för att koppla om')); load(); return true; } }] });
+        { label: t('Spara'), kind: 'primary', submit: true, onClick: async (h) => { await api('/iptv/admin/channels/' + c.id, { method: 'PUT', body: { logo: h.$('#cl1').value.trim(), epgId: h.$('#cl2').value.trim() } }); toast(t('Sparat. Uppdatera guiden för att koppla om')); load(); return true; } }] });
   });
   let tm = 0;
   $('#cq', pane).oninput = () => { clearTimeout(tm); tm = setTimeout(() => { st.q = $('#cq').value.trim(); st.offset = 0; load().catch(toastErr); }, 250); };
@@ -213,7 +213,7 @@ function settings(pane, D) {
     <form id="isf"><div class="row" style="align-items:flex-end"><div><label for="igh">${t('Uppdatera TV-guiden var … timme')}</label><input id="igh" type="number" min="1" max="168" value="${D.settings.guideHours}" style="width:100px"></div></div>
     <label class="switch"><input type="checkbox" id="ips" ${D.settings.prestart ? 'checked' : ''}> ${t('Snabbt kanalbyte: starta nästa kanal i förväg när källan har en ledig anslutning')}</label>
     <button class="primary" style="margin-top:12px">${t('Spara')}</button></form>
-    <p class="muted small">${t('Barnprofiler ser kanaler och filmer med en åldersgräns inom profilens. Kanaler utan gräns visas för barn bara om <i>oklassat innehåll</i> är tillåtet (Administration → Användare) – just nu: <b>{v}</b>.', { v: D.settings.allowUnrated ? t('tillåtet') : t('inte tillåtet') })}</p>
-    <p class="muted small">${t('Omkodning, timeshift och inspelningar ställs in under Administration → Live-TV och inspelning. Live-TV kopieras utan omkodning när kanalen redan sänder H.264 (det klarar alla webbläsare och appar), annars kodas den om – med GPU när <code>HWACCEL</code> är satt.')}</p></div>`;
+    <p class="muted small">${t('Barnprofiler ser kanaler och filmer med en åldersgräns inom profilens. Kanaler utan gräns visas för barn bara om <i>oklassat innehåll</i> är tillåtet (Administration → Användare), just nu: <b>{v}</b>.', { v: D.settings.allowUnrated ? t('tillåtet') : t('inte tillåtet') })}</p>
+    <p class="muted small">${t('Omkodning, timeshift och inspelningar ställs in under Administration → Live-TV och inspelning. Live-TV kopieras utan omkodning när kanalen redan sänder H.264 (det klarar alla webbläsare och appar), annars kodas den om, med GPU när <code>HWACCEL</code> är satt.')}</p></div>`;
   $('#isf', pane).onsubmit = act(async (e) => { e.preventDefault(); await api('/iptv/settings', { method: 'PUT', body: { guideHours: +$('#igh').value, prestart: $('#ips').checked } }); toast(t('Sparat')); });
 }

@@ -162,7 +162,7 @@ route('GET', '/api/me/opds', user, (c) => send(c.res, 200, accountInfo(c)));
 // lösenordet ger långvarig åtkomst utan tvåstegsverifiering (som musikappens lösenord)
 route('POST', '/api/me/opds', user, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   const { password, code } = await readJson(c.req);
   const root = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', householdRoot(c.user));
   if (!root || !await checkPw(strNum(password), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
@@ -193,7 +193,7 @@ function opdsLogin(c) {
   try {
     const u = opds.authenticate(c.req.headers.authorization, { ip, rip, trusted: isTrusted(c.req), client: c.req.headers['user-agent'] });
     const why = remoteDenied(u, c.req, true);
-    if (why) { audit('opds_denied', { ip, user: u, detail: why }); fail(c.res, 403, why + (why.includes('Tvåsteg') ? ' – aktivera den under Mitt konto' : '')); return null; }
+    if (why) { audit('opds_denied', { ip, user: u, detail: why }); fail(c.res, 403, why + (why.includes('Tvåsteg') ? '. Aktivera den under Mitt konto' : '')); return null; }
     return u;
   } catch (e) {
     if (e.status === 401 && c.req.headers.authorization) audit('opds_login_fail', { ip, detail: String(c.req.headers['user-agent'] || 'okänd app').slice(0, 80) });
@@ -213,7 +213,7 @@ route('GET', '/api/opds', opdsRoute, o((c, u) => {
     opds.navEntry({ id: 'urn:braxhn:opds:recent', title: 'Senast tillagda', href: `${BASE}/recent`, kind: opds.ACQ })];
   for (const l of libsList) {
     entries.push(opds.navEntry({ id: `urn:braxhn:opds:lib:${l.id}`, title: l.name, content: 'Alla böcker', href: `${BASE}/lib/${l.id}`, kind: opds.ACQ }));
-    entries.push(opds.navEntry({ id: `urn:braxhn:opds:series:${l.id}`, title: `${l.name} – serier`, href: `${BASE}/lib/${l.id}/series` }));
+    entries.push(opds.navEntry({ id: `urn:braxhn:opds:series:${l.id}`, title: `${l.name}: serier`, href: `${BASE}/lib/${l.id}/series` }));
   }
   atom(c, opds.NAV, opds.feed({ id: 'urn:braxhn:opds', title: 'BraXhn TV', links: startLinks(BASE), entries }));
 }));
@@ -244,7 +244,7 @@ route('GET', '/api/opds/lib/:lib/series', opdsRoute, o((c, u) => {
   const l = ebookLib(c); if (!l) return;
   const entries = eb.seriesOf(l, u.id).map(s => opds.navEntry({ id: `urn:braxhn:opds:series:${l.id}:${s.name}`, title: s.name,
     content: s.count === 1 ? '1 bok' : `${s.count} böcker`, href: `${BASE}/lib/${l.id}/series/${encodeURIComponent(s.name)}`, kind: opds.ACQ }));
-  atom(c, opds.NAV, opds.feed({ id: `urn:braxhn:opds:series:${l.id}`, title: `${l.name} – serier`, links: startLinks(`${BASE}/lib/${l.id}/series`), entries }));
+  atom(c, opds.NAV, opds.feed({ id: `urn:braxhn:opds:series:${l.id}`, title: `${l.name}: serier`, links: startLinks(`${BASE}/lib/${l.id}/series`), entries }));
 }));
 route('GET', '/api/opds/lib/:lib/series/:name', opdsRoute, o((c, u) => { const l = ebookLib(c); if (l) paged(c, u, l, String(c.p.name).slice(0, 200)); }));
 route('GET', '/api/opds/book/:id/cover', opdsRoute, o(async (c) => {

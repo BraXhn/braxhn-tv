@@ -222,15 +222,15 @@ export async function openRemotePicker(anchor, o = {}) {
       const go = () => o.item ? sendPlay(d, o) : controlDevice(d);
       // Spelar enheten redan något (också en pausad bok): säg vad som spelas där och vad det byts mot – "här" lästes
       // som telefonen man håller i
-      if (o.item && d.playing) return { label: devLabel(d), hint: devHint(d), icon: '📺', submenu: [
-        { label: insteadLabel(d, o.title), icon: '▶', onSelect: go }, { label: t('Visa fjärrkontrollen'), icon: '⏯', onSelect: () => controlDevice(d) }] };
-      return { label: devLabel(d), hint: devHint(d), icon: '📺', onSelect: go };
+      if (o.item && d.playing) return { label: devLabel(d), hint: devHint(d), icon: 'tv', submenu: [
+        { label: insteadLabel(d, o.title), icon: '▶', onSelect: go }, { label: t('Visa fjärrkontrollen'), icon: 'remote', onSelect: () => controlDevice(d) }] };
+      return { label: devLabel(d), hint: devHint(d), icon: 'tv', onSelect: go };
     });
     if (!items.length) items.push(Date.now() - t0 < SEARCH ? { label: t('Letar efter enheter …'), icon: '⋯', disabled: true }
       : { label: t('Inga andra enheter är anslutna'), hint: t('Öppna BraXhn TV i webbläsaren på TV:n eller datorn'), disabled: true });
     items.push('separator',
-      { label: t('Den här enheten: {v}', { v: R.name || defaultName() }), hint: t('Byt namn'), icon: '✎', onSelect: rename },
-      { label: R.hidden ? t('Låt andra enheter spela här') : t('Dölj den här enheten för andra'), icon: R.hidden ? '👁' : '⊘', onSelect: toggleHidden });
+      { label: t('Den här enheten: {v}', { v: R.name || defaultName() }), hint: t('Byt namn'), icon: 'edit', onSelect: rename },
+      { label: R.hidden ? t('Låt andra enheter spela här') : t('Dölj den här enheten för andra'), icon: R.hidden ? 'eye' : '⊘', onSelect: toggleHidden });
     return items;
   };
   const sig = (items) => JSON.stringify(items.map(x => x.label ? [x.label, x.hint, !!x.submenu] : x));
@@ -350,7 +350,7 @@ function renderPanel() {
   const bar = ensurePanel(), q = (s) => $(s, bar);
   const s = c.status, st = s?.state, online = !s || s.online;
   q('#rtitle').textContent = !online ? t('{name} är inte ansluten', { name: c.name }) : st ? (st.title || t('Spelar')) + (st.artist ? ` – ${st.artist}` : '') : s ? t('Inget spelas') : t('Ansluter…');
-  q('#rdev').textContent = !online ? t('Öppna BraXhn TV på enheten igen') : st?.blocked ? t('Väntar – tryck på skärmen på {name}', { name: c.name }) : t('På {name}{v}', { name: c.name, v: st?.paused ? t(' · pausad') : '' });
+  q('#rdev').textContent = !online ? t('Öppna BraXhn TV på enheten igen') : st?.blocked ? t('Väntar. Tryck på skärmen på {name}', { name: c.name }) : t('På {name}{v}', { name: c.name, v: st?.paused ? t(' · pausad') : '' });
   const has = online && !!st;
   for (const id of ['#rback', '#rfwd', '#rplay', '#rstop', '#rvol', '#ra', '#rs']) q(id).disabled = !has;
   q('#rnext').disabled = !has || !st.hasNext;

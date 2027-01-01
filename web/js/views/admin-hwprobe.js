@@ -19,18 +19,18 @@ function why(x) {
     'nv-caps': t('Drivrutinen syns, men utan videodelen. Sätt <code>NVIDIA_DRIVER_CAPABILITIES=all</code> i Unraid-mallen och starta om containern.'),
     'nv-no-device': t('Containern får inget grafikkort. Kontrollera <code>NVIDIA_VISIBLE_DEVICES</code> i mallen: <code>all</code>, eller kortets GPU-id från pluginen <i>Nvidia-Driver</i>.'),
     'nv-driver-old': t('NVIDIA-drivrutinen är för gammal för ffmpeg i containern. Uppdatera den i pluginen <i>Nvidia-Driver</i> och starta om Unraid.'),
-    'nv-mismatch': t('Drivrutinen har uppdaterats, men containern kör fortfarande med den gamla. Starta om containern – hjälper inte det, starta om Unraid.'),
-    'nv-busy': t('Grafikkortet tar inte emot fler kodningar just nu. GeForce-kort tillåter bara ett fåtal samtidigt – stäng av omkodning med grafikkortet i andra program (t.ex. Plex eller Jellyfin) eller uppdatera drivrutinen.'),
+    'nv-mismatch': t('Drivrutinen har uppdaterats, men containern kör fortfarande med den gamla. Starta om containern, hjälper inte det, starta om Unraid.'),
+    'nv-busy': t('Grafikkortet tar inte emot fler kodningar just nu. GeForce-kort tillåter bara ett fåtal samtidigt. Stäng av omkodning med grafikkortet i andra program (t.ex. Plex eller Jellyfin) eller uppdatera drivrutinen.'),
     'nv-unsupported': t('Det här grafikkortet saknar videokodare för formatet (t.ex. GT 1030, eller HEVC på mycket gamla kort).'),
     format: t('Grafikkretsen klarar inte just det här formatet. 10-bitars HEVC kräver t.ex. NVIDIA från GTX 10-serien eller Intel från 7:e generationen. Formaten som fungerar ovan används ändå.'),
     'dri-missing': t('<code>/dev/dri</code> saknas i containern. Lägg till enheten <code>/dev/dri</code> i Unraid-mallen (<i>GPU-enhet</i>, eller <code>--device=/dev/dri</code> under <i>Extra Parameters</i>) och starta om containern.'),
     'dri-denied': t('<code>/dev/dri</code> finns, men containern får inte använda den. Ge containerns användare gruppen som äger enheten (se <code>ls -l /dev/dri</code> på servern) med <code>--group-add</code> och gruppens nummer under <i>Extra Parameters</i>, eller ändra PUID/PGID.'),
-    'va-driver': t('<code>/dev/dri</code> finns, men grafikdrivrutinen startar inte. Intel från 8:e generationen: sätt <code>LIBVA_DRIVER_NAME=iHD</code>; äldre Intel: <code>i965</code>; AMD: <code>radeonsi</code>. NVIDIA-kort fungerar inte med VA-API – välj <code>nvenc</code>.'),
+    'va-driver': t('<code>/dev/dri</code> finns, men grafikdrivrutinen startar inte. Intel från 8:e generationen: sätt <code>LIBVA_DRIVER_NAME=iHD</code>; äldre Intel: <code>i965</code>; AMD: <code>radeonsi</code>. NVIDIA-kort fungerar inte med VA-API. Välj <code>nvenc</code>.'),
     'qsv-none': t('Quick Sync hittar ingen Intel-grafik. Den kräver en Intel-processor med inbyggd grafik och <code>/dev/dri</code> i containern. Med AMD eller äldre Intel: välj <code>HWACCEL=vaapi</code>.'),
-    'no-encoder': t('ffmpeg saknar kodaren {encoder}. Den finns i Docker-imagen – vid egen installation behöver ffmpeg ha den.', { encoder: `<code>${esc(x.encoder || '')}</code>` }),
+    'no-encoder': t('ffmpeg saknar kodaren {encoder}. Den finns i Docker-imagen, vid egen installation behöver ffmpeg ha den.', { encoder: `<code>${esc(x.encoder || '')}</code>` }),
     'vt-only-mac': t('VideoToolbox finns bara på Mac och används inte av servern i Docker. Välj <code>nvenc</code>, <code>vaapi</code>, <code>qsv</code> eller <code>none</code>.'),
     'no-ffmpeg': t('ffmpeg saknas. Den finns i Docker-imagen; vid egen installation: installera ffmpeg.'),
-    timeout: t('Kodaren svarade inte inom 15 sekunder. Drivrutinen kan hänga – starta om containern och prova igen.'),
+    timeout: t('Kodaren svarade inte inom 15 sekunder. Drivrutinen kan hänga. Starta om containern och prova igen.'),
     unknown: t('Felet känns inte igen. Se ffmpegs felutskrift nedan och skicka gärna ett diagnostikpaket (Hälsokontroll) med en buggrapport.')
   };
   return W[x?.code] || W.unknown;
@@ -39,7 +39,7 @@ function why(x) {
 function speed(r, size) {
   if (r.fps?.[size] != null) return t('{fps} bildrutor/s · {x} × realtid', { fps: r.fps[size], x: num(r.realtime[size]) });
   if (r.status === 'fail') return '–';
-  if (size === '2160p' && r.skipped4k === 'slow') return `<span class="muted">${t('provas inte – för långsamt redan i 1080p')}</span>`;
+  if (size === '2160p' && r.skipped4k === 'slow') return `<span class="muted">${t('provas inte, för långsamt redan i 1080p')}</span>`;
   if (size === '2160p' && r.skipped4k === 'failed') return `<span class="muted">${t('fungerar inte i 4K')}</span>`;
   return '–';
 }
@@ -54,7 +54,7 @@ function summary(R) {
   if (R.gpuWorks && R.serverUsesGpu) return `<p><span class="ok-badge">✓</span> ${t('Grafikkortet används för omkodningen ({mode}), {fps} bildrutor/s i 1080p.', { mode: esc(modeName(R.mode)), fps: h264?.fps?.['1080p'] ?? '–' })}</p>`;
   if (R.gpuWorks && R.wanted === 'none') return `<p><span class="warn-badge">!</span> ${t('Grafikkortet fungerar, men servern använder processorn. Sätt <code>HWACCEL={mode}</code> i Unraid-mallen och starta om containern.', { mode: m })}</p>`;
   if (R.gpuWorks) return `<p><span class="warn-badge">!</span> ${t('Grafikkortet fungerade i provet, men servern slutade använda det: {error}. Starta om containern.', { error: esc(R.serverError || '–') })}</p>`;
-  return `<p><span class="warn-badge hb-err">✕</span> ${t('Grafikkortet används inte – omkodningen görs av processorn, och 4K kan hacka. Se förklaringen nedan.')}</p>`;
+  return `<p><span class="warn-badge hb-err">✕</span> ${t('Grafikkortet används inte, omkodningen görs av processorn, och 4K kan hacka. Se förklaringen nedan.')}</p>`;
 }
 
 /** Resultattabellen (exporteras för testerna av vyn) */
@@ -91,9 +91,9 @@ export async function adminHwProbe() {
     const busy = I.busy >= I.busyLimit;
     const tm = target();
     box.innerHTML = `<p class="muted small">${tm === 'none' ? t('Provet kodar en genererad testbild i några sekunder per format med processorn (inget grafikkort hittades i containern) och mäter hastigheten. Dina filer används inte, och pågående uppspelning går före.')
-      : t('Provet kodar en genererad testbild i några sekunder per format – med {mode} och med processorn som jämförelse – och mäter hastigheten. Dina filer används inte, och pågående uppspelning går före.', { mode: esc(modeName(tm)) })}</p>
+      : t('Provet kodar en genererad testbild i några sekunder per format, med {mode} och med processorn som jämförelse, och mäter hastigheten. Dina filer används inte, och pågående uppspelning går före.', { mode: esc(modeName(tm)) })}</p>
       <div class="row"><button type="button" class="primary" id="hwp-run"${I.running || busy ? ' disabled' : ''}>${t('Prova omkodningen')}</button>
-        <span class="small" id="hwp-st" role="status">${I.running ? esc(progress()) : busy ? t('{n} strömmar omkodas just nu – prova igen när färre tittar.', { n: +I.busy }) : ''}</span></div>
+        <span class="small" id="hwp-st" role="status">${I.running ? esc(progress()) : busy ? t('{n} strömmar omkodas just nu. Prova igen när färre tittar.', { n: +I.busy }) : ''}</span></div>
       <div id="hwp-res" style="margin-top:12px">${resultHtml(I.last)}</div>`;
     $('#hwp-run', box).onclick = act(async () => {
       I = await api('/admin/hwprobe', { method: 'POST', body: {} });

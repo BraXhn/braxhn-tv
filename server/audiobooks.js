@@ -202,8 +202,8 @@ export async function scanBooks(lib, status) {
   if (marked) {
     const name = lib.name || lib.path, days = missingKeepDays();
     const msg = marked === 1
-      ? `${name}: 1 ljudbok hittades inte – den döljs men position och bokmärken sparas. Den tas bort efter ${days} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
-      : `${name}: ${marked} ljudböcker hittades inte – de döljs men position och bokmärken sparas. De tas bort efter ${days} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`;
+      ? `${name}: 1 ljudbok hittades inte. Den döljs men position och bokmärken sparas. Den tas bort efter ${days} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
+      : `${name}: ${marked} ljudböcker hittades inte. De döljs men position och bokmärken sparas. De tas bort efter ${days} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`;
     console.warn('[böcker]', msg); (status.warnings ||= []).push(msg);
   }
   // Glöm misslyckade prober för filer som inte längre finns

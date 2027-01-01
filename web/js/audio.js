@@ -12,7 +12,7 @@ import { screenBadge } from './screentime.js';
 import { cover, trackRows } from './views/music.js';
 import { openDialog } from './ui/dialog.js';
 import { openMenu } from './ui/menu.js';
-import { ICON, skipIcon } from './ui/icons.js';
+import { ICON, skipIcon, glyph } from './ui/icons.js';
 import { provide } from './lazy.js';
 import * as AE from './audioengine.js';
 import { gainFor } from './audiomix.js';
@@ -347,7 +347,7 @@ function spokenBar(s) {
   M.sfile = null;
   setBarMode(true);
   const bar = $('#mbar'); bar.hidden = false; document.body.classList.add('hasbar');
-  $('#mcov').innerHTML = s.cover ? `<div class="cover small"><img src="${esc(imgUrl(s.cover, 52))}" alt="" decoding="async" data-fb="1"></div>` : '<div class="cover small">🎧</div>';
+  $('#mcov').innerHTML = s.cover ? `<div class="cover small"><img src="${esc(imgUrl(s.cover, 52))}" alt="" decoding="async" data-fb="1"></div>` : '<div class="cover small">' + glyph('headphones') + '</div>';
   $('#mtitle').textContent = s.title;
   $('#martist').textContent = s.sub || ''; $('#martist').href = s.link || '#';
   $('#mspeed').value = String(M.spoken.speed);
@@ -505,7 +505,7 @@ async function elementFailed() {
     if (M.wait !== w) return;
     if (M.cur !== tr) return clearWait();
     if (!ok) {
-      if (!w.told) { w.told = true; toast(t('Inget nät – musiken fortsätter när det är tillbaka')); }
+      if (!w.told) { w.told = true; toast(t('Inget nät. Musiken fortsätter när det är tillbaka')); }
       w.timer = setTimeout(w.again, Math.min(15000, 1000 * 2 ** w.n++));
       return;
     }
@@ -545,7 +545,7 @@ export async function startRadio(seed, name = '') {
   const r = await api('/music/radio', { method: 'POST', body: { ...seed, count: 25 }, bg: true });
   if (!r.trackList.length) return toast(t('Hittade inga låtar till radion'));
   playQueue(r.trackList, 0, { radio: seed, radioName: r.name || name });
-  toast(r.sonic ? t('Låtradio: {v}', { v: r.name || name }) : t('Låtradio: {v} (efter genre och artist – ljudanalysen är inte klar)', { v: r.name || name }));
+  toast(r.sonic ? t('Låtradio: {v}', { v: r.name || name }) : t('Låtradio: {v} (efter genre och artist, ljudanalysen är inte klar)', { v: r.name || name }));
 }
 // Fyller på kön när tre låtar återstår: servern får det som spelats (för drift) och hela kön (inga upprepningar)
 async function extendRadio() {
@@ -699,7 +699,7 @@ function resumeQueue() {
   return Promise.resolve();
 }
 function showQueue() {
-  const h = openDialog({ title: M.radio ? t('Kö – låtradio{v}', { v: M.radio.name ? ': ' + M.radio.name : '' }) : t('Kö'), closeOnRoute: false, body: `<div class="scrollbox tall">${trackRows(M.queue, { showCover: true })}</div>` });
+  const h = openDialog({ title: M.radio ? t('Kö, låtradio{v}', { v: M.radio.name ? ': ' + M.radio.name : '' }) : t('Kö'), closeOnRoute: false, body: `<div class="scrollbox tall">${trackRows(M.queue, { showCover: true })}</div>` });
   const d = h.el;
   $$('tr[data-ti]', d).forEach(r => { if (+r.dataset.ti === M.idx) { r.classList.add('playing'); r.setAttribute('aria-current', 'true'); } keyClick(r).onclick = (e) => { if (e.target.closest('button')) return; loadTrack(+r.dataset.ti); h.close(); }; });
   // Fokus på låten som spelas (TV/fjärrkontroll: pilarna går vidare därifrån)
@@ -736,7 +736,7 @@ async function saveListen(body) {
   if (M.el) { if (M.spoken) setBarMode(true); else applyVolume(); }
 }
 const NORM_LABEL = { track: t('Spår'), album: 'Album', off: t('Av') };
-const QUALITY_LABEL = { auto: t('Auto – efter uppkopplingen'), orig: t('Original'), 320: t('Hög (320 kbit/s)'), 192: t('Normal (192 kbit/s)'), 128: t('Låg (128 kbit/s) – sparar data') };
+const QUALITY_LABEL = { auto: t('Auto, efter uppkopplingen'), orig: t('Original'), 320: t('Hög (320 kbit/s)'), 192: t('Normal (192 kbit/s)'), 128: t('Låg (128 kbit/s), sparar data') };
 const fadeLabel = (s) => s ? `${s} s` : t('Av');
 /** Musikspelarens meny med ljudinställningar (jämn ljudnivå, glapplöst, övertoning) – sparas på kontot. */
 function soundMenu(anchor) {
@@ -744,16 +744,16 @@ function soundMenu(anchor) {
   if (M.spoken) return speechMenu(anchor, save);
   const nm = normMode(), cf = +LPREFS.crossfade || 0, noWa = !AE.ready() && AE.E.failed;
   openMenu(anchor, [
-    { icon: '⚖', label: t('Jämn ljudnivå'), hint: NORM_LABEL[nm], submenu: [
-      { label: t('Spår – varje låt lika högt'), icon: nm === 'track' ? '✓' : '', onSelect: () => save({ normMode: 'track' }, t('Jämn ljudnivå per spår')) },
-      { label: t('Album – behåll skillnaderna inom albumet'), icon: nm === 'album' ? '✓' : '', onSelect: () => save({ normMode: 'album' }, t('Jämn ljudnivå per album')) },
+    { icon: 'chart', label: t('Jämn ljudnivå'), hint: NORM_LABEL[nm], submenu: [
+      { label: t('Spår, varje låt lika högt'), icon: nm === 'track' ? '✓' : '', onSelect: () => save({ normMode: 'track' }, t('Jämn ljudnivå per spår')) },
+      { label: t('Album. Behåll skillnaderna inom albumet'), icon: nm === 'album' ? '✓' : '', onSelect: () => save({ normMode: 'album' }, t('Jämn ljudnivå per album')) },
       { label: t('Av'), icon: nm === 'off' ? '✓' : '', onSelect: () => save({ normMode: 'off' }, t('Jämn ljudnivå av')) }] },
     { icon: '∞', label: t('Glapplös uppspelning'), hint: LPREFS.gapless === false ? t('Av') : t('På'), disabled: noWa,
       onSelect: () => save({ gapless: LPREFS.gapless === false }, LPREFS.gapless === false ? t('Glapplös uppspelning på') : t('Glapplös uppspelning av')) },
     { icon: '⤨', label: t('Övertoning'), hint: fadeLabel(cf), disabled: noWa, submenu: (LPREFS.choices?.crossfade || [0, 2, 4, 6, 8, 10, 12]).map(s => ({
       label: s ? t('{s} sekunder', { s }) : t('Av'), icon: s === cf ? '✓' : '', onSelect: () => save({ crossfade: s }, s ? t('Övertoning {s} sekunder', { s }) : t('Övertoning av')) })) },
     'separator',
-    { label: noWa ? t('Webbläsaren saknar Web Audio – bara ljudnivån gäller') : t('Gäller inte vid Chromecast'), disabled: true },
+    { label: noWa ? t('Webbläsaren saknar Web Audio. Bara ljudnivån gäller') : t('Gäller inte vid Chromecast'), disabled: true },
     { label: t('Fler lyssningsinställningar'), href: '#/account' }
   ], { title: t('Ljud') });
 }
@@ -763,7 +763,7 @@ function speechMenu(anchor, save) {
   openMenu(anchor, [
     { icon: on ? '✓' : '', label: t('Jämn ljudnivå för tal'), hint: on ? t('På') : t('Av'), disabled: noWa, onSelect: () => { if (!on) ensureEngine(); save({ speechLevel: !on }, on ? t('Jämn ljudnivå för tal av') : t('Jämn ljudnivå för tal på')); } },
     'separator',
-    { label: noWa ? t('Webbläsaren saknar Web Audio (t.ex. iPhone/iPad)') : t('Svaga och starka röster spelas jämnare – bra i bilen och med hörlurar'), disabled: true },
+    { label: noWa ? t('Webbläsaren saknar Web Audio (t.ex. iPhone/iPad)') : t('Svaga och starka röster spelas jämnare, bra i bilen och med hörlurar'), disabled: true },
     { label: t('Fler lyssningsinställningar'), href: '#/account' }
   ], { title: t('Ljud') });
 }
@@ -776,7 +776,7 @@ export async function renderListenPrefs(box) {
   box.innerHTML = `<h2>${t('Lyssning')}</h2>
     <div class="row"><div><label for="lpnorm">${t('Jämn ljudnivå i musik')}</label><select id="lpnorm">${['track', 'album', 'off'].map(m => `<option value="${m}" ${m === nm ? 'selected' : ''}>${{ track: t('Per spår'), album: 'Per album', off: t('Av') }[m]}</option>`).join('')}</select></div>
       <div><label for="lpfade">${t('Övertoning mellan låtar')}</label><select id="lpfade">${(p.choices.crossfade || [0]).map(s => `<option value="${s}" ${s === p.crossfade ? 'selected' : ''}>${s ? t('{s} sekunder', { s }) : t('Av')}</option>`).join('')}</select></div></div>
-    <p class="muted small" style="margin:4px 0 12px">${t('Låtar spelas lika högt med hjälp av ReplayGain-taggar, eller med ljudstyrka som servern mäter i bakgrunden efter skanning. <i>Per album</i> behåller skillnaden mellan albumets låtar. Toppvärdet hindrar att något klipps. I Safari på iPhone/iPad kan webbsidan inte ändra volymen – använd appen där.')}</p>
+    <p class="muted small" style="margin:4px 0 12px">${t('Låtar spelas lika högt med hjälp av ReplayGain-taggar, eller med ljudstyrka som servern mäter i bakgrunden efter skanning. <i>Per album</i> behåller skillnaden mellan albumets låtar. Toppvärdet hindrar att något klipps. I Safari på iPhone/iPad kan webbsidan inte ändra volymen. Använd appen där.')}</p>
     <label class="row"><input type="checkbox" id="lpgap" ${p.gapless !== false ? 'checked' : ''} style="width:auto"> ${t('Glapplös uppspelning')}</label>
     <p class="muted small" style="margin:4px 0 12px">${t('Livealbum och klassiskt spelas utan hack mellan spåren. Övertoningen görs aldrig mellan låtar som går ihop på samma album, och blir kortare eller uteblir när låten redan slutar i tystnad. Gäller webbspelaren (inte Chromecast eller Safari på iPhone/iPad).')}</p>
     <div class="row"><div><label for="lpback">${t('Hopp bakåt (ljudböcker och poddar)')}</label><select id="lpback">${opts(p.choices.skipBack, p.skipBack)}</select></div>

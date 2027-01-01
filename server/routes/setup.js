@@ -238,10 +238,10 @@ route('POST', '/api/admin/hwprobe', admin, async (c) => {
   if (b.mode != null && !hwp.MODES.includes(b.mode)) return fail(c.res, 400, 'Okänt läge');
   if (hwp.state.running || testing) return fail(c.res, 409, 'Ett prov pågår redan');
   const n = busyNow();
-  if (n >= hwp.limits.busy) return fail(c.res, 409, `${n} strömmar omkodas just nu – prova igen när färre tittar`);
+  if (n >= hwp.limits.busy) return fail(c.res, 409, `${n} strömmar omkodas just nu. Prova igen när färre tittar`);
   hwp.runProbe({ mode: b.mode || undefined, busy: busyNow }).then(r => {
     const ok = r.results.filter(x => x.status !== 'fail').map(x => `${x.encoder} ${x.fps['1080p']} bilder/s`);
-    console.log(`[hårdvara] provet (${r.mode}): ${ok.length ? ok.join(', ') : 'ingen kodare fungerade'}${r.aborted ? ' – avbrutet, strömmar omkodas' : ''}`);
+    console.log(`[hårdvara] provet (${r.mode}): ${ok.length ? ok.join(', ') : 'ingen kodare fungerade'}${r.aborted ? ', avbrutet, strömmar omkodas' : ''}`);
   }).catch(e => console.warn('[hårdvara] provet misslyckades:', e.message));
   send(c.res, 202, probeInfo());
 });

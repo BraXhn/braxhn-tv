@@ -66,7 +66,7 @@ test('avstängt som standard: inget ändras, ingen länk på inloggningssidan oc
   assert.equal((await req('/api/status')).data.passwordReset, false);
   const f = await post('/api/password/forgot', { login: 'Bo' });
   assert.equal(f.status, 400);
-  assert.match(f.data.error, /inte påslagen.*be administratören/);
+  assert.match(f.data.error, /inte påslagen.*Be administratören/);
   const me = await req('/api/me/email', { headers: hdr(BO) });
   assert.equal(me.data.available, false);
   // Administratören kan ändå skriva in en adress (den räknas som bekräftad), och inget skickas

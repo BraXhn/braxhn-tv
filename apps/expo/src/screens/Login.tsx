@@ -14,18 +14,18 @@ import { SSO_REDIRECT, ssoBeginOk, ssoButtons, ssoErrorCode, ssoReturn, type Sso
 
 /** Felkoderna från enkel inloggning (samma texter som webbens inloggningssida, web/js/views/login.js) */
 const ssoText = (e: SsoError): string => ({
-  state: t('Inloggningen gick ut eller startades i en annan webbläsare – försök igen.'),
+  state: t('Inloggningen gick ut eller startades i en annan webbläsare. Försök igen.'),
   denied: t('Inloggningen avbröts hos leverantören.'),
   token: t('Inloggningen kunde inte verifieras. Kontrollera att klockan går rätt på servern och hos leverantören, eller be administratören titta i säkerhetsloggen.'),
-  provider: t('Leverantören för enkel inloggning svarar inte just nu – försök igen om en stund.'),
+  provider: t('Leverantören för enkel inloggning svarar inte just nu. Försök igen om en stund.'),
   groups: t('Ditt konto är inte med i någon grupp som får använda BraXhn TV.'),
   email: t('Din e-postadress är inte tillåten på den här servern.'),
-  noaccount: t('Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto.'),
+  noaccount: t('Det finns inget konto kopplat till din inloggning. Be administratören att skapa ett eller koppla ditt konto.'),
   linked: t('Användaren hos leverantören är redan kopplad till ett annat konto.'),
   remote: t('Ditt konto får bara användas på hemnätverket'),
   '2fa': t('Tvåstegsverifiering krävs för inloggning utanför hemmet. Aktivera den under Mitt konto från hemnätet.'),
   disabled: t('Den här inloggningen är avstängd.'),
-  blocked: t('För många försök – vänta en stund och försök igen'),
+  blocked: t('För många försök. Vänta en stund och försök igen'),
 })[e];
 
 export default function Login({ onDone, onCancel, again }: { onDone: () => void; onCancel?: () => void; again?: Server | null }) {
@@ -89,7 +89,7 @@ export default function Login({ onDone, onCancel, again }: { onDone: () => void;
       setSsoWait(true);
       await Linking.openURL(b.url).catch(() => {
         pending.current = null; setSsoWait(false);
-        throw new ApiError(t('Det gick inte att öppna webbläsaren – logga in med namn och lösenord i stället.'));
+        throw new ApiError(t('Det gick inte att öppna webbläsaren. Logga in med namn och lösenord i stället.'));
       });
     } catch (e: any) { setError(e?.message || t('Inloggningen misslyckades')); }
     finally { setBusy(false); }
@@ -129,7 +129,7 @@ export default function Login({ onDone, onCancel, again }: { onDone: () => void;
             {sso.map((p) => (
               <Button key={p.id} label={t('Logga in med {name}', { name: p.name })} kind="primary" onPress={() => startSso(p)} disabled={busy} style={{ marginTop: 12 }} />
             ))}
-            {ssoWait ? <Text style={st.help}>{t('Logga in i webbläsaren – sedan kommer du tillbaka hit.')}</Text> : null}
+            {ssoWait ? <Text style={st.help}>{t('Logga in i webbläsaren. Sedan kommer du tillbaka hit.')}</Text> : null}
             {sso.length ? <Text style={[st.label, { marginTop: 16 }]}>{t('eller med användarnamn och lösenord')}</Text> : null}
             <Text style={st.label}>{t('Namn')}</Text>
             <TextInput style={st.input} value={name} onChangeText={setName} autoCapitalize="none" autoCorrect={false} textContentType="username" autoComplete="username" returnKeyType="next" accessibilityLabel={t('Namn')} />

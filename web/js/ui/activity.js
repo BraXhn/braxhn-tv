@@ -52,7 +52,7 @@ async function poll() {
     // 403 = inte administratör härifrån, 404 = äldre server utan jobblistan: tyst, ingen indikator
     if (r.status === 403 || r.status === 404 || r.status === 401) { stopActivity(); return; }
     if (r.ok) { const d = await r.json(); S.jobs = Array.isArray(d?.jobs) ? d.jobs : []; }
-  } catch { /* ingen kontakt – försök igen vid nästa varv */ }
+  } catch { /* ingen kontakt. Försök igen vid nästa varv */ }
   finally { S.busy = false; }
   if (!S.on) return;
   render();

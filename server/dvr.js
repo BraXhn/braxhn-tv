@@ -386,7 +386,7 @@ function preemptFor(rec, tunerId) {
   if (!victims.length) return false;
   const [vid, a] = victims[0];
   a.preempted = true;
-  run('UPDATE recordings SET error=? WHERE id=?', `Avbröts för ${rec.title} (högre prioritet) – det inspelade sparas`, vid);
+  run('UPDATE recordings SET error=? WHERE id=?', `Avbröts för ${rec.title} (högre prioritet). Det inspelade sparas`, vid);
   gentleStop(a.proc);
   console.log('[dvr] avbryter inspelning', vid, 'för', rec.title, '(högre prioritet)');
   return true;
@@ -402,12 +402,13 @@ const MIN_PART = 100e3; // byte – mindre än så är ingen inspelning (anslutn
 const MIN_GAP = 5; // s – kortare uppehåll (själva återanslutningen) räknas inte
 const paused = new Map(); // recordingId → { timer, tunerId, key, n } – väntar på nästa försök
 const FAILS_BEFORE_RELEASE = 2; // försök i rad utan något inspelat innan tunern släpps under pausen
-const RETRY_PREFIX = 'Strömmen bröts – försöker igen (';
+const RETRY_PREFIX = 'Strömmen bröts, försöker igen (';
 /** Senaste strömfelet ur radens error ("Strömmen bröts – försöker igen (…)"), så att det och inte "tom fil" eller
  *  "Avbröts av omstart" visas när inget kom med */
 export function streamErrOf(error) {
   const e = String(error || '');
-  return e.startsWith(RETRY_PREFIX) && e.endsWith(')') ? e.slice(RETRY_PREFIX.length, -1) : null;
+  // Rader sparade före 1.7.15 har ett streck i stället för komma
+  return /^Strömmen bröts(?:,| –) försöker igen \(([\s\S]*)\)$/.exec(e)?.[1] ?? null;
 }
 const lastErr = new Map(); // recordingId → senaste strömfelet (radens error skrivs över medan den väntar på tunern)
 const untilOf = (rec) => rec.stop + padOf(rec).after;
@@ -440,9 +441,9 @@ export function gapOf(parts, until = null, from = null) {
 const gapMin = (g) => Math.max(1, Math.round(g / 60));
 /** Texten i listan: g = sekunder som saknas totalt, late = av dem i början */
 export function gapText(g, late = 0) {
-  if (!(late > 0)) return `Avbruten ${gapMin(g)} min – resten är inspelad`;
-  if (g - late < MIN_GAP) return `Började ${gapMin(late)} min för sent – resten är inspelad`;
-  return `Började ${gapMin(late)} min för sent och avbröts ${gapMin(g - late)} min – resten är inspelad`;
+  if (!(late > 0)) return `Avbruten ${gapMin(g)} min, resten är inspelad`;
+  if (g - late < MIN_GAP) return `Började ${gapMin(late)} min för sent, resten är inspelad`;
+  return `Började ${gapMin(late)} min för sent och avbröts ${gapMin(g - late)} min, resten är inspelad`;
 }
 // Texter som visar att en bit saknas (sparas med raden och ska finnas kvar efter efterbearbetningen)
 const KEEP_ERR = /Avbröts|Avbruten|Började/;
@@ -571,7 +572,7 @@ function finalize(id, { early = false, why = null, spawnErr = false } = {}) {
   const cause = why || lastErr.get(id) || streamErrOf(r.error);
   lastErr.delete(id);
   if (!parts.length) {
-    const e = cause || 'Inget spelades in – kanalen skickade ingen bild';
+    const e = cause || 'Inget spelades in, kanalen skickade ingen bild';
     run("UPDATE recordings SET status='failed', parts=NULL, error=? WHERE id=?", e.slice(0, 300), id);
     notify('dvr', msg('Inspelning misslyckades'), `${r.title}: ${e}`, { priority: 4 });
     return;

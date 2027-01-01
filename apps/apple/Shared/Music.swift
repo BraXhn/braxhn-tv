@@ -265,10 +265,10 @@ final class MusicPlayer: ObservableObject {
             // finns på enheten), finns ingen stannar musiken med en förklaring
             if (error as? APIError)?.status ?? 0 == 0 {
                 if let n = MusicLocal.nextIndex(queue.map(\.id), from: i, repeating: repeating, isLocal: { AudioDownloads.shared.localTrack($0) != nil }), n != i {
-                    self.error = L("Ingen kontakt med servern – spelar nästa nedladdade låt.")
+                    self.error = L("Ingen kontakt med servern, spelar nästa nedladdade låt.")
                     Task { await load(n) }
                 } else {
-                    halt(L("Ingen kontakt med servern – bara nedladdade låtar spelas utan nät."), clear: true)
+                    halt(L("Ingen kontakt med servern. Bara nedladdade låtar spelas utan nät."), clear: true)
                 }
                 return
             }
@@ -387,7 +387,7 @@ final class MusicPlayer: ObservableObject {
         currentItem = nil
         switch MusicFailure.step(failedAt: i, inRow: failures, count: queue.count, repeating: repeating) {
         case .tryNext(let n):
-            error = L("Låten gick inte att spela – provar nästa.")
+            error = L("Låten gick inte att spela, provar nästa.")
             Task { await load(n) }
         case .stop:
             failures = 0
@@ -1733,7 +1733,7 @@ struct LyricsView: View {
         } else if let ly = lyrics {
             switch LyricsCore.shown(ly) {
             case .text: lines(ly)
-            case .instrumental: Text("Instrumental – ingen text").foregroundStyle(.secondary)
+            case .instrumental: Text("Instrumental, ingen text").foregroundStyle(.secondary)
             case .none: Text("Ingen låttext").foregroundStyle(.secondary)
             }
         } else {

@@ -42,7 +42,7 @@ export function peekArgs(file, t, kind = 'clip') {
 /** Skicka förhandsvisningen. kind: 'clip' (video/mp4) eller 'frame' (image/jpeg). Returnerar ett fel ({ code, error }) eller null. */
 export function servePeek(req, res, src, t, kind = 'clip') {
   if (!src?.path) return { code: 404, error: 'Titeln har ingen fil att visa' };
-  try { if (!fs.statSync(src.path).isFile()) throw new Error(); } catch { return { code: 404, error: 'Filen finns inte längre – skanna biblioteket igen' }; }
+  try { if (!fs.statSync(src.path).isFile()) throw new Error(); } catch { return { code: 404, error: 'Filen finns inte längre. Skanna biblioteket igen' }; }
   if (running.size >= MAX_RUNNING) return { code: 429, error: 'Vänta tills förra förhandsvisningen har laddats och försök igen' };
   let p;
   try { p = lowPriority(spawn('ffmpeg', peekArgs(src.path, t, kind), { stdio: ['ignore', 'pipe', 'ignore'] })); }

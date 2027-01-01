@@ -88,7 +88,7 @@ function checkClientData(raw, type, expectedOrigins) {
   const cd = JSON.parse(Buffer.from(raw).toString('utf8'));
   if (cd.type !== type) throw new Error('Fel typ av förfrågan');
   const ch = challenges.get(cd.challenge);
-  if (!ch || ch.exp < Date.now() || ch.type !== type) throw new Error('Utmaningen är ogiltig eller har gått ut – försök igen');
+  if (!ch || ch.exp < Date.now() || ch.type !== type) throw new Error('Utmaningen är ogiltig eller har gått ut. Försök igen');
   if (!expectedOrigins.includes(cd.origin)) throw new Error(`Fel ursprung (${cd.origin})`);
   challenges.delete(cd.challenge);
   return ch;
@@ -162,7 +162,7 @@ export function verifyLogin(body, rp) {
   if (!ok) throw new Error('Ogiltig signatur');
   // Klonade nycklar: räknaren måste öka (om autentiseraren använder räknare)
   if (ad.signCount !== 0 || pk.sign_count !== 0) {
-    if (ad.signCount <= pk.sign_count) throw new Error('Passkeyns räknare stämmer inte – nyckeln kan vara kopierad');
+    if (ad.signCount <= pk.sign_count) throw new Error('Passkeyns räknare stämmer inte. Nyckeln kan vara kopierad');
   }
   run('UPDATE passkeys SET sign_count=?, last_used=? WHERE id=?', ad.signCount, now(), pk.id);
   return pk.user_id;

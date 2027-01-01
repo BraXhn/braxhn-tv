@@ -603,7 +603,7 @@ test('offline.ts: avbryt tar bort filen, nej från servern syns direkt, fel och 
   assert.equal(t.state, 'cancelled'); assert.equal(entry('v11'), undefined);
   assert.equal(new F.File('mem:/doc/offline/srv1-4/v11.mp4').exists, false);
   // Familjefiltret eller barnprofilens gränser: servern svarar 403 redan när man trycker
-  server.st[12] = new F.ApiError('Familjefiltret är på för profilen – titeln spelas med tystade svordomar via vanlig uppspelning', 403);
+  server.st[12] = new F.ApiError('Familjefiltret är på för profilen. Titeln spelas med tystade svordomar via vanlig uppspelning', 403);
   await assert.rejects(off.downloadVideo({ ...movie, id: 12 }, '480'), /Familjefiltret/);
   assert.equal(entry('v12'), undefined);
   // Servern svarar 404 på filen: fel med förklaring, Försök igen köar igen

@@ -60,8 +60,8 @@ function emptyView() {
   return `<div class="toolbar"><h1>${t('Sök')}</h1></div>
     ${recent.length ? `<section class="section"><h2>${t('Senaste sökningar')} <button type="button" class="ghost small" data-srclear aria-label="${t('Rensa senaste sökningar')}">${t('Rensa')}</button></h2>
       <div class="row">${recent.map(r => `<a class="btn small" data-snav href="#/search/${encodeURIComponent(r)}">${esc(r)}</a>`).join('')}</div></section>` : ''}
-    ${emptyState({ icon: '🔍', title: t('Sök i hela biblioteket'), text: me?.kid ? t('Filmer, serier, personer, musik och ljudböcker. Stavfel gör inget.')
-      : t('Filmer, serier, avsnitt, personer, musik, ljudböcker, poddar och TV. Stavfel gör inget – och du kan lägga till året, t.ex. ”matrix 1999”.') })}
+    ${emptyState({ icon: 'search', title: t('Sök i hela biblioteket'), text: me?.kid ? t('Filmer, serier, personer, musik och ljudböcker. Stavfel gör inget.')
+      : t('Filmer, serier, avsnitt, personer, musik, ljudböcker, poddar och TV. Stavfel gör inget, och du kan lägga till året, t.ex. ”matrix 1999”.') })}
     ${places.length ? `<section class="section"><h2>${t('Bläddra i stället')}</h2><div class="row">${places.map(p => `<a class="btn ghost small" data-snav href="${p.href}">${esc(p.label)}</a>`).join('')}</div></section>` : ''}`;
 }
 
@@ -114,7 +114,7 @@ async function render(q) {
   const n = d.order.reduce((a, g) => a + d[g].length, 0);
   main.innerHTML = `<div class="toolbar"><h1>${t('Sök: ”{q}”', { q: esc(q) })}</h1><span class="muted" id="sstatus">${n ? `${n} ${n === 1 ? t('träff') : t('träffar')}` : ''}</span></div>
     ${tabsBar()}<div id="sres" role="tabpanel" data-tab="all">${n ? d.order.map(g => GROUPS[g]?.html(d[g]) || '').join('')
-      : emptyState({ icon: '🔍', title: t('Inga träffar'), text: t('Prova en annan stavning, en del av titeln, originaltiteln eller ett namn – eller sök efter en replik under Repliker.') })}</div>`;
+      : emptyState({ icon: 'search', title: t('Inga träffar'), text: t('Prova en annan stavning, en del av titeln, originaltiteln eller ett namn, eller sök efter en replik under Repliker.') })}</div>`;
   main.removeAttribute('aria-busy');
   bindSearchTabs();
   const res = $('#sres');

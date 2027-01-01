@@ -4,7 +4,7 @@ import { $, $$, api, esc, resumeAt, isBackKey, isTyping, lang, leaveFns, store, 
 import { closeAllPlayers, closeLiveAndRec, curPlayer, idle, loadPlayer, need, startRemote, stopAudio, stopRemote, warmPlay } from './lazy.js';
 import { refreshScreen, screenBadge } from './screentime.js';
 import { bindRetry, errorState, loadingState } from './ui/states.js';
-import { RAIL_ICON } from './ui/icons.js';
+import { RAIL_ICON, glyph } from './ui/icons.js';
 import { cardItem } from './ui/cards.js';
 import { openMenu } from './ui/menu.js';
 // Laddas när de behövs (lazy.js): dialoger, administratörens aktivitetsruta, bandbreddsmätningen
@@ -88,13 +88,13 @@ const dropBoot = () => { try { localStorage.removeItem(BOOT_KEY); } catch {} };
 /** Menyraden och sidomenyn för den inloggade */
 function showLogin() {
   $('#top').hidden = false;
-  $('#userbtn').innerHTML = `<span class="avatar" aria-hidden="true">${me.kid ? '🧸' : esc((me.name || '?').slice(0, 1).toUpperCase())}</span><span class="uname">${esc(me.name)}</span><span class="caret" aria-hidden="true">▾</span>`;
+  $('#userbtn').innerHTML = `<span class="avatar" aria-hidden="true">${me.kid ? glyph('child') : esc((me.name || '?').slice(0, 1).toUpperCase())}</span><span class="uname">${esc(me.name)}</span><span class="caret" aria-hidden="true">▾</span>`;
   $$('[data-profiles]').forEach(e => e.hidden = me.profiles < 2);
   $$('[data-admin]').forEach(e => e.hidden = !me.adminHere);
   $$('[data-requests]').forEach(e => e.hidden = me.kid);
   $$('[data-family]').forEach(e => e.hidden = !me.kidProfiles);
   $$('[data-dlnav]').forEach(e => e.hidden = me.canDownload === false && !store.get('dl.' + me.id, []).length);
-  $('#userbtn').setAttribute('aria-label', t('{name} – konto och meny', { name: me.name }));
+  $('#userbtn').setAttribute('aria-label', t('{name}, konto och meny', { name: me.name }));
   $('#userbtn').classList.toggle('upd', !!(me.adminHere && me.update));
   screenBadge(me.screenTime);
 }
@@ -122,8 +122,8 @@ function afterLogin(st) {
   idle(startRemote);
   idle(restoreQueue);
   // Fliken laddades om för att en annan flik bytte profil (reloadAsOther i core.js): säg varför
-  if (sessionStorageGet('bx_other')) { try { sessionStorage.removeItem('bx_other'); } catch {} toast(t('Profilen byttes i en annan flik – nu visas {name}.', { name: me.name }), { ms: 8000 }); }
-  if (me.adminHere && me.update && !sessionStorageGet('upd' + me.update)) { sessionStorageSet('upd' + me.update); toast(t('Version {update} av BraXhn TV finns – se Administration', { update: me.update })); }
+  if (sessionStorageGet('bx_other')) { try { sessionStorage.removeItem('bx_other'); } catch {} toast(t('Profilen byttes i en annan flik. Nu visas {name}.', { name: me.name }), { ms: 8000 }); }
+  if (me.adminHere && me.update && !sessionStorageGet('upd' + me.update)) { sessionStorageSet('upd' + me.update); toast(t('Version {update} av BraXhn TV finns. Se Administration', { update: me.update })); }
 }
 export async function boot({ fast = false } = {}) {
   const old = fast && !/^#\/(login|invite|profiles)/.test(location.hash) ? bootCache() : null;
@@ -496,20 +496,20 @@ $('#railbtn').onclick = () => {
 $('#railmore').onclick = (e) => {
   e.stopPropagation();
   openMenu(e.currentTarget, [
-    { icon: '🔖', label: t('Min lista'), href: '#/watchlist' },
-    { icon: '📅', label: t('Kommande avsnitt'), href: '#/calendar' },
-    { icon: '✋', label: t('Önskningar'), href: '#/requests', hidden: !!me?.kid },
-    { icon: '🎁', label: t('Årssammanfattning'), href: '#/wrapped' },
-    { icon: '🕘', label: t('Min historik'), href: '#/history' },
-    { icon: '📒', label: t('Ordlista'), href: '#/vocab' },
-    { icon: '✂', label: t('Ögonblick'), href: '#/moments' },
+    { icon: 'bookmark', label: t('Min lista'), href: '#/watchlist' },
+    { icon: 'calendar', label: t('Kommande avsnitt'), href: '#/calendar' },
+    { icon: 'request', label: t('Önskningar'), href: '#/requests', hidden: !!me?.kid },
+    { icon: 'gift', label: t('Årssammanfattning'), href: '#/wrapped' },
+    { icon: 'clock', label: t('Min historik'), href: '#/history' },
+    { icon: 'book', label: t('Ordlista'), href: '#/vocab' },
+    { icon: 'scissors', label: t('Ögonblick'), href: '#/moments' },
     { icon: '⤓', label: t('Nedladdat'), href: '#/downloads', hidden: me?.canDownload === false && !store.get('dl.' + me?.id, []).length },
-    { icon: '👤', label: t('Mitt konto'), href: '#/account' },
-    { icon: '💬', label: t('Mina ärenden'), href: '#/support' },
-    { icon: '👪', label: t('Föräldraöversikt'), href: '#/family', hidden: !me?.kidProfiles },
+    { icon: 'user', label: t('Mitt konto'), href: '#/account' },
+    { icon: 'chat', label: t('Mina ärenden'), href: '#/support' },
+    { icon: 'users', label: t('Föräldraöversikt'), href: '#/family', hidden: !me?.kidProfiles },
     'separator',
-    { icon: '📊', label: t('Statistik och aktivitet'), href: '#/stats', hidden: !me?.adminHere },
-    { icon: '📈', label: t('Tittarstatistik'), href: '#/playstats', hidden: !me?.adminHere },
-    { icon: '⚙', label: t('Administration'), href: '#/admin', hidden: !me?.adminHere },
+    { icon: 'chart', label: t('Statistik och aktivitet'), href: '#/stats', hidden: !me?.adminHere },
+    { icon: 'trend', label: t('Tittarstatistik'), href: '#/playstats', hidden: !me?.adminHere },
+    { icon: 'gear', label: t('Administration'), href: '#/admin', hidden: !me?.adminHere },
   ], { title: t('Mer'), label: t('Mer') });
 };

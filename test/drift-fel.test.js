@@ -42,7 +42,7 @@ test('extern säkerhetskopia: en mapp som inte går att skriva i ger en svensk f
     await assert.rejects(offsite.test(), (e) => { assert.doesNotMatch(e.message, /ENOENT|EACCES|EROFS|no such file/); assert.match(e.message, /^Mappen \/proc /); return true; });
   }
   assert.equal(offsite.folderError(Object.assign(new Error('x'), { code: 'EACCES' }), '/backup').message,
-    'Mappen /backup går inte att skriva i – ge containerns användare (PUID/PGID) skrivrätt till den');
+    'Mappen /backup går inte att skriva i. Ge containerns användare (PUID/PGID) skrivrätt till den');
   assert.match(offsite.folderError(Object.assign(new Error('x'), { code: 'EROFS' }), '/backup').message, /skrivskyddad/);
   assert.match(offsite.folderError(Object.assign(new Error('x'), { code: 'ENOSPC' }), '/backup').message, /full/);
   const other = new Error('annat'); assert.equal(offsite.folderError(other, '/backup'), other);
@@ -59,10 +59,10 @@ test('engelska: ett känt fel inuti en längre text översätts också', () => {
   // Även ett strömfel som själv har en platshållare (403, 4XX), och i inspelningslistans "försöker igen (…)"
   assert.equal(i18n.trMessage('en', 'Kanalen kunde inte startas: Leverantören nekade strömmen (403). Kontrollera inloggningen och abonnemanget hos leverantören.'),
     'The channel could not be started: The provider refused the stream (403). Check the sign-in and subscription with the provider.');
-  assert.equal(i18n.trMessage('en', 'Strömmen bröts – försöker igen (Leverantören svarade med fel 4XX. Kontrollera adressen i kanallistan.)'),
-    'The stream was lost – trying again (The provider answered with error 4XX. Check the address in the channel list.)');
-  assert.equal(i18n.trMessage('en', 'Mappen /proc går inte att skriva i – välj en mapp som är mappad från Unraid, t.ex. /backup'),
-    'The folder /proc cannot be written to – choose a folder that is mapped from Unraid, e.g. /backup');
+  assert.equal(i18n.trMessage('en', 'Strömmen bröts, försöker igen (Leverantören svarade med fel 4XX. Kontrollera adressen i kanallistan.)'),
+    'The stream was lost, trying again (The provider answered with error 4XX. Check the address in the channel list.)');
+  assert.equal(i18n.trMessage('en', 'Mappen /proc går inte att skriva i. Välj en mapp som är mappad från Unraid, t.ex. /backup'),
+    'The folder /proc cannot be written to. Choose a folder that is mapped from Unraid, e.g. /backup');
   assert.equal(i18n.trMessage('en', 'Adressen ska börja med http:// eller https://'), 'The address must start with http:// or https://');
   assert.equal(i18n.trMessage('sv', sv), sv);
 });

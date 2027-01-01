@@ -1,6 +1,10 @@
 # Ändringar
 
 ## Ej utgiven
+- **Lugnare och enklare texter.** Emojis i menyer, knappar, tomma sidor och statusrader är borta. Där en bild behövs
+  används samma sorts ritade ikoner överallt, så att de ser likadana ut på alla enheter. Meningar som hängde ihop med
+  tankstreck är omskrivna till vanliga meningar i webben, apparna, servern, reläet, Unraid-mallarna och guiderna, på
+  svenska och engelska. Emoji-reaktionerna på Ögonblick finns kvar.
 
 ## 1.7.14 – 2026-12-31
 - **Sök undertext hittar svenska.** Söktes svenska och engelska samtidigt fyllde de engelska hela listan, eftersom de har

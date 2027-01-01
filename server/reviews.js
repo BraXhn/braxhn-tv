@@ -49,7 +49,7 @@ export function targetOf(id) {
   const row = get('SELECT * FROM items WHERE id=?', +id);
   const it = row?.version_of ? get('SELECT * FROM items WHERE id=?', row.version_of) : row;
   if (!it) return { status: 404, error: 'Finns inte' };
-  if (it.kind === 'episode') return { status: 400, error: 'Omdömen skrivs om hela serien – öppna seriens sida' };
+  if (it.kind === 'episode') return { status: 400, error: 'Omdömen skrivs om hela serien. Öppna seriens sida' };
   if (!['movie', 'show'].includes(it.kind)) return { status: 400, error: 'Den här titeln kan inte få omdömen' };
   return { it };
 }
@@ -66,7 +66,7 @@ const hits = new Map();
 /** Räknar en skrivning. Kastar 429 när profilen redan skrivit PER_HOUR[kind] gånger den senaste timmen. */
 export function countWrite(uid, kind, at = Date.now()) {
   const key = `${kind}:${uid}`, list = (hits.get(key) || []).filter(t => t > at - 3600e3);
-  if (list.length >= PER_HOUR[kind]) { hits.set(key, list); throw err(429, kind === 'reply' ? 'Du har skrivit många svar den senaste timmen – vänta en stund' : 'Du har ändrat många omdömen den senaste timmen – vänta en stund'); }
+  if (list.length >= PER_HOUR[kind]) { hits.set(key, list); throw err(429, kind === 'reply' ? 'Du har skrivit många svar den senaste timmen. Vänta en stund' : 'Du har ändrat många omdömen den senaste timmen. Vänta en stund'); }
   list.push(at); hits.set(key, list);
 }
 export const resetLimits = () => hits.clear();
@@ -142,7 +142,7 @@ export function reply(u, r, it, text, allowed) {
   const t = cleanText(text, MAX_REPLY);
   if (t == null) throw err(400, `Ett svar får vara högst ${MAX_REPLY} tecken`);
   if (!t) throw err(400, 'Skriv ett svar');
-  if (get('SELECT COUNT(*) AS n FROM review_replies WHERE review_id=?', r.id).n >= MAX_REPLIES) throw err(409, 'Tråden har redan många svar – skriv ett eget omdöme i stället');
+  if (get('SELECT COUNT(*) AS n FROM review_replies WHERE review_id=?', r.id).n >= MAX_REPLIES) throw err(409, 'Tråden har redan många svar. Skriv ett eget omdöme i stället');
   countWrite(u.id, 'reply');
   const id = Number(run('INSERT INTO review_replies(review_id, user_id, text, created) VALUES(?,?,?,?)', r.id, u.id, t, now()).lastInsertRowid);
   for (const to of recipients(r, u.id)) if (allowed(to, it)) {

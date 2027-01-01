@@ -32,7 +32,7 @@ export function create(adminId, b = {}) {
   const days = Math.max(1, Math.min(MAX_DAYS, parseInt(b.days) || 7));
   const perms = normPerms(b);
   if (get('SELECT COUNT(*) AS n FROM invites WHERE used_at IS NULL AND expires > ?', now()).n >= MAX_OPEN)
-    throw Object.assign(new Error(`Högst ${MAX_OPEN} öppna inbjudningar – ta bort några först`), { status: 400 });
+    throw Object.assign(new Error(`Högst ${MAX_OPEN} öppna inbjudningar. Ta bort några först`), { status: 400 });
   const mail = String(b.email ?? '').trim().toLowerCase();
   if (mail && !validAddress(mail)) throw Object.assign(new Error('Skriv en e-postadress som namn@example.se'), { status: 400 });
   const token = randomBytes(32).toString('hex');

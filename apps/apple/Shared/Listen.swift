@@ -611,7 +611,7 @@ struct ListenView: View {
     #endif
 
     @ViewBuilder private var booksSection: some View {
-        if loaded && bookLib == nil { Text("Inget ljudboksbibliotek ännu – lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal, MusicMetrics.pad) }
+        if loaded && bookLib == nil { Text("Inget ljudboksbibliotek ännu. Lägg till ett under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal, MusicMetrics.pad) }
         if let b = books {
             if !b.continue.isEmpty {
                 VStack(alignment: .leading, spacing: 12) {
@@ -638,7 +638,7 @@ struct ListenView: View {
 
     @ViewBuilder private var podsSection: some View {
         if let p = pods {
-            if p.podcasts.isEmpty { Text("Inga poddar ännu – lägg till under Poddar i webben.").foregroundStyle(.secondary).padding(.horizontal, MusicMetrics.pad) }
+            if p.podcasts.isEmpty { Text("Inga poddar ännu. Lägg till under Poddar i webben.").foregroundStyle(.secondary).padding(.horizontal, MusicMetrics.pad) }
             if !p.latest.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     MusicHeader(L("Senaste avsnitten"))

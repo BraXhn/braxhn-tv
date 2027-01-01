@@ -159,8 +159,8 @@ function probeFailed(lib, f, size, mtime, error) {
   run(`INSERT INTO probe_fail(path,library_id,size,mtime,error,tries,at) VALUES(?,?,?,?,?,1,?) ON CONFLICT(path) DO UPDATE SET
     library_id=excluded.library_id, size=excluded.size, mtime=excluded.mtime, error=excluded.error, at=excluded.at, tries=?`,
   f, lib.id, size, mtime, error, now(), same ? r.tries + 1 : 1);
-  if (!same) console.warn(`[scan] ffprobe misslyckades: ${f} – ${error}${PROBE_BROKEN.test(error) ? ' (filen verkar trasig – försöks igen först när den ändras)' : ''}`);
-  else if (r.tries + 1 === PROBE_TRIES) console.warn(`[scan] ffprobe misslyckades ${PROBE_TRIES} gånger: ${f} – försöks igen först när filen ändras`);
+  if (!same) console.warn(`[scan] ffprobe misslyckades: ${f} – ${error}${PROBE_BROKEN.test(error) ? ' (filen verkar trasig, försöks igen först när den ändras)' : ''}`);
+  else if (r.tries + 1 === PROBE_TRIES) console.warn(`[scan] ffprobe misslyckades ${PROBE_TRIES} gånger: ${f}, försöks igen först när filen ändras`);
 }
 /** Filer som inte gick att läsa (adminsidans Hälsokontroll) */
 export function unreadableFiles(limit = 500) {
@@ -636,8 +636,8 @@ async function scanLibrary(lib) {
     });
     await removeImagesMany(drop.map(r => r.id));
     if (marked) scanWarning(marked === 1
-      ? `${lib.name}: 1 fil hittades inte – titeln döljs men sedd, framsteg och Min lista sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
-      : `${lib.name}: ${marked} filer hittades inte – titlarna döljs men sedd, framsteg och Min lista sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
+      ? `${lib.name}: 1 fil hittades inte. Titeln döljs men sedd, framsteg och Min lista sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
+      : `${lib.name}: ${marked} filer hittades inte, titlarna döljs men sedd, framsteg och Min lista sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
   }
   // En serie vars alla avsnitt saknas döljs också (och syns igen när ett avsnitt finns)
   if (lib.type === 'show') markShows(lib);
@@ -899,15 +899,15 @@ export const hasTmdb = () => !!tmdbKey();
 export async function tmdbCheck(key) {
   key = String(key || '').trim() || tmdbKey();
   if (!key) return { ok: false, error: 'Ingen nyckel angiven' };
-  if (key.length > 400 || /\s/.test(key)) return { ok: false, error: 'Nyckeln ser inte rätt ut – kopiera den igen från themoviedb.org' };
+  if (key.length > 400 || /\s/.test(key)) return { ok: false, error: 'Nyckeln ser inte rätt ut. Kopiera den igen från themoviedb.org' };
   const q = new URLSearchParams();
   const headers = { accept: 'application/json' };
   if (key.startsWith('eyJ')) headers.authorization = 'Bearer ' + key; else q.set('api_key', key);
   let r;
   try { r = await fetch(`${TMDB_API}/configuration?${q}`, { headers, signal: AbortSignal.timeout(10000) }); }
-  catch { return { ok: false, error: 'Kunde inte nå TMDB – kontrollera att servern har internet' }; }
+  catch { return { ok: false, error: 'Kunde inte nå TMDB. Kontrollera att servern har internet' }; }
   if (r.status === 401) return { ok: false, error: 'TMDB godkände inte nyckeln. Använd "API-nyckel" (v3) eller "API-läsåtkomsttoken" från themoviedb.org → Inställningar → API.' };
-  if (!r.ok) return { ok: false, error: `TMDB svarade med fel ${r.status} – försök igen om en stund` };
+  if (!r.ok) return { ok: false, error: `TMDB svarade med fel ${r.status}. Försök igen om en stund` };
   return { ok: true };
 }
 
@@ -1504,7 +1504,7 @@ export function scan(libId = null) {
           else { await scanLibrary(l); analyses.push(requestAnalysis(l.id)); }
         } catch (e) {
           const p = dbProblem(e);
-          if (p) { scanWarning(`${l.name}: skanningen avbröts – ${DB_TEXT[p]}`); if (['full', 'readonly', 'ioerr'].includes(p)) break; continue; }
+          if (p) { scanWarning(`${l.name}: skanningen avbröts: ${DB_TEXT[p]}`); if (['full', 'readonly', 'ioerr'].includes(p)) break; continue; }
           console.error(`[scan] fel i ${l.name}:`, e); scanWarning(`${l.name}: skanningen avbröts (${e.message})`);
         }
       }

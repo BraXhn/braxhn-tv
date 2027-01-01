@@ -16,7 +16,7 @@ process.on('unhandledRejection', (e) => { console.error('[fel] ohanterat avvisat
 process.on('uncaughtException', (e, origin) => {
   const t = Date.now();
   envErrs = envErrs.filter(x => t - x < 60e3);
-  if (envError(e) && envErrs.push(t) <= 100) { console.error(`[fel] ofångat fel från miljön (${e.code || e.errcode}) – servern fortsätter:`, e?.stack || e); return; }
+  if (envError(e) && envErrs.push(t) <= 100) { console.error(`[fel] ofångat fel från miljön (${e.code || e.errcode}). Servern fortsätter:`, e?.stack || e); return; }
   console.error(`[fel] ofångat undantag (${origin}):`, e?.stack || e);
   process.exitCode = 1;
   setTimeout(() => process.exit(1), 200).unref();
@@ -60,7 +60,7 @@ if (mods) {
   const server = harden(http.createServer({ maxHeaderSize: 16384 }, app));
   // Porten upptagen (en annan container/app på samma port) eller inte tillåten: en begriplig rad i stället för ett stackspår
   server.on('error', (e) => {
-    console.error(e.code === 'EADDRINUSE' ? `[start] Port ${PORT} används redan av ett annat program – välj en annan port i containerns inställningar (eller PORT=…)`
+    console.error(e.code === 'EADDRINUSE' ? `[start] Port ${PORT} används redan av ett annat program. Välj en annan port i containerns inställningar (eller PORT=…)`
       : `[start] Kan inte lyssna på port ${PORT}: ${e.message}`);
     process.exit(1);
   });
@@ -96,9 +96,9 @@ if (mods) {
   for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, async () => {
     if (stopping) return; stopping = true;
     const t0 = Date.now();
-    console.log(`[stopp] ${sig} – stänger av (inspelningar skrivs klart, omkodningar stoppas, databasen stängs)`);
+    console.log(`[stopp] ${sig}, stänger av (inspelningar skrivs klart, omkodningar stoppas, databasen stängs)`);
     // Hänger något ändå: avsluta före Dockers SIGKILL så att databasen hinner stängas av SQLite själv
-    setTimeout(() => { console.warn('[stopp] avstängningen tog för lång tid – avslutar'); try { db.close(); } catch {} process.exit(0); }, 8000).unref();
+    setTimeout(() => { console.warn('[stopp] avstängningen tog för lång tid, avslutar'); try { db.close(); } catch {} process.exit(0); }, 8000).unref();
     server.close(); tlsServer?.close();
     server.closeIdleConnections?.(); tlsServer?.closeIdleConnections?.();
     try { liveShutdown(); await dvrShutdown(5000); } catch {}

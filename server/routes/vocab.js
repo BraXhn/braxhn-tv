@@ -37,7 +37,7 @@ route('GET', '/api/vocab/export', user, async (c) => {
   }
   if (!canDownload(c.user.id)) return fail(c.res, 403, 'Ditt konto får inte ladda ner');
   const slot = vocab.clipSlot();
-  if (!slot) return fail(c.res, 429, 'Ljudklipp tas redan fram – försök igen om en stund');
+  if (!slot) return fail(c.res, 429, 'Ljudklipp tas redan fram. Försök igen om en stund');
   const files = [], sound = new Set();
   try {
     const kidsBlock = family.enforced(c.user.id);
@@ -67,9 +67,9 @@ route('GET', '/api/vocab/:id/clip', user, async (c) => {
   const it = r?.item_id != null ? get('SELECT * FROM items WHERE id=? AND path IS NOT NULL', r.item_id) : null;
   if (!r || !it || !allowedFor(c.user.id, it) || r.s == null) return fail(c.res, 404, 'Finns inte');
   if (!canDownload(c.user.id)) return fail(c.res, 403, 'Ditt konto får inte ladda ner');
-  if (family.enforced(c.user.id) && family.muteIntervals(it).length) return fail(c.res, 403, 'Familjefiltret är på för profilen – ljudklipp går inte att ta ut');
+  if (family.enforced(c.user.id) && family.muteIntervals(it).length) return fail(c.res, 403, 'Familjefiltret är på för profilen, ljudklipp går inte att ta ut');
   const slot = vocab.clipSlot();
-  if (!slot) return fail(c.res, 429, 'Ljudklipp tas redan fram – försök igen om en stund');
+  if (!slot) return fail(c.res, 429, 'Ljudklipp tas redan fram. Försök igen om en stund');
   let mp3;
   try { mp3 = await vocab.clipMp3(it, r); }
   catch (e) { console.warn(`[ordlista] ljudklipp ${r.id}: ${e.message}`); return fail(c.res, 500, 'Ljudklippet kunde inte tas fram'); }

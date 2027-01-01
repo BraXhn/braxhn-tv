@@ -141,10 +141,10 @@ export async function download(it, sourceId, fileId, lang) {
  */
 export async function searchAll(it, langs, opts = {}) {
   const on = enabledSources();
-  if (!on.length) throw Object.assign(new Error('Ingen undertextkälla är påslagen – lägg in en OpenSubtitles- eller Subdl-nyckel eller slå på Podnapisi (Administration → Inställningar)'), { status: 400 });
+  if (!on.length) throw Object.assign(new Error('Ingen undertextkälla är påslagen. Lägg in en OpenSubtitles- eller Subdl-nyckel eller slå på Podnapisi (Administration → Inställningar)'), { status: 400 });
   const results = await Promise.all(on.map(async (s) => {
     const w = waitOf(s);
-    if (w) return { s, hits: [], error: `${s.name} har bett om en paus – försöker igen om ${Math.ceil(w / 60e3)} min`, quota: true };
+    if (w) return { s, hits: [], error: `${s.name} har bett om en paus, försöker igen om ${Math.ceil(w / 60e3)} min`, quota: true };
     try { return { s, hits: balance(await searchLangs(s, it, langs, opts), langs) }; }
     catch (e) { failed(s, e); return { s, hits: [], error: e.message, quota: isQuota(e) }; }
   }));

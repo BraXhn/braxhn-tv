@@ -38,7 +38,7 @@ function openTicket(k) {
   const body = `<p class="muted small">${t('Från {name} · {date}', { name: `<b>${esc(k.user || '–')}</b>`, date: fmtDate(k.created) })} · ${esc(KIND()[k.kind] || '')} · ${esc(AREA()[k.area] || '')} ${statusBadge(k)}</p>
     ${pending ? `<p class="muted small">${t('Användarens text:')}</p>${k.title ? `<p><b>${esc(k.title)}</b></p>` : ''}<p class="fbtxt fbquote">${esc(k.text)}</p>
       <h3>${t('Det här skickas till teamet')}</h3>
-      <p class="muted small">${t('Namnet skickas aldrig – teamet ser bara att ärendet kommer från {sender}. Ändra texten om den innehåller något som inte ska lämna servern.', { sender })}</p>
+      <p class="muted small">${t('Namnet skickas aldrig, teamet ser bara att ärendet kommer från {sender}. Ändra texten om den innehåller något som inte ska lämna servern.', { sender })}</p>
       <div class="field"><label for="astitle">${t('Rubrik (valfri)')}</label><input id="astitle" maxlength="120" value="${esc(k.outgoing.title || '')}"></div>
       <div class="field"><label for="astext">${t('Meddelande')}</label><textarea id="astext" rows="6" maxlength="4000" required>${esc(k.outgoing.text)}</textarea></div>
       ${k.context ? `<label class="switch"><input type="checkbox" id="asctx" checked> <span>${t('Skicka med den tekniska informationen nedan')}</span></label>` : ''}
@@ -66,7 +66,7 @@ function openTicket(k) {
     { label: t('Godkänn och skicka'), kind: 'primary', onClick: async (d) => {
       if (!d.$('#astext').value.trim()) { d.$('#astext').focus(); return false; }
       await api(`/admin/support/${k.id}/approve`, { method: 'POST', bg: true, body: { title: d.$('#astitle').value, text: d.$('#astext').value, withContext: d.$('#asctx') ? d.$('#asctx').checked : true } });
-      toast(t('Godkänt – teamet kan nu hämta ärendet')); refresh();
+      toast(t('Godkänt, teamet kan nu hämta ärendet')); refresh();
     } });
   if (reply) actions.push(
     { label: t('Avslå svaret'), kind: 'ghost', onClick: call('/reply/reject', () => ({ method: 'POST' })) },
@@ -87,7 +87,7 @@ export async function adminSupport() {
       <div class="muted small">${esc(KIND()[k.kind] || '')} · ${esc(AREA()[k.area] || '')} · ${esc(k.user || '–')} · ${fmtDate(k.created)}</div></td>
     <td class="r"><button class="${k.status === 'pending' || k.pendingReply ? 'primary' : 'ghost'} small" data-sopen="${k.id}">${k.status === 'pending' || k.pendingReply ? t('Granska') : t('Öppna')}</button></td></tr>`;
   el.innerHTML = `<h2>Support ${S.review ? `<span class="warn-badge">${t('{n} väntar på granskning', { n: S.review })}</span>` : ''}</h2>
-    <p class="muted small">${t('Feedback och felrapporter från knappen Feedback. Inget lämnar servern förrän du har granskat och godkänt det – dina egna ärenden är godkända direkt. Teamet hämtar godkända ärenden med en API-nyckel som har behörigheten Support (se API-nycklar nedan) och ser aldrig vem som skrev.')}</p>
+    <p class="muted small">${t('Feedback och felrapporter från knappen Feedback. Inget lämnar servern förrän du har granskat och godkänt det, dina egna ärenden är godkända direkt. Teamet hämtar godkända ärenden med en API-nyckel som har behörigheten Support (se API-nycklar nedan) och ser aldrig vem som skrev.')}</p>
     ${S.tickets.length ? `<table>${S.tickets.map(row).join('')}</table>` : `<p class="muted small">${t('Inga ärenden än.')}</p>`}`;
   $$('[data-sopen]', el).forEach(b => b.onclick = act(() => openTicket(S.tickets.find(k => k.id === +b.dataset.sopen))));
   // Länken från Feedback-dialogen och kontomenyn (#/admin?support) går hit

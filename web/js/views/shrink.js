@@ -22,14 +22,14 @@ const ago = (tt) => !tt ? t('aldrig') : (() => { const d = Math.floor((Date.now(
 const bar = (v, max) => `<span aria-hidden="true" style="display:inline-block;height:8px;border-radius:4px;background:currentColor;opacity:.45;width:${max ? Math.max(2, Math.round(v / max * 120)) : 0}px"></span>`;
 
 views.shrink = async (tab = 'overview') => {
-  if (!me.adminHere) { main.innerHTML = emptyState({ icon: '🔒', title: t('Bara för administratörer på hemnätet') }); return; }
+  if (!me.adminHere) { main.innerHTML = emptyState({ icon: 'lock', title: t('Bara för administratörer på hemnätet') }); return; }
   if (!TABS.some(([k]) => k === tab)) tab = 'overview';
   const sort = store.get('shrink.sort') || 'size', lib = store.get('shrink.lib') || '';
   const D = await api(`/admin/shrink?sort=${encodeURIComponent(sort)}${lib ? `&lib=${encodeURIComponent(lib)}` : ''}`);
   const R = D.report, s = D.settings, enc = D.encoders[s.codec], T = R.totals;
   const running = D.jobs.find(j => j.status === 'running'), queued = D.jobs.filter(j => j.status === 'queued').length;
   const status = running ? `${t('<b>Kodar {title}</b>{v}{v2}{v3}', { title: esc(running.title), v: running.progress != null ? ` – ${Math.round(running.progress * 100)} %` : '', v2: running.waiting ? ` ${t('· väntar: {waiting}', { waiting: esc(why(running.waiting)) })}` : '', v3: queued ? ` ${t('· {queued} i kön', { queued })}` : '' })}`
-    : queued ? t('{queued} i kön{v}', { queued, v: D.waitReason ? ` ${t('– väntar: {waitReason}', { waitReason: esc(why(D.waitReason)) })}` : '' }) : t('Ingen omkodning pågår. Inget kodas om förrän du väljer titlar eller en regel.');
+    : queued ? t('{queued} i kön{v}', { queued, v: D.waitReason ? `${t(', väntar: {waitReason}', { waitReason: esc(why(D.waitReason)) })}` : '' }) : t('Ingen omkodning pågår. Inget kodas om förrän du väljer titlar eller en regel.');
   main.innerHTML = `<div id="kroot"><div class="toolbar"><h1>${t('Diskrådgivaren')}</h1>
       <button class="primary small" id="krule">${t('Koda om enligt regel…')}</button><button class="ghost small" id="krun">${t('Kör kön nu')}</button>
       <a class="btn ghost small" href="#/admin">Administration</a></div>
@@ -40,7 +40,7 @@ views.shrink = async (tab = 'overview') => {
       <div><div class="muted small">${t('Uppskattad vinst med {v}', { v: CODEC[R.codec] })}</div><b>${gb(T.saving)}</b>${R.calibration?.[R.codec] ? '' : ` <span class="muted small">${t('(okalibrerad)')}</span>`}</div>
       <div><div class="muted small">Papperskorgen</div><b>${gb(D.trash.bytes)}</b> <span class="muted small">${D.trash.count} original</span></div></div>
       <p class="small" style="margin-bottom:0">${status}</p>
-      ${enc.use ? `<p class="muted small" style="margin:4px 0 0">${t('Kodare: {use}{v} · kvalitetskontroll med {v2}', { use: esc(enc.use), v: enc.hw ? t(' (grafikkortet)') : t(' (processorn – långsamt)'), v2: D.metric === 'vmaf' ? 'VMAF' : t('SSIM och PSNR') })}</p>`
+      ${enc.use ? `<p class="muted small" style="margin:4px 0 0">${t('Kodare: {use}{v} · kvalitetskontroll med {v2}', { use: esc(enc.use), v: enc.hw ? t(' (grafikkortet)') : t(' (processorn, långsamt)'), v2: D.metric === 'vmaf' ? 'VMAF' : t('SSIM och PSNR') })}</p>`
         : `<p class="small" style="margin:4px 0 0"><span class="warn-badge">${t('Ingen kodare')}</span> ${t('Grafikkortet kan inte koda {v}. Tillåt processorn under Inställningar om du vill koda med den.', { v: CODEC[s.codec] })}</p>`}</div>
     <div class="toolbar">${tabsHtml({ label: t('Diskrådgivaren'), current: tab, items: TABS.map(([k, l]) => ({ key: k, label: l, href: '#/shrink/' + k })) })}</div>
     <div class="panel">${({ overview, titles, versions, jobs, settings: settingsTab })[tab](D, { sort, lib })}</div></div>`;
@@ -81,7 +81,7 @@ function confirmDo(title, text, label, fn, kind = 'primary') {
 }
 async function queue(ids, reload, force = false) {
   const r = await api('/admin/shrink/queue', { method: 'POST', body: { items: ids, force } });
-  const skip = r.skipped.length ? ` ${t('– {skippedN} hoppades över ({v}{v2})', { skippedN: r.skipped.length, v: why(r.skipped[0].reason), v2: r.skipped.length > 1 ? ' …' : '' })}` : '';
+  const skip = r.skipped.length ? `${t(', {skippedN} hoppades över ({v}{v2})', { skippedN: r.skipped.length, v: why(r.skipped[0].reason), v2: r.skipped.length > 1 ? ' …' : '' })}` : '';
   toast(r.queued.length ? t('{queuedN} i kön{skip}', { queuedN: r.queued.length, skip }) : t('Inget köades{skip}', { skip }));
   reload();
 }
@@ -93,8 +93,8 @@ const groupTable = (rows, caption, link = null) => rows.length ? `<h2>${esc(capt
 
 function overview(D) {
   const R = D.report;
-  if (!R.totals.count) return emptyState({ compact: true, icon: '📦', title: t('Inga filmer eller serier än') });
-  return `<p class="muted small">${t('Storlek, bithastighet (MB per minut) och när någon i hushållet senast tittade. Vinsten är en uppskattning ur bithastighet,\n      upplösning och codec – kalibrera den med <b>Provkoda</b> under Titlar.')}</p>
+  if (!R.totals.count) return emptyState({ compact: true, icon: 'box', title: t('Inga filmer eller serier än') });
+  return `<p class="muted small">${t('Storlek, bithastighet (MB per minut) och när någon i hushållet senast tittade. Vinsten är en uppskattning ur bithastighet,\n      upplösning och codec. Kalibrera den med <b>Provkoda</b> under Titlar.')}</p>
     ${groupTable(R.libraries, t('Per bibliotek'))}${groupTable(R.shows.slice(0, 25), t('Största serierna'), true)}${groupTable(R.resolutions, t('Per upplösning'))}${groupTable(R.codecs, t('Per codec'))}`;
 }
 
@@ -104,7 +104,7 @@ function titles(D, { sort, lib }) {
       <div><label for="ksort">${t('Sortering')}</label><select id="ksort">${SORT.map(([k, l]) => `<option value="${k}" ${k === sort ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
       <div><label for="klib">${t('Bibliotek')}</label><select id="klib"><option value="">${t('Alla bibliotek')}</option>${R.libraries.map(l => `<option value="${+l.key}" ${String(l.key) === lib ? 'selected' : ''}>${esc(l.label)}</option>`).join('')}</select></div>
       <button class="primary small" id="kqsel">${t('Koda om markerade')}</button></div>`;
-  if (!R.titles.length) return head + emptyState({ compact: true, icon: '📦', title: t('Inga titlar') });
+  if (!R.titles.length) return head + emptyState({ compact: true, icon: 'box', title: t('Inga titlar') });
   return head + `<ul class="hlist">${R.titles.map(tt => {
       const e = tt.estimate, j = tt.job, st = j && STATUS[j.status];
       const can = e.saving > 0 && !(j && ['queued', 'running'].includes(j.status));
@@ -115,13 +115,13 @@ function titles(D, { sort, lib }) {
           <div class="muted small">${esc(tt.library)} · ${esc(tt.file)}</div></div>
         <div class="hact">${can ? `<button class="ghost small" data-q="${tt.id}" ${j?.status === 'rejected' ? 'data-force="1"' : ''}>${j?.status === 'rejected' ? t('Försök igen') : t('Koda om')}</button>` : ''}
           ${e.saving > 0 ? `<button class="ghost small" data-cal="${tt.id}">${t('Provkoda')}</button>` : ''}</div></li>`;
-    }).join('')}</ul>${R.more ? `<p class="muted small">${t('{more} titlar till visas inte – filtrera på bibliotek eller ändra sorteringen.', { more: R.more })}</p>` : ''}`;
+    }).join('')}</ul>${R.more ? `<p class="muted small">${t('{more} titlar till visas inte. Filtrera på bibliotek eller ändra sorteringen.', { more: R.more })}</p>` : ''}`;
 }
 
 function versions(D) {
   const V = D.report.versions;
-  if (!V.length) return emptyState({ compact: true, icon: '🎞️', title: t('Inga filmer med flera versioner') });
-  return `<p class="muted small">${t('Filmer som finns i flera filer. Den högsta upplösningen behålls; de mindre versionerna kan tas bort i Radarr eller i mappen om ingen\n      behöver dem (t.ex. en telefon eller bil som inte klarar 4K – annars kodar servern om när det behövs).')}</p>
+  if (!V.length) return emptyState({ compact: true, icon: 'film', title: t('Inga filmer med flera versioner') });
+  return `<p class="muted small">${t('Filmer som finns i flera filer. Den högsta upplösningen behålls; de mindre versionerna kan tas bort i Radarr eller i mappen om ingen\n      behöver dem (t.ex. en telefon eller bil som inte klarar 4K; annars kodar servern om när det behövs).')}</p>
     <div class="tablewrap"><table><tr><th scope="col">${t('Film')}</th><th scope="col">${t('Filer')}</th><th scope="col">${t('Kan frigöras')}</th></tr>
     ${V.map(v => `<tr><td><a href="#/item/${+v.main}">${esc(v.title)}${v.year ? ` (${v.year})` : ''}</a></td>
       <td class="small">${v.files.map(f => `${v.extra.includes(f.id) ? '<s>' : '<b>'}${esc(f.res)} ${esc(String(f.vcodec || '').toUpperCase())} ${gb(f.size)}${v.extra.includes(f.id) ? '</s>' : '</b>'} <span class="muted">${esc(f.file)}</span>`).join('<br>')}</td>
@@ -129,7 +129,7 @@ function versions(D) {
 }
 
 function jobs(D) {
-  if (!D.jobs.length) return emptyState({ compact: true, icon: '🗂️', title: t('Inga omkodningar än'), text: t('Välj titlar under Titlar eller använd Koda om enligt regel.') });
+  if (!D.jobs.length) return emptyState({ compact: true, icon: 'box', title: t('Inga omkodningar än'), text: t('Välj titlar under Titlar eller använd Koda om enligt regel.') });
   return `<p class="muted small">${t('Originalen ligger i papperskorgen (mappen .braxhn-papperskorg i biblioteksmappen) i {trashDays} dagar efter bytet och tas sedan bort automatiskt.', { trashDays: D.settings.trashDays })}</p>
     <ul class="hlist">${D.jobs.map(j => { const st = STATUS[j.status] || ['muted', j.status]; return `<li><span class="${st[0]}">${esc(st[1])}</span>
       <div class="hmain">${j.item ? `<a href="#/item/${+j.item}"><b>${esc(j.title)}</b></a>` : `<b>${esc(j.title)}</b>`}
@@ -148,7 +148,7 @@ function settingsTab(D) {
       <div><label for="kcodec">${t('Koda om till')}</label><select id="kcodec">${Object.entries(CODEC).map(([k, l]) => `<option value="${k}" ${k === s.codec ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label for="kq">${t('Kvalitet')}</label><select id="kq">${[['high', t('Hög (större filer)')], ['balanced', t('Balanserad')], ['small', t('Små filer')]].map(([k, l]) => `<option value="${k}" ${k === s.quality ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       <div><label for="knotseen">${t('"Inte sett" efter (dagar)')}</label><input id="knotseen" type="number" min="30" max="3650" value="${+s.notSeenDays}" style="width:100px"></div></div>
-    <label class="switch"><input type="checkbox" id="kcpu" ${s.allowCpu ? 'checked' : ''}> ${t('Koda med processorn när grafikkortet inte kan (x265/SVT-AV1 – tar många timmar per film)')}</label>
+    <label class="switch"><input type="checkbox" id="kcpu" ${s.allowCpu ? 'checked' : ''}> ${t('Koda med processorn när grafikkortet inte kan (x265/SVT-AV1, tar många timmar per film)')}</label>
     <label class="switch"><input type="checkbox" id="kidle" ${s.onlyIdle ? 'checked' : ''}> ${t('Bara när ingen tittar (pausar medan något spelas eller kodas om)')}</label>
     <label class="switch"><input type="checkbox" id="kpause" ${s.paused ? 'checked' : ''}> ${t('Pausa omkodningen')}</label>
     <label class="switch"><input type="checkbox" id="kalways" ${s.window ? '' : 'checked'}> ${t('Hela dygnet (annars bara inom tidsfönstret)')}</label>

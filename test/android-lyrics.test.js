@@ -53,7 +53,7 @@ test('texterna: samma engelska som Expo-appen och webben', async () => {
   };
   const rows = [
     ['lyrics_title', 'Låttext'], ['lyrics_loading', 'Hämtar låttext…'], ['lyrics_none', 'Ingen låttext'],
-    ['lyrics_instrumental', 'Instrumental – ingen text'], ['lyrics_source_lrclib', 'Text från LRCLIB'],
+    ['lyrics_instrumental', 'Instrumental, ingen text'], ['lyrics_source_lrclib', 'Text från LRCLIB'],
     ['lyrics_failed', 'Kunde inte hämta låttexten. Kontrollera nätet och försök igen.'], ['lyrics_seek', 'Spola hit'],
     ['lyrics_nothing_playing', 'Inget spelas just nu.'],
   ];

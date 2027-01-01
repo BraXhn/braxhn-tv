@@ -74,7 +74,7 @@ enum CarPlayCore {
     }
 
     static func offlineNote(tr: (String) -> String = { $0 }) -> String {
-        tr("Ingen kontakt med servern – visar det som är nedladdat.")
+        tr("Ingen kontakt med servern, visar det som är nedladdat.")
     }
 
     static func emptyText(offline: Bool, tr: (String) -> String = { $0 }) -> String {

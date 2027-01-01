@@ -136,11 +136,11 @@ export async function downloadItem(it) {
     const key = keyOf(it.kind, it.id), had = find(key);
     if (had) return alreadyThere(had);
     const p = await decision(it.version || it.id);
-    const q = await qualityDialog(t('Spara offline – {v}{title}', { v: it.kind === 'episode' && it.showTitle ? it.showTitle + ' · ' : '', title: it.title }),
+    const q = await qualityDialog(t('Spara offline: {v}{title}', { v: it.kind === 'episode' && it.showTitle ? it.showTitle + ' · ' : '', title: it.title }),
       { src: p?.mode === 'direct', size: it.size, duration: it.duration || p?.duration, height: it.height });
     if (!q) return;
     await enqueue(videoEntry(it, p, q), posterOf(it.kind, it.id, it));
-    toast(t('{title} sparas offline – se Nedladdat', { title: it.title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
+    toast(t('{title} sparas offline. Se Nedladdat', { title: it.title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
   } catch (e) { toastErr(e); }
 }
 /** "Spara säsongen offline": alla avsnitt i listan (seriens titelsida) */
@@ -150,7 +150,7 @@ export async function downloadEpisodes(show, eps) {
     const todo = eps.filter(e => !find(keyOf('episode', e.id)));
     if (!todo.length) return toast(t('Avsnitten finns redan i Nedladdat'));
     const dur = todo.reduce((s, e) => s + (e.duration || 0), 0);
-    const q = await qualityDialog(t('Spara {todoN} avsnitt offline – {title}', { todoN: todo.length, title: show.title }), { many: true, duration: dur });
+    const q = await qualityDialog(t('Spara {todoN} avsnitt offline: {title}', { todoN: todo.length, title: show.title }), { many: true, duration: dur });
     if (!q) return;
     for (const e of todo) {
       const it = { ...e, kind: 'episode', show: show.id, showTitle: show.title };
@@ -158,7 +158,7 @@ export async function downloadEpisodes(show, eps) {
       const eq = q === 'src?' ? (p?.mode === 'direct' ? 'src' : '1080') : q;
       await enqueue(videoEntry(it, p, eq), posterOf('episode', e.id, it));
     }
-    toast(t('{todoN} avsnitt sparas offline – se Nedladdat', { todoN: todo.length }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
+    toast(t('{todoN} avsnitt sparas offline. Se Nedladdat', { todoN: todo.length }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
   } catch (e) { toastErr(e); }
 }
 /** "Spara offline" för ett album */
@@ -170,7 +170,7 @@ export async function downloadAlbum(id) {
     await enqueue({ key, kind: 'album', id: a.id, title: a.title, sub: a.artist || '', year: a.year, duration: a.duration,
       parts: a.tracks.map(t => ({ id: t.id, title: t.title, track: t.track, disc: t.disc, artist: t.artist, duration: t.duration, gain: t.gain ?? null, peak: t.peak ?? null })) },
     a.cover ? posterOf('album', a.id) : null);
-    toast(t('{title} sparas offline – se Nedladdat', { title: a.title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
+    toast(t('{title} sparas offline. Se Nedladdat', { title: a.title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
   } catch (e) { toastErr(e); }
 }
 /** "Spara offline" för en ljudbok */
@@ -182,7 +182,7 @@ export async function downloadBook(id) {
     await enqueue({ key, kind: 'book', id: b.id, title: b.title, sub: b.author || '', duration: b.duration, position: b.position || 0, speed: b.speed || 1,
       chapters: (b.chapters || []).slice(0, 500).map(c => ({ title: c.title, start: c.start, end: c.end })),
       parts: b.files.map(f => ({ id: f.id, offset: f.offset, duration: f.duration })) }, b.cover ? posterOf('book', b.id) : null);
-    toast(t('{title} sparas offline – se Nedladdat', { title: b.title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
+    toast(t('{title} sparas offline. Se Nedladdat', { title: b.title }), { action: { label: t('Visa'), onClick: () => { location.hash = '#/downloads'; } } });
   } catch (e) { toastErr(e); }
 }
 async function alreadyThere(e) {
@@ -252,7 +252,7 @@ async function loop() {
       catch (err) {
         if (err.name === 'AbortError') { moved = true; continue; } // pausad eller borttagen
         if (netErr(err)) { clearTimeout(retry); retry = setTimeout(pump, 30000); return; } // ingen kontakt: igen om en stund eller när nätet kommer tillbaka
-        const msg = err.name === 'QuotaExceededError' ? t('Inte tillräckligt med utrymme i webbläsaren – ta bort något i Nedladdat') : err.message || String(err);
+        const msg = err.name === 'QuotaExceededError' ? t('Inte tillräckligt med utrymme i webbläsaren. Ta bort något i Nedladdat') : err.message || String(err);
         update(e.key, x => { x.state = 'error'; x.error = msg; }, uid);
         moved = true;
       }
@@ -281,7 +281,7 @@ async function work(uid, e) {
     const byId = new Map(b.files.map(f => [f.id, f]));
     files = e.parts.map(p => ({ url: byId.get(p.id)?.url, size: 0 }));
   }
-  if (files.some(f => !f.url)) throw new Error(t('Innehållet har ändrats på servern – ta bort och ladda ned igen'));
+  if (files.some(f => !f.url)) throw new Error(t('Innehållet har ändrats på servern. Ta bort och ladda ned igen'));
   const size = files.reduce((s, f) => s + f.size, 0);
   update(e.key, x => {
     if (!ACTIVE.includes(x.state)) return;
@@ -362,7 +362,7 @@ export async function partBlob(e, i, uid = profileId()) {
   const c = await openCache(), p = e.parts[i], blobs = [];
   for (let n = 0; n < (p.chunks || 0); n++) {
     const r = await c.match(chunkUrl(uid, e.key, i, n));
-    if (!r) throw new Error(t('Delar av filen saknas i webbläsaren – ta bort och ladda ned igen'));
+    if (!r) throw new Error(t('Delar av filen saknas i webbläsaren. Ta bort och ladda ned igen'));
     blobs.push(await r.blob());
   }
   return new Blob(blobs, { type: p.mime || (VIDEO.includes(e.kind) ? 'video/mp4' : 'audio/mpeg') });

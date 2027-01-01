@@ -75,7 +75,7 @@ export async function handle(m) {
   const owner = r.user_id === u.id, admin = !!u.is_admin && !u.parent_id;
   if (!owner && !admin) return 'sender';
   const text = stripReply(m.text);
-  if (!text) { await email.replyFailed(u.id, r.id, 'Svaret var tomt – skriv svaret överst i mejlet').catch(() => {}); return 'empty'; }
+  if (!text) { await email.replyFailed(u.id, r.id, 'Svaret var tomt. Skriv svaret överst i mejlet').catch(() => {}); return 'empty'; }
   try { support.reply(r, { id: u.id, name: u.name, is_admin: admin ? 1 : 0 }, { text }); }
   catch (e) {
     if (e.status) { await email.replyFailed(u.id, r.id, e.message).catch(() => {}); return 'refused'; }

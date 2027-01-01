@@ -621,7 +621,7 @@ export default function PlayerScreen({ navigation, route }: Props<'Player'>) {
       {sleepPick && !msg ? (
         <View style={[st.next, { top: insets.top + 60, right: insets.right + 16, left: insets.left + 16 }]}>
           <Text style={st.nextHead}>{t('Sovtimer')}</Text>
-          <Text style={st.nextTitle}>{t('Ljudet tonas ner och filmen pausas – Fortsätt titta börjar där.')}</Text>
+          <Text style={st.nextTitle}>{t('Ljudet tonas ner och filmen pausas. Fortsätt titta börjar där.')}</Text>
           <View style={st.pick}>
             {SLEEP_MINUTES.map((m, i) => <Button key={m} small tvFocus={i === 0} label={t('{m} minuter', { m })} onPress={() => chooseSleep(m)} />)}
             <Button small label={t('När {what} tar slut', { what: sleepWhat })} onPress={() => chooseSleep('end')} />

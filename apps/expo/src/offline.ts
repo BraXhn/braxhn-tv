@@ -177,7 +177,7 @@ export async function downloadVideo(it: VideoLike, q: string): Promise<boolean> 
   if (find(key)) return false;
   const my = scope;
   const st = await api<OfflineStatus>(`/api/items/${it.id}/offline`, { method: 'POST', body: { q } });
-  if (st.status === 'error') throw new ApiError(st.error || t('Servern kunde inte förbereda filen – försök igen senare.'));
+  if (st.status === 'error') throw new ApiError(st.error || t('Servern kunde inte förbereda filen. Försök igen senare.'));
   if (my !== scope || find(key)) return false;
   list = [...list, { ...core.videoEntry(it, q), state: st.status === 'ready' ? 'queued' : 'preparing', prep: st.progress || 0 }];
   emit(); persist(true);
@@ -208,7 +208,7 @@ export async function downloadEpisode(ep: { id: number; podcast?: number | null;
   if (find(key)) return false;
   const my = scope;
   const r = await api<{ url: string }>(`/api/podcasts/episodes/${ep.id}/play`);
-  if (!r?.url) throw new ApiError(t('Servern gav ingen länk till filen – försök igen.'));
+  if (!r?.url) throw new ApiError(t('Servern gav ingen länk till filen. Försök igen.'));
   if (my !== scope || find(key)) return false;
   list = [...list, core.podEpisodeEntry(ep)];
   emit(); persist(true);
@@ -327,7 +327,7 @@ async function loop() {
       catch (err: any) {
         if (err?.name === 'AbortError' || scope !== my || !find(job.key)) { moved = true; continue; } // pausad, borttagen, profilbyte
         if (netErr(err)) {
-          updateIn(my, job.key, (x) => (core.isActive(x) ? { ...x, state: 'queued', error: t('Väntar på kontakt med servern – fortsätter av sig själv.') } : x));
+          updateIn(my, job.key, (x) => (core.isActive(x) ? { ...x, state: 'queued', error: t('Väntar på kontakt med servern, fortsätter av sig själv.') } : x));
           clearTimeout(retry); retry = setTimeout(pump, timing.retry);
           return;
         }
@@ -341,19 +341,19 @@ async function loop() {
 function friendly(err: any): string {
   if (err instanceof ApiError) return err.message;
   const code = core.httpStatusOf(msgOf(err));
-  if (code === 401) return t('Länken till filen gäller inte längre – tryck Försök igen.');
+  if (code === 401) return t('Länken till filen gäller inte längre. Tryck Försök igen.');
   if (code === 403) return t('Servern nekade nedladdningen.');
   if (code === 404) return t('Filen finns inte längre på servern.');
-  if (code) return t('Servern svarade {code} – försök igen senare.', { code });
-  if (/space|ENOSPC|full/i.test(msgOf(err))) return t('Telefonen har inte plats – ta bort något i Nedladdat.');
-  return t('Nedladdningen misslyckades – tryck Försök igen.');
+  if (code) return t('Servern svarade {code}. Försök igen senare.', { code });
+  if (/space|ENOSPC|full/i.test(msgOf(err))) return t('Telefonen har inte plats. Ta bort något i Nedladdat.');
+  return t('Nedladdningen misslyckades. Tryck Försök igen.');
 }
 /** Ett steg för posten: 'wait' = servern förbereder filen, 'done' = klar */
 async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
   if (e.kind === 'book') {
     const b = await api<{ files: { id: number; url: string }[] }>(`/api/audiobooks/book/${e.id}/offline?a=${encodeURIComponent(audioCaps())}`);
     const byId = new Map((b.files || []).map((f) => [f.id, f.url]));
-    if (e.files.some((f) => !byId.get(f.id!))) throw new ApiError(t('Boken har ändrats på servern – ta bort den och ladda ner igen.'), 409);
+    if (e.files.some((f) => !byId.get(f.id!))) throw new ApiError(t('Boken har ändrats på servern. Ta bort den och ladda ner igen.'), 409);
     updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
     for (let i = 0; i < e.files.length; i++) await fetchFile(my, e.key, i, byId.get(e.files[i].id!)!, 0);
     finish(my, e.key, []);
@@ -363,7 +363,7 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
   if (e.kind === 'podcast') {
     // En ny play-adress varje gång (tokenen gäller ett dygn): fortsätter med Range från filens längd på Android
     const r = await api<{ url: string }>(`/api/podcasts/episodes/${e.id}/play`);
-    if (!r?.url) throw new ApiError(t('Servern gav ingen länk till filen – försök igen.'), 500);
+    if (!r?.url) throw new ApiError(t('Servern gav ingen länk till filen. Försök igen.'), 500);
     updateIn(my, e.key, (x) => ({ ...x, state: 'downloading', error: null }));
     await fetchFile(my, e.key, 0, r.url, 0);
     finish(my, e.key, []);
@@ -372,10 +372,10 @@ async function work(e: DlEntry, my: string): Promise<'wait' | 'done'> {
   const q = encodeURIComponent(e.q);
   let st = await api<OfflineStatus>(`/api/items/${e.id}/offline?q=${q}&subs=1`);
   if (st.status === 'none' || (st.status === 'error' && e.state !== 'preparing')) st = await api<OfflineStatus>(`/api/items/${e.id}/offline`, { method: 'POST', body: { q: e.q } });
-  if (st.status === 'error') throw new ApiError(st.error || t('Servern kunde inte förbereda filen – försök igen senare.'), 500);
+  if (st.status === 'error') throw new ApiError(st.error || t('Servern kunde inte förbereda filen. Försök igen senare.'), 500);
   if (st.status !== 'ready') { updateIn(my, e.key, (x) => (core.isActive(x) ? { ...x, state: 'preparing', prep: st.progress || 0, error: null } : x), false); return 'wait'; }
   if (!st.url) st = await api<OfflineStatus>(`/api/items/${e.id}/offline?q=${q}&subs=1`);
-  if (!st.url) throw new ApiError(t('Servern gav ingen länk till filen – försök igen.'), 500);
+  if (!st.url) throw new ApiError(t('Servern gav ingen länk till filen. Försök igen.'), 500);
   await fetchFile(my, e.key, 0, st.url, st.size || 0);
   // Undertexterna (små) sist – en undertext som inte går att hämta hoppas över
   const subs: DlSub[] = [];
@@ -416,7 +416,7 @@ async function workAlbum(e: DlEntry, my: string): Promise<'done'> {
     }
   }
   const last = find(e.key);
-  if (last && !core.doneTracks(last)) throw new ApiError(t('Ingen låt gick att ladda ner – tryck Försök igen.'), 500);
+  if (last && !core.doneTracks(last)) throw new ApiError(t('Ingen låt gick att ladda ner. Tryck Försök igen.'), 500);
   finish(my, e.key, []);
   return 'done';
 }
@@ -442,7 +442,7 @@ async function fetchFile(my: string, key: string, i: number, rel: string, size: 
   let plan = core.resumePlan({ os: Platform.OS, partial: partial(), expect: single ? e0.expect : undefined, size, saved: e0.resume });
   // Plats: avbryt i förväg om filen uppenbart inte får plats
   const free = storage().free;
-  if (size && free && free < size - partial() + 100e6) throw new ApiError(t('Telefonen har inte plats ({need} behövs, {free} ledigt) – ta bort något i Nedladdat.', { need: core.fmtSize(size), free: core.fmtSize(free) }), 507);
+  if (size && free && free < size - partial() + 100e6) throw new ApiError(t('Telefonen har inte plats ({need} behövs, {free} ledigt). Ta bort något i Nedladdat.', { need: core.fmtSize(size), free: core.fmtSize(free) }), 507);
   const before = e0.files.reduce((s, f, j) => s + (j !== i && f.done ? f.size : 0), 0);
   updateIn(my, key, (x) => ({ ...x, state: 'downloading', prep: 100, error: null, ...(single && size ? { size, expect: size } : {}) }));
   let last = 0;
@@ -655,7 +655,7 @@ export async function online(canDownload?: boolean) {
     if (status === 0) { checked.delete(my); return; } // nätet försvann: igen nästa gång
     if (core.accessVerdict(status) === 'remove') { await remove(e.key); gone.push(core.titleOf(e)); }
   }
-  if (gone.length && scope === my) { notice = tn(gone.length, '{titles} togs bort från Nedladdat – profilen får inte se den längre, eller så finns den inte kvar på servern.', '{titles} togs bort från Nedladdat – profilen får inte se dem längre, eller så finns de inte kvar på servern.', { titles: gone.join(', ') }); emit(); }
+  if (gone.length && scope === my) { notice = tn(gone.length, '{titles} togs bort från Nedladdat, profilen får inte se den längre, eller så finns den inte kvar på servern.', '{titles} togs bort från Nedladdat, profilen får inte se dem längre, eller så finns de inte kvar på servern.', { titles: gone.join(', ') }); emit(); }
 }
 
 // Appen tillbaka i förgrunden: kön och positionerna fortsätter (nätet kan ha kommit tillbaka)

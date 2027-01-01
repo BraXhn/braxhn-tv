@@ -119,7 +119,7 @@ function settings() {
   return Object.fromEntries(all('SELECT k, v FROM settings ORDER BY k').filter(r => SETTINGS.test(r.k)).map(r => [r.k, String(r.v ?? '').slice(0, 200)]));
 }
 
-const README = (names, lines) => `BraXhn TV – diagnostikpaket / diagnostics bundle
+const README = (names, lines) => `BraXhn TV: diagnostikpaket / diagnostics bundle
 
 Skapat ${new Date().toISOString()} av Administration → Hälsokontroll. Bifoga filen i en buggrapport på GitHub
 (https://github.com/BraXhn/braxhn-tv/issues) eller skicka den till den som hjälper dig.
@@ -127,10 +127,10 @@ Created from Administration → Health check. Attach it to a bug report on GitHu
 
 Innehåll / contents:
   system.json     version, Node, ffmpeg, operativsystem, container, minne, användare (uid/gid), tidszon
-  environment.json miljövariabler – nycklar, lösenord, token och egna länkar visas bara som "(satt)", adresser utan värdnamn
+  environment.json miljövariabler. Nycklar, lösenord, token och egna länkar visas bara som "(satt)", adresser utan värdnamn
   hardware.json   hårdvaruacceleration: HWACCEL, vad som fungerar, kodare, /dev/dri, NVIDIA och senaste provet
   database.json   databasens storlek, migreringsversion (schema) och antal rader per tabell
-  libraries.json  bibliotekens typ, antal titlar/filer och storlek${names ? ' – med namn och mappar (valt)' : ' – utan namn och mappar'}
+  libraries.json  bibliotekens typ, antal titlar/filer och storlek${names ? ', med namn och mappar (valt)' : ', utan namn och mappar'}
   settings.json   inställningar som påverkar felsökningen (inga nycklar eller adresser)
   jobs.json       pågående bakgrundsjobb och diskutrymme
   log.txt         de senaste ${lines} loggraderna

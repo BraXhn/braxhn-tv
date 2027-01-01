@@ -178,7 +178,7 @@ function memberOf(user) {
 export function create(user, filters) {
   const mine = [...sessions.values()].filter(s => s.host === user.id).sort((a, b) => a.created - b.created);
   while (mine.length >= LIMITS.MAX_PER_USER) close(mine.shift());
-  if (sessions.size >= LIMITS.MAX_TOTAL) throw err(503, 'För många kvällsval pågår – försök igen senare');
+  if (sessions.size >= LIMITS.MAX_TOTAL) throw err(503, 'För många kvällsval pågår. Försök igen senare');
   const id = crypto.randomBytes(9).toString('base64url');
   let code;
   do code = String(crypto.randomInt(0, 1e6)).padStart(6, '0'); while (byCode.has(code));
@@ -205,7 +205,7 @@ export function listFor(user) {
 /** Går med med koden (från QR-koden eller inskriven). Felaktiga koder begränsas per profil. */
 export function joinByCode(user, code) {
   const t = now(), f = (fails.get(user.id) || []).filter(x => t - x < 600e3);
-  if (f.length >= LIMITS.CODE_FAILS) { fails.set(user.id, f); throw err(429, 'För många felaktiga koder – vänta en stund'); }
+  if (f.length >= LIMITS.CODE_FAILS) { fails.set(user.id, f); throw err(429, 'För många felaktiga koder. Vänta en stund'); }
   const c = String(code ?? '').replace(/\D/g, '');
   const s = c.length === 6 ? getSession(byCode.get(c)) : null;
   if (!s) { f.push(t); fails.set(user.id, f); throw err(404, 'Det finns inget kvällsval med den koden'); }
@@ -258,7 +258,7 @@ export function start(s, uid) {
   if (s.host !== uid) throw err(403, 'Bara den som startade kvällsvalet kan börja');
   if (s.phase !== 'lobby') throw err(409, 'Röstningen har redan börjat');
   const cands = pool(s).map(r => ({ id: r.id, g: parseGenres(r.genres), rating: r.rating, col: r.collection_id }));
-  if (!cands.length) throw err(409, 'Inga titlar passar filtren för alla som är med – ändra filtren');
+  if (!cands.length) throw err(409, 'Inga titlar passar filtren för alla som är med. Ändra filtren');
   const ranked = rank(cands, { tastes: [...s.members.keys()].map(tasteOf), house: s.household ? householdTaste(s.household) : null, seed: s.seed, max: s.filters.size + 40 });
   s.deck = ranked.slice(0, s.filters.size); s.rest = ranked.slice(s.filters.size);
   s.phase = 'voting';
@@ -268,7 +268,7 @@ export function start(s, uid) {
 export function more(s, uid) {
   if (s.host !== uid) throw err(403, 'Bara den som startade kvällsvalet kan hämta fler förslag');
   if (s.phase !== 'voting') throw err(409, 'Röstningen pågår inte');
-  if (!s.rest.length) throw err(409, 'Det finns inga fler förslag – ändra filtren i ett nytt kvällsval');
+  if (!s.rest.length) throw err(409, 'Det finns inga fler förslag. Ändra filtren i ett nytt kvällsval');
   s.deck.push(...s.rest.splice(0, 10));
   deckChanged(s); broadcast(s);
 }
@@ -278,7 +278,7 @@ export function vote(s, uid, item, like) {
   const id = Number(item);
   if (!s.deck.includes(id)) throw err(404, 'Titeln finns inte bland förslagen');
   const t = now(), r = (voteRate.get(uid) || []).filter(x => t - x < 10e3);
-  if (r.length >= 60) throw err(429, 'För många röster – vänta en stund');
+  if (r.length >= 60) throw err(429, 'För många röster. Vänta en stund');
   r.push(t); voteRate.set(uid, r);
   let v = s.votes.get(id);
   if (!v) { v = new Map(); s.votes.set(id, v); }

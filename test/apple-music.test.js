@@ -83,7 +83,7 @@ test('fel: syns i minispelaren och nästa låt provas, högst tre i rad (felet: 
   assert.match(core, /guard inRow < maxInRow, inRow < count, let n = MusicNext\.after\(i, count: count, repeating: repeating\) else \{ return \.stop \}/);
   const f = fn(player, 'failed');
   assert.match(f, /switch MusicFailure\.step\(failedAt: i, inRow: failures, count: queue\.count, repeating: repeating\)/);
-  assert.match(f, /case \.tryNext\(let n\):\s*error = L\("Låten gick inte att spela – provar nästa\."\)\s*Task \{ await load\(n\) \}/);
+  assert.match(f, /case \.tryNext\(let n\):\s*error = L\("Låten gick inte att spela, provar nästa\."\)\s*Task \{ await load\(n\) \}/);
   assert.match(f, /case \.stop:[\s\S]*error = L\("Musiken stannade: låtarna gick inte att spela\. Kontrollera nätet och tryck på Spela igen\."\)/);
   // Både adressen som inte kunde hämtas och AVPlayers fel (status failed, strömmen bröts)
   // (utan svar från servern hoppar kön i stället till nästa nedladdade låt: test/apple-music-offline.test.js)
@@ -94,7 +94,7 @@ test('fel: syns i minispelaren och nästa låt provas, högst tre i rad (felet: 
   assert.match(fn(player, 'itemFailed'), /guard currentItem == id else \{ return \}/, 'ett fel från en låt som redan bytts ut räknas inte');
   // Minispelaren visar felet; texterna finns på engelska
   assert.match(music, /if let e = mp\.error \{ Text\(e\)/);
-  for (const k of ['Låten gick inte att spela – provar nästa.', 'Musiken stannade: låtarna gick inte att spela. Kontrollera nätet och tryck på Spela igen.'])
+  for (const k of ['Låten gick inte att spela, provar nästa.', 'Musiken stannade: låtarna gick inte att spela. Kontrollera nätet och tryck på Spela igen.'])
     assert.ok(strings.includes(`"${k}" = "`), `engelsk text saknas: ${k}`);
 });
 

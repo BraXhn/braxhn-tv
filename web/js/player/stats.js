@@ -105,9 +105,9 @@ export function rows(cur, v, srv) {
   out.push([t('Nätverk'), hls ? `${mbit(hls.bandwidthEstimate)}${f ? ' · ' + t('senaste segmentet {ms} ms (väntan på servern {w} ms)', { ms: f.load, w: f.wait }) : ''}` : t('direktuppspelning (webbläsaren buffrar själv)')]);
   if (s) {
     const sp = s.speed != null ? t('{x} × realtid', { x: num(s.speed, 2) }) : '–';
-    const state = s.done ? t('klar') : s.throttled ? t('pausad – ligger {s} s före', { s: s.ahead }) : t('{s} s före spelaren', { s: s.ahead });
+    const state = s.done ? t('klar') : s.throttled ? t('pausad, ligger {s} s före', { s: s.ahead }) : t('{s} s före spelaren', { s: s.ahead });
     out.push([t('Servern'), `${sp} · ${state}`]);
-    out.push([t('Hinner servern med?'), s.keepingUp ? t('Ja') : t('Nej – omkodningen är långsammare än uppspelningen'), s.keepingUp ? 'ok' : 'bad']);
+    out.push([t('Hinner servern med?'), s.keepingUp ? t('Ja') : t('Nej, omkodningen är långsammare än uppspelningen'), s.keepingUp ? 'ok' : 'bad']);
     if (s.waits) out.push([t('Väntan på segment'), t('{n} gånger, längst {ms} ms', { n: s.waits, ms: s.maxWait })]);
   }
   if (srv?.loop) out.push([t('Serverns svarstid'), t('{ms} ms (sämsta 1 %)', { ms: num(srv.loop.p99) }) + (srv.loop.block?.jobs?.length ? ' · ' + srv.loop.block.jobs.join(', ') : ''), srv.loop.p99 > 50 ? 'bad' : '']);

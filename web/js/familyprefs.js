@@ -17,7 +17,7 @@ export async function renderFamilyPrefs(el) {
   el.innerHTML = `<h2>${t('Familjefilter {v}', { v: F.mode !== 'off' ? t('<span class="ok-badge">På</span>') : '' })}</h2>
     <p class="muted small">${t('{INTRO} Gäller webben, Chromecast och apparna.', { INTRO: esc(INTRO) })}</p>
     ${F.canChange ? `<div class="row"><label style="min-width:240px">${t('Läge')}<select id="ffmode">${opts(F.setting, t('Standard (av för vuxna)'))}</select></label></div>
-      <p class="muted small">${t('Scener markerar du i spelaren under ⚙ → Familjefilter.')}</p>`
+      <p class="muted small">${t('Scener markerar du i spelaren under kugghjulet → Familjefilter.')}</p>`
     : `<p>${esc(modeName(F.mode))}</p><p class="muted small">${t('Ändras av huvudkontot under Profiler i hushållet.')}</p>`}`;
   const sel = $('#ffmode', el);
   if (sel) sel.onchange = act(async () => { await api('/me/family-filter', { method: 'PUT', body: { mode: sel.value } }); toast(t('Sparat')); renderFamilyPrefs(el); });
@@ -25,7 +25,7 @@ export async function renderFamilyPrefs(el) {
 
 /** Dialog för en profil i hushållet (huvudkontot) */
 export async function familyProfileDialog(p, onSaved) {
-  const d = openDialog({ title: t('Familjefilter – {name}', { name: p.name }), form: true,
+  const d = openDialog({ title: t('Familjefilter: {name}', { name: p.name }), form: true,
     body: `<p class="muted small">${esc(INTRO)}</p><div class="field"><label for="ffpm">${t('Läge')}</label><select id="ffpm">${opts(p.familyFilter || '', p.kid ? t('Standard (administratörens val för barnprofiler)') : t('Standard (av)'))}</select></div>
       <p class="muted small">${t('Gäller nu: <b>{v}</b>', { v: esc(modeName(p.familyMode)) })}</p>`,
     actions: [{ label: t('Avbryt'), value: null }, { label: t('Spara'), kind: 'primary', submit: true,
@@ -44,9 +44,9 @@ export async function renderFamilyAdmin(el) {
     <p class="muted small">${t('{INTRO} Varje profil väljer själv (huvudkontot för barnprofilerna); här väljer du standard för barnprofiler och vilka ord som räknas.\n      Ord matchas på ordgräns med vanliga böjningar. <code>ord*</code> = allt som börjar med ordet, <code>*ord</code> = sammansättningar som slutar med det, <code>ord!</code> = bara exakt ordet. Flera ord = en fras.', { INTRO: esc(INTRO) })}</p>
     <form id="fff">
       <label>${t('Standard för barnprofiler')}<select id="ffkids">${opts(A.kidsDefault, '')}</select></label>
-      <label for="ffsv">${t('Egna ord – svenska (kommatecken eller en per rad)')}</label><textarea id="ffsv" rows="2">${esc(list(A.custom.sv))}</textarea>
-      <label for="ffen">${t('Egna ord – engelska')}</label><textarea id="ffen" rows="2">${esc(list(A.custom.en))}</textarea>
-      <details><summary class="muted small">${t('Inbyggda ord ({v}) – kryssa ur för att stänga av', { v: A.builtin.sv.length + A.builtin.en.length })}</summary>
+      <label for="ffsv">${t('Egna ord, svenska (kommatecken eller en per rad)')}</label><textarea id="ffsv" rows="2">${esc(list(A.custom.sv))}</textarea>
+      <label for="ffen">${t('Egna ord, engelska')}</label><textarea id="ffen" rows="2">${esc(list(A.custom.en))}</textarea>
+      <details><summary class="muted small">${t('Inbyggda ord ({v}). Kryssa ur för att stänga av', { v: A.builtin.sv.length + A.builtin.en.length })}</summary>
         <div class="ffwords">${['sv', 'en'].map(l => `<p class="muted small">${l === 'sv' ? t('Svenska') : t('Engelska')}</p>` + A.builtin[l].map(w =>
           `<label class="switch"><input type="checkbox" data-ffw="${esc(w)}" ${A.custom.off.includes(w) ? '' : 'checked'}> ${esc(w)}</label>`).join('')).join('')}</div></details>
       <div class="row" style="margin-top:10px"><button class="primary">${t('Spara')}</button></div></form>
@@ -60,6 +60,6 @@ export async function renderFamilyAdmin(el) {
   };
   $('#fftestb', el).onclick = act(async () => {
     const r = await api('/admin/family-filter/test', { method: 'POST', body: { text: $('#fftest', el).value } });
-    $('#fftestr', el).textContent = r.hit ? t('Tystas – undertexten visar: {masked}', { masked: r.masked }) : t('Ingen träff – repliken tystas inte.');
+    $('#fftestr', el).textContent = r.hit ? t('Tystas. Undertexten visar: {masked}', { masked: r.masked }) : t('Ingen träff. Repliken tystas inte.');
   });
 }

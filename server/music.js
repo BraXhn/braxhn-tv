@@ -255,8 +255,8 @@ export async function scanMusic(lib, status) {
   for (const id of gone) fs.rmSync(coverFile(id), { force: true });
   if (marked || back.length || drop.length) sonic.invalidate(); // radio och stationer utan (eller med) dem
   if (marked) scanWarn(status, marked === 1
-    ? `${lib.name}: 1 låt hittades inte – den döljs men spellistor, favoriter och lyssningar sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
-    : `${lib.name}: ${marked} låtar hittades inte – de döljs men spellistor, favoriter och lyssningar sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
+    ? `${lib.name}: 1 låt hittades inte. Den döljs men spellistor, favoriter och lyssningar sparas. Den tas bort efter ${missingKeepDays()} dagar om filen inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`
+    : `${lib.name}: ${marked} låtar hittades inte. De döljs men spellistor, favoriter och lyssningar sparas. De tas bort efter ${missingKeepDays()} dagar om filerna inte kommer tillbaka (Hälsokontroll → Titlar vars fil saknas)`);
   status.phase = 'Musikvideor';
   try { await mvideo.syncVideos(lib, videoFiles, { list, allFiles, status }); } catch (e) { scanWarn(status, `${lib.name}: musikvideorna kunde inte läsas (${e.message})`); }
 }
@@ -440,7 +440,7 @@ export function streamTrack(req, res, t, query, uid = 0, { through = null } = {}
   if (req.method === 'HEAD') { res.writeHead(200, head); return res.end(); }
   for (const x of audioJobs) if (x.uid === uid && x.file === t.path) { audioJobs.delete(x); x.p.kill('SIGKILL'); }
   if ([...audioJobs].filter(x => x.uid === uid).length >= AUDIO_LIMITS.user || audioJobs.size >= AUDIO_LIMITS.total)
-    return fail(res, 503, 'För många ljudströmmar omkodas samtidigt just nu – försök igen strax');
+    return fail(res, 503, 'För många ljudströmmar omkodas samtidigt just nu. Försök igen strax');
   const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-protocol_whitelist', 'file,pipe', ...(ss ? ['-ss', String(ss)] : []), '-i', t.path,
     '-map', '0:a:0', '-vn', ...(lossless ? ['-c:a', 'flac', '-compression_level', '1', '-f', 'flac']
       : opus ? ['-c:a', 'libopus', '-b:a', `${kbps}k`, '-f', 'ogg']

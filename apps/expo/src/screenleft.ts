@@ -40,7 +40,7 @@ export const fmtLeft = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 
 export function leftView(p: Left | null, o: { paused: boolean; chrome: boolean; compact: boolean }): { pill: string; low: boolean; warn: string } | null {
   if (!p) return null;
   const amount = fmtLeft(p.min);
-  const pill = o.chrome || o.paused ? (o.compact ? t('⏱ {left} kvar', { left: amount }) : t('{left} kvar idag', { left: amount })) : '';
+  const pill = o.chrome || o.paused ? (o.compact ? t('{left} kvar', { left: amount }) : t('{left} kvar idag', { left: amount })) : '';
   const warn = p.warn ? t('Skärmtiden tar slut om {v} min', { v: p.min }) : '';
   return pill || warn ? { pill, low: p.warn, warn } : null;
 }

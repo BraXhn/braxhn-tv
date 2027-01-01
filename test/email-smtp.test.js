@@ -111,7 +111,7 @@ test('SMTP med implicit TLS (465)', { skip: noTls }, async () => {
 
 test('SMTP: tydliga fel för fel port, nekad mottagare, applösenord och en server som inte svarar', async () => {
   const free = await freePort(1);
-  await assert.rejects(smtp.send({ host: '127.0.0.1', port: free, security: 'none', from: FROM.address, to: ['a@b.se'], raw: 'x' }), /tar inte emot anslutningar – kontrollera adress och port/);
+  await assert.rejects(smtp.send({ host: '127.0.0.1', port: free, security: 'none', from: FROM.address, to: ['a@b.se'], raw: 'x' }), /tar inte emot anslutningar. Kontrollera adress och port/);
   const { port } = await start({ reject: { rcpt: 'finns.inte@b.se' } });
   await assert.rejects(smtp.send({ host: '127.0.0.1', port, security: 'none', from: FROM.address, to: ['finns.inte@b.se'], raw: sample().raw }), (e) => /godtog inte mottagaren/.test(e.message) && e.permanent === true);
   if (CERT) {

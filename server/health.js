@@ -118,7 +118,7 @@ const RES = ['okänd', 'SD', '720p', '1080p', '4K'];
 export function bitrateIssue({ kbps, width = 0, height = 0 }, limitMbps = maxMbps()) {
   const lim = limitMbps * (rank(width, height) >= 4 ? 2.5 : 1) * 1000;
   if (!kbps || kbps <= lim) return null;
-  return { kind: 'bitrate', key: '', detail: { kbps: Math.round(kbps), limit: lim, msg: `${sv(kbps / 1000, 0)} Mbit/s – över ${sv(lim / 1000, 0)} Mbit/s, kräver omkodning för de flesta klienter utanför hemnätet` } };
+  return { kind: 'bitrate', key: '', detail: { kbps: Math.round(kbps), limit: lim, msg: `${sv(kbps / 1000, 0)} Mbit/s, över ${sv(lim / 1000, 0)} Mbit/s, kräver omkodning för de flesta klienter utanför hemnätet` } };
 }
 
 /** Kontrollera en fil fullt: [{ kind, key, detail }] */
@@ -139,7 +139,7 @@ export async function checkFile(it) {
     const e = await runLow('ffprobe', ['-v', 'error', ...SAFE_IN, '-read_intervals', String(Math.max(0, Math.floor(dur - 30))), '-show_entries', 'packet=pts_time,duration_time', '-of', 'csv=p=0', file], { timeout: 180e3 });
     for (const line of e.out.split('\n')) { const [p, d] = line.split(','); const t = num(p); if (t != null) end = Math.max(end ?? 0, t + (num(d) || 0)); }
     const slack = Math.max(5, dur * 0.005);
-    if (end != null && end < dur - slack) issues.push({ kind: 'truncated', key: '', detail: { end, duration: dur, msg: `Filen tar slut vid ${fmtS(end)} men ska vara ${fmtS(dur)} lång – troligen en avbruten nedladdning` } });
+    if (end != null && end < dur - slack) issues.push({ kind: 'truncated', key: '', detail: { end, duration: dur, msg: `Filen tar slut vid ${fmtS(end)} men ska vara ${fmtS(dur)} lång, troligen en avbruten nedladdning` } });
     else if (end == null) issues.push({ kind: 'truncated', key: '', detail: { duration: dur, msg: `Slutet av filen går inte att läsa: ${firstLine(e.err) || 'inga paket'}` } });
     // En ström mycket kortare än behållaren
     for (const s of [v, a].filter(Boolean)) {
@@ -188,7 +188,7 @@ export async function checkSubs(it) {
     if (!g.sure || same(g.lang, w.sub.lang)) continue;
     const label = w.sub.label || w.key, cur = langKey(w.sub.lang) ? w.sub.lang : null;
     out.push({ kind: 'sublang', key: w.key, detail: { track: w.key, label, current: cur, suggest: g.lang,
-      msg: cur ? `Undertexten ${label} är märkt ${langName(cur)} men texten är ${langName(g.lang)}` : `Undertexten ${label} saknar språk – texten är ${langName(g.lang)}` } });
+      msg: cur ? `Undertexten ${label} är märkt ${langName(cur)} men texten är ${langName(g.lang)}` : `Undertexten ${label} saknar språk, texten är ${langName(g.lang)}` } });
   }
   return out;
 }
@@ -228,7 +228,7 @@ export function duplicateIssues(rows) {
     g.sort((a, b) => (b.size || 0) - (a.size || 0) || a.id - b.id);
     const sig = g.map(r => r.id).sort((a, b) => a - b).join(',');
     for (const r of g.slice(1)) out.push({ item: r.id, kind: 'duplicate', key: '', sig, detail: { others: g.filter(x => x !== r).map(x => ({ id: x.id, file: base(x.path), size: x.size })),
-      msg: `Finns ${g.length} gånger i biblioteket – även ${g.filter(x => x !== r).map(x => base(x.path)).join(', ')}` } });
+      msg: `Finns ${g.length} gånger i biblioteket, även ${g.filter(x => x !== r).map(x => base(x.path)).join(', ')}` } });
   }
   return out;
 }

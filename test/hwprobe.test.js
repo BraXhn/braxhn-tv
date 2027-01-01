@@ -168,7 +168,7 @@ test('rutten: vägrar och säger varför när många strömmar omkodas', async (
   try {
     const r = await req('/api/admin/hwprobe', { method: 'POST', token: tok, body: { mode: 'none' } });
     assert.equal(r.status, 409);
-    assert.match(r.data.error, /0 strömmar omkodas just nu – prova igen när färre tittar/);
+    assert.match(r.data.error, /0 strömmar omkodas just nu. Prova igen när färre tittar/);
     assert.equal((await req('/api/admin/hwprobe', { token: tok })).data.busyLimit, 0);
   } finally { hw.limits.busy = 2; }
   assert.equal(hw.state.running, false);

@@ -60,7 +60,7 @@ let active = null; // { id, kind, started, job }
 const last = new Map(); // bok → { kind, ok, error, finished } (senaste avslutade, i minnet)
 export const stateOf = (id) => active?.id === id ? { kind: active.kind, running: true, started: active.started } : last.get(id) || null;
 function exclusive(id, kind, title, fn) {
-  if (active) throw err(active.id === id ? 'Boken bearbetas redan' : 'En annan ljudbok bearbetas – försök igen när den är klar', 409);
+  if (active) throw err(active.id === id ? 'Boken bearbetas redan' : 'En annan ljudbok bearbetas. Försök igen när den är klar', 409);
   active = { id, kind, started: now(), job: jobs.track('books', title) };
   const p = (async () => {
     try { await fn(); last.set(id, { kind, ok: true, finished: now() }); }
@@ -164,7 +164,7 @@ export function embedChapters(id, uid) {
       await ffmpeg(['-protocol_whitelist', 'file,pipe', '-i', f.path, '-f', 'ffmetadata', '-i', mf, '-map', '0:a', ...(pic ? ['-map', '0:v:0', '-disposition:v:0', 'attached_pic'] : []),
         '-map_metadata', '0', '-map_chapters', '1', '-c', 'copy', '-movflags', '+faststart', '-f', 'mp4', tmp]);
       const info = await probe(tmp);
-      if (!(Math.abs((info.duration || 0) - (f.duration || 0)) <= Math.max(1, (f.duration || 0) * 0.005))) throw new Error('den nya filen har fel längd – originalet behålls');
+      if (!(Math.abs((info.duration || 0) - (f.duration || 0)) <= Math.max(1, (f.duration || 0) * 0.005))) throw new Error('den nya filen har fel längd. Originalet behålls');
       const trash = path.join(trashDirFor(f.path), `bok${id}-${Date.now()}-${path.basename(f.path)}.original`);
       const how = toTrash(f.path, trash, { link: true });
       try { fs.renameSync(tmp, f.path); }
@@ -205,7 +205,7 @@ export function mergeBook(id, uid) {
         '-map', '0:a:0', ...(cover ? ['-map', '2:v', '-c:v', 'copy', '-disposition:v:0', 'attached_pic'] : []), '-map_metadata', '1', '-map_chapters', '1',
         ...(copy ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', `${kbps}k`]), '-movflags', '+faststart', '-f', 'mp4', tmp]);
       const info = await probe(tmp);
-      if (!(Math.abs((info.duration || 0) - (b.duration || 0)) <= Math.max(2, (b.duration || 0) * 0.01))) throw new Error('den sammanslagna filen har fel längd – originalen behålls');
+      if (!(Math.abs((info.duration || 0) - (b.duration || 0)) <= Math.max(2, (b.duration || 0) * 0.01))) throw new Error('den sammanslagna filen har fel längd, originalen behålls');
       // Den nya filen på plats först, sedan originalen till papperskorgen (en samtidig skanning ser aldrig en tom bok)
       fs.renameSync(tmp, final);
       const stamp = Date.now(), reason = JSON.stringify({ kind: 'merge', result: final });

@@ -58,7 +58,7 @@ export async function renderPlaybackPrefs(box) {
   const langRow = (prefix, n, vals, orig) => Array.from({ length: n }, (_, i) =>
     `<label class="pplang"><span class="muted small">${i + 1}.</span><select id="${prefix}${i}" aria-label="${prefix === 'ppa' ? t('Ljudspråk') : t('Undertextspråk')} ${i + 1}">${langOpts(vals[i] || '', { orig })}</select></label>`).join('');
   box.innerHTML = `<h2>${t('Uppspelning')}</h2>
-    <p class="muted small">${t('Gäller ditt konto på alla enheter – webbläsare, appar och Chromecast. Du kan alltid byta spår under ⚙ medan du tittar.')}</p>
+    <p class="muted small">${t('Gäller ditt konto på alla enheter, webbläsare, appar och Chromecast. Du kan alltid byta spår under kugghjulet medan du tittar.')}</p>
     <h3 class="pph">${t('Ljud')}</h3>
     <fieldset class="pplangs"><legend>${t('Föredraget ljudspråk, i ordning')}</legend><div class="row">${langRow('ppa', N_AUDIO, p.audioLangs, true)}</div></fieldset>
     <p class="muted small">${t('Första språket som filmen har spelas. Originalspråk = filens förvalda ljudspår. Kommentarsspår väljs aldrig automatiskt.')}</p>
@@ -70,16 +70,16 @@ export async function renderPlaybackPrefs(box) {
     <fieldset class="pplangs"><legend>${t('Undertextspråk, i ordning')}</legend><div class="row">${langRow('pps', N_SUB, p.subLangs, false)}</div></fieldset>
     <p class="muted small">${t('Tvingade undertexter visar bara repliker på andra språk (t.ex. utomjordingar). "Mina språk" är både ljud- och undertextspråken ovan.')}</p>
     <div class="ppchk"><label class="ccheck"><input type="checkbox" id="ppsync" ${p.autoSync !== false ? 'checked' : ''}> ${t('Synka nedladdade undertexter mot ljudet automatiskt')}</label></div>
-    <p class="muted small">${t('Servern jämför replikerna med talet i filmen och flyttar undertexten (även fel bildfrekvens, t.ex. 25 mot 23,976). Det går också att synka eller finjustera under ⚙ i spelaren.')}</p>
+    <p class="muted small">${t('Servern jämför replikerna med talet i filmen och flyttar undertexten (även fel bildfrekvens, t.ex. 25 mot 23,976). Det går också att synka eller finjustera under kugghjulet i spelaren.')}</p>
     <h3 class="pph">${t('Serier')}</h3>
     <div class="ppchk">
       <label class="ccheck"><input type="checkbox" id="ppintro" ${p.skipIntro ? 'checked' : ''}> ${t('Hoppa över intro automatiskt')}</label>
       <label class="ccheck"><input type="checkbox" id="pprecap" ${p.skipRecap ? 'checked' : ''}> ${t('Hoppa över sammanfattningen ("tidigare i serien")')}</label>
-      <label class="ccheck"><input type="checkbox" id="ppcred" ${p.skipCredits ? 'checked' : ''}> ${t('Hoppa över eftertexterna – nästa avsnitt startar')}</label>
+      <label class="ccheck"><input type="checkbox" id="ppcred" ${p.skipCredits ? 'checked' : ''}> ${t('Hoppa över eftertexterna, nästa avsnitt startar')}</label>
       <label class="ccheck"><input type="checkbox" id="ppnext" ${p.autoNext ? 'checked' : ''}> ${t('Spela nästa avsnitt automatiskt')}</label></div>
-    <div class="row ppgrid"><div><label for="ppcd">${t('Nedräkning före nästa avsnitt')}</label>${sel('ppcd', COUNTDOWNS.map(s => [s, s ? s + t(' sekunder') : t('Ingen – direkt')]), p.nextCountdown)}</div>
+    <div class="row ppgrid"><div><label for="ppcd">${t('Nedräkning före nästa avsnitt')}</label>${sel('ppcd', COUNTDOWNS.map(s => [s, s ? s + t(' sekunder') : t('Ingen, direkt')]), p.nextCountdown)}</div>
       <div><label for="ppstill">${t('Fråga "Tittar du fortfarande?"')}</label>${sel('ppstill', [...STILL.map(n => [n, t('Efter {n} avsnitt i rad', { n })]), [0, t('Aldrig')]], p.stillWatching ?? 3)}</div></div>
-    <p class="muted small">${t('Har ingen rört tangentbord, mus, fjärrkontroll eller skärmen startar nästa avsnitt inte av sig självt efter så många avsnitt (eller efter två och en halv timme) – spelaren frågar först.')}</p>
+    <p class="muted small">${t('Har ingen rört tangentbord, mus, fjärrkontroll eller skärmen startar nästa avsnitt inte av sig självt efter så många avsnitt (eller efter två och en halv timme). Spelaren frågar först.')}</p>
     <p class="muted small">${t('Innan spelaren hoppar visas "Hoppar över intro…" i några sekunder med Avbryt. Fungerar när intro och eftertexter har hittats i avsnittet.')}</p>
     <h3 class="pph">${t('Kvalitet')}</h3>
     <div class="row ppgrid">

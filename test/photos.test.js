@@ -343,7 +343,7 @@ t('raderingsskyddet: en saknad mapp tar inte bort något, en borttagen fil tas b
   await req(`/api/libraries/${S.P}/scan`, { method: 'POST' });
   const s = await waitScan();
   assert.equal((await req(`/api/photos/lib/${S.P}/timeline`)).data.total, before, 'inget togs bort');
-  assert.ok(s.warnings.some(w => /inga foton tas bort/.test(w)), JSON.stringify(s.warnings));
+  assert.ok(s.warnings.some(w => /Inga foton tas bort/.test(w)), JSON.stringify(s.warnings));
   fs.renameSync(PICS + '-flyttad', PICS);
   fs.rmSync(path.join(PICS, '2021', 'IMG_0003.jpg'));
   fs.rmSync(path.join(PICS, 'klipp.mov'));

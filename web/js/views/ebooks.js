@@ -29,10 +29,10 @@ views.ebooks = async (lid, filter) => {
     main.innerHTML = `<div class="toolbar"><a class="ghost" href="#/ebooks/${+lid}">← ${esc(D.library.name)}</a><h1>${esc(series)}</h1>
       <span class="muted">${t('Bokserie')} · ${esc(count(D.books.length))}</span></div>
       ${D.books.length ? `<div class="grid">${D.books.map(b => ebookCard(b, [no(b.seriesNo), b.finished ? '✓' : b.percent ? Math.round(b.percent) + ' %' : ''].filter(Boolean).join(' · '))).join('')}</div>`
-        : emptyState({ icon: '📚', title: t('Inga böcker i serien') })}`;
+        : emptyState({ icon: 'book', title: t('Inga böcker i serien') })}`;
     return;
   }
-  const body = !D.books.length ? emptyState({ icon: '📚', title: t('Inga e-böcker ännu'),
+  const body = !D.books.length ? emptyState({ icon: 'book', title: t('Inga e-böcker ännu'),
     html: t('Lägg EPUB-, PDF- och CBZ-filer i bibliotekets mapp, t.ex. <code>Författare/Titel.epub</code> eller <code>Serie/Serie 001.cbz</code>.') })
     : group === 'series' ? `<div class="grid">${D.series.map(s => seriesCard(lid, s)).join('')}${D.books.filter(b => !b.series).map(b => ebookCard(b)).join('')}</div>`
     : `<div class="grid">${D.books.map(b => ebookCard(b)).join('')}</div>`;
@@ -69,7 +69,7 @@ views.ebook = async (id) => {
     return `<li style="--lvl:${Math.min(4, +c.level || 0)}">${ch >= 0 ? `<a href="#/read/${+b.id}?ch=${ch}${c.frag ? '&frag=' + encodeURIComponent(c.frag) : ''}">${esc(c.title)}</a>` : esc(c.title)}</li>`;
   }).join('')}</ol></section>` : '';
   const marks = b.marks.length ? `<section class="section"><h2>${t('Bokmärken och markeringar')}</h2><ul class="ebmarks">${b.marks.map(m => `<li>
-    <a href="#/read/${+b.id}?mark=${+m.id}">${m.kind === 'highlight' ? `<mark class="ebhl" data-c="${esc(m.color || 'yellow')}">${esc(m.text || '')}</mark>` : `🔖 ${esc(m.text || markWhere(b, m))}`}</a>
+    <a href="#/read/${+b.id}?mark=${+m.id}">${m.kind === 'highlight' ? `<mark class="ebhl" data-c="${esc(m.color || 'yellow')}">${esc(m.text || '')}</mark>` : `${esc(m.text || markWhere(b, m))}`}</a>
     <span class="muted small">${esc(markWhere(b, m))} · ${esc(fmtDate(m.created))}</span>${m.note ? `<div class="small">${esc(m.note)}</div>` : ''}
     ${iconButton({ icon: '✕', label: m.kind === 'highlight' ? t('Ta bort markeringen') : t('Ta bort bokmärket'), data: { mdel: m.id } })}</li>`).join('')}</ul></section>` : '';
   main.innerHTML = `<div class="mhero">${ebookCover(b, 'big')}<div><div class="muted small">${b.format === 'cbz' ? t('SERIETIDNING') : t('E-BOK')}</div><h1>${esc(b.title)}</h1>

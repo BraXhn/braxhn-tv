@@ -152,14 +152,14 @@ function returnOk(u, back) {
   return back;
 }
 async function sendRequest(row, back = null) {
-  if (!arr.configured(row.kind)) { arr.setStatus(row.id, 'approved', 'Godkänd – lägg till manuellt (Radarr/Sonarr är inte inställt)'); return; }
+  if (!arr.configured(row.kind)) { arr.setStatus(row.id, 'approved', 'Godkänd. Lägg till manuellt (Radarr/Sonarr är inte inställt)'); return; }
   try {
     // TVDB-id för en rensad serie finns sparat (Sonarr behöver det, och TMDB behövs då inte)
     const r = await arr.send(row, back?.tvdb ? async () => back.tvdb : tvdbOf);
     arr.setArrId(row.id, r.id);
     // Säsonger som rensningen tog bort: serien finns kvar i Sonarr med säsongerna obevakade – bevaka och sök dem
     if (back && row.kind === 'show' && back.seasons.length && r.id && !r.searched) await arr.restoreSeasons(r.id, back.seasons);
-    const note = back ? 'Godkänd direkt – den fanns här förut' : r.already ? 'Fanns redan i ' + (row.kind === 'movie' ? 'Radarr' : 'Sonarr') : null;
+    const note = back ? 'Godkänd direkt. Den fanns här förut' : r.already ? 'Fanns redan i ' + (row.kind === 'movie' ? 'Radarr' : 'Sonarr') : null;
     arr.setStatus(row.id, 'sent', note);
     if (back) cleanup.markRestored(back.ids);
     arr.clearStatusCache();
@@ -209,7 +209,7 @@ route('POST', '/api/requests', user, async (c) => {
   }
   if (existing) return send(c.res, 200, mineOnly(c, reqShape(row)));
   if (back) run('UPDATE requests SET came_back=1 WHERE id=?', row.id);
-  audit('request_created', { ...ctx(c), detail: `${title} (${kind})${back ? ' – fanns här förut, godkänd direkt' : ''}` });
+  audit('request_created', { ...ctx(c), detail: `${title} (${kind})${back ? ', fanns här förut, godkänd direkt' : ''}` });
   webhooks.emit('request.new', { user: { id: c.user.id, name: c.user.name }, request: { id: row.id, kind, title, year: +year || null, tmdbId: +tmdbId, status: row.status || 'pending' } }, { userId: c.user.id });
   if (back || trustedRequests(c.user)) { try { await sendRequest(row, back); } catch (e) { return fail(c.res, 502, e.message); } }
   else notifier.notify('request', msg('Ny önskan'), msg(kind === 'movie' ? '{name} önskar filmen {title}.' : '{name} önskar serien {title}.', { name: c.user.name, title: `${title}${year ? ` (${year})` : ''}` }));

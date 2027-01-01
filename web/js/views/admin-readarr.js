@@ -12,7 +12,7 @@ export async function adminReadarr() {
   if (!el.isConnected) return;
   const hook = (S.publicUrl || location.origin) + R.webhookPath;
   el.innerHTML = `<h2>${t('Readarr (böcker)')}</h2>
-    <p class="muted small">${t('Med Readarr kan familjen önska e-böcker och ljudböcker. Många kör en Readarr för e-böcker och en för ljudböcker – fyll i den eller de du har. Readarr underhålls inte längre av sina utvecklare och kan sluta fungera; en fork med samma API (/api/v1) fungerar också.')}</p>
+    <p class="muted small">${t('Med Readarr kan familjen önska e-böcker och ljudböcker. Många kör en Readarr för e-böcker och en för ljudböcker. Fyll i den eller de du har. Readarr underhålls inte längre av sina utvecklare och kan sluta fungera; en fork med samma API (/api/v1) fungerar också.')}</p>
     <p class="muted small">${t('<b>Direkt skanning:</b> lägg till en webhook i Readarr (Settings → Connect → + → Webhook, händelserna <i>On Release Import</i>, <i>On Upgrade</i>, <i>On Rename</i> och <i>On Delete</i>) med adressen nedan. Lägg till <code>&amp;format=ebook</code> eller <code>&amp;format=audiobook</code> sist om sökvägarna inte räcker för att skilja dem åt. Sökvägarna mappas som för Sonarr/Radarr, t.ex. <code>/books=/media/Böcker</code>.')}</p>
     <div class="row"><input id="rdhook" readonly aria-label="${t('Webhook-adress för Readarr')}" value="${esc(hook)}" style="flex:1"><button type="button" class="ghost small" id="rdcopy">${t('Kopiera')}</button></div>
     <form id="rdform">
@@ -40,7 +40,7 @@ export async function adminReadarr() {
       $(`#rd${k}p`).innerHTML = o.profiles.map(q => `<option value="${q.id}" ${q.id === p ? 'selected' : ''}>${esc(q.name)}</option>`).join('');
       $(`#rd${k}m`).innerHTML = o.metaProfiles.map(q => `<option value="${q.id}" ${q.id === m ? 'selected' : ''}>${esc(q.name)}</option>`).join('');
       $(`#rd${k}r`).innerHTML = o.roots.map(q => `<option value="${esc(q.path)}" ${q.path === r ? 'selected' : ''}>${q.free != null ? t('{path} ({v} GB ledigt)', { path: esc(q.path), v: Math.round(q.free / 1e9) }) : esc(q.path)}</option>`).join('');
-      $(`#rd${k}st`).textContent = t('Ansluten till {app} {v} – välj profiler och rotmapp och tryck Spara', { app: o.app, v: o.version || '' });
+      $(`#rd${k}st`).textContent = t('Ansluten till {app} {v}. Välj profiler och rotmapp och tryck Spara', { app: o.app, v: o.version || '' });
     } catch (e) { $(`#rd${k}st`).textContent = e.message; toastErr(e); }
     finally { b.disabled = false; }
   });
@@ -48,6 +48,6 @@ export async function adminReadarr() {
     e.preventDefault();
     await api('/integrations/readarr', { method: 'PUT', body: { ebook: body('ebook'), audiobook: body('audiobook') } });
     for (const k of ['ebook', 'audiobook']) { if ($(`#rd${k}k`).value) { $(`#rd${k}k`).value = ''; $(`#rd${k}k`).placeholder = t('•••••• (sparad)'); } }
-    toast(t('Sparat – ladda om sidan för att se knappen Önska en bok'));
+    toast(t('Sparat. Ladda om sidan för att se knappen Önska en bok'));
   });
 }

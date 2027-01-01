@@ -1,6 +1,7 @@
 // Vyer: ljudböcker och poddar
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, coverImg, esc, fmtDate, fmtDur, fmtTime, hue, keyClick, later, libs, main, me, store, toast, views, toastErr, t, tn } from '../core.js';
+import { glyph } from '../ui/icons.js';
 import { M, bookSpoken, episodeSpoken, playSpoken, spokenPos, spokenSeek } from '../audio.js';
 import { need, stopSpoken } from '../lazy.js'; // ljudspelaren här och Chromecast; need: Önska en bok (bookrequest.js)
 import { downloadBook, stateOf, supported as offlineOk } from '../offline.js';
@@ -36,9 +37,9 @@ views.books = async (lid, filter) => {
   const list = f ? B.books.filter(b => key(b) === f.name.toLowerCase()) : B.books;
   if (f?.kind === 'serie') list.sort(bySeriesNo);
   const count = (n) => tn(n, '{n} bok', '{n} böcker');
-  const body = !list.length ? emptyState({ icon: '📚', title: f ? t('Inga böcker') : t('Inga ljudböcker ännu'), html: f ? '' : t('Lägg dem i mappar som <code>Författare/Boktitel/</code> – en .m4b-fil eller flera mp3-filer per bok.') })
+  const body = !list.length ? emptyState({ icon: 'book', title: f ? t('Inga böcker') : t('Inga ljudböcker ännu'), html: f ? '' : t('Lägg dem i mappar som <code>Författare/Boktitel/</code>, en .m4b-fil eller flera mp3-filer per bok.') })
     : group ? grouped(list, group).map(([k, bs]) => shelfHtml(k || (group === 'series' ? t('Utan serie') : t('Okänd författare')), bs.map(b => bookCard(group === 'series' && k ? withNo(b) : b)).join(''),
-      { more: k ? `${t('<a href="{v}">{bsN} – visa alla</a>', { v: filterHash(lid, group === 'series' ? 'serie' : 'forfattare', k), bsN: count(bs.length) })}` : `<span class="muted small">${count(bs.length)}</span>` })).join('')
+      { more: k ? `${t('<a href="{v}">{bsN}, visa alla</a>', { v: filterHash(lid, group === 'series' ? 'serie' : 'forfattare', k), bsN: count(bs.length) })}` : `<span class="muted small">${count(bs.length)}</span>` })).join('')
     : `<div class="grid">${list.map(b => bookCard(f?.kind === 'serie' ? withNo(b) : b)).join('')}</div>`;
   main.innerHTML = `<div class="toolbar">${f ? `<a class="ghost" href="#/books/${+lid}">← ${esc(B.library.name)}</a><h1>${esc(f.name)}</h1><span class="muted">${f.kind === 'serie' ? t('Serie') : t('Författare')} · ${count(list.length)}</span>
     ${f.kind === 'serie' && list.length ? `<button class="ghost" id="bsfeed" style="margin-left:auto" aria-haspopup="dialog">${t('Lyssna i poddapp')}</button>` : ''}`
@@ -64,7 +65,7 @@ views.book = async (id) => {
       ${b.position > 30 ? `<span>${t('{left} kvar', { left: fmtDur(left) })}</span>` : ''}${b.finished ? t('<span>✓ Utläst</span>') : ''}${b.listened >= 60 ? `<span>${t('Du har lyssnat {v}', { v: fmtDur(b.listened) })}</span>` : ''}</div>
     ${b.series ? `<div class="meta"><span>${t('Serie: <a href="{v}">{v2}</a>', { v: filterHash(lid, 'serie', b.series), v2: esc(seriesLabel(b)) })}</span></div>` : ''}
     <div class="row"><button class="primary" id="bp" data-tvfocus>${b.position > 30 ? t('▶ Fortsätt') : t('▶ Lyssna')}</button>${b.position > 30 || b.finished ? t('<button class="ghost" id="bstart">Börja om</button>') : ''}
-      <button class="ghost" id="bmark">${t('🔖 Bokmärke')}</button>${b.finished ? t('<button class="ghost" id="bundone">Markera som oläst</button>') : t('<button class="ghost" id="bdone">Markera som utläst</button>')}${b.feedsAllowed ? `<button class="ghost" id="bfeed" aria-haspopup="dialog">${t('Lyssna i poddapp')}</button>` : ''}${me?.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="boff" title="${t('Spara i webbläsaren och lyssna utan nät')}">${stateOf('book', b.id) === 'done' ? t('✓ Sparad offline') : t('⤓ Spara offline')}</button>`}
+      <button class="ghost" id="bmark">${t('Bokmärke')}</button>${b.finished ? t('<button class="ghost" id="bundone">Markera som oläst</button>') : t('<button class="ghost" id="bdone">Markera som utläst</button>')}${b.feedsAllowed ? `<button class="ghost" id="bfeed" aria-haspopup="dialog">${t('Lyssna i poddapp')}</button>` : ''}${me?.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="boff" title="${t('Spara i webbläsaren och lyssna utan nät')}">${stateOf('book', b.id) === 'done' ? t('✓ Sparad offline') : t('⤓ Spara offline')}</button>`}
       ${me?.is_admin ? t('<button class="ghost" id="bmatch">Fel bok?</button><button class="ghost" id="bedit">Redigera</button>') : ''}${me?.is_admin && b.tools ? `<button class="ghost" id="bchap" aria-haspopup="dialog">${t('Redigera kapitel')}</button>${b.tools.canMerge && !b.tools.state?.running ? `<button class="ghost" id="bmerge">${t('Slå ihop till M4B')}</button>` : ''}` : ''}</div>
     ${me?.is_admin ? toolsStatus(b) : ''}
     ${b.description ? `<p class="overview">${esc(b.description)}</p>` : ''}
@@ -108,9 +109,9 @@ function matchBook(b) {
     body: `<form id="mf" class="row" style="align-items:flex-end"><div style="flex:2;min-width:180px"><label for="mq">${t('Titel eller ASIN')}</label><input id="mq" value="${esc(b.title)}"></div>
     <div style="flex:1;min-width:140px"><label for="ma">${t('Författare')}</label><input id="ma" value="${esc(b.author || '')}"></div><button class="primary">${t('Sök')}</button></form>
     <div id="mres" class="matchgrid" aria-live="polite">${loadingState({ kind: 'inline', label: t('Söker…') })}</div>
-    <p class="muted small" id="mlock">${b.meta?.source ? t('Matchad mot {v}{v2}{v3}.', { v: esc(SOURCES[b.meta.source] || b.meta.source), v2: b.meta.matchedTitle ? `: ${esc(b.meta.matchedTitle)}` : '', v3: b.meta.locked ? t(' (låst – ändras inte automatiskt)') : '' }) : ''}</p>`,
+    <p class="muted small" id="mlock">${b.meta?.source ? t('Matchad mot {v}{v2}{v3}.', { v: esc(SOURCES[b.meta.source] || b.meta.source), v2: b.meta.matchedTitle ? `: ${esc(b.meta.matchedTitle)}` : '', v3: b.meta.locked ? t(' (låst, ändras inte automatiskt)') : '' }) : ''}</p>`,
     actions: [{ label: t('Lås upp (automatisk matchning)'), id: 'munlock', onClick: async () => {
-      await api(`/audiobooks/book/${b.id}/match`, { method: 'POST', body: { unlock: true }, bg: true }); toast(t('Upplåst – matchas automatiskt i bakgrunden')); route();
+      await api(`/audiobooks/book/${b.id}/match`, { method: 'POST', body: { unlock: true }, bg: true }); toast(t('Upplåst, matchas automatiskt i bakgrunden')); route();
     } }, { label: t('Stäng') }] });
   const d = h.el;
   $('#munlock', d).hidden = !b.meta?.locked;
@@ -140,7 +141,7 @@ function matchBook(b) {
 /** Redigera bokens fält för hand – går före filens taggar och metadata från nätet, även efter omskanning */
 function editBook(b) {
   const F = [['title', t('Titel')], ['author', t('Författare')], ['narrator', t('Uppläsare')], ['series', t('Serie')], ['seriesNo', t('Nummer i serien')], ['year', t('År')],
-    ['publisher', t('Förlag')], ['isbn', 'ISBN'], ['asin', t('ASIN (från Audible – ger kapitel från Audnexus)')], ['genres', t('Genrer (kommaseparerade)')]];
+    ['publisher', t('Förlag')], ['isbn', 'ISBN'], ['asin', t('ASIN (från Audible, ger kapitel från Audnexus)')], ['genres', t('Genrer (kommaseparerade)')]];
   const val = (k) => String(k === 'genres' ? (b.genres || []).join(', ') : b[k] ?? '');
   openDialog({ title: t('Redigera ljudbok'), form: true,
     body: F.map(([k, l]) => `<label for="be-${k}">${esc(l)}</label><input id="be-${k}" value="${esc(val(k))}"${k === 'year' ? ' inputmode="numeric" maxlength="4"' : ''}${k === 'title' || k === 'author' ? ' required' : ''}>`).join('')
@@ -166,10 +167,10 @@ views.podcasts = async () => {
   store.set('pods', '1');
   const D = await api('/podcasts');
   main.innerHTML = `<div class="toolbar"><h1>${t('Poddar')}</h1></div>
-    ${D.canAdd ? `<form id="padd" class="row panel" style="align-items:flex-end" role="search"><div style="flex:1;min-width:220px"><label for="purl">${t('Hitta en podd – sök på namnet eller klistra in RSS-adressen')}</label><input id="purl" type="search" style="width:100%" placeholder="${t('t.ex. Sommar i P1 eller https://…/feed.xml')}" autocomplete="off"></div><button class="primary">${t('Sök')}</button></form>
+    ${D.canAdd ? `<form id="padd" class="row panel" style="align-items:flex-end" role="search"><div style="flex:1;min-width:220px"><label for="purl">${t('Hitta en podd. Sök på namnet eller klistra in RSS-adressen')}</label><input id="purl" type="search" style="width:100%" placeholder="${t('t.ex. Sommar i P1 eller https://…/feed.xml')}" autocomplete="off"></div><button class="primary">${t('Sök')}</button></form>
       <div id="pres" aria-live="polite"></div>
       <p class="muted small">${t('De senaste avsnitten laddas ner automatiskt när du prenumererar.')}</p>` : ''}
-    ${D.podcasts.length ? `<div class="grid">${D.podcasts.map(p => `<a class="card mcard" href="#/podcast/${p.id}">${podCover(p)}<div class="t">${esc(p.title || '…')}</div><div class="s">${p.unplayed ? t('{n} nya', { n: p.unplayed }) : esc(p.author || '')}${p.error ? ' · ⚠' : ''}</div></a>`).join('')}</div>` : emptyState({ icon: '🎙', title: t('Inga poddar ännu'), text: D.canAdd ? t('Sök efter en podd ovan och tryck Prenumerera.') : '' })}
+    ${D.podcasts.length ? `<div class="grid">${D.podcasts.map(p => `<a class="card mcard" href="#/podcast/${p.id}">${podCover(p)}<div class="t">${esc(p.title || '…')}</div><div class="s">${p.unplayed ? t('{n} nya', { n: p.unplayed }) : esc(p.author || '')}${p.error ? ` · ${glyph('warn')}` : ''}</div></a>`).join('')}</div>` : emptyState({ icon: 'mic', title: t('Inga poddar ännu'), text: D.canAdd ? t('Sök efter en podd ovan och tryck Prenumerera.') : '' })}
     ${D.latest.length ? `<section class="section"><h2>${t('Senaste avsnitten')}</h2>${epRows(D.latest, true)}</section>` : ''}`;
   bindEps(D.latest);
   const subscribe = async (url, b) => {
@@ -188,10 +189,10 @@ views.podcasts = async () => {
       const res = await api('/podcasts/search?q=' + encodeURIComponent(q));
       const have = new Set(D.podcasts.map(p => p.url));
       $('#pres').innerHTML = res.length ? `<section class="section"><h2>${t('Sökträffar')}</h2><div class="list">${res.map((p, i) => `<div class="row podhit">
-        ${p.art ? `<img class="cover small" loading="lazy" src="/api/podcasts/search/art?u=${encodeURIComponent(p.art)}" alt="" width="52" height="52">` : '<div class="cover small" aria-hidden="true">🎙</div>'}
+        ${p.art ? `<img class="cover small" loading="lazy" src="/api/podcasts/search/art?u=${encodeURIComponent(p.art)}" alt="" width="52" height="52">` : '<div class="cover small" aria-hidden="true">' + glyph('mic') + '</div>'}
         <div style="flex:1;min-width:0"><div class="t">${esc(p.title)}</div><div class="s muted small">${esc([p.author, p.genre, p.episodes ? t('{episodes} avsnitt', { episodes: p.episodes }) : ''].filter(Boolean).join(' · '))}</div></div>
         ${have.has(p.feed) ? t('<span class="muted small">Prenumererar</span>') : `<button class="ghost" data-psub="${i}">${t('Prenumerera')}</button>`}</div>`).join('')}</div></section>`
-        : emptyState({ icon: '🔍', title: t('Inga poddar hittades'), text: t('Prova ett annat namn, eller klistra in RSS-adressen från poddens webbplats.') });
+        : emptyState({ icon: 'search', title: t('Inga poddar hittades'), text: t('Prova ett annat namn, eller klistra in RSS-adressen från poddens webbplats.') });
       $$('[data-psub]').forEach(x => x.onclick = () => subscribe(res[+x.dataset.psub].feed, x));
     } catch (er) { if (!er?.aborted) $('#pres').innerHTML = errorState(er); }
     finally { b.disabled = false; }

@@ -85,7 +85,7 @@ export async function listRoots(roots, accept, skip) {
  */
 export function listWarnings(name, list) {
   const out = [];
-  for (const st of list.roots) if (!st.ok && st.error && st.error !== 'ENOENT') out.push(`${name}: ${st.root} går inte att läsa – ${fsReason(st.error)}`);
+  for (const st of list.roots) if (!st.ok && st.error && st.error !== 'ENOENT') out.push(`${name}: ${st.root} går inte att läsa: ${fsReason(st.error)}`);
   const sub = (list.errors || []).filter(e => !list.roots.some(r => r.root === e.path));
   const byCode = new Map();
   for (const e of sub) { if (!byCode.has(e.code)) byCode.set(e.code, []); byCode.get(e.code).push(e.path); }
@@ -95,7 +95,7 @@ export function listWarnings(name, list) {
     out.push(`${name}: kunde inte läsa ${paths.slice(0, 3).join(', ')}${more > 0 ? ` och ${more} till` : ''} – ${fsReason(code)}; det som fanns där behålls`);
   }
   const bad = list.badNames || [];
-  if (bad.length) out.push(`${name}: ${bad.length} ${bad.length === 1 ? 'fil eller mapp har' : 'filer eller mappar har'} ett namn som inte är giltig UTF-8 och hoppas över (t.ex. ${bad[0]}) – byt namn (t.ex. med convmv -f latin1 -t utf8)`);
+  if (bad.length) out.push(`${name}: ${bad.length} ${bad.length === 1 ? 'fil eller mapp har' : 'filer eller mappar har'} ett namn som inte är giltig UTF-8 och hoppas över (t.ex. ${bad[0]}). Byt namn (t.ex. med convmv -f latin1 -t utf8)`);
   return out;
 }
 

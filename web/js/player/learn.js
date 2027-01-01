@@ -145,10 +145,10 @@ export function startLearn(cur) {
   L.onSeek = () => { if (L.pausedFor >= 0) { const c = main()[L.pausedFor]; if (!c || v.currentTime < c.e - 0.3) L.pausedFor = -1; } if (!L.stopAt) restoreRate(); };
   v.addEventListener('seeking', L.onSeek);
   // Verktygsraden ovanför kontrollerna
-  bar.innerHTML = iconButton({ icon: '⏮', label: t('Föregående replik'), title: t('Föregående replik (a)'), id: 'lprev' })
+  bar.innerHTML = iconButton({ icon: 'prev', label: t('Föregående replik'), title: t('Föregående replik (a)'), id: 'lprev' })
     + iconButton({ icon: '↻', label: t('Upprepa repliken'), title: t('Upprepa repliken (r)'), id: 'lrep' })
-    + iconButton({ icon: '🐢', label: t('Upprepa långsamt'), title: t('Upprepa långsamt (x)'), id: 'lslow' })
-    + iconButton({ icon: '⏭', label: t('Nästa replik'), title: t('Nästa replik (d)'), id: 'lnext' })
+    + iconButton({ icon: '½×', label: t('Upprepa långsamt'), title: t('Upprepa långsamt (x)'), id: 'lslow' })
+    + iconButton({ icon: 'next', label: t('Nästa replik'), title: t('Nästa replik (d)'), id: 'lnext' })
     + iconButton({ icon: '⏸', label: t('Pausa efter varje replik'), title: t('Pausa efter varje replik (p)'), id: 'lauto', pressed: L.auto })
     + iconButton({ icon: 'Aa', label: t('Välj ord'), title: t('Välj ord att spara (w)'), id: 'lword' })
     + `<button type="button" class="ghost small" id="lvocab">${t('Ordlista')}</button><span class="lhint small" id="lhint"></span>`;
@@ -160,8 +160,8 @@ export function startLearn(cur) {
   L.update = () => {
     const h = $('#lhint', bar); if (!h) return;
     const sub = cur.it.subtitles.find(s => s.id === cur.sub);
-    h.textContent = !sub || sub.bitmap ? t('Välj en textundertext under ⚙ (målspråket)')
-      : !cur.sub2 ? t('Välj en andra undertext under ⚙ för översättningen') : '';
+    h.textContent = !sub || sub.bitmap ? t('Välj en textundertext under kugghjulet (målspråket)')
+      : !cur.sub2 ? t('Välj en andra undertext under kugghjulet för översättningen') : '';
   };
   el.classList.add('learn');
   measureCtl(el); // raden gör kontrollerna högre – undertexten lyfts över dem

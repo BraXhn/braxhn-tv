@@ -59,7 +59,7 @@ final class AccountDeleteCoreTests: XCTestCase {
         XCTAssertEqual(AccountDeleteCore.failure(status: 400, code: "wrong_name", message: nil), .wrongName)
         XCTAssertEqual(AccountDeleteCore.failure(status: 400, code: "admin", message: nil), .admin)
         XCTAssertEqual(AccountDeleteCore.failure(status: 400, code: "profile", message: nil), .profile)
-        XCTAssertEqual(AccountDeleteCore.failure(status: 429, code: nil, message: "För många försök – vänta en stund"), .tooMany)
+        XCTAssertEqual(AccountDeleteCore.failure(status: 429, code: nil, message: "För många försök. Vänta en stund"), .tooMany)
         XCTAssertEqual(AccountDeleteCore.failure(status: 0, code: nil, message: "Ingen anslutning"), .noConnection)
         // Servrar utan vägen
         XCTAssertEqual(AccountDeleteCore.failure(status: 404, code: nil, message: "Okänd endpoint"), .serverTooOld)

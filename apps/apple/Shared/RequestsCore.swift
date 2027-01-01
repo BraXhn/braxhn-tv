@@ -291,12 +291,12 @@ enum RequestsCore {
         case "searching": return tr("Söker…")
         case "queued": return tr("Väntar på nedladdning")
         case "downloading":
-            if let e = d.eta, e.isFinite, e >= 0 { return String(format: tr("Laddas ner – %d %%, klar om %@"), p, eta(e, tr: tr)) }
-            return String(format: tr("Laddas ner – %d %%"), p)
-        case "paused": return String(format: tr("Nedladdningen är pausad – %d %%"), p)
+            if let e = d.eta, e.isFinite, e >= 0 { return String(format: tr("Laddas ner: %d %%, klar om %@"), p, eta(e, tr: tr)) }
+            return String(format: tr("Laddas ner: %d %%"), p)
+        case "paused": return String(format: tr("Nedladdningen är pausad: %d %%"), p)
         case "importing": return tr("Läggs in i biblioteket…")
-        case "notFound": return String(format: tr("Hittades inte än – %@ letar vidare"), d.service)
-        case "unreleased": return d.total == 0 && d.service == "Sonarr" ? tr("Inga avsnitt har sänts än") : tr("Inte utgiven än – laddas ner när den släpps")
+        case "notFound": return String(format: tr("Hittades inte än: %@ letar vidare"), d.service)
+        case "unreleased": return d.total == 0 && d.service == "Sonarr" ? tr("Inga avsnitt har sänts än") : tr("Inte utgiven än, laddas ner när den släpps")
         case "error":
             if d.reason == "client" { return tr("Fel: nedladdningsprogrammet svarar inte") }
             if let e = d.error, !e.isEmpty { return String(format: tr("Fel: %@"), e) }
@@ -331,7 +331,7 @@ enum RequestsCore {
     /// Knappen till titeln när något av den finns i biblioteket
     static func watchLabel(_ d: Download, tr: (String) -> String = { $0 }) -> String? {
         guard d.libraryId != nil else { return nil }
-        return d.state == "available" ? tr("Finns nu – titta") : tr("Titta på det som finns")
+        return d.state == "available" ? tr("Finns nu, titta") : tr("Titta på det som finns")
     }
 
     // MARK: Sökträffar
@@ -355,10 +355,10 @@ enum RequestsCore {
         return .request(streaming: hit.streaming)
     }
 
-    /// Knappens text för ett val ("Finns redan – titta", "Önska") eller statusen
+    /// Knappens text för ett val ("Finns redan, titta", "Önska") eller statusen
     static func label(_ a: HitAction, tr: (String) -> String = { $0 }) -> String {
         switch a {
-        case .open: return tr("Finns redan – titta")
+        case .open: return tr("Finns redan, titta")
         case .status(let s, _): return s
         case .request: return tr("Önska")
         }
@@ -368,7 +368,7 @@ enum RequestsCore {
     static func streamingText(_ services: [String], tr: (String) -> String = { $0 }) -> String? {
         let s = services.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard !s.isEmpty else { return nil }
-        return String(format: tr("Finns redan på %@ – den behöver inte laddas ner"), s.joined(separator: ", "))
+        return String(format: tr("Finns redan på %@. Den behöver inte laddas ner"), s.joined(separator: ", "))
     }
 
     /// Träffen efter en lyckad önskan: statusen och önskans id (för nedladdningen)
@@ -470,7 +470,7 @@ enum RequestsCore {
 
     /// Rubriken på sidan, som webben
     static func intro(_ o: Overview, tr: (String) -> String = { $0 }) -> String {
-        o.downloads ? tr("Önska filmer och serier som saknas – de laddas ner automatiskt när de godkänts.") : tr("Önska filmer och serier som saknas.")
+        o.downloads ? tr("Önska filmer och serier som saknas. De laddas ner automatiskt när de godkänts.") : tr("Önska filmer och serier som saknas.")
     }
 
     /// Betrodda profiler (och allt när servern godkänner automatiskt): önskan skickas direkt (autoApprove)
@@ -487,7 +487,7 @@ enum RequestsCore {
     /// Brickans färg: action = går att önska (accentfärgen), info = finns på en tjänst ni har
     enum BadgeTone: Equatable { case action, ok, warn, err, info }
 
-    /// Den korta texten på ett affischkort: "Önska", "Önskad", "Laddas ner 45 %", "Finns – titta", "På Netflix"
+    /// Den korta texten på ett affischkort: "Önska", "Önskad", "Laddas ner 45 %", "Finns, titta", "På Netflix"
     struct Badge: Equatable {
         let text: String
         /// SF Symbol
@@ -496,7 +496,7 @@ enum RequestsCore {
     }
 
     static func badge(for hit: Hit, download: Download? = nil, tr: (String) -> String = { $0 }) -> Badge {
-        if hit.inLibrary != nil { return Badge(text: tr("Finns – titta"), symbol: "play.fill", tone: .ok) }
+        if hit.inLibrary != nil { return Badge(text: tr("Finns, titta"), symbol: "play.fill", tone: .ok) }
         if let st = hit.request {
             if let d = download {
                 switch d.state {

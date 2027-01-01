@@ -2,6 +2,7 @@
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js). Startsidan
 // ligger i views/home.js; de här vyerna behövs inte vid start.
 import { $, act, api, cardW, esc, heroUrl, imgSrc, later, libs, main, me, onLeave, store, sxe, toast, toastErr, views, t } from '../core.js';
+import { glyph } from '../ui/icons.js';
 import { need, startPlay } from '../lazy.js';
 import { route } from '../router.js';
 import { iconButton } from '../ui/buttons.js';
@@ -58,8 +59,8 @@ views.lib = async (id, folder) => {
     <button type="button" class="ghost" id="fbtn" aria-haspopup="dialog" aria-expanded="false">Filter${nf ? ` <span class="fcount" aria-label="${t('{nf} aktiva', { nf })}">${nf}</span>` : ''}</button>
     <select id="srt" aria-label="${t('Sortering')}">${Object.entries(SORT_LABEL).map(([k, l]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
     ${sort === 'random' ? iconButton({ icon: '↻', label: t('Blanda om'), id: 'reshuffle' })
-      : iconButton({ icon: dir === 'asc' ? '↑' : '↓', label: dir === 'asc' ? t('Stigande ordning – byt till fallande') : t('Fallande ordning – byt till stigande'), id: 'sdir' })}
-    <button type="button" class="ghost" id="shuffle"${total ? '' : ' disabled'} title="${t('Spela en slumpad titel ur det som visas')}">${t('🔀 Blanda')}</button>
+      : iconButton({ icon: dir === 'asc' ? '↑' : '↓', label: dir === 'asc' ? t('Stigande ordning. Byt till fallande') : t('Fallande ordning. Byt till stigande'), id: 'sdir' })}
+    <button type="button" class="ghost" id="shuffle"${total ? '' : ' disabled'} title="${t('Spela en slumpad titel ur det som visas')}">${t('Blanda')}</button>
     ${editing ? `<button type="button" class="primary" id="smartupd">${t('Spara filtret i {name}', { name: esc(editing.name) })}</button>`
       : filtered ? t('<button type="button" class="ghost" id="smartsave">Spara som smart samling</button>') : ''}
     </div></div>
@@ -68,7 +69,7 @@ views.lib = async (id, folder) => {
     ${d.items.length ? `<div class="grid" id="libgrid">${d.items.slice(0, FIRST).map(libCard).join('')}</div><div id="libmore" aria-hidden="true"></div>`
       : filtered ? emptyState({ title: t('Inget som matchar filtret'), text: t('Ta bort ett filter eller välj Rensa alla.') })
       // Administratören kan göra något åt ett tomt bibliotek: vägen dit och vad som brukar vara fel
-      : me?.adminHere ? emptyState({ icon: '📁', title: t('Inget här ännu'), text: t('Inga titlar hittades i bibliotekets mapp. Kontrollera sökvägen under Administration och att filerna heter t.ex. ”Film (2020).mkv” – skanningen tar några minuter för ett stort bibliotek.'), action: { label: t('Till Administration'), href: '#/admin', kind: 'ghost' } })
+      : me?.adminHere ? emptyState({ icon: 'folder', title: t('Inget här ännu'), text: t('Inga titlar hittades i bibliotekets mapp. Kontrollera sökvägen under Administration och att filerna heter t.ex. ”Film (2020).mkv”. Skanningen tar några minuter för ett stort bibliotek.'), action: { label: t('Till Administration'), href: '#/admin', kind: 'ghost' } })
       : emptyState({ title: t('Inget här ännu'), text: t('Titlarna dyker upp här när biblioteket har skannats.') })}`;
   // Stora bibliotek: de första korten direkt, resten av sidan i omgångar och nästa sida när man närmar sig slutet
   // (tusentals kort på en gång låser webbläsaren en stund, särskilt på TV och telefon)
@@ -139,9 +140,9 @@ const yearSpan = (f) => {
 function folderCard(libId, f) {
   const sub = [t('{count} klipp', { count: f.count }), yearSpan(f)].filter(Boolean).join(' · ');
   return `<a class="card land fcard" href="#/lib/${+libId}/${encodeURIComponent(f.path)}" aria-label="${esc(t('Mappen {name}, {sub}', { name: f.name, sub }))}"><div class="art">
-    <div class="ph fph" aria-hidden="true"><span class="ficon">📁</span></div>
+    <div class="ph fph" aria-hidden="true"><span class="ficon">${glyph('folder')}</span></div>
     ${f.cover ? `<img loading="lazy" decoding="async" ${imgSrc(`/api/image/${+f.cover}/thumb`, cardW() * 1.9)} alt="" width="480" height="270" data-fb="1">` : ''}
-    <span class="badge">${+f.count}</span></div><div class="t">📁 ${esc(f.name)}</div><div class="s">${esc(sub)}</div></a>`;
+    <span class="badge">${+f.count}</span></div><div class="t">${esc(f.name)}</div><div class="s">${esc(sub)}</div></a>`;
 }
 async function homeVideos(id, folderArg) {
   let folder = '';
@@ -162,7 +163,7 @@ async function homeVideos(id, folderArg) {
     ${parts.length ? crumbs : ''}
     ${folders.length ? `<h2 class="sr-only">${t('Mappar')}</h2><div class="grid wide" id="hvfolders">${folders.map(f => folderCard(id, f)).join('')}</div>` : ''}
     ${d.items.length ? `${folders.length ? t('<h2 class="hvh">Klipp</h2>') : ''}<div class="grid wide" id="libgrid">${d.items.slice(0, FIRST).map(i => card(i, true)).join('')}</div>`
-      : folders.length ? '' : emptyState({ icon: '🎞️', title: filter ? t('Inget som matchar filtret') : t('Inga klipp här'), text: filter ? t('Välj Alla för att se alla klipp.') : t('Klippen dyker upp här när biblioteket har skannats.') })}`;
+      : folders.length ? '' : emptyState({ icon: 'film', title: filter ? t('Inget som matchar filtret') : t('Inga klipp här'), text: filter ? t('Välj Alla för att se alla klipp.') : t('Klippen dyker upp här när biblioteket har skannats.') })}`;
   const more = (from) => {
     const g = $('#libgrid');
     if (!g || from >= d.items.length) return;
@@ -179,7 +180,7 @@ async function homeVideos(id, folderArg) {
 views.watchlist = async () => {
   const items = await api('/watchlist');
   main.innerHTML = `<div class="toolbar"><h1>${t('Min lista')}</h1><span class="muted">${t('{itemsN} titlar', { itemsN: items.length })}</span></div>
-    ${items.length ? `<div class="grid" data-row="watchlist">${items.map(i => card(i)).join('')}</div>` : emptyState({ icon: '🔖', title: t('Min lista är tom'), text: t('Lägg till filmer och serier med ”+ Min lista” eller med ⋮ på ett kort.') })}`;
+    ${items.length ? `<div class="grid" data-row="watchlist">${items.map(i => card(i)).join('')}</div>` : emptyState({ icon: 'bookmark', title: t('Min lista är tom'), text: t('Lägg till filmer och serier med ”+ Min lista” eller med ⋮ på ett kort.') })}`;
 };
 views.collection = async (id) => {
   const c = await api('/collections/' + id);

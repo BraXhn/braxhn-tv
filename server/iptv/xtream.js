@@ -24,7 +24,7 @@ export async function api(src, action = null, params = {}) {
   const text = await readText(`${src.base}/player_api.php?${q}`, { pol: policyOf([src.base], src.lan), headers: src.headers, max: MAX_JSON, timeout: 45000, total: 240000 })
     .catch(e => { throw new Error(String(e.message).replace(src.pass, '•••')); });
   let d;
-  try { d = JSON.parse(text); } catch { throw new Error('Xtream-servern svarade inte med JSON – kontrollera adressen'); }
+  try { d = JSON.parse(text); } catch { throw new Error('Xtream-servern svarade inte med JSON. Kontrollera adressen'); }
   return d;
 }
 
@@ -32,7 +32,7 @@ export async function api(src, action = null, params = {}) {
 export async function account(src) {
   const d = await api(src);
   const ui = d?.user_info;
-  if (!ui || (ui.auth != null && +ui.auth === 0)) throw new Error('Inloggningen till Xtream-servern misslyckades – kontrollera användarnamn och lösenord');
+  if (!ui || (ui.auth != null && +ui.auth === 0)) throw new Error('Inloggningen till Xtream-servern misslyckades. Kontrollera användarnamn och lösenord');
   const status = String(ui.status || 'Active');
   if (!/^active$/i.test(status)) throw new Error(`Kontot hos leverantören är ${status === 'Expired' ? 'utgånget' : status === 'Banned' ? 'spärrat' : status === 'Disabled' ? 'avstängt' : status}`);
   const formats = Array.isArray(ui.allowed_output_formats) ? ui.allowed_output_formats.map(String) : [];
@@ -104,7 +104,7 @@ export async function syncVod(tunerId, src) {
   }
   let removed = 0;
   const gone = get('SELECT COUNT(*) AS n FROM iptv_vod WHERE tuner_id=? AND (seen IS NULL OR seen != ?)', tunerId, mark).n;
-  if (gone && (rows.length === 0 || gone > before / 2) && before > 20) console.warn(`[iptv] ${gone} av ${before} filmer/serier saknas i listan – tas inte bort (för många på en gång)`);
+  if (gone && (rows.length === 0 || gone > before / 2) && before > 20) console.warn(`[iptv] ${gone} av ${before} filmer/serier saknas i listan, tas inte bort (för många på en gång)`);
   else if (gone) removed = Number(run('DELETE FROM iptv_vod WHERE tuner_id=? AND (seen IS NULL OR seen != ?)', tunerId, mark).changes);
   return { movies: rows.filter(r => r[0] === 'movie').length, series: rows.filter(r => r[0] === 'series').length, removed };
 }

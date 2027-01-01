@@ -4,13 +4,13 @@ English · [Svenska](README.md)
 
 <p align="center"><img src="web/brand/logo.svg" alt="BraXhn TV" width="520"></p>
 
-I built BraXhn TV so that my family would have everything we watch and listen to in one place – movies, TV shows, music, audiobooks, podcasts, photos and live TV – on our own Unraid server. No account with anyone else, no cloud service and no subscription.
+I built BraXhn TV so that my family would have everything we watch and listen to in one place (movies, TV shows, music, audiobooks, podcasts, photos and live TV) on our own Unraid server. No account with anyone else, no cloud service and no subscription.
 
 The server is written from scratch in Node.js with no npm dependencies, and uses ffmpeg for streaming. It ships as one Docker image (`ghcr.io/braxhn/braxhn-tv`, amd64 and arm64), signed with Sigstore. You watch in the browser (also on the TV, with the remote), in the app for iPhone, iPad and Apple TV, or in the Android app on Google TV and in the car. Subsonic music apps, DLNA, Chromecast and AirPlay work too.
 
 We're a Swedish family, so the project is Swedish first: the code, the native apps and some of the documentation are in Swedish. The web app is in English and Swedish, and this page covers what you need to install, run and troubleshoot the server. Feature details, guides and test results are in `docs/` (in Swedish): [features](docs/funktioner.md), [guides](docs/guide.md), [security details](docs/sakerhet.md), [email (optional: forgot password, invitations and support tickets via Microsoft 365 or SMTP)](docs/epost.md) and [what has been tested](docs/testat.md).
 
-It's a hobby project that I maintain in my spare time. Most of it is well tested, but not everything has been tried on real hardware – bug reports are welcome.
+It's a hobby project that I maintain in my spare time. Most of it is well tested, but not everything has been tried on real hardware. Bug reports are welcome.
 
 ## Contents
 
@@ -41,7 +41,7 @@ GitHub builds the Docker image automatically (`ghcr.io/braxhn/braxhn-tv:latest`)
 ### Community Applications
 
 1. Open the **Apps** tab (Community Applications) and search for **BraXhn TV**.
-2. Click **Install**. Point **Media** (`/media`) at your media share, e.g. `/mnt/user/media`. It is mounted read-only – BraXhn TV never changes your files.
+2. Click **Install**. Point **Media** (`/media`) at your media share, e.g. `/mnt/user/media`. It is mounted read-only. BraXhn TV never changes your files.
 3. Leave **Config** (`/config`) at `/mnt/user/appdata/braxhn-tv` and click **Apply**.
 
 If you have an NVIDIA card, choose the **braxhn-tv-nvidia** variant (see [Hardware transcoding](#hardware-transcoding)).
@@ -68,9 +68,9 @@ The template's paths and variables:
 | Port 8420 / 8443 | 8420 / 8443 | Web UI and built-in HTTPS |
 | `HWACCEL` | `none` | `none`, `auto` (pick from the devices in the container), `vaapi`, `qsv` or `nvenc` |
 | `PUID` / `PGID` | 99 / 100 | Owner of the files in `/config` (nobody/users on Unraid) |
-| `TZ` | `Europe/Stockholm` | **Set your own time zone**, e.g. `America/New_York` – used for the TV guide, recordings, screen time and backups |
+| `TZ` | `Europe/Stockholm` | **Set your own time zone**, e.g. `America/New_York`, used for the TV guide, recordings, screen time and backups |
 
-**Custom: br0 (own IP address):** choose *Network Type* `Custom: br0` and preferably a fixed IP. Port mapping does not apply then, so the server is reached on the container's own address and the port in `PORT` (default 8420). For port 80, set both `PORT` and the WebUI port to `80`. The Unraid host itself cannot reach a br0 container (a macvlan limitation) – test from another device.
+**Custom: br0 (own IP address):** choose *Network Type* `Custom: br0` and preferably a fixed IP. Port mapping does not apply then, so the server is reached on the container's own address and the port in `PORT` (default 8420). For port 80, set both `PORT` and the WebUI port to `80`. The Unraid host itself cannot reach a br0 container (a macvlan limitation), test from another device.
 
 ### Docker Compose or docker run (other hosts)
 
@@ -106,7 +106,7 @@ A free TMDB API key (themoviedb.org → Settings → API) gives posters, descrip
 |---|---|
 | `ghcr.io/braxhn/braxhn-tv:latest` | Stable releases (default) |
 | `:beta` | Pre-releases before the next version |
-| `:edge` | Every change as it lands – you are the tester |
+| `:edge` | Every change as it lands. You are the tester |
 | `:1.7.14` / `:sha-…` | A fixed version, e.g. to go back |
 
 - **Admin notification:** *Administration* shows when a new version is available (turn off with `UPDATE_CHECK=0`).
@@ -127,7 +127,7 @@ A short overview. Everything in detail (Swedish): [docs/funktioner.md](docs/funk
 
 ### Sonarr, Radarr and requests
 
-Add the address and API key of Radarr/Sonarr under Administration → *Sonarr, Radarr and Trakt* and pick a quality profile and root folder; requests from non-admins are approved first (or automatically). BraXhn TV only talks to Radarr and Sonarr, never to qBittorrent directly: add qBittorrent in Radarr and Sonarr under *Settings → Download Clients* and an indexer under *Settings → Indexers* (or via Prowlarr). Someone requests a title → Radarr/Sonarr search → qBittorrent downloads → Radarr/Sonarr import the file → the webhook (*Settings → Connect → Webhook*, address in Administration) scans the library → the request becomes *Available*. The Requests page shows where each request is: *Searching…*, *Waiting to download*, *Downloading – 64 %, done in 12 min*, *Adding to the library…*, *Not found yet – Radarr keeps looking*, *Not released yet* or *Error: …*, and for shows *3 of 10 episodes done, 2 downloading* per season (also on the show's page). Everyone sees their own requests, admins see all, and the person who asked gets a notification on their own notification address when it's available.
+Add the address and API key of Radarr/Sonarr under Administration → *Sonarr, Radarr and Trakt* and pick a quality profile and root folder; requests from non-admins are approved first (or automatically). BraXhn TV only talks to Radarr and Sonarr, never to qBittorrent directly: add qBittorrent in Radarr and Sonarr under *Settings → Download Clients* and an indexer under *Settings → Indexers* (or via Prowlarr). Someone requests a title → Radarr/Sonarr search → qBittorrent downloads → Radarr/Sonarr import the file → the webhook (*Settings → Connect → Webhook*, address in Administration) scans the library → the request becomes *Available*. The Requests page shows where each request is: *Searching…*, *Waiting to download*, *Downloading (64 %, done in 12 min*, *Adding to the library…*, *Not found yet) Radarr keeps looking*, *Not released yet* or *Error: …*, and for shows *3 of 10 episodes done, 2 downloading* per season (also on the show's page). Everyone sees their own requests, admins see all, and the person who asked gets a notification on their own notification address when it's available.
 
 ## Libraries and file naming
 
@@ -161,7 +161,7 @@ Name files the way Plex, Jellyfin and Sonarr/Radarr do:
 Users can request movies and shows (Radarr/Sonarr) and albums and artists (Lidarr). Requests from anyone but an administrator are approved first (or automatically, if you turn that on). Kids profiles can't request.
 
 - **Lidarr setup:** under Administration → *Sonarr, Radarr and Trakt* → *Lidarr (music)*, enter the address (e.g. `http://192.168.1.10:8686`) and the API key (Lidarr: *Settings → General*), press *Test and load from Lidarr* and choose the quality profile, metadata profile and root folder. The API key is never shown again in the web UI or the API. `LIDARR_URL` and `LIDARR_API_KEY` work too.
-- **Requesting music:** on the music page (*+ Request music*) or under *Requests* (type *Album* or *Artist*) you search Lidarr. Anything already in the music library shows *Available – listen*. An album is added to Lidarr together with its artist if needed – only that album is monitored – and Lidarr searches right away. An artist is added with all albums monitored. Lidarr downloads with its own download client (e.g. qBittorrent); *Requests* shows the state from Lidarr's queue (searching, downloading with percent and time left, importing, or the error).
+- **Requesting music:** on the music page (*+ Request music*) or under *Requests* (type *Album* or *Artist*) you search Lidarr. Anything already in the music library shows *Available, listen*. An album is added to Lidarr together with its artist if needed, only that album is monitored, and Lidarr searches right away. An artist is added with all albums monitored. Lidarr downloads with its own download client (e.g. qBittorrent); *Requests* shows the state from Lidarr's queue (searching, downloading with percent and time left, importing, or the error).
 - **Instant scanning:** copy the webhook address under *Lidarr (music)* and add it in Lidarr under *Settings → Connect → + → Webhook* with *On Release Import*, *On Upgrade*, *On Rename* and *On Retag*. After an import the music library is scanned and the request becomes available. The same key is used as for Sonarr/Radarr.
 - **Paths:** if Lidarr sees the music under another path (e.g. `/music` in Lidarr, `/media/Music` here), add `/music=/media/Music` to the path field (same as `ARR_PATH_MAP`, e.g. `/tv=/media/TV,/movies=/media/Movies,/music=/media/Music`).
 
@@ -171,7 +171,7 @@ Users can request movies and shows (Radarr/Sonarr) and albums and artists (Lidar
 |---|---|
 | Intel iGPU | `HWACCEL=vaapi` or `qsv`, plus the device `/dev/dri`. Tone mapping runs on the GPU. HEVC/AV1 output with Arc and Core Ultra. |
 | AMD | `HWACCEL=vaapi` and `/dev/dri`. HEVC output on most Radeon cards, AV1 from RX 7000. |
-| NVIDIA | Install the **Nvidia-Driver** plugin and reboot. Then use the template **braxhn-tv-nvidia** – it already has `HWACCEL=nvenc`, `--runtime=nvidia`, `NVIDIA_VISIBLE_DEVICES=all` and `NVIDIA_DRIVER_CAPABILITIES=all`. HEVC output on GTX 900 and later, AV1 from RTX 40. |
+| NVIDIA | Install the **Nvidia-Driver** plugin and reboot. Then use the template **braxhn-tv-nvidia**. It already has `HWACCEL=nvenc`, `--runtime=nvidia`, `NVIDIA_VISIBLE_DEVICES=all` and `NVIDIA_DRIVER_CAPABILITIES=all`. HEVC output on GTX 900 and later, AV1 from RTX 40. |
 
 NVIDIA template:
 
@@ -182,9 +182,9 @@ wget -O /boot/config/plugins/dockerMan/templates-user/my-braxhn-tv-nvidia.xml ht
 Already running the normal template? **Edit** the container, set `HWACCEL` to `nvenc`, switch on *Advanced view*, add ` --runtime=nvidia` at the end of *Extra Parameters* and set `NVIDIA_VISIBLE_DEVICES` to `all`.
 
 - The setup guide (and *Administration → Transcoding*) shows what the container sees of `/dev/dri` and NVIDIA and runs a short test encode.
-- **Is the GPU really used?** *Administration → Hardware transcoding → Test transcoding* encodes a generated test picture (never your files) for a few seconds per format – H.264, HEVC and 10-bit HEVC, in 1080p and 4K – with the GPU that `HWACCEL` points to and with the CPU for comparison. Each row says *Graphics card in use*, *Processor in use* or *Doesn't work*, with frames per second and times real time (25 frames/s = 1 ×). When it fails, it says what to do (e.g. `Cannot load libcuda.so.1` → the GPU isn't visible in the container: Nvidia-Driver plugin, `--runtime=nvidia`, `NVIDIA_VISIBLE_DEVICES=all`; `Cannot load libnvidia-encode.so.1` → `NVIDIA_DRIVER_CAPABILITIES=all`; `No VA display found` → add `/dev/dri`, or give the container user the device's group; `va_openDriver() returns -1` → `LIBVA_DRIVER_NAME=iHD`/`i965`/`radeonsi`; `Error creating a MFX session` → Quick Sync needs Intel graphics, use `vaapi` on AMD), with ffmpeg's error line in a collapsible box. With `HWACCEL=none` and a GPU visible, that GPU is tested so you can see whether it's worth enabling. The test takes 10–40 s, runs at the lowest priority and refuses to start (or stops) when two or more streams are being transcoded. The latest result is saved with its date and included in the diagnostics bundle.
+- **Is the GPU really used?** *Administration → Hardware transcoding → Test transcoding* encodes a generated test picture (never your files) for a few seconds per format (H.264, HEVC and 10-bit HEVC, in 1080p and 4K) with the GPU that `HWACCEL` points to and with the CPU for comparison. Each row says *Graphics card in use*, *Processor in use* or *Doesn't work*, with frames per second and times real time (25 frames/s = 1 ×). When it fails, it says what to do (e.g. `Cannot load libcuda.so.1` → the GPU isn't visible in the container: Nvidia-Driver plugin, `--runtime=nvidia`, `NVIDIA_VISIBLE_DEVICES=all`; `Cannot load libnvidia-encode.so.1` → `NVIDIA_DRIVER_CAPABILITIES=all`; `No VA display found` → add `/dev/dri`, or give the container user the device's group; `va_openDriver() returns -1` → `LIBVA_DRIVER_NAME=iHD`/`i965`/`radeonsi`; `Error creating a MFX session` → Quick Sync needs Intel graphics, use `vaapi` on AMD), with ffmpeg's error line in a collapsible box. With `HWACCEL=none` and a GPU visible, that GPU is tested so you can see whether it's worth enabling. The test takes 10–40 s, runs at the lowest priority and refuses to start (or stops) when two or more streams are being transcoded. The latest result is saved with its date and included in the diagnostics bundle.
 - If the GPU does not work, the server falls back to the CPU automatically and *Administration → Security* shows the error and what to do.
-- Each transcode takes several seconds before the first frame (`[hårdvara] … tog 9.8 s` in the log)? The NVIDIA driver is being reloaded for every ffmpeg – enable *persistence mode* on the host, e.g. `nvidia-smi -pm 1` in a User Scripts script that runs at array start.
+- Each transcode takes several seconds before the first frame (`[hårdvara] … tog 9.8 s` in the log)? The NVIDIA driver is being reloaded for every ffmpeg. Enable *persistence mode* on the host, e.g. `nvidia-smi -pm 1` in a User Scripts script that runs at array start.
 - Without a GPU, a modern CPU transcodes 1080p in real time. Tone mapping 4K HDR on the CPU is heavy.
 - The image is based on Debian 13 with Debian's ffmpeg 7.1.
 
@@ -193,7 +193,7 @@ Already running the normal template? **Edit** the container, set `HWACCEL` to `n
 Three ways, which can be combined:
 
 1. **VPN** (Tailscale, NetBird, WireGuard): nothing is exposed to the internet. Use the same address as at home. If the VPN does not masquerade traffic, its addresses (100.64.0.0/10) count as "away"; tick *Count the VPN network as home* under *Administration → Security* (or `TRUST_VPN_RANGE=1`). Doesn't work for the car, Chromecast or someone else's Apple TV.
-2. **Your own domain with HTTPS via a reverse proxy** (Nginx Proxy Manager, SWAG, Caddy, Traefik) – recommended for the car and Chromecast. Forward ports 80/443 on your router to the proxy, point a host such as `tv.yourdomain.com` at `http://UNRAID-IP:8420`, request a Let's Encrypt certificate and add (Nginx):
+2. **Your own domain with HTTPS via a reverse proxy** (Nginx Proxy Manager, SWAG, Caddy, Traefik): recommended for the car and Chromecast. Forward ports 80/443 on your router to the proxy, point a host such as `tv.yourdomain.com` at `http://UNRAID-IP:8420`, request a Let's Encrypt certificate and add (Nginx):
    ```nginx
    proxy_buffering off;
    proxy_request_buffering off;
@@ -205,7 +205,7 @@ Three ways, which can be combined:
 
 **Behind a proxy:** BraXhn TV decides "home or away" from the client IP. It only trusts `X-Forwarded-For` from the local network (read from the right, so it can't be spoofed), and the proxy **must** send it. Check under *Administration → Security check*: *Your address according to the server* must show your real public address when you connect over mobile data. Set `TRUSTED_PROXIES` (e.g. `172.17.0.5/32`) if you know the proxy's address. NAT that hides the source address (a VPS tunnel with MASQUERADE, Cloudflare Tunnel) makes everyone look like they're at home.
 
-> **Avoid Cloudflare Tunnel for video** – Cloudflare's terms restrict video streaming through their network.
+> **Avoid Cloudflare Tunnel for video**. Cloudflare's terms restrict video streaming through their network.
 
 **At home but using the public address:** if you've saved the public address (the relay or your domain), traffic goes
 out to the internet and back even at home, and the server counts you as away (lower start quality, paced audiobooks).
@@ -215,7 +215,7 @@ https page may not fetch from an http address on the home network), so **My acco
 home address* button that switches to the server's home address and signs you in there with a one-time code. Nothing is needed in the router:
 the server learns its home address when an administrator opens it on its IP address at home, or you enter it under
 **Administration → Home address** (or `LOCAL_URL`); in Docker with bridge networking the server can't see its own
-address. For permissions this doesn't make anyone count as at home – that's still decided by the network each request
+address. For permissions this doesn't make anyone count as at home. That's still decided by the network each request
 comes from, and the apps only use the home address after it has answered a check that the server only answers on the
 home network. Once an app at home (e.g. the Windows app) has reached the home address, or *Open the home address* has
 been used at home, the server knows the home's public address, and playback from there (the web app or PWA via the
@@ -226,22 +226,22 @@ they were last proven. Sharing that public address (ISP CGNAT) only gives better
 ## Apps and other clients
 
 - **Web app:** every modern browser; install it as an app from the browser menu (Android/desktop) or *Share → Add to Home Screen* (iPhone/iPad). Full installation and offline start need HTTPS. On TV browsers (Google TV, Fire TV, LG, Samsung) the whole app works with arrows, OK and Back.
-- **iPhone, iPad and Apple TV:** SwiftUI app – build it yourself with Xcode ([apps/apple/README.md](apps/apple/README.md), Swedish). The apps are not in the App Store. The app follows the device language (English or Swedish) and also works through BraXhn Relay (enter the relay's `https://` address).
-- **iPhone, iPad and Apple TV:** SwiftUI app – build it yourself with Xcode ([apps/apple/README.md](apps/apple/README.md), Swedish). The apps are not in the App Store.
-- **Expo Go (iPhone and Android, for trying it out):** an app that runs in Expo Go without a Mac, Xcode or a developer account, with the web app's look – movies and shows, Continue watching, search, My list, profile switching, music, audiobooks and podcasts (mini player, queue shared with the web app, lock screen) and downloads of movies, episodes, albums, audiobooks and podcast episodes that play without a connection (background audio, the lock screen and downloads not yet tried on a real phone). The app follows the phone's language (English or Swedish). See [apps/expo/README.md](apps/expo/README.md) (Swedish).
-- **Windows 10 and 11:** an app with the web app's look in its own window (the Edge engine WebView2: hardware decoding and HEVC when the PC supports it), several servers, full screen, media keys and updates from GitHub, plus a built-in mpv player for original files (4K HDR, DTS/TrueHD; mpv is downloaded with one click in the app and needs server 1.4.1 or later). The installer is built by GitHub Actions – *Actions → Windows-app → Run workflow*, then *Artifacts*, or take it from the release. Not yet tested on a real Windows PC. See [apps/windows/README.md](apps/windows/README.md) (Swedish, with a short English part).
-- **Windows 10 and 11:** an app with the web app's look in its own window (the Edge engine WebView2: hardware decoding and HEVC when the PC supports it), several servers, full screen, media keys and updates from GitHub, plus a built-in mpv player for original files (4K HDR, DTS/TrueHD; libmpv is built as LGPL by the *libmpv* workflow and bundled with the installer once built). The installer is built by GitHub Actions – *Actions → Windows-app → Run workflow*, then *Artifacts*, or take it from the release. Not yet tested on a real Windows PC. See [apps/windows/README.md](apps/windows/README.md) (Swedish, with a short English part).
-- **Android (Google TV, Android TV, phones, cars with Android Automotive):** the APK is built by GitHub Actions – download it from the latest *Android Automotive* workflow run under *Actions → Artifacts* and sideload it ([apps/automotive/README.md](apps/automotive/README.md), Swedish). At home the server's IP address is enough (http); away from home use an https address (BraXhn Relay, Let's Encrypt or your own proxy – a domain name without `https://` gets https). The app follows the device language (English or Swedish).
-- **Feedback and bug reports:** the *Feedback* button in the bottom right opens a dialog for suggestions and bug reports. What users send stays on the server until you have read and approved it under *Administration → Support* – only then can the developer team fetch it, without names. Replies appear under *My reports*. The Expo app has the same under *Account*, the Android app and the app for iPhone, iPad and Apple TV under *Settings* (in the car only *My reports*).
+- **iPhone, iPad and Apple TV:** SwiftUI app, build it yourself with Xcode ([apps/apple/README.md](apps/apple/README.md), Swedish). The apps are not in the App Store. The app follows the device language (English or Swedish) and also works through BraXhn Relay (enter the relay's `https://` address).
+- **iPhone, iPad and Apple TV:** SwiftUI app, build it yourself with Xcode ([apps/apple/README.md](apps/apple/README.md), Swedish). The apps are not in the App Store.
+- **Expo Go (iPhone and Android, for trying it out):** an app that runs in Expo Go without a Mac, Xcode or a developer account, with the web app's look, movies and shows, Continue watching, search, My list, profile switching, music, audiobooks and podcasts (mini player, queue shared with the web app, lock screen) and downloads of movies, episodes, albums, audiobooks and podcast episodes that play without a connection (background audio, the lock screen and downloads not yet tried on a real phone). The app follows the phone's language (English or Swedish). See [apps/expo/README.md](apps/expo/README.md) (Swedish).
+- **Windows 10 and 11:** an app with the web app's look in its own window (the Edge engine WebView2: hardware decoding and HEVC when the PC supports it), several servers, full screen, media keys and updates from GitHub, plus a built-in mpv player for original files (4K HDR, DTS/TrueHD; mpv is downloaded with one click in the app and needs server 1.4.1 or later). The installer is built by GitHub Actions, *Actions → Windows-app → Run workflow*, then *Artifacts*, or take it from the release. Not yet tested on a real Windows PC. See [apps/windows/README.md](apps/windows/README.md) (Swedish, with a short English part).
+- **Windows 10 and 11:** an app with the web app's look in its own window (the Edge engine WebView2: hardware decoding and HEVC when the PC supports it), several servers, full screen, media keys and updates from GitHub, plus a built-in mpv player for original files (4K HDR, DTS/TrueHD; libmpv is built as LGPL by the *libmpv* workflow and bundled with the installer once built). The installer is built by GitHub Actions, *Actions → Windows-app → Run workflow*, then *Artifacts*, or take it from the release. Not yet tested on a real Windows PC. See [apps/windows/README.md](apps/windows/README.md) (Swedish, with a short English part).
+- **Android (Google TV, Android TV, phones, cars with Android Automotive):** the APK is built by GitHub Actions. Download it from the latest *Android Automotive* workflow run under *Actions → Artifacts* and sideload it ([apps/automotive/README.md](apps/automotive/README.md), Swedish). At home the server's IP address is enough (http); away from home use an https address (BraXhn Relay, Let's Encrypt or your own proxy, a domain name without `https://` gets https). The app follows the device language (English or Swedish).
+- **Feedback and bug reports:** the *Feedback* button in the bottom right opens a dialog for suggestions and bug reports. What users send stays on the server until you have read and approved it under *Administration → Support*. Only then can the developer team fetch it, without names. Replies appear under *My reports*. The Expo app has the same under *Account*, the Android app and the app for iPhone, iPad and Apple TV under *Settings* (in the car only *My reports*).
 - **Sign in on a TV with a code:** the TV shows a six-digit code and a QR code; approve it from your phone under *Approve sign-in on a TV*.
 - **Music apps (Subsonic API):** Symfonium, Amperfy, play:Sub, Feishin, Supersonic, substreamer, Music Assistant. Create a separate password under **My account → Music apps** and add the server as a *Subsonic* server (`https://your-server`, or `…/rest`).
 - **Reading apps (OPDS):** under **My account → Reading apps**.
-- **Chromecast** (needs HTTPS – option 2 or 3 above) and **AirPlay** (Safari and the Apple apps; works at home without HTTPS).
+- **Chromecast** (needs HTTPS, option 2 or 3 above) and **AirPlay** (Safari and the Apple apps; works at home without HTTPS).
 - **Play on another device:** any open BraXhn TV browser in the household can be remote-controlled from your phone (*Play on…*).
-- **DLNA** for smart TVs without an app: off by default, **Administration → DLNA** (or `DLNA=1`). Needs host networking (or br0) for multicast, answers only on the home network and shows its own selection of libraries **without sign-in** – set an age limit if the kids have their own devices.
+- **DLNA** for smart TVs without an app: off by default, **Administration → DLNA** (or `DLNA=1`). Needs host networking (or br0) for multicast, answers only on the home network and shows its own selection of libraries **without sign-in**. Set an age limit if the kids have their own devices.
 - **Other systems (wall display, Home Assistant, Homepage …):** under *Administration → API keys* you hand out a key that can only read *Now playing* and/or the library (`/api/v1/now-playing`, `/api/v1/library`). The *Support* permission is for the developer team: it can read bug reports that you have approved and reply to them, nothing else. The key is sent in the `X-Api-Key` header, is shown once and by default only works from the home network. See [docs/api.md](docs/api.md#api-nycklar-apiv1) (Swedish).
 
-The iOS/tvOS app, the Android app and the Expo app are in English and Swedish (following the device language; other languages get English – in the Expo app you can also choose under *Account*). The server's common error messages (sign-in, screen time, age limits, playback, downloads), the home screen's shelf names, untitled episodes, track names, notifications and the offline page follow the profile's language – or, when nobody is signed in, the app's or browser's language. The server log and some technical errors in the administration are still Swedish only.
+The iOS/tvOS app, the Android app and the Expo app are in English and Swedish (following the device language; other languages get English, in the Expo app you can also choose under *Account*). The server's common error messages (sign-in, screen time, age limits, playback, downloads), the home screen's shelf names, untitled episodes, track names, notifications and the offline page follow the profile's language, or, when nobody is signed in, the app's or browser's language. The server log and some technical errors in the administration are still Swedish only.
 
 ## Security
 
@@ -253,10 +253,10 @@ BraXhn TV is built to be reachable from the internet. Built in: two-step verific
 2. Enable 2FA or passkeys on every administrator account and turn on *Require two-step verification away from home*.
 3. Leave *Allow administration from the internet* off. Administer from home or over a VPN.
 4. Geo-block on your router/firewall if you can.
-5. Optional: CrowdSec or fail2ban can read the container log – failed sign-ins are logged as `[auth] login_fail ip=… user=…`.
+5. Optional: CrowdSec or fail2ban can read the container log. Failed sign-ins are logged as `[auth] login_fail ip=… user=…`.
 6. Keep the container updated and back up `/mnt/user/appdata/braxhn-tv`.
 
-*Administration → Security check* shows a checklist of what to fix. Found a vulnerability? Please report it privately – see [SECURITY.md](SECURITY.md).
+*Administration → Security check* shows a checklist of what to fix. Found a vulnerability? Please report it privately. See [SECURITY.md](SECURITY.md).
 
 ## Privacy
 
@@ -267,10 +267,10 @@ The server only contacts external services for features you use, and only from t
 | Service | When |
 |---|---|
 | TMDB (`api.themoviedb.org`, `image.tmdb.org`) | Only with a TMDB key: matching, metadata, images, cast, trailers, release dates for the calendar, "where to watch" (JustWatch data via TMDB) |
-| GitHub (`raw.githubusercontent.com`) | Checking for a new version – turn off with `UPDATE_CHECK=0` or under Administration |
-| [OpenSubtitles.com](https://www.opensubtitles.com), with [Subdl](https://subdl.com) and [Podnapisi](https://www.podnapisi.net) as fallbacks | Subtitle search and download, and automatic download of missing subtitles (can be turned off). OpenSubtitles and Subdl only with a key; Podnapisi needs no key, is used in the search and – when a key exists – as the last fallback (can be turned off). Only the title or TMDB id, year, season/episode and language are sent, plus the file hash to OpenSubtitles |
-| MusicBrainz, Wikidata, Wikipedia, Wikimedia Commons, LRCLIB, fanart.tv (with a key) | Artist/album information, images and lyrics for music libraries – turn off with `MUSIC_METADATA=0` / `MUSIC_LYRICS_ONLINE=0` or in the web UI |
-| Audible, Audnexus, Google Books, Open Library | Audiobook metadata and chapters – turn off with `BOOK_METADATA=0` |
+| GitHub (`raw.githubusercontent.com`) | Checking for a new version. Turn off with `UPDATE_CHECK=0` or under Administration |
+| [OpenSubtitles.com](https://www.opensubtitles.com), with [Subdl](https://subdl.com) and [Podnapisi](https://www.podnapisi.net) as fallbacks | Subtitle search and download, and automatic download of missing subtitles (can be turned off). OpenSubtitles and Subdl only with a key; Podnapisi needs no key, is used in the search and, when a key exists, as the last fallback (can be turned off). Only the title or TMDB id, year, season/episode and language are sent, plus the file hash to OpenSubtitles |
+| MusicBrainz, Wikidata, Wikipedia, Wikimedia Commons, LRCLIB, fanart.tv (with a key) | Artist/album information, images and lyrics for music libraries. Turn off with `MUSIC_METADATA=0` / `MUSIC_LYRICS_ONLINE=0` or in the web UI |
+| Audible, Audnexus, Google Books, Open Library | Audiobook metadata and chapters. Turn off with `BOOK_METADATA=0` |
 | Apple Podcasts search (`itunes.apple.com`) and the podcast feeds you subscribe to | Podcasts |
 | Let's Encrypt | Only if you use built-in HTTPS |
 | Trakt, Last.fm, ListenBrainz | Only when a user connects their account |
@@ -295,7 +295,7 @@ has the tools:
 
 More in [PRIVACY.md](PRIVACY.md), which is also the privacy policy for the apps.
 
-- **Clean-up of what nobody watches (optional):** under Administration → *Clean-up of movies and shows nobody watches* BraXhn TV can remove movies and whole seasons that nobody in the household has watched for e.g. 12 months. It is off to begin with, and the first time you turn it on it is set to *Only show (delete nothing)*: the list *Deleted soon* shows what would be removed and why (last watched, when it was added, how many releases Radarr/Sonarr found). A title is only deleted if Radarr (movies) or Sonarr (shows) has it, manages the file and finds at least 3 releases to download it again (torrents with at least 5 seeders) – anything that may be hard to find is never deleted. Titles in anyone's My list or Continue watching, with their own ratings, in protected collections, marked *Always keep*, recently requested or saved offline are never cleaned up, and neither is the latest season of a show that still gets new episodes. In the *Delete* mode a title is removed at the earliest 14 days after it came on the list, at most 5 per day, through Radarr/Sonarr (the title stays there, unmonitored). If someone requests it again the request is approved right away and sent to Radarr/Sonarr.
+- **Clean-up of what nobody watches (optional):** under Administration → *Clean-up of movies and shows nobody watches* BraXhn TV can remove movies and whole seasons that nobody in the household has watched for e.g. 12 months. It is off to begin with, and the first time you turn it on it is set to *Only show (delete nothing)*: the list *Deleted soon* shows what would be removed and why (last watched, when it was added, how many releases Radarr/Sonarr found). A title is only deleted if Radarr (movies) or Sonarr (shows) has it, manages the file and finds at least 3 releases to download it again (torrents with at least 5 seeders), anything that may be hard to find is never deleted. Titles in anyone's My list or Continue watching, with their own ratings, in protected collections, marked *Always keep*, recently requested or saved offline are never cleaned up, and neither is the latest season of a show that still gets new episodes. In the *Delete* mode a title is removed at the earliest 14 days after it came on the list, at most 5 per day, through Radarr/Sonarr (the title stays there, unmonitored). If someone requests it again the request is approved right away and sent to Radarr/Sonarr.
 
 ### TMDB
 
@@ -307,7 +307,7 @@ Titles, descriptions, ratings, images and cast lists for movies and shows come f
 
 ## Backups
 
-- Local backups are made every night in `/config/backups`. An external, encrypted copy (another disk/NAS or S3-compatible storage such as Backblaze B2) is set up under *Statistics → External backup*. **Store the passphrase somewhere safe** – without it the copy can't be read.
+- Local backups are made every night in `/config/backups`. An external, encrypted copy (another disk/NAS or S3-compatible storage such as Backblaze B2) is set up under *Statistics → External backup*. **Store the passphrase somewhere safe**, without it the copy can't be read.
 - Restore from the web (*Restore* next to a backup, then restart the container) or from the terminal: `docker exec -it braxhn-tv node server/restore.js /backup/braxhn-tv-….bxtv` and restart.
 
 ## Troubleshooting
@@ -316,12 +316,12 @@ Titles, descriptions, ratings, images and cast lists for movies and shows come f
 
 | Problem | What to do |
 |---|---|
-| **The web app loads forever** | It heals itself: after 10 s it clears its own cached files once and reloads. If it still hangs, open **`https://your-server/reset`** – it clears the app's cache and storage for the site (you stay signed in; *Downloads* on that device are removed). On an iPhone home-screen app, `/reset` is the only thing that clears its storage. |
+| **The web app loads forever** | It heals itself: after 10 s it clears its own cached files once and reloads. If it still hangs, open **`https://your-server/reset`**. It clears the app's cache and storage for the site (you stay signed in; *Downloads* on that device are removed). On an iPhone home-screen app, `/reset` is the only thing that clears its storage. |
 | **Can't create the first account** | It can only be created from the home network (RFC 1918 addresses) or a VPN routed as home. Behind a proxy, check `X-Forwarded-For`. |
 | **Libraries are empty** | Libraries must be folders under `/media` *inside the container*. Check the `/media` mapping in the template and that `PUID`/`PGID` (99/100 on Unraid) can read the files. *Health check → Files that could not be read* lists files ffprobe couldn't open. |
 | **Wrong or Swedish titles** | Set *Administration → Settings → Language for metadata* (e.g. `en-US`) and run *Refresh all metadata*. Use *Wrong title?* on a title page; *Administration → Unmatched titles*. |
-| **Hardware transcoding doesn't work** | Run *Administration → Hardware transcoding → Test transcoding* – it says per format whether the GPU is used and what to change. *Administration → Security* and the log show the reason too. Intel/AMD: add the device `/dev/dri`. NVIDIA: the Nvidia-Driver plugin, `--runtime=nvidia`, `NVIDIA_VISIBLE_DEVICES=all`, `NVIDIA_DRIVER_CAPABILITIES=all`. `HW_DECODE=0` or `GPU_FILTERS=0` help narrow it down. |
-| **Buffering away from home** | Lower *Max quality away from home* to match your upload speed. In the player, ⚙ → *Statistics* shows whether the network or the server is the bottleneck. |
+| **Hardware transcoding doesn't work** | Run *Administration → Hardware transcoding → Test transcoding*. It says per format whether the GPU is used and what to change. *Administration → Security* and the log show the reason too. Intel/AMD: add the device `/dev/dri`. NVIDIA: the Nvidia-Driver plugin, `--runtime=nvidia`, `NVIDIA_VISIBLE_DEVICES=all`, `NVIDIA_DRIVER_CAPABILITIES=all`. `HW_DECODE=0` or `GPU_FILTERS=0` help narrow it down. |
+| **Buffering away from home** | Lower *Max quality away from home* to match your upload speed. In the player, the gear icon → *Statistics* shows whether the network or the server is the bottleneck. |
 | **"Away from home" although I'm at home (or the other way round)** | *Administration → Security check → Your address according to the server*. See [Behind a proxy](#watching-away-from-home), `TRUSTED_PROXIES`, `TRUSTED_NETWORKS`, `TRUST_VPN_RANGE`. |
 | **Times are wrong** | Set `TZ` in the template (e.g. `Europe/London`). The setup guide warns if it differs from your device. |
 | **Chromecast button missing** | Chromecast needs Chrome and HTTPS. |
@@ -335,21 +335,21 @@ The server log is under *Administration → Server log* (filter by level and tex
 
 **Does it need internet access?** No. Without internet you get file-name matching, thumbnails from the video and everything else that's local. With internet and a TMDB key you get posters and descriptions.
 
-**Does it change or delete my files?** No. `/media` is mounted read-only. The only exceptions are tools you start yourself and that ask first (the Disk advisor's re-encoding, which keeps the original in a trash folder, and the audiobook tools) – they need `/media` mounted read-write, which the default template doesn't do.
+**Does it change or delete my files?** No. `/media` is mounted read-only. The only exceptions are tools you start yourself and that ask first (the Disk advisor's re-encoding, which keeps the original in a trash folder, and the audiobook tools). They need `/media` mounted read-write, which the default template doesn't do.
 
 **Can I move from Plex, Jellyfin or Emby?** Yes. Keep your folder structure and NFO files, and import watched status and progress under *Administration → Import viewing history* (Plex server or database file, Jellyfin/Emby). Plex sync can keep running.
 
-**Can it run next to Plex/Jellyfin?** Yes – it only reads the files. Use a different port if needed.
+**Can it run next to Plex/Jellyfin?** Yes. It only reads the files. Use a different port if needed.
 
 **How many simultaneous streams?** It depends on the hardware. Direct play and remux cost almost nothing; transcodes are limited by `MAX_TRANSCODES` (automatic: 4 with a GPU, fewer on a small CPU) and `MAX_TRANSCODES_USER` (2).
 
 **Is there an app in the App Store / Google Play?** Not yet. Build the Apple app with Xcode, or sideload the Android APK from GitHub Actions. The web app works on most devices, including TV browsers.
 
-**Can the family request books?** Yes, through Readarr. Under *Administration → Readarr (books)* fill in one Readarr for e-books, one for audiobooks or both (address, API key from *Settings → General*, then *Test and fetch from Readarr* to choose quality profile, metadata profile and root folder). The audiobook and e-book pages and *Requests* then get *Request a book*: search, choose e-book or audiobook and see whether it's already in the library. Requests are approved like movies; Readarr then adds the author if missing, but monitors and searches only the requested book. Add the webhook address shown there in each Readarr (*Settings → Connect → Webhook*, events *On Release Import*, *On Upgrade*, *On Rename*, *On Delete*; append `&format=ebook` or `&format=audiobook` if the paths don't tell the instances apart) – it scans the right library and marks the request as available. If Readarr sees other paths, map them in the same field as Sonarr/Radarr, e.g. `/books=/media/E-books,/audiobooks=/media/Audiobooks`. Note: Readarr is no longer maintained by its developers (since 2025) and may stop working; a fork with the same API (`/api/v1`) works too.
+**Can the family request books?** Yes, through Readarr. Under *Administration → Readarr (books)* fill in one Readarr for e-books, one for audiobooks or both (address, API key from *Settings → General*, then *Test and fetch from Readarr* to choose quality profile, metadata profile and root folder). The audiobook and e-book pages and *Requests* then get *Request a book*: search, choose e-book or audiobook and see whether it's already in the library. Requests are approved like movies; Readarr then adds the author if missing, but monitors and searches only the requested book. Add the webhook address shown there in each Readarr (*Settings → Connect → Webhook*, events *On Release Import*, *On Upgrade*, *On Rename*, *On Delete*; append `&format=ebook` or `&format=audiobook` if the paths don't tell the instances apart). It scans the right library and marks the request as available. If Readarr sees other paths, map them in the same field as Sonarr/Radarr, e.g. `/books=/media/E-books,/audiobooks=/media/Audiobooks`. Note: Readarr is no longer maintained by its developers (since 2025) and may stop working; a fork with the same API (`/api/v1`) works too.
 
 **Can I use it in other languages?** The web app is in English and Swedish. The language of titles and descriptions from TMDB is set separately (*Language for metadata*).
 
-**How do I report a bug?** Open an issue on GitHub with the diagnostics bundle, your version and your Unraid version – the bug report template asks for what's needed.
+**How do I report a bug?** Open an issue on GitHub with the diagnostics bundle, your version and your Unraid version. The bug report template asks for what's needed.
 
 ## Environment variables
 
@@ -386,7 +386,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `CURATE_ANYWHERE` | 1 | 0 = administrators can only fix matches and metadata at home (also applies via the relay) |
 | `CURATE_REQUIRE_2FA` | 0 | 1 = fixing matches and metadata outside the home requires two-step verification or a passkey |
 | `OIDC_CLOCK_SKEW` | 120 | Allowed clock skew in seconds against the single sign-on provider (ID token lifetime) |
-| `OIDC_ALLOW_PRIVATE` | 0 | 1 = the provider's other addresses (token, keys) may be on loopback/link-local – the issuer's own host is always allowed (tests, special setups) |
+| `OIDC_ALLOW_PRIVATE` | 0 | 1 = the provider's other addresses (token, keys) may be on loopback/link-local. The issuer's own host is always allowed (tests, special setups) |
 | `MAX_TRANSCODES` / `MAX_TRANSCODES_USER` | auto / 2 | Limits for simultaneous transcodes. Without a value: 4 with a GPU; with the CPU by cores and memory (4 cores → 4, 2–3 → 2, 1 → 1; under 3 GB memory at most 2, under 1.5 GB 1) |
 | `STREAM_NICE` / `LOOP_LOG_MS` | 3 / 250 | How much lower priority (nice) the streaming ffmpeg gets than the server itself, so segments are always sent in time (0 = same). Stalls in the server's event loop longer than `LOOP_LOG_MS` ms are logged with the background jobs that were running |
 | `ACME_DOMAIN` / `ACME_EMAIL` | – | Domain and email for Let's Encrypt (can also be set in the web UI) |
@@ -427,7 +427,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `RELAY_HEARTBEAT_MS` | 15000 | Milliseconds between heartbeats in the tunnel to BraXhn Relay (the relay itself is in `relay/`) |
 | `LIVE_TIMESHIFT_MINUTES` | 120 | Minutes of live TV kept for rewinding (0 = off, max 720) |
 | `LIVE_TIMESHIFT_MAX_GB` | 20 | Disk space for timeshift, all channels together |
-| `IPTV_ALLOW_PRIVATE` | 0 | `1` = addresses in IPTV lists may point to any network (even `localhost`) – only for special setups |
+| `IPTV_ALLOW_PRIVATE` | 0 | `1` = addresses in IPTV lists may point to any network (even `localhost`). Only for special setups |
 | `DVR_COMSKIP` | 1 | 0 = don't look for commercial breaks in recordings |
 | `CREDITS_PER_SCAN` | 40 | Older titles per scan that get cast and trailer from TMDB (0 = off) |
 | `MUSIC_LOUDNESS` / `MUSIC_LOUDNESS_PER_SCAN` | 1 / 200 | Measure loudness for tracks without ReplayGain tags, and how many per scan |
@@ -454,7 +454,7 @@ Many of these can also be changed in the web UI. Set them in the Unraid template
 | `MUSICBRAINZ_URL` / `WIKIDATA_URL` / `WIKIPEDIA_URL` / `COMMONS_URL` / `FANART_URL` / `LRCLIB_URL` | the public services | Other addresses for the music metadata and lyrics sources (used by the tests; `WIKIPEDIA_URL` with `{lang}`) |
 | `MUSICBRAINZ_GAP_MS` / `MUSIC_META_GAP_MS` | 1100 / 250 | Milliseconds between calls to MusicBrainz and to the other sources |
 | `GOOGLE_BOOKS_URL` / `OPENLIBRARY_URL` / `OPENLIBRARY_COVERS_URL` / `AUDNEXUS_URL` / `AUDIBLE_URL` | the public services | Other addresses for the audiobook metadata sources (used by the tests) |
-| `AUDIBLE_REGION` | us | The Audible store used for metadata search (us, uk, de, fr, ca, au, it, es, in, jp) – can be changed in the web UI |
+| `AUDIBLE_REGION` | us | The Audible store used for metadata search (us, uk, de, fr, ca, au, it, es, in, jp), can be changed in the web UI |
 | `BOOK_TRASH_DAYS` | 14 | Days the originals stay in the trash after *Merge into M4B* or *Write into the file* |
 | `MOMENTS_MAX_SECONDS` | 180 | Longest *Moment* (clip) in seconds (5–600) |
 | `MOMENTS_MAX_MB` | 2048 | Storage limit for all moments together (in `/config/moments`); when full, new moments are refused |
@@ -479,13 +479,13 @@ The whole test suite (`npm test`, about 30 minutes) runs before every Docker ima
 ## Support the project
 
 BraXhn TV is free and has no ads, and it will stay that way. If you want to help with the costs and with making a
-proper iOS app, you can donate via [PayPal](https://paypal.me/braxhn) – completely optional. The same link is shown
+proper iOS app, you can donate via [PayPal](https://paypal.me/braxhn), completely optional. The same link is shown
 discreetly under *My account* and *Administration* (never for kids profiles, and an administrator can hide it). The
 server never contacts PayPal; that only happens if you click the link yourself.
 
 ## Getting help, contributing and license
 
-- **Bugs and feature requests:** [GitHub issues](https://github.com/BraXhn/braxhn-tv/issues) – please attach the diagnostics bundle to bug reports.
+- **Bugs and feature requests:** [GitHub issues](https://github.com/BraXhn/braxhn-tv/issues). Please attach the diagnostics bundle to bug reports.
 - **Security vulnerabilities:** report privately, see [SECURITY.md](SECURITY.md).
 - **Contributing:** see [CONTRIBUTING.md](CONTRIBUTING.md). The code, comments and commit messages are in Swedish; issues and pull requests in English are welcome.
 - **License:** [MIT](LICENSE).

@@ -144,7 +144,7 @@ struct LiveView: View {
                 if let e = error { Text(e).foregroundStyle(.secondary).padding(.horizontal) }
                 if let d = data {
                     if d.channels.isEmpty {
-                        Text("Inga kanaler – lägg till en källa under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal)
+                        Text("Inga kanaler. Lägg till en källa under Administration i webben.").foregroundStyle(.secondary).padding(.horizontal)
                     }
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
                         ForEach(d.channels) { ch in
@@ -429,7 +429,7 @@ final class LivePlayback: ObservableObject {
             t.value = r.title as NSString
             t.extendedLanguageTag = "und"
             item.externalMetadata = [t]
-            let failText = r.live ? L("Kanalen kunde inte spelas – alla tuners kan vara upptagna.") : L("Inspelningen kunde inte spelas.")
+            let failText = r.live ? L("Kanalen kunde inte spelas. Alla tuners kan vara upptagna.") : L("Inspelningen kunde inte spelas.")
             failObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
                 Task { @MainActor [weak self] in if self?.stopped == false { self?.error = failText } }
             }

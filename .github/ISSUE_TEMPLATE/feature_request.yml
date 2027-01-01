@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Ideas are welcome! Describe the problem you want solved rather than only the solution – there may be a simpler way.
+        Ideas are welcome! Describe the problem you want solved rather than only the solution. There may be a simpler way.
         *Svenska går lika bra.*
   - type: textarea
     id: problem

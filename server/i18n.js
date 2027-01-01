@@ -20,7 +20,7 @@ import vm from 'node:vm';
 const FILE = path.join(import.meta.dirname, '..', 'web', 'i18n', 'en.js');
 let EN = {};
 try { const ctx = { self: {} }; vm.runInNewContext(fs.readFileSync(FILE, 'utf8'), ctx, { timeout: 2000 }); EN = ctx.self.BX_I18N || {}; }
-catch (e) { console.warn('[i18n] kunde inte läsa web/i18n/en.js – servern svarar på svenska:', e.message); }
+catch (e) { console.warn('[i18n] kunde inte läsa web/i18n/en.js. Servern svarar på svenska:', e.message); }
 /** Katalogen (svensk text → engelsk) */
 export const catalog = () => EN;
 
@@ -94,6 +94,8 @@ export function trMessage(lang, s) {
   if (m != null) return m;
   const p = /^([A-Za-z][\w .-]{0,30}): ([\s\S]+)$/.exec(s);
   if (p) { const rest = typeof EN[p[2]] === 'string' ? EN[p[2]] : matchTemplate(p[2]); if (rest != null) return `${p[1]}: ${rest}`; }
+  // Texter som sparades före 1.7.15 (t.ex. inspelningarnas fel) har tankstreck där nyckeln nu har punkt eller komma
+  if (s.includes(' – ')) for (const n of [s.replace(/ – (\p{L})/gu, (_, c) => `. ${c.toUpperCase()}`), s.replaceAll(' – ', ', ')]) { const x = trMessage(lang, n); if (x !== n) return x; }
   return s;
 }
 

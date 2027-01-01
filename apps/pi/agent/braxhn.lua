@@ -81,7 +81,7 @@ local function render()
     local ch = mp.get_property('chapter-metadata/title')
     if ch and ch ~= '' then text(a, W / 2, y + 30, 8, 30, MUTED, ch) end
     if not menu then
-      text(a, x0, y - 50, 1, 28, MUTED, 'OK paus  ·  ◀ ▶ 10 s  ·  ▼ ljud och undertext  ·  Tillbaka stänger' .. (info.hasNext and '  ·  ⏭ nästa avsnitt' or ''))
+      text(a, x0, y - 50, 1, 28, MUTED, 'OK paus  ·  ◀ ▶ 10 s  ·  ▼ ljud och undertext  ·  Tillbaka stänger' .. (info.hasNext and '  ·  Nästa-knappen: nästa avsnitt' or ''))
     end
   end
   if menu then

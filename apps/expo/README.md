@@ -198,7 +198,7 @@ hamnar du också här.
 - **Poddar:** poddarna och de senaste avsnitten; tryck på ett avsnitt för att spela det där du slutade. Knappen längst
   till höger på avsnittet laddar ner det (se *Nedladdat*). Poddar läggs till i webbgränssnittet.
 - **Skärmtid:** säger servern stopp (skärmtiden är slut eller en vuxen stoppade) pausar spelaren och visar varför.
-  För en profil med skärmtid och en gräns idag visar spelaren *12 min kvar idag* (*⏱ 12 min kvar* på en smal skärm,
+  För en profil med skärmtid och en gräns idag visar spelaren *12 min kvar idag* (*12 min kvar* på en smal skärm,
   *1 h 5 min* från en timme), som webben: i appens överkant innan bilden kommer och när filmen är pausad (telefonens
   egna reglage syns inte för appen). De sista fem minuterna syns varningen *Skärmtiden tar slut om 4 min* hela tiden,
   även när filmen spelar, och läses upp när minuten ändras. Tiden kommer från serverns svar på framstegen

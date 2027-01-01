@@ -1,6 +1,6 @@
 # Security policy
 
-*Svenska: rapportera säkerhetsbrister privat enligt nedan – inte som ett öppet ärende. Svenska eller engelska går bra.*
+*Svenska: rapportera säkerhetsbrister privat enligt nedan, inte som ett öppet ärende. Svenska eller engelska går bra.*
 
 BraXhn TV is built to be reachable from the internet, so I take security reports seriously and handle them before anything else.
 
@@ -17,7 +17,7 @@ Please include:
 - the BraXhn TV version (image tag or `sha-…`) and how the server is reached (direct, reverse proxy, VPN),
 - whether you want to be credited, and under which name.
 
-Don't include real passwords, tokens or personal data – test against your own server.
+Don't include real passwords, tokens or personal data. Test against your own server.
 
 ## What happens next
 

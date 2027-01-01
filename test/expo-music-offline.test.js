@@ -305,7 +305,7 @@ test('music.ts: utan nät hoppar kön till nästa nedladdade låt, och lyssninge
   await until(() => off.listenCount() === 2, 'två lyssningar');
   // Slutet av kön utan fler nedladdade låtar: ett besked i stället för tystnad
   await M.playTracks([stream(43), stream(44)], 0); await tick(20);
-  assert.match(M.nowPlaying.get().error, /bara nedladdade låtar/);
+  assert.match(M.nowPlaying.get().error, /Bara nedladdade låtar/);
   assert.equal(M.nowPlaying.get().playing, false);
   // Nätet tillbaka: lyssningarna skickas med sina starttider och tas bort
   srv.offline = false;

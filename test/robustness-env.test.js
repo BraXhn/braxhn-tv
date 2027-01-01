@@ -170,7 +170,7 @@ test('full disk för databasen: läsning fungerar, skrivning ger 507 med förkla
     // Skanningen avbryts med en rad i stället för en per fil – och tar inte bort något
     for (let i = 0; i < 200000; i++) { try { D.db.prepare('INSERT INTO audit(ts,event) VALUES(0,?)').run('fyll'); } catch { break; } }
     await sc.scan(lib);
-    assert.ok(sc.status.warnings.some(w => /skanningen avbröts – Disken där \/config ligger är full/.test(w)), sc.status.warnings.join('\n'));
+    assert.ok(sc.status.warnings.some(w => /skanningen avbröts: Disken där \/config ligger är full/.test(w)), sc.status.warnings.join('\n'));
   } finally { D.db.exec('PRAGMA max_page_count=1073741823'); D.db.exec("DELETE FROM audit WHERE event='fyll'"); }
   D.run('INSERT INTO audit(ts,event) VALUES(?,?)', D.now(), 'test');
   assert.equal(D.dbHealth.problem, null, 'första lyckade skrivningen nollställer läget');

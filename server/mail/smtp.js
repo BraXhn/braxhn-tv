@@ -20,23 +20,23 @@ export function smtpError(e, ctx = {}) {
   if (e?.mail) return e;
   const code = e?.code || '';
   const where = ctx.host ? `${ctx.host}:${ctx.port}` : 'e-postservern';
-  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return err(`Hittar inte e-postservern ${ctx.host || ''} – kontrollera adressen`.replace('  ', ' '));
-  if (code === 'ECONNREFUSED') return err(`E-postservern ${where} tar inte emot anslutningar – kontrollera adress och port (vanligt: 587 med STARTTLS eller 465 med TLS)`);
-  if (code === 'ETIMEDOUT' || code === 'ETIMEOUT' || e?.timeout) return err(`E-postservern ${where} svarar inte – kontrollera adress, port och att servern får nå internet`);
-  if (code === 'ECONNRESET' || code === 'EPIPE') return err(`E-postservern ${where} stängde anslutningen – kontrollera port och krypteringsläge (587 = STARTTLS, 465 = TLS)`);
-  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_CERT/.test(code) || /certificate/i.test(e?.message || '')) return err('E-postserverns certifikat godkändes inte – kontrollera adressen (den ska stå i certifikatet), eller stäng av kontrollen av certifikat för en egen server');
-  if (/wrong version number|packet length too long|unknown protocol/i.test(e?.message || '')) return err('Fel krypteringsläge för porten – 587 använder STARTTLS och 465 TLS');
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return err(`Hittar inte e-postservern ${ctx.host || ''}. Kontrollera adressen`.replace('  ', ' '));
+  if (code === 'ECONNREFUSED') return err(`E-postservern ${where} tar inte emot anslutningar. Kontrollera adress och port (vanligt: 587 med STARTTLS eller 465 med TLS)`);
+  if (code === 'ETIMEDOUT' || code === 'ETIMEOUT' || e?.timeout) return err(`E-postservern ${where} svarar inte. Kontrollera adress, port och att servern får nå internet`);
+  if (code === 'ECONNRESET' || code === 'EPIPE') return err(`E-postservern ${where} stängde anslutningen. Kontrollera port och krypteringsläge (587 = STARTTLS, 465 = TLS)`);
+  if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_CERT/.test(code) || /certificate/i.test(e?.message || '')) return err('E-postserverns certifikat godkändes inte. Kontrollera adressen (den ska stå i certifikatet), eller stäng av kontrollen av certifikat för en egen server');
+  if (/wrong version number|packet length too long|unknown protocol/i.test(e?.message || '')) return err('Fel krypteringsläge för porten, 587 använder STARTTLS och 465 TLS');
   return err(`Kunde inte skicka via ${where}: ${String(e?.message || e).slice(0, 200)}`);
 }
 /** Fel för ett svar från servern (kod + text, utan något vi skickat) */
 function replyError(r, step) {
   const text = r.lines.join(' ').slice(0, 200);
   if (step === 'auth') {
-    if (r.code === 534 || /application-specific|app password|InvalidSecondFactor/i.test(text)) return err('E-postservern kräver ett applösenord – skapa ett hos tjänsten (för Gmail: Google-konto → Säkerhet → Applösenord) och använd det i stället för det vanliga lösenordet', { code: r.code });
+    if (r.code === 534 || /application-specific|app password|InvalidSecondFactor/i.test(text)) return err('E-postservern kräver ett applösenord. Skapa ett hos tjänsten (för Gmail: Google-konto → Säkerhet → Applösenord) och använd det i stället för det vanliga lösenordet', { code: r.code });
     if (/basic authentication is disabled|SmtpClientAuthentication is disabled/i.test(text)) return err('Inloggning med lösenord är avstängd för den här brevlådan (Microsoft 365). Använd Microsoft 365 som leverantör i stället för SMTP', { code: r.code });
-    return err(`E-postservern godtog inte användarnamnet eller lösenordet (${r.code}) – kontrollera dem`, { code: r.code });
+    return err(`E-postservern godtog inte användarnamnet eller lösenordet (${r.code}). Kontrollera dem`, { code: r.code });
   }
-  if (step === 'from') return err(`E-postservern godtog inte avsändaren (${r.code} ${text}) – avsändaradressen måste vara en som kontot får skicka från`, { code: r.code });
+  if (step === 'from') return err(`E-postservern godtog inte avsändaren (${r.code} ${text}), avsändaradressen måste vara en som kontot får skicka från`, { code: r.code });
   if (step === 'rcpt') return err(`E-postservern godtog inte mottagaren (${r.code} ${text})`, { code: r.code, permanent: r.code >= 500 });
   return err(`E-postservern svarade ${r.code}: ${text}`, { code: r.code, permanent: r.code >= 500 && r.code !== 552 });
 }
@@ -67,7 +67,7 @@ class Reader {
     while ((i = this.buf.indexOf('\n')) >= 0) {
       const line = this.buf.slice(0, i).replace(/\r$/, ''); this.buf = this.buf.slice(i + 1);
       const m = /^(\d{3})([ -])(.*)$/.exec(line);
-      if (!m) { this.fail(err('E-postservern svarade inte som en SMTP-server – kontrollera adress och port')); return; }
+      if (!m) { this.fail(err('E-postservern svarade inte som en SMTP-server. Kontrollera adress och port')); return; }
       this.lines.push(m[3]);
       if (m[2] === ' ') {
         const r = { code: +m[1], lines: this.lines }; this.lines = [];
@@ -133,7 +133,7 @@ export async function send(o) {
     if (r.code !== 250) throw replyError(r, 'ehlo');
     let set = caps(r), secure = o.security === 'tls';
     if (o.security === 'starttls') {
-      if (!set.has('STARTTLS')) throw err('E-postservern erbjuder inte STARTTLS på den här porten – prova port 465 med TLS');
+      if (!set.has('STARTTLS')) throw err('E-postservern erbjuder inte STARTTLS på den här porten. Prova port 465 med TLS');
       r = await cmd('STARTTLS');
       if (r.code !== 220) throw replyError(r, 'starttls');
       rd.detach();
@@ -145,7 +145,7 @@ export async function send(o) {
       set = caps(r);
     }
     if (o.user && (o.pass || o.accessToken)) {
-      if (!secure) throw err('Inloggning kräver kryptering – välj STARTTLS eller TLS');
+      if (!secure) throw err('Inloggning kräver kryptering. Välj STARTTLS eller TLS');
       const mechs = authMechs(set);
       if (o.accessToken) {
         if (!mechs.has('XOAUTH2')) throw err('E-postservern erbjuder inte inloggning med token (XOAUTH2)');

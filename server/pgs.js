@@ -124,7 +124,7 @@ export class PgsParser {
         const rkey = `${ob.id}:${o.gen}:${pds.gen}:${c.x},${c.y},${c.w},${c.h}`;
         if (this.rendered.has(rkey)) { const png = this.rendered.get(rkey); if (png) items.push({ x: ob.x, y: ob.y, w: c.w, h: c.h, png }); continue; }
         // Avkodningen kostar hela objektets yta, även när bara en liten del visas
-        if ((this.pixels += o.w * o.h + c.w * c.h) > MAX_PIXELS) throw new Error('orimligt stora bilder – filen är trasig eller skadlig');
+        if ((this.pixels += o.w * o.h + c.w * c.h) > MAX_PIXELS) throw new Error('orimligt stora bilder, filen är trasig eller skadlig');
         const idx = rle(o.data, o.w, o.h);
         const rgba = Buffer.alloc(c.w * c.h * 4);
         let any = false;

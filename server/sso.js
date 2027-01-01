@@ -88,7 +88,7 @@ export function publicOut(p) {
 export const redirectUri = (p) => p.redirectBase ? `${p.redirectBase}/api/sso/oidc/${p.id}/callback` : null;
 export function normBase(s) {
   let u;
-  try { u = new URL(String(s || '').trim()); } catch { throw bad('Ogiltig adress för återkomsten – ange t.ex. https://tv.example.com'); }
+  try { u = new URL(String(s || '').trim()); } catch { throw bad('Ogiltig adress för återkomsten. Ange t.ex. https://tv.example.com'); }
   if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash || (u.pathname && u.pathname !== '/')) throw bad('Ange bara serverns adress (t.ex. https://tv.example.com), utan sökväg');
   return u.origin;
 }
@@ -106,7 +106,7 @@ function normCommon(b, cur) {
   o.trustMfa = b.kind === 'oidc' && (b.trustMfa !== undefined ? !!b.trustMfa : !!cur.trustMfa); // LDAP har ingen egen tvåstegsverifiering
   o.allowEmails = b.allowEmails !== undefined ? list(b.allowEmails, 200).map(s => s.toLowerCase()) : cur.allowEmails || [];
   if (o.autoCreate && !hasGroupRules(o) && !o.allowEmails.length && b.kind !== 'ldap' && cur.kind !== 'ldap')
-    throw bad('Automatiska konton kräver grupper eller tillåtna e-postadresser/domäner – annars kan vem som helst med ett konto hos leverantören logga in');
+    throw bad('Automatiska konton kräver grupper eller tillåtna e-postadresser/domäner. Annars kan vem som helst med ett konto hos leverantören logga in');
   return o;
 }
 function normOidc(b, cur, base) {
@@ -292,7 +292,7 @@ export async function createFromTicket(t, hashPw) {
   const r = ticket(t);
   if (!r) return null;
   const p = provider(r.pid);
-  if (!p?.enabled || !p.autoCreate) return { deny: 'Kontot kan inte skapas automatiskt – be administratören', code: 'noaccount' };
+  if (!p?.enabled || !p.autoCreate) return { deny: 'Kontot kan inte skapas automatiskt. Be administratören', code: 'noaccount' };
   dropTicket(t);
   const groups = r.id.groups || [];
   const hash = await hashPw();
@@ -328,7 +328,7 @@ export async function resolve(p, id, { hashPw, linkUid = null, remember = true, 
   const cand = get('SELECT id, name FROM users WHERE parent_id IS NULL AND name=?', nm)
     || (id.email && id.emailVerified !== false ? get('SELECT id, name FROM users WHERE parent_id IS NULL AND (lower(email)=lower(?) OR lower(name)=lower(?)) ORDER BY id LIMIT 1', String(id.email), String(id.email)) : null);
   if (cand) return { ticket: newTicket({ kind: 'link', pid: p.id, id, uid: cand.id, remember, app, bind }), account: cand.name, canCreate: !!p.autoCreate };
-  if (!p.autoCreate) return { deny: 'Det finns inget konto kopplat till din inloggning – be administratören att skapa ett eller koppla ditt konto', code: 'noaccount' };
+  if (!p.autoCreate) return { deny: 'Det finns inget konto kopplat till din inloggning. Be administratören att skapa ett eller koppla ditt konto', code: 'noaccount' };
   const hash = await hashPw();
   const again = linkOf(p.id, id.subject); // en samtidig inloggning hann skapa kontot
   if (again) return { uid: again.user_id };

@@ -182,7 +182,7 @@ function onHost(m) {
       // mpv kunde inte spela filen efter starten – eller användaren valde webbspelaren (user): den tar över där den var
       const { it } = N;
       finish(pos);
-      if (!m.user) toast(t('Den inbyggda spelaren kunde inte spela filmen – webbspelaren tar över'));
+      if (!m.user) toast(t('Den inbyggda spelaren kunde inte spela filmen, webbspelaren tar över'));
       import('./video.js').then(v => v.play(it.id, pos, { noNative: true, noCinema: true })).catch(toastErr);
       break;
     }

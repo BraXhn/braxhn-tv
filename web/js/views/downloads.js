@@ -74,7 +74,7 @@ async function render(who) {
     return;
   }
   if (!l.length) {
-    main.innerHTML = head + emptyState({ icon: '⤓', title: t('Inget sparat offline ännu'), text: t('Välj ”Spara offline” på en film, ett avsnitt, ett album eller en ljudbok – den kan sedan spelas här utan nät.') });
+    main.innerHTML = head + emptyState({ icon: '⤓', title: t('Inget sparat offline ännu'), text: t('Välj ”Spara offline” på en film, ett avsnitt, ett album eller en ljudbok. Den kan sedan spelas här utan nät.') });
     bindHead();
     return;
   }

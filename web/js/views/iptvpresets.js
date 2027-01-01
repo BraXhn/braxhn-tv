@@ -11,7 +11,7 @@ export async function presetDialog() {
   const card = (p) => `<div class="isrc-row"><div><b>${esc(p.name)}</b>${p.added ? ` <span class="ok-badge">${t('Tillagd')}</span>` : ''}
       <p class="small" style="margin:4px 0">${esc(p.about)}</p>
       ${p.warning ? `<div class="dvrwarn small" role="note"><b>${t('Tänk på:')}</b> ${esc(p.warning)}</div>` : ''}
-      <div class="muted small">${p.guide ? t('TV-guide ingår.') : t('Ingen TV-guide ingår – lägg till en under TV-guider om du vill.')} ${t('Listan uppdateras en gång om dygnet och vuxenkanaler visas inte.')}</div></div>
+      <div class="muted small">${p.guide ? t('TV-guide ingår.') : t('Ingen TV-guide ingår. Lägg till en under TV-guider om du vill.')} ${t('Listan uppdateras en gång om dygnet och vuxenkanaler visas inte.')}</div></div>
     <div class="row"><button class="primary small" data-padd="${esc(p.id)}"${p.added ? ' disabled' : ''}>${p.added ? t('Redan tillagd') : t('Lägg till')}</button></div></div>`;
   const h = openDialog({ title: t('Lägg till färdig källa'), size: 'wide',
     body: `<p class="muted small">${t('Färdiga listor med gratiskanaler. Kanalerna hämtas från internet och skickas vidare till dina skärmar via servern.')}</p>
@@ -35,7 +35,7 @@ export async function presetDialog() {
 /** Kort guide: antenn-TV med HDHomeRun, med sökning på hemnätet och tillägg av den som hittas */
 export function antennaGuide() {
   const h = openDialog({ title: t('Antenn-TV med HDHomeRun'), size: 'wide', body: `
-    <p>${t('SVT1 HD, SVT2 HD, SVT Barn/SVT24 och Kunskapskanalen sänds <b>gratis och okrypterat</b> i marknätet (DVB-T2). Med en antenn och en HDHomeRun kan servern visa dem på alla skärmar hemma – med TV-guide och inspelning.')}</p>
+    <p>${t('SVT1 HD, SVT2 HD, SVT Barn/SVT24 och Kunskapskanalen sänds <b>gratis och okrypterat</b> i marknätet (DVB-T2). Med en antenn och en HDHomeRun kan servern visa dem på alla skärmar hemma, med TV-guide och inspelning.')}</p>
     <h3>${t('Det här behövs')}</h3>
     <ul>
       <li>${t('En <b>HDHomeRun som klarar DVB-T2</b>. Den som säljs för Europa i dag är <b>HDHomeRun FLEX QUATRO (HDFX-4DT)</b>. Äldre modeller fungerar om det står DVB-T2 på förpackningen. Modeller för USA, till exempel FLEX 4K och FLEX DUO, tar inte emot svensk TV.')}</li>
@@ -68,7 +68,7 @@ export function antennaGuide() {
     res.textContent = t('Söker…');
     try {
       const r = await api('/live/discover', { method: 'POST' });
-      if (!r.found.length) { res.textContent = t('Ingen HDHomeRun hittades. Skriv in IP-adressen i stället – sökningen hittar den bara när servern och HDHomeRun är på samma nätverk.'); return; }
+      if (!r.found.length) { res.textContent = t('Ingen HDHomeRun hittades. Skriv in IP-adressen i stället, sökningen hittar den bara när servern och HDHomeRun är på samma nätverk.'); return; }
       res.innerHTML = r.found.map(u => `<div class="row" style="align-items:center"><span>${t('Hittade {u}', { u: esc(u) })}</span><button type="button" class="primary small" data-agu="${esc(u)}">${t('Lägg till')}</button></div>`).join('');
       for (const b of $$('[data-agu]', res)) b.onclick = () => add(b.dataset.agu);
     } catch (e) { res.textContent = ''; toastErr(e); }

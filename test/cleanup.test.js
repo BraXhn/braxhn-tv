@@ -375,7 +375,7 @@ test('ny önskan av en raderad film eller säsong godkänns direkt, även för e
     calls.length = 0;
     r = await asBo('/api/requests', { method: 'POST', body: { kind: 'movie', tmdbId: 4242, title: 'Gammal film', year: 1999 } });
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    assert.deepEqual([r.data.status, r.data.returning, r.data.note], ['sent', true, 'Godkänd direkt – den fanns här förut']);
+    assert.deepEqual([r.data.status, r.data.returning, r.data.note], ['sent', true, 'Godkänd direkt. Den fanns här förut']);
     assert.equal(R.movies[777].monitored, true);
     assert.ok(calls.some(c => c === 'radarr POST /api/v3/command'), 'sökning i Radarr');
     // Säsongen: den gamla önskan används igen, säsong 1 bevakas och söks

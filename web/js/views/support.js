@@ -12,7 +12,7 @@ import { emptyState, errorState, bindRetry } from '../ui/states.js';
 export const KIND = () => ({ idea: t('Förslag eller synpunkt'), bug: t('Något fungerar inte') });
 export const AREA = () => ({ film: t('Film och serier'), musik: t('Musik'), ljud: t('Ljudböcker och poddar'), livetv: t('Live-TV'), uppspelning: t('Uppspelning'),
   appen: t('Appen i allmänhet'), annat: t('Annat') });
-const STATUS = () => ({ pending: [t('Väntar på granskning'), 'warn-badge'], approved: [t('Godkänt – skickat till teamet'), 'ok-badge hb-info'], working: [t('Åtgärdas'), 'ok-badge hb-info'],
+const STATUS = () => ({ pending: [t('Väntar på granskning'), 'warn-badge'], approved: [t('Godkänt, skickat till teamet'), 'ok-badge hb-info'], working: [t('Åtgärdas'), 'ok-badge hb-info'],
   needinfo: [t('Behöver mer information'), 'warn-badge'], fixed: [t('Åtgärdat'), 'ok-badge'], rejected: [t('Avslaget'), 'warn-badge hb-err'] });
 /** Statusmärket för ett ärende ("Åtgärdat i version 1.2.3") */
 export function statusBadge(k) {
@@ -86,7 +86,7 @@ export function openFeedback() {
       <label class="switch fbtech"><input type="checkbox" id="fbtech" checked> <span>${t('Skicka med teknisk information (sida, webbläsare, skärmstorlek och fel som uppstått på sidan)')}</span></label>
       <details id="fbdet"><summary>${t('Visa vad som skickas med')}</summary><div id="fbctx" aria-live="polite"></div></details>
       <p class="muted small fbnote">${esc(review)} ${t('Svaret syns under <a href="#/support">Mina ärenden</a>.')}</p>
-      ${feedbackCounts().updates ? `<p class="small fbnote"><a href="#/support">${t('{n} av dina ärenden har uppdaterats – se Mina ärenden', { n: feedbackCounts().updates })}</a></p>` : ''}
+      ${feedbackCounts().updates ? `<p class="small fbnote"><a href="#/support">${t('{n} av dina ärenden har uppdaterats. Se Mina ärenden', { n: feedbackCounts().updates })}</a></p>` : ''}
       ${me.adminHere && feedbackCounts().review ? `<p class="small fbnote"><a href="#/admin?support">${t('{n} väntar på din granskning under Administration → Support', { n: feedbackCounts().review })}</a></p>` : ''}`,
     actions: [{ label: t('Stäng'), kind: 'ghost', value: null }, { label: t('Skicka'), kind: 'primary', submit: true, onClick: send }],
     onClose: () => { open = false; }
@@ -114,7 +114,7 @@ export function openFeedback() {
     refresh();
     const sent = r.status === 'approved';
     openDialog({
-      title: sent ? t('Tack – ärendet är skickat') : t('Tack – ärendet är mottaget'),
+      title: sent ? t('Tack, ärendet är skickat') : t('Tack, ärendet är mottaget'),
       body: `<p>${sent ? t('Ärendet är skickat till teamet.') : t('Ärendet är mottaget och väntar på granskning.')}</p>
         <p class="muted small">${t('Svaret syns under <a href="#/support">Mina ärenden</a>.')}</p>`,
       actions: [{ label: t('Klar'), kind: 'primary' }]
@@ -152,7 +152,7 @@ views.support = async (focusId) => {
   if (g !== routeGen) return;
   main.innerHTML = `<section class="fbmine"><div class="toolbar"><h1>${t('Mina ärenden')}</h1><button type="button" class="primary" id="fbnew">${t('Nytt ärende')}</button></div>
     <p class="muted">${t('Här ser du det du har skickat in, vad som händer med det och teamets svar. Bara du ser dina ärenden.')}</p>
-    ${R.tickets.length ? R.tickets.map(ticketHtml).join('') : emptyState({ icon: '💬', title: t('Inga ärenden än'), text: t('Har du en idé eller är det något som inte fungerar? Tryck på Feedback.') })}</section>`;
+    ${R.tickets.length ? R.tickets.map(ticketHtml).join('') : emptyState({ icon: 'chat', title: t('Inga ärenden än'), text: t('Har du en idé eller är det något som inte fungerar? Tryck på Feedback.') })}</section>`;
   $('#fbnew').onclick = openFeedback;
   // Ärendena syns nu: de olästa markeras som sedda (prickarna står kvar tills sidan ritas igen) och siffran räknas om
   const unread = R.tickets.filter(k => k.unread);

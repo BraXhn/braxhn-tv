@@ -445,7 +445,7 @@ sealed partial class MainForm
         else if (result == Spelarrad.MouseResult.NotOverApp && !mouseLoggedNot)
         {
             mouseLoggedNot = true;
-            Logg.Write($"spelarraden: musen över bilden räknas inte – fönstret under pekaren är {WindowAt.ClassAt(p)} (yta {area}, pekare {p})");
+            Logg.Write($"spelarraden: musen över bilden räknas inte, fönstret under pekaren är {WindowAt.ClassAt(p)} (yta {area}, pekare {p})");
         }
         if (result != Spelarrad.MouseResult.Wakes) return;
         mouseAnchor = p;
@@ -962,7 +962,7 @@ sealed partial class MainForm
         m.Items.Add(Item(L.T("Använd den inbyggda spelaren", "Use the built-in player"), () => PlayerMenu(MenuPlayer), cfg.UseBuiltInPlayer));
         m.Items.Add(Item(L.T("Om den inbyggda spelaren …", "About the built-in player …"), MpvInfo));
         m.Items.Add(new ToolStripSeparator());
-        m.Items.Add(Item(mini ? L.T("Stor spelare (P)", "Large player (P)") : L.T("Litet fönster – fortsätt bläddra (P)", "Small window – keep browsing (P)"), () => SetMini(!mini)));
+        m.Items.Add(Item(mini ? L.T("Stor spelare (P)", "Large player (P)") : L.T("Litet fönster, fortsätt bläddra (P)", "Small window, keep browsing (P)"), () => SetMini(!mini)));
         m.Items.Add(Item(L.T("Spela den här filmen i webbspelaren", "Play this video in the web player"), ToWebPlayer));
         m.Items.Add(Item(L.T("Tillbaka (Q)", "Back (Q)"), () => ClosePlayer()));
         return m;
@@ -1100,8 +1100,8 @@ sealed partial class MainForm
     }
 
     static string OldServerText(string version) => L.T(
-        $"Den inbyggda spelaren kräver BraXhn TV {ServerInfo.MinNative} eller senare på servern – uppdatera servern (den har {version}). Till dess spelar webbspelaren allt.",
-        $"The built-in player requires BraXhn TV {ServerInfo.MinNative} or later on the server – update the server (it has {version}). Until then the web player plays everything.");
+        $"Den inbyggda spelaren kräver BraXhn TV {ServerInfo.MinNative} eller senare på servern. Uppdatera servern (den har {version}). Till dess spelar webbspelaren allt.",
+        $"The built-in player requires BraXhn TV {ServerInfo.MinNative} or later on the server. Update the server (it has {version}). Until then the web player plays everything.");
 
     /// <summary>Frågar servern om dess version (en gång per server och körning) och säger till en gång om den är för gammal</summary>
     async Task CheckServerAsync(ServerEntry sv)
@@ -1138,7 +1138,7 @@ sealed partial class MainForm
             }
         }
         var old = ServerInfo.TooOldForNative(v);
-        Logg.Write($"server {Address.Label(sv.Url)}: version {v ?? "okänd"}{(old ? $" – för gammal för den inbyggda spelaren (kräver {ServerInfo.MinNative})" : "")}");
+        Logg.Write($"server {Address.Label(sv.Url)}: version {v ?? "okänd"}{(old ? $", för gammal för den inbyggda spelaren (kräver {ServerInfo.MinNative})" : "")}");
         if (!old || !cfg.UseBuiltInPlayer || current?.Id != sv.Id) return;
         var key = sv.Url + "|" + v;
         if (cfg.ServerNotes.Contains(key)) return;
@@ -1165,9 +1165,9 @@ sealed partial class MainForm
         if (oldServer) sb.AppendLine(OldServerText(sver!)).AppendLine();
         else if (lib == null && cfg.UseBuiltInPlayer)
             sb.AppendLine(Libmpv.Bundled
-                ? L.T("Webbspelaren används. mpv följer med appen men gick inte att starta – installera om BraXhn TV.", "The web player is used. mpv comes with the app but could not be started – reinstall BraXhn TV.")
-                : L.T("Webbspelaren används. Klicka Hämta för att hämta mpv (ca 30 MB) – appen väljer rätt fil och använder den direkt.",
-                      "The web player is used. Click Download to get mpv (about 30 MB) – the app picks the right file and uses it right away.")).AppendLine();
+                ? L.T("Webbspelaren används. mpv följer med appen men gick inte att starta. Installera om BraXhn TV.", "The web player is used. mpv comes with the app but could not be started, reinstall BraXhn TV.")
+                : L.T("Webbspelaren används. Klicka Hämta för att hämta mpv (ca 30 MB). Appen väljer rätt fil och använder den direkt.",
+                      "The web player is used. Click Download to get mpv (about 30 MB). The app picks the right file and uses it right away.")).AppendLine();
 
         if (lastSkip != null) sb.AppendLine(L.T("Senaste filmen: webbspelaren användes eftersom ", "Last video: the web player was used because ") + lastSkip + ".").AppendLine();
         sb.AppendLine(L.T("Servern: ", "Server: ") + (current == null ? "–" : Address.Label(current.Url) + ", " +
@@ -1185,17 +1185,17 @@ sealed partial class MainForm
             {
                 Libmpv.Outcome.Missing => L.T("finns inte", "not found"),
                 Libmpv.Outcome.Loaded => L.T("hittad och laddad", "found and loaded"),
-                Libmpv.Outcome.WrongArch => L.T($"fel sorts fil ({a.Machine}, datorn behöver {Libmpv.ProcessMachine}) – ta bort den och klicka Hämta",
-                                                $"wrong kind of file ({a.Machine}, this computer needs {Libmpv.ProcessMachine}) – delete it and click Download"),
-                Libmpv.Outcome.TooOld => L.T($"för gammal ({a.Detail}) – klicka Uppdatera", $"too old ({a.Detail}) – click Update"),
-                Libmpv.Outcome.NeedsNewerCpu => L.T("kräver en processor med AVX2 (troligen varianten x86_64-v3) – ta bort den och klicka Hämta, så tar appen varianten som fungerar på alla datorer",
-                                                    "needs a processor with AVX2 (probably the x86_64-v3 variant) – delete it and click Download; the app picks the variant that works on all computers"),
+                Libmpv.Outcome.WrongArch => L.T($"fel sorts fil ({a.Machine}, datorn behöver {Libmpv.ProcessMachine}). Ta bort den och klicka Hämta",
+                                                $"wrong kind of file ({a.Machine}, this computer needs {Libmpv.ProcessMachine}), delete it and click Download"),
+                Libmpv.Outcome.TooOld => L.T($"för gammal ({a.Detail}). Klicka Uppdatera", $"too old ({a.Detail}). Click Update"),
+                Libmpv.Outcome.NeedsNewerCpu => L.T("kräver en processor med AVX2 (troligen varianten x86_64-v3). Ta bort den och klicka Hämta, så tar appen varianten som fungerar på alla datorer",
+                                                    "needs a processor with AVX2 (probably the x86_64-v3 variant), delete it and click Download; the app picks the variant that works on all computers"),
                 _ => L.T("hittad men gick inte att ladda: ", "found but could not be loaded: ") + a.Detail,
             });
         }
         if (Libmpv.LastAttempts.Any(a => a.Outcome is Libmpv.Outcome.NotLoadable or Libmpv.Outcome.NeedsNewerCpu) && !System.Runtime.Intrinsics.X86.Avx2.IsSupported)
-            sb.AppendLine(L.T("Processorn saknar AVX2, så varianten x86_64-v3 fungerar inte här. Klicka Hämta – appen tar varianten som fungerar på alla datorer.",
-                              "The processor lacks AVX2, so the x86_64-v3 variant does not work here. Click Download – the app picks the variant that works on all computers."));
+            sb.AppendLine(L.T("Processorn saknar AVX2, så varianten x86_64-v3 fungerar inte här. Klicka Hämta. Appen tar varianten som fungerar på alla datorer.",
+                              "The processor lacks AVX2, so the x86_64-v3 variant does not work here. Click Download. The app picks the variant that works on all computers."));
         sb.AppendLine().AppendLine(L.T(
             "När spelas filmen i mpv? När servern kan skicka originalfilen orörd. Utanför hemmet (via den publika adressen, även hemifrån) med kvalitet Auto gäller det när uppkopplingen rymmer filen med 10 % marginal eller inte hann mätas, och filen ryms inom upplösningstaket utanför hemmet. Familjefilter, vald lägre kvalitet, trailers före filmen och Titta tillsammans spelas i webbspelaren.",
             "When does a video play in mpv? When the server can send the original file untouched. Away from home (through the public address, even from home) with Auto quality, that is when the connection fits the file with a 10% margin or could not be measured, and the file is within the away-from-home resolution cap. Family filter, a lower chosen quality, trailers before the film and Watch together use the web player."));
@@ -1219,7 +1219,7 @@ sealed partial class MainForm
             try
             {
                 Clipboard.SetText($"{AppInfo.Name} {AppInfo.Version} (Windows {Environment.OSVersion.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSArchitecture}, AVX2 {(System.Runtime.Intrinsics.X86.Avx2.IsSupported ? "ja" : "nej")})\n\n{heading}\n{text}\n\n--- {Logg.FilePath} ---\n{Logg.Tail()}");
-                copy.Text = L.T("Kopierat – klistra in i Feedback", "Copied – paste it into Feedback");
+                copy.Text = L.T("Kopierat. Klistra in i Feedback", "Copied, paste it into Feedback");
             }
             catch { }
         };

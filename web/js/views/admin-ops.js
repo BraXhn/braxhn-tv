@@ -22,7 +22,7 @@ export function diskTable(D) {
 // Snabbstart: början av troliga titlar på cache-poolen så att filmen startar medan arraydisken vaknar
 const fmtBytes = (b) => b >= 1e9 ? fmtGb(b) : Math.round(b / 1e6) + ' MB';
 export function prestartHtml(P) {
-  if (!P.dir) return `<p class="small">${t('Ingen mapp vald. Fyll i <i>Snabbstart (startcache)</i> i Docker-mallen (Avancerad vy) med en mapp på cache-poolen, t.ex. <code>/mnt/cache/appdata/braxhn-tv/prestart</code>, eller sätt <code>PRESTART_DIR</code> – se README, <i>Snabbstart när diskarna sover</i>. Väckning av disken när en titelsida öppnas fungerar ändå{v}.', { v: P.on ? '' : t(' (avstängd)') })}</p>`;
+  if (!P.dir) return `<p class="small">${t('Ingen mapp vald. Fyll i <i>Snabbstart (startcache)</i> i Docker-mallen (Avancerad vy) med en mapp på cache-poolen, t.ex. <code>/mnt/cache/appdata/braxhn-tv/prestart</code>, eller sätt <code>PRESTART_DIR</code>. Se README, <i>Snabbstart när diskarna sover</i>. Väckning av disken när en titelsida öppnas fungerar ändå{v}.', { v: P.on ? '' : t(' (avstängd)') })}</p>`;
   const pct = P.maxGb ? Math.min(100, P.used / (P.maxGb * 1e9) * 100) : 0;
   return `<div class="tiles"><div class="tile"><b>${esc(fmtBytes(P.used))}</b><span>${t('av {v} GB', { v: esc(String(P.maxGb).replace('.', ',')) })}</span></div>
     <div class="tile"><b>${+P.entries}</b><span>${t('titlar')}</span></div>
@@ -42,7 +42,7 @@ export async function adminOps() {
   const dlLibOpts = L.map(l => `<label class="switch"><input type="checkbox" data-dllib="${+l.id}" ${dlLibs == null || dlLibs.includes(l.id) ? 'checked' : ''}> ${esc(l.name)}</label>`).join('');
   el.innerHTML = `
   <div class="panel"><h2>${t('Diskutrymme')}</h2>
-    <p class="muted small">${t('Ledigt utrymme kontrolleras var 5:e minut. Notis skickas när något går under gränsen (och högst en påminnelse per dygn) – kryssa i <i>Lågt diskutrymme</i> under Notiser. När omkodningsmappen nästan är full rensas inaktiva uppspelningar tidigare.')}</p>
+    <p class="muted small">${t('Ledigt utrymme kontrolleras var 5:e minut. Notis skickas när något går under gränsen (och högst en påminnelse per dygn). Kryssa i <i>Lågt diskutrymme</i> under Notiser. När omkodningsmappen nästan är full rensas inaktiva uppspelningar tidigare.')}</p>
     <div id="opdisk">${diskTable(O.disk)}</div>
     <form id="opdiskf"><div class="row" style="margin-top:10px"><div><label for="opdp">${t('Varna under (% ledigt)')}</label><input id="opdp" type="number" min="0" max="50" step="0.5" value="${esc(O.diskMinPct)}" style="width:110px"></div>
       <div><label for="opdg">${t('eller under (GB ledigt)')}</label><input id="opdg" type="number" min="0" step="1" value="${esc(O.diskMinGb)}" style="width:110px"></div>
@@ -57,8 +57,8 @@ export async function adminOps() {
       <button class="ghost">${t('Spara')}</button>${P.dir ? t('<button type="button" class="ghost" id="oppfill" title="Kopierar direkt och väcker diskarna">Fyll nu</button><button type="button" class="ghost" id="oppclr">Töm cachen</button>') : ''}</div></form>
   </div>
   ${importPanelHtml()}
-  <div class="panel"><h2>${t('DLNA – smart-TV utan app {v}', { v: O.dlna.enabled ? (O.dlna.running ? t('<span class="ok-badge">Aktiv</span>') : O.dlna.error ? t('<span class="warn-badge">Fel</span>') : t('<span class="warn-badge">Startar</span>')) : '' })}</h2>
-    <p class="muted small">${t('Smart-TV, spelkonsoler och mediaspelare (VLC, Kodi) hittar biblioteket under <i>Medieservrar</i> och spelar filerna direkt, utan omkodning – formatet måste alltså stödjas av TV:n. <b>Ingen inloggning:</b> alla enheter på hemnätet kan se och spela det som visas här, därför finns en åldersgräns. Nås aldrig via omvänd proxy eller utifrån. I Docker krävs nätverkstypen <b>host</b> (eller macvlan/br0 med egen IP) för att TV:n ska hitta servern.')}</p>
+  <div class="panel"><h2>${t('DLNA, smart-TV utan app {v}', { v: O.dlna.enabled ? (O.dlna.running ? t('<span class="ok-badge">Aktiv</span>') : O.dlna.error ? t('<span class="warn-badge">Fel</span>') : t('<span class="warn-badge">Startar</span>')) : '' })}</h2>
+    <p class="muted small">${t('Smart-TV, spelkonsoler och mediaspelare (VLC, Kodi) hittar biblioteket under <i>Medieservrar</i> och spelar filerna direkt, utan omkodning, formatet måste alltså stödjas av TV:n. <b>Ingen inloggning:</b> alla enheter på hemnätet kan se och spela det som visas här, därför finns en åldersgräns. Nås aldrig via omvänd proxy eller utifrån. I Docker krävs nätverkstypen <b>host</b> (eller macvlan/br0 med egen IP) för att TV:n ska hitta servern.')}</p>
     ${O.dlna.error ? `<p class="err small">${esc(O.dlna.error)}</p>` : ''}${O.dlna.running && O.dlna.addresses.length ? `<p class="muted small">${t('Annonseras på {v}.', { v: esc(O.dlna.addresses.join(', ')) })}</p>` : ''}
     <form id="dlnaf"><label class="switch"><input type="checkbox" id="dlen" ${O.dlna.enabled ? 'checked' : ''}> ${t('Dela biblioteket med DLNA')}</label>
       <div class="row"><div style="flex:1;min-width:180px"><label for="dlname">${t('Namn på TV:n')}</label><input id="dlname" value="${esc(O.dlna.name)}" maxlength="60"></div>
@@ -137,7 +137,7 @@ export async function adminOps() {
   $('#mtnew').onclick = act(async () => {
     if (O.metrics.enabled && !O.metrics.fromEnv && !await confirmDialog(t('Skapa ny token? Den gamla slutar gälla.'), { okLabel: t('Skapa ny token'), danger: true })) return;
     const r = await api('/ops', { method: 'PUT', body: { metricsToken: 'new' } });
-    $('#mttok').innerHTML = `<p class="small" style="margin-top:10px">${t('Ny token (visas bara nu – lägg in den i Prometheus):')}</p><input readonly id="mttokv" style="width:100%">
+    $('#mttok').innerHTML = `<p class="small" style="margin-top:10px">${t('Ny token (visas bara nu; lägg in den i Prometheus):')}</p><input readonly id="mttokv" style="width:100%">
       <pre class="small muted" style="white-space:pre-wrap">scrape_configs:\n  - job_name: braxhn-tv\n    authorization:\n      credentials: &lt;token&gt;\n    static_configs:\n      - targets: ['${esc(location.host)}']</pre>`;
     $('#mttokv').value = r.token;
   });

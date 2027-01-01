@@ -43,7 +43,7 @@ const cleanScopes = (scopes) => {
 export function create({ name, scopes, homeOnly = true }, userId) {
   name = cleanName(name);
   const sc = cleanScopes(scopes);
-  if (get('SELECT COUNT(*) AS n FROM api_keys').n >= MAX_KEYS) throw Object.assign(new Error(`Högst ${MAX_KEYS} nycklar – ta bort någon du inte använder`), { status: 400 });
+  if (get('SELECT COUNT(*) AS n FROM api_keys').n >= MAX_KEYS) throw Object.assign(new Error(`Högst ${MAX_KEYS} nycklar. Ta bort någon du inte använder`), { status: 400 });
   const key = PREFIX + crypto.randomBytes(30).toString('base64url');
   const id = Number(run('INSERT INTO api_keys(name,key_hash,prefix,scopes,home_only,created,created_by) VALUES(?,?,?,?,?,?,?)',
     name, sha(key), key.slice(0, PREFIX.length + 6), sc.join(','), homeOnly === false ? 0 : 1, now(), userId ?? null).lastInsertRowid);
@@ -86,11 +86,11 @@ export function check(req, scope, { trusted, ip }) {
   const r = get('SELECT * FROM api_keys WHERE key_hash=?', sha(k));
   if (!r) return { status: 401, error: 'API-nyckeln finns inte (den kan ha tagits bort)' };
   const has = r.scopes.split(','), want = scope == null ? has : [].concat(scope);
-  if (!want.some(x => has.includes(x))) return { status: 403, error: 'Nyckeln har inte den behörigheten – ändra den under Administration → API-nycklar' };
+  if (!want.some(x => has.includes(x))) return { status: 403, error: 'Nyckeln har inte den behörigheten. Ändra den under Administration → API-nycklar' };
   if (r.home_only && !trusted) return { status: 403, error: 'Nyckeln gäller bara på hemnätverket' };
   const t = Date.now(), w = rate.get(r.id);
   if (!w || t - w.t > 60e3) rate.set(r.id, { t, n: 1 });
-  else if (++w.n > RATE_MAX) return { status: 429, error: 'För många anrop – vänta en minut' };
+  else if (++w.n > RATE_MAX) return { status: 429, error: 'För många anrop. Vänta en minut' };
   // Senast använd: högst en skrivning per minut och nyckel
   if (!r.last_used || now() - r.last_used >= 60 || r.last_ip !== ip) run('UPDATE api_keys SET last_used=?, last_ip=?, uses=uses+1 WHERE id=?', now(), ip || null, r.id);
   else run('UPDATE api_keys SET uses=uses+1 WHERE id=?', r.id);

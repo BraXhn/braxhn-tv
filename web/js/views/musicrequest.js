@@ -17,9 +17,9 @@ export function progressText(p) {
   switch (p.state) {
     case 'searching': return t('Lidarr söker');
     case 'queued': return t('Väntar i nedladdningskön');
-    case 'paused': return t('Nedladdningen är pausad – {n} %', { n: p.percent ?? 0 });
+    case 'paused': return t('Nedladdningen är pausad: {n} %', { n: p.percent ?? 0 });
     case 'importing': return t('Importeras till biblioteket');
-    case 'notFound': return t('Hittades inte än – Lidarr letar vidare');
+    case 'notFound': return t('Hittades inte än. Lidarr letar vidare');
     case 'error': return p.reason === 'client' ? t('Fel: nedladdningsprogrammet svarar inte') : p.message ? t('Fel: {v}', { v: p.message }) : t('Nedladdningen misslyckades');
   }
   const pct = p.percent != null ? t('Laddas ner {n} %', { n: p.percent }) : t('Laddas ner');
@@ -47,7 +47,7 @@ const card = (x, i) => {
   const sub = (x.kind === 'album' ? [x.artist, x.year, type] : [type, x.disambiguation]).filter(Boolean).join(' · ');
   return `<div class="mcard">${x.poster ? `<img class="sq" src="${esc(x.poster)}" alt="" loading="lazy">` : '<div class="ph sq"></div>'}
     <div style="flex:1;min-width:0"><b>${esc(x.title)}</b>${sub ? `<div class="small muted">${esc(sub)}</div>` : ''}${x.overview ? `<div class="small muted mrov">${esc(x.overview)}</div>` : ''}</div>
-    <div>${lib ? `<a class="btn small" href="${lib}">${t('Finns – lyssna')}</a>` : x.request ? statusBadge(x.request) : `<button class="primary small" data-mradd="${i}" aria-label="${t('Önska {title}', { title: esc(x.title) })}">${t('Önska')}</button>`}</div></div>`;
+    <div>${lib ? `<a class="btn small" href="${lib}">${t('Finns. Lyssna')}</a>` : x.request ? statusBadge(x.request) : `<button class="primary small" data-mradd="${i}" aria-label="${t('Önska {title}', { title: esc(x.title) })}">${t('Önska')}</button>`}</div></div>`;
 };
 /** Sök album eller artister hos Lidarr och visa träffarna i box (med Önska-knappar) */
 export async function renderMusicResults(box, kind, q) {

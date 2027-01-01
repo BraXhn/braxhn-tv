@@ -8,8 +8,8 @@ import { route } from '../router.js';
 
 function secretDialog(secret, name) {
   openDialog({
-    title: t('Hemlig nyckel – {name}', { name }),
-    body: `<p>${t('Med nyckeln kan mottagaren kontrollera att anropet kommer från BraXhn TV: rubriken <code>X-BraXhn-Signature</code> är\n      <code>sha256=</code> följt av HMAC-SHA256 av kroppen med nyckeln. <b>Nyckeln visas bara nu</b> – kopiera den om du vill kontrollera signaturen.')}</p>
+    title: t('Hemlig nyckel: {name}', { name }),
+    body: `<p>${t('Med nyckeln kan mottagaren kontrollera att anropet kommer från BraXhn TV: rubriken <code>X-BraXhn-Signature</code> är\n      <code>sha256=</code> följt av HMAC-SHA256 av kroppen med nyckeln. <b>Nyckeln visas bara nu</b>. Kopiera den om du vill kontrollera signaturen.')}</p>
       <p class="whsecret" id="whsec">${esc(secret)}</p>`,
     actions: [{ label: t('Kopiera'), kind: 'ghost', onClick: async () => { try { await navigator.clipboard.writeText(secret); toast(t('Kopierad')); } catch { toast(t('Markera och kopiera nyckeln själv')); } return false; } },
       { label: t('Klar'), kind: 'primary' }]
@@ -37,20 +37,20 @@ function readForm(d, server, h) {
 views.webhooks = async (scope) => {
   const server = scope === 'server';
   if (server && !me.adminHere) { location.hash = '#/webhooks'; return; }
-  if (me.kid) { main.innerHTML = emptyState({ icon: '🔒', title: t('Inte tillgängligt i barnprofiler') }); return; }
+  if (me.kid) { main.innerHTML = emptyState({ icon: 'lock', title: t('Inte tillgängligt i barnprofiler') }); return; }
   const base = server ? '/admin/webhooks' : '/webhooks';
   const D = await api(base);
   main.innerHTML = `<div id="whroot"><div class="toolbar"><h1>${server ? t('Webhooks för servern') : t('Mina webhooks')}</h1><button class="primary small" id="whadd">${t('Ny webhook')}</button>
     ${server ? t('<a class="btn small" href="#/playstats">Tittarstatistik</a>') : me.adminHere ? t('<a class="btn small" href="#/webhooks/server">Serverns webhooks</a>') : ''}</div>
     <div class="panel"><p class="muted small">${t('{v}\n      Varje anrop signeras (<code>X-BraXhn-Signature</code>) och misslyckade anrop försöks igen med ökande väntetid i upp till ett dygn.', { v: server
-      ? t('Skickar händelser från hela servern – uppspelningar för alla profiler, nya titlar, skanningar, önskningar, inspelningar och nya versioner – som JSON till t.ex. Home Assistant, n8n eller egna skript, eller som meddelanden till Discord och ntfy.')
-      : t('Skickar dina egna händelser – när du börjar, pausar, fortsätter och slutar titta och när något nytt kommer – till t.ex. Home Assistant (dimma ljuset när filmen startar), n8n, Discord eller ntfy. Adressen måste gå att nå via internet; adresser i hemnätet kan bara administratören tillåta.') })}</p>
+      ? t('Skickar händelser från hela servern, uppspelningar för alla profiler, nya titlar, skanningar, önskningar, inspelningar och nya versioner, som JSON till t.ex. Home Assistant, n8n eller egna skript, eller som meddelanden till Discord och ntfy.')
+      : t('Skickar dina egna händelser, när du börjar, pausar, fortsätter och slutar titta och när något nytt kommer, till t.ex. Home Assistant (dimma ljuset när filmen startar), n8n, Discord eller ntfy. Adressen måste gå att nå via internet; adresser i hemnätet kan bara administratören tillåta.') })}</p>
     ${D.hooks.length ? `<div class="tablewrap"><table>${D.hooks.map(h => `<tr><td><b>${esc(h.name)}</b><div class="muted small">${esc(h.url)}</div></td>
       <td class="muted small">${h.events.map(e => esc(e)).join(', ')}<div>${esc(D.formats[h.format] || h.format)}${h.allowLocal ? t(' · hemnätet tillåtet') : ''}</div></td>
       <td>${!h.enabled ? t('<span class="muted small">Av</span>') : h.lastError ? `<span class="warn-badge" title="${esc(h.lastError)}">${t('Fel')}</span>` : h.lastOk ? '<span class="ok-badge">OK</span>' : ''}${h.queued ? `<div class="muted small">${t('{queued} i kö', { queued: h.queued })}</div>` : ''}</td>
       <td class="r"><button class="ghost small" data-test="${h.id}">${t('Testa')}</button> <button class="ghost small" data-edit="${h.id}">${t('Ändra')}</button>
         <button class="ghost small" data-sec="${h.id}">${t('Ny nyckel')}</button> <button class="danger small" data-rm="${h.id}">${t('Ta bort')}</button></td></tr>`).join('')}</table></div>`
-      : emptyState({ compact: true, icon: '🔔', title: t('Inga webhooks ännu'), text: t('Lägg till en adress med Ny webhook.') })}</div>
+      : emptyState({ compact: true, icon: 'bell', title: t('Inga webhooks ännu'), text: t('Lägg till en adress med Ny webhook.') })}</div>
     <div class="panel"><h2>${t('Senaste leveranser')}</h2>${D.log.length ? `<div class="tablewrap"><table>${D.log.map(l => `<tr><td class="muted small nowrap">${fmtDate(l.ts)}</td><td>${esc(l.hook)}</td><td class="muted small">${esc(l.event)}${l.attempt > 1 ? ` ${t('· försök {attempt}', { attempt: l.attempt })}` : ''}</td>
       <td>${l.ok ? '<span class="ok-badge">OK</span>' : t('<span class="warn-badge">Fel</span>')} <span class="muted small">${l.status || ''} ${l.ms != null ? l.ms + ' ms' : ''}</span>${l.error ? `<div class="muted small">${esc(l.error)}</div>` : ''}</td></tr>`).join('')}</table></div>` : t('<p class="muted">Inget skickat ännu.</p>')}</div>
     <details class="panel"><summary>${t('Så ser JSON-formatet ut')}</summary><pre class="small" style="white-space:pre-wrap">${esc(JSON.stringify({ event: 'media.play', ts: '2026-10-24T19:30:00.000Z', server: { name: 'BraXhn TV', version: '…' },

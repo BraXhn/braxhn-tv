@@ -177,8 +177,8 @@ enum SubSyncCore {
     /// Texten för ett utfall i panelen (och besked på bilden); nil = ingen
     static func outcomeText(_ o: Outcome, sep: String = ",", tr: (String) -> String = { $0 }) -> String? {
         switch o {
-        case .done(let r, _): return String(format: tr("Klar – %@"), describe(r, sep: sep, tr: tr))
-        case .unsure: return tr("Hittade ingen säker förskjutning – justera med − och +")
+        case .done(let r, _): return String(format: tr("Klar: %@"), describe(r, sep: sep, tr: tr))
+        case .unsure: return tr("Hittade ingen säker förskjutning. Justera med − och +")
         case .failed(let e): return e.isEmpty ? tr("Synkningen misslyckades. Försök igen, eller justera med − och +.") : e
         case .nothing: return nil
         }

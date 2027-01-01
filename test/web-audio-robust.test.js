@@ -208,7 +208,7 @@ t('nätavbrott vid låtbyte: spelaren väntar och fortsätter av sig själv när
   await P.page.waitForFunction(() => window.__ae.debugState().on && !window.__ae.debugState().partial, null, { timeout: 30000 });
   await P.net({ offline: true });
   await P.page.click('#mnext');
-  await P.page.getByText('Inget nät – musiken fortsätter när det är tillbaka').waitFor({ timeout: 15000 });
+  await P.page.getByText('Inget nät. Musiken fortsätter när det är tillbaka').waitFor({ timeout: 15000 });
   assert.equal(await P.page.getByText('Kunde inte spela låten').count(), 0, 'inget felmeddelande om låten');
   await sleep(1500);
   await P.net({});

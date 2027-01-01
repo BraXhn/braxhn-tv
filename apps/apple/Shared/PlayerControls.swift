@@ -812,7 +812,7 @@ struct TracksPanel: View {
                 }
                 if let save = ctrl.syncSaveTitle {
                     Button(save) { ctrl.syncSave() }
-                    Text("Sparar justeringen för den här undertexten – gäller alla som tittar.")
+                    Text("Sparar justeringen för den här undertexten, gäller alla som tittar.")
                         .font(.caption).foregroundStyle(.white.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true)
                 }

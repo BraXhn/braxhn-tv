@@ -40,13 +40,13 @@ export async function renderLines(el, q) {
   if (!L.length) {
     // titles finns bara i svaret till administratören
     const text = !st.enabled ? t('Repliksökningen är avstängd på servern.')
-      : st.indexing ? t('Undertexterna indexeras fortfarande – fler repliker blir sökbara efter hand.')
+      : st.indexing ? t('Undertexterna indexeras fortfarande, fler repliker blir sökbara efter hand.')
       : st.titles === 0 ? t('Inga undertexter är indexerade än. Filmer och avsnitt med textundertexter (inbäddade eller .srt/.ass/.vtt bredvid filen) indexeras i bakgrunden efter skanningen.')
       : t('Prova med färre ord eller en annan del av repliken. Bara titlar med textundertexter går att söka i.');
-    el.innerHTML = emptyState({ icon: '💬', title: t('Inga repliker hittades'), text });
+    el.innerHTML = emptyState({ icon: 'chat', title: t('Inga repliker hittades'), text });
     return 0;
   }
-  el.innerHTML = `<section class="section"><h2 class="sr-only">${t('Repliker')}</h2>${st.indexing ? t('<p class="muted small">Undertexterna indexeras fortfarande – fler träffar kan tillkomma.</p>') : ''}
+  el.innerHTML = `<section class="section"><h2 class="sr-only">${t('Repliker')}</h2>${st.indexing ? t('<p class="muted small">Undertexterna indexeras fortfarande, fler träffar kan tillkomma.</p>') : ''}
     <div class="slist llist">${L.map(rowHtml).join('')}</div></section>`;
   $$('[data-li]', el).forEach(b => b.onclick = () => {
     const l = L[+b.dataset.li];

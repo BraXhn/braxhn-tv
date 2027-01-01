@@ -33,7 +33,7 @@ const enc = (f) => encodeURIComponent(f);
 views.photos = async (libArg, tabArg = '') => {
   const lid = +libArg;
   const lib = libs.find(l => l.id === lid && l.type === 'photo');
-  if (!lib) { main.innerHTML = emptyState({ icon: '🖼', title: t('Fotobiblioteket finns inte'), text: t('Det kan ha tagits bort, eller så får din profil inte se det.'), action: { label: t('Till startsidan'), href: '#/' } }); return; }
+  if (!lib) { main.innerHTML = emptyState({ icon: 'image', title: t('Fotobiblioteket finns inte'), text: t('Det kan ha tagits bort, eller så får din profil inte se det.'), action: { label: t('Till startsidan'), href: '#/' } }); return; }
   const [tab, arg] = String(tabArg).split(':');
   const cur = ['albums', 'album', 'favorites', 'memories'].includes(tab) ? tab : 'timeline';
   const head = (extra = '') => `<div class="toolbar ph-head"><h1>${esc(lib.name)}</h1><span class="ph-note" id="phcount"></span>${extra}
@@ -52,7 +52,7 @@ async function timelinePage(lid, head, fav) {
   $('#phcount').textContent = tm.total ? nFoton(tm.total) : '';
   if (!tm.total) {
     $('#phgrid').outerHTML = fav ? emptyState({ icon: '♡', title: t('Inga favoriter än'), text: t('Öppna ett foto och tryck på hjärtat för att spara det här.') })
-      : emptyState({ icon: '🖼', title: t('Inga foton ännu'), text: me?.is_admin ? t('Skanningen hittar JPEG, PNG, WebP, GIF, HEIC och videoklipp (MOV/MP4) i bibliotekets mappar. Det kan ta en stund första gången.') : t('Inga foton har lagts in i biblioteket än.') });
+      : emptyState({ icon: 'image', title: t('Inga foton ännu'), text: me?.is_admin ? t('Skanningen hittar JPEG, PNG, WebP, GIF, HEIC och videoklipp (MOV/MP4) i bibliotekets mappar. Det kan ta en stund första gången.') : t('Inga foton har lagts in i biblioteket än.') });
     return;
   }
   // Månader med dagar: [{ ym, n, days: [{ d, n, off }] }]
@@ -92,7 +92,7 @@ async function albumPage(lid, lib, folder, head) {
   main.innerHTML = head() + crumbs + albums + (r.photos.length ? `${r.folders.length ? t('<h2 class="ph-sub">Foton i mappen</h2>') : ''}<div id="phgrid" class="ph-grid"></div>` : '');
   $('#phcount').textContent = r.photos.length ? nFoton(r.photos.length) + (r.folders.length ? t(' i mappen') : '') : '';
   if (!r.folders.length && !r.photos.length) {
-    main.insertAdjacentHTML('beforeend', emptyState({ icon: '📁', title: folder ? t('Mappen är tom') : t('Inga album ännu'), text: t('Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här.') }));
+    main.insertAdjacentHTML('beforeend', emptyState({ icon: 'folder', title: folder ? t('Mappen är tom') : t('Inga album ännu'), text: t('Album är mapparna i fotobiblioteket. Lägg foton i undermappar så visas de här.') }));
     return;
   }
   if (!r.photos.length) return;
@@ -104,7 +104,7 @@ async function memoriesPage(head) {
   const r = await api('/photos/memories');
   main.innerHTML = head() + '<div id="phgrid" class="ph-grid"></div>';
   if (!r.groups.length) {
-    $('#phgrid').outerHTML = emptyState({ icon: '📅', title: t('Inga minnen i dag'), text: t('Inga foton är tagna {v} tidigare år. Titta in en annan dag!', { v: fmtDayHead(r.date).replace(/^\S+\s/, '') }) });
+    $('#phgrid').outerHTML = emptyState({ icon: 'calendar', title: t('Inga minnen i dag'), text: t('Inga foton är tagna {v} tidigare år. Titta in en annan dag!', { v: fmtDayHead(r.date).replace(/^\S+\s/, '') }) });
     return;
   }
   const total = r.groups.reduce((a, g) => a + g.photos.length, 0);
@@ -649,7 +649,7 @@ async function slideshowDialog(seq, from) {
       const [kind, a, b] = o.music.split(':');
       const r = kind === 'pl' ? await api(`/music/playlists/${+a}`) : await api(`/music/${+a}/smart/${enc(b)}`);
       tracks = r.trackList || [];
-      if (!tracks.length) toast(t('Spellistan är tom – bildspelet visas utan musik'));
+      if (!tracks.length) toast(t('Spellistan är tom. Bildspelet visas utan musik'));
     }
     if (!V || V.seq !== seq) openViewer(seq, from);
     startSlideshow(V, o, tracks);
@@ -684,7 +684,7 @@ function startSlideshow(v, o, tracks) {
   restartTimer(v);
   // Dialogen lämnar fokus på knappen som öppnade den – flytta in i visningen
   setTimeout(() => { if (V === v) v.el.focus(); }, 0);
-  toast(t('Bildspelet har startat – Esc avslutar'));
+  toast(t('Bildspelet har startat. Esc avslutar'));
 }
 function restartTimer(v) {
   const s = v.show; if (!s) return;

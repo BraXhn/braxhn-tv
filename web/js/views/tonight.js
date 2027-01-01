@@ -4,6 +4,7 @@
 // alla direkt. Servern: server/tonight.js och server/routes/tonight.js, realtid med SSE som Titta tillsammans.
 // Mobilen är huvudfallet: kortet sveps med fingret, och knapparna (och ← →, Backsteg för Ångra) gör samma sak.
 import { $, $$, api, esc, fmtDur, fmtRating, imgSrc, main, onLeave, status, store, toast, toastErr, views, t, tn } from '../core.js';
+import { glyph } from '../ui/icons.js';
 import { errorState, emptyState } from '../ui/states.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { need, openRemotePicker, startPlay } from '../lazy.js';
@@ -29,13 +30,13 @@ async function startPage() {
     <p class="muted tlead">${t('Välj film eller serie tillsammans: alla sveper på samma förslag, och när ni gillar samma titel är kvällen avgjord.')}</p>
     ${list}
     <section class="panel" aria-labelledby="tsh"><h2 id="tsh">${t('Starta ett kvällsval')}</h2>
-      <p>${t('Du väljer filter (bibliotek, genre, längd …) och de andra går med på sina telefoner med en kod eller QR-kod. Barnprofiler kan vara med – då visas bara det som är tillåtet för alla.')}</p>
+      <p>${t('Du väljer filter (bibliotek, genre, längd …) och de andra går med på sina telefoner med en kod eller QR-kod. Barnprofiler kan vara med. Då visas bara det som är tillåtet för alla.')}</p>
       <button type="button" class="primary" id="tnew">${t('Starta ett kvällsval')}</button></section>
     <section class="panel" aria-labelledby="tjh"><h2 id="tjh">${t('Gå med med kod')}</h2>
       <form id="tjoin" class="row"><label for="tcode">${t('Kod')}</label>
         <input id="tcode" class="qc-input" inputmode="numeric" autocomplete="off" maxlength="7" required pattern="[0-9 ]{6,7}" aria-describedby="tjhint">
         <button type="submit" class="primary">${t('Gå med')}</button></form>
-      <p class="muted small" id="tjhint">${t('Sex siffror – de visas hos den som startade kvällsvalet.')}</p></section></div>`;
+      <p class="muted small" id="tjhint">${t('Sex siffror. De visas hos den som startade kvällsvalet.')}</p></section></div>`;
   $('#tnew').onclick = async (e) => {
     e.currentTarget.disabled = true;
     try { const s = await api('/tonight', { method: 'POST', body: { filters: store.get('tonight.filters', {}) } }); location.hash = '#/tonight/' + s.id; }
@@ -100,7 +101,7 @@ async function refetch(me) {
 function ended(msg) {
   S?.es?.close();
   S = null;
-  main.innerHTML = `<div class="tonight"><h1>${t('Kvällsvalet')}</h1>${emptyState({ icon: '🍿', title: t('Kvällsvalet finns inte längre'), text: msg, action: { label: t('Till Kvällsvalet'), href: '#/tonight' } })}</div>`;
+  main.innerHTML = `<div class="tonight"><h1>${t('Kvällsvalet')}</h1>${emptyState({ icon: 'film', title: t('Kvällsvalet finns inte längre'), text: msg, action: { label: t('Till Kvällsvalet'), href: '#/tonight' } })}</div>`;
 }
 
 // Mina röster: serverns läge + det som just skickats (svaret har inte kommit än)
@@ -135,7 +136,7 @@ function renderMembers() {
   list.innerHTML = st.members.map(m => {
     const prog = st.phase === 'voting' ? ` <span class="tprog">${m.voted}/${st.total}</span>` : '';
     const what = [m.self ? t('du') : '', m.host ? t('värd') : '', m.online ? '' : t('inte ansluten')].filter(Boolean).join(', ');
-    return `<li class="${m.online ? '' : 'off'}">${m.kid ? '<span aria-hidden="true">🧸</span> ' : ''}${esc(m.name)}${what ? `<span class="sr-only"> (${esc(what)})</span>` : ''}${m.host ? ' <span class="muted small" aria-hidden="true">★</span>' : ''}${prog}</li>`;
+    return `<li class="${m.online ? '' : 'off'}">${m.kid ? glyph('child') + ' ' : ''}${esc(m.name)}${what ? `<span class="sr-only"> (${esc(what)})</span>` : ''}${m.host ? ' <span class="muted small" aria-hidden="true">★</span>' : ''}${prog}</li>`;
   }).join('');
 }
 function renderBody() {
@@ -167,7 +168,7 @@ function updateBody() {
 
 // ---------- lobbyn ----------
 const fitsText = () => tn(S.st.fits ?? 0, '{n} titel passar alla som är med', '{n} titlar passar alla som är med');
-const ageText = () => S.st.maxAge != null ? `<span aria-hidden="true">🧸</span> ${esc(t('Bara titlar till och med {n} år visas – den lägsta åldersgränsen bland er.', { n: S.st.maxAge }))}` : '';
+const ageText = () => S.st.maxAge != null ? `${esc(t('Bara titlar till och med {n} år visas. Den lägsta åldersgränsen bland er.', { n: S.st.maxAge }))}` : '';
 const LENGTHS = [[0, t('Ingen gräns')], [90, t('Högst 1,5 timme')], [120, t('Högst 2 timmar')], [150, t('Högst 2,5 timmar')]];
 const RATINGS = [[0, t('Alla')], [6, t('6 eller mer')], [7, t('7 eller mer')], [8, t('8 eller mer')]];
 function summary(f) {
@@ -262,7 +263,7 @@ function voting(body) {
       <button type="button" class="tno" id="tno"><span aria-hidden="true">✕</span> ${t('Nej tack')}</button>
       <button type="button" class="ghost tundo" id="tundo"${S.hist.length ? '' : ' disabled'}><span aria-hidden="true">↶</span> ${t('Ångra')}</button>
       <button type="button" class="tyes" id="tyes"><span aria-hidden="true">♥</span> ${t('Gilla')}</button></div>
-    <p class="muted small thint">${t('Svep åt höger för ja och åt vänster för nej – eller använd knapparna eller piltangenterna ← →.')}</p>
+    <p class="muted small thint">${t('Svep åt höger för ja och åt vänster för nej, eller använd knapparna eller piltangenterna ← →.')}</p>
     <div class="row"><button type="button" class="ghost small" id="tleave">${t('Lämna')}</button></div></div>`;
   $('#tno').onclick = () => cast(false);
   $('#tyes').onclick = () => cast(true);
@@ -352,7 +353,7 @@ function waiting(body) {
   const host = st.isHost;
   if (!st.done) {
     body.innerHTML = `<section class="panel tdone" aria-labelledby="twh"><h2 id="twh">${t('Du har svept klart')}</h2>
-      <p role="status">${t('Väntar på de andra – matchen visas här så fort den finns.')}</p>
+      <p role="status">${t('Väntar på de andra. Matchen visas här så fort den finns.')}</p>
       <div class="row"><button type="button" class="ghost" id="tundo2"${S.hist.length ? '' : ' disabled'}><span aria-hidden="true">↶</span> ${t('Ångra')}</button>
         ${host && st.more ? `<button type="button" class="ghost" id="tmore">${t('Fler förslag')}</button>` : ''}
         <button type="button" class="ghost" id="tleave">${t('Lämna')}</button></div></section>`;
@@ -383,7 +384,7 @@ function matched(body) {
       <div class="tinfo"><h2 id="tmh">${esc(it.title)}</h2><p class="tmeta">${meta(it)}</p><p>${esc(why)}</p></div></div>
     <div class="tmbtns">
       ${m.play ? `<button type="button" class="primary" id="tplay"><span aria-hidden="true">▶</span> ${t('Spela här')}</button>
-      <button type="button" id="tcast" class="ghost" aria-haspopup="menu"><span aria-hidden="true">📺</span> ${t('Spela på TV:n …')}</button>` : ''}
+      <button type="button" id="tcast" class="ghost" aria-haspopup="menu">${t('Spela på TV:n …')}</button>` : ''}
       <span id="tpartybox"></span>
       <a class="btn" href="#/item/${+it.id}">${t('Om titeln')}</a></div>
     <p class="muted small">${t('<b>Spela på TV:n</b> skickar titeln till en annan webbläsare i hushållet (Spela på…). <b>Titta tillsammans</b> startar samma film för alla som är med, var och en på sin skärm.')}</p>
@@ -398,9 +399,9 @@ function matchedParty() {
   if (rid && has === rid) return;
   if (!rid && box.firstChild) return;
   box.dataset.rid = rid || '';
-  if (rid) box.innerHTML = `<a class="btn primary" href="#/party/${esc(rid)}"><span aria-hidden="true">👥</span> ${t('Gå med i Titta tillsammans')}</a>`;
+  if (rid) box.innerHTML = `<a class="btn primary" href="#/party/${esc(rid)}">${t('Gå med i Titta tillsammans')}</a>`;
   else if (S.st.match?.play) {
-    box.innerHTML = `<button type="button" class="ghost" id="tparty"><span aria-hidden="true">👥</span> ${t('Titta tillsammans')}</button>`;
+    box.innerHTML = `<button type="button" class="ghost" id="tparty">${t('Titta tillsammans')}</button>`;
     $('#tparty').onclick = async (e) => {
       e.currentTarget.disabled = true;
       try { const r = await api(`/tonight/${encodeURIComponent(S.id)}/party`, { method: 'POST', bg: true }); location.hash = '#/party/' + r.id; }

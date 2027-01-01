@@ -195,7 +195,7 @@ async function syncNfo(row, file, kind, { enabled, touched, home, fileTitle }) {
   const sig = `${file}|${Math.floor(st.mtimeMs)}|${st.size}`;
   if (sig === row.nfo_sig) { if (touched && row.nfo) applyNfo(row.id); return; }
   if (st.size > NFO_MAX) {
-    console.warn(`[nfo] ${file} är för stor (${Math.round(st.size / 1024)} kB) – läses inte`);
+    console.warn(`[nfo] ${file} är för stor (${Math.round(st.size / 1024)} kB), läses inte`);
     run('UPDATE items SET nfo=NULL, nfo_sig=? WHERE id=?', sig, row.id);
     return;
   }

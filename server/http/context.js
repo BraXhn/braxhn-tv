@@ -326,7 +326,7 @@ export function similarTo(uid, it, limit) {
 // Filen till en film eller ett avsnitt saknas: raden har ingen sökväg, eller filen är borttagen från disken men raden
 // finns kvar till nästa skanning (skanningen tar inte bort något när disken eller mappen ser ut att saknas, scanner.js)
 export const FILE_GONE = st.FILE_GONE;
-export const FOLDER_GONE = 'Mappen med filen går inte att nå just nu – kontrollera att disken är ansluten och försök igen';
+export const FOLDER_GONE = 'Mappen med filen går inte att nå just nu. Kontrollera att disken är ansluten och försök igen';
 // Finns sökvägen? Bara "finns inte" räknas – andra fel (rättigheter) och en disk som inte svarat inom en sekund
 // (den vaknar, snabbstarten i prestart.js ska inte vänta på den) räknas som att filen finns, och uppspelningen
 // försöker som förut; försvann filen ger segmenten då 404 (ffmpegFailed i stream.js). Asynkront: servern stannar inte.

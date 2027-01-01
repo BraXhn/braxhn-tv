@@ -116,7 +116,7 @@ test('begin: bara appens egna adresser, bara påslagna leverantörer, och nyckel
   for (const redirect of ['https://evil.example/sso', 'braxhntv://annat', 'evil://sso', 'braxhntv://sso?x=1', '']) {
     const r = await begin({ redirect });
     assert.equal(r.status, 400, redirect);
-    assert.equal(r.data.error, 'Appen kan inte logga in med den här inloggningen – uppdatera appen');
+    assert.equal(r.data.error, 'Appen kan inte logga in med den här inloggningen. Uppdatera appen');
   }
   assert.equal((await begin({ provider: 999 })).status, 404);
   const ok = await begin({ redirect: 'net.braxhn.tv://sso' });
@@ -152,7 +152,7 @@ test('hela flödet: engångskod tillbaka till appen, ingen kaka i fliken, token 
   assert.equal((await redeem(code, 'x')).status, 400);
   const wrong = await redeem(code, crypto.randomBytes(32).toString('hex'));
   assert.equal(wrong.status, 400);
-  assert.equal(wrong.data.error, 'Inloggningen gick ut – försök igen');
+  assert.equal(wrong.data.error, 'Inloggningen gick ut. Försök igen');
   assert.equal((await redeem(code, b.secret)).status, 400, 'förbrukad efter fel nyckel');
   // Ny inloggning: rätt nyckel ger appens token, en gång
   const b2 = (await begin({})).data;

@@ -211,7 +211,7 @@ export function planFor(uid, id) {
   });
   const target = Math.max(MIN_CLIPS, Math.min(MAX_CLIPS, sc.eps.length * 2));
   const { clips, spare } = choose(perEp, weights, target);
-  if (clips.length < LEAST) return { ...sc, reason: 'För lite att visa – avsnitten saknar repliker eller är för korta' };
+  if (clips.length < LEAST) return { ...sc, reason: 'För lite att visa, avsnitten saknar repliker eller är för korta' };
   const lang = u?.lang === 'en' ? 'en' : 'sv';
   const plan = { v: VERSION, show: sc.show.id, season: sc.season, scope: sc.scope, title: titleOf(sc.show, lang), lang, ff,
     eps: sc.eps.map(e => [e.id, e.mtime || 0, e.size || 0]), clips, spare, want: clips.length };
@@ -328,7 +328,7 @@ export async function make(r) {
     if (ok.some(x => x.item === c.item && c.e > x.s - 4 && c.s < x.e + 4)) continue; // reserverna kan överlappa varandra
     if (await looksOk(it, c)) ok.push(c);
   }
-  if (ok.length < LEAST) throw new Error('För lite att visa – scenerna var svarta eller tysta');
+  if (ok.length < LEAST) throw new Error('För lite att visa, scenerna var svarta eller tysta');
   const order = new Map(plan.eps.map(([id], i) => [id, i]));
   ok.sort((a, b) => order.get(a.item) - order.get(b.item) || a.s - b.s);
   await titleCard(dir, plan.title, lineOf(r, plan.lang));
@@ -380,7 +380,7 @@ function pump() {
 export function ensure(p) {
   let r = get('SELECT * FROM recaps WHERE key=?', p.key);
   if (r && r.state !== 2) { run('UPDATE recaps SET used=? WHERE id=?', now(), r.id); return r; }
-  if (queue.length >= MAX_QUEUE) throw err(429, 'Många sammanfattningar görs redan – försök igen om en stund');
+  if (queue.length >= MAX_QUEUE) throw err(429, 'Många sammanfattningar görs redan. Försök igen om en stund');
   if (r) run("UPDATE recaps SET state=0, error=NULL, used=? WHERE id=?", now(), r.id);
   else run('INSERT INTO recaps(key, show_id, season, scope, eps, plan, ff, state, created, used) VALUES(?,?,?,?,?,?,?,0,?,?)',
     p.key, p.show.id, p.season, p.scope, JSON.stringify(p.eps.map(e => e.id)), JSON.stringify(p.plan), p.plan.ff ? 1 : 0, now(), now());

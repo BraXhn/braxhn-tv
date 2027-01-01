@@ -60,7 +60,7 @@ function historyList(box, base, f, { admin, canDelete: allowDel = true } = {}) {
       const H = await api(`${base}?${qs({ ...f, limit: 50, offset })}`);
       if (H.canDelete === false) canDelete = false;
       if (!more) {
-        if (!H.rows.length) { box.innerHTML = emptyState({ compact: true, icon: '🕘', title: t('Ingen historik'), text: f.q ? t('Inget matchar sökningen.') : t('Det du tittar på visas här.') }); return; }
+        if (!H.rows.length) { box.innerHTML = emptyState({ compact: true, icon: 'clock', title: t('Ingen historik'), text: f.q ? t('Inget matchar sökningen.') : t('Det du tittar på visas här.') }); return; }
         box.innerHTML = `<p class="muted small" id="hsum"></p><div class="tablewrap"><table class="hist">${tableHead({ admin, canDelete })}<tbody></tbody></table></div><div class="row"><button class="ghost small" id="hmore" hidden>${t('Visa fler')}</button></div>`;
       }
       $('#hsum', box).textContent = t('{v} uppspelningar · {played} timmar sett', { v: H.total.toLocaleString(locale), played: hours(H.played) });
@@ -113,7 +113,7 @@ function bindFilters(F, onChange) {
 views.history = async () => {
   const F = { days: '0', q: '', kind: '' };
   main.innerHTML = `<div class="toolbar"><h1>${t('Min historik')}</h1><a class="btn small" id="hcsv" href="#">${t('Ladda ner (CSV)')}</a></div>
-    <div class="panel"><p class="muted small">${t('Det du har tittat på, med datum. {v}', { v: me.kid ? '' : t('Du kan ta bort enskilda rader – de försvinner då även ur statistiken.') })}</p>
+    <div class="panel"><p class="muted small">${t('Det du har tittat på, med datum. {v}', { v: me.kid ? '' : t('Du kan ta bort enskilda rader. De försvinner då även ur statistiken.') })}</p>
     ${filterBar(F, { admin: false })}<div id="hlist"></div></div>`;
   const reload = () => { $('#hcsv').href = '/api/history.csv?' + qs(F); historyList($('#hlist'), '/history', F, { admin: false }); };
   bindFilters(F, reload);
@@ -191,6 +191,6 @@ views.playstats = async () => {
     if (u) { F.user = u.dataset.fuser; if ($('#fuser')) $('#fuser').value = F.user; load(); }
     else if (it) { F.item = it.dataset.fitem; itemName = it.dataset.name; load(); }
   });
-  $('#hsave').onclick = act(async () => { const r = await api('/playstats/settings', { method: 'PUT', body: { historyDays: +$('#hdays').value } }); toast(r.removed ? t('Sparat – {removed} äldre rader togs bort', { removed: r.removed }) : t('Sparat')); });
+  $('#hsave').onclick = act(async () => { const r = await api('/playstats/settings', { method: 'PUT', body: { historyDays: +$('#hdays').value } }); toast(r.removed ? t('Sparat: {removed} äldre rader togs bort', { removed: r.removed }) : t('Sparat')); });
   load();
 };

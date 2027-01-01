@@ -87,11 +87,11 @@ test('spelaren: först appens senast kända status, sedan serverns svar på varj
 test('texterna: samma ord som webben på svenska och engelska, och när de syns', () => {
   assert.match(body(core, 'static func amount('), /minutes >= 60 \? String\(format: tr\("%d h %d min"\), minutes \/ 60, minutes % 60\) : String\(format: tr\("%d min"\), minutes\)/);
   const tx = body(core, 'static func texts(');
-  assert.match(tx, /tr\(compact \? "⏱ %@ kvar" : "%@ kvar idag"\)/);
+  assert.match(tx, /tr\(compact \? "%@ kvar" : "%@ kvar idag"\)/);
   assert.match(tx, /l\.warn \? String\(format: tr\("Skärmtiden tar slut om %d min"\), l\.minutes\) : ""/);
-  // Webben: '{left} kvar idag', '⏱ {left} kvar', 'Skärmtiden tar slut om {v} min' (web/i18n/en.js)
+  // Webben: '{left} kvar idag', '{left} kvar', 'Skärmtiden tar slut om {v} min' (web/i18n/en.js)
   const en = read('web', 'i18n', 'en.js');
-  const pairs = [['%@ kvar idag', '%@ left today', '{left} kvar idag', '{left} left today'], ['⏱ %@ kvar', '⏱ %@ left', '⏱ {left} kvar', '⏱ {left} left'],
+  const pairs = [['%@ kvar idag', '%@ left today', '{left} kvar idag', '{left} left today'], ['%@ kvar', '%@ left', '{left} kvar', '{left} left'],
     ['Skärmtiden tar slut om %d min', 'Screen time runs out in %d min', 'Skärmtiden tar slut om {v} min', 'Screen time runs out in {v} min'],
     ['%d h %d min', '%d h %d min', '{v} h {v2} min', null], ['%d min', '%d min', null, null]];
   for (const [sv, eng, wsv, wen] of pairs) {

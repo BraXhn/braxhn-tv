@@ -45,8 +45,8 @@ export async function playVideo(id, { list = null, opener = null } = {}) {
   el.innerHTML = `<video id="mvvid" controls autoplay playsinline src="${esc(src.url)}"></video>
     <div class="pbar"><button class="ghost small" id="mvclose">${t('← Tillbaka')}</button><span class="title">${esc(info.title)}${info.artist ? ` <span class="muted">· ${esc(info.artist)}</span>` : ''}</span>
       <span class="muted small" id="mvkind">${esc(kindLabel(info.kind))}</span>
-      ${iconButton({ icon: '⏮', label: t('Föregående video'), id: 'mvprev', cls: 'ghost small', disabled: !prev })}
-      ${iconButton({ icon: '⏭', label: next ? t('Nästa video: {title}', { title: next.title }) : t('Nästa video'), id: 'mvnext', cls: 'ghost small', disabled: !next })}
+      ${iconButton({ icon: 'prev', label: t('Föregående video'), id: 'mvprev', cls: 'ghost small', disabled: !prev })}
+      ${iconButton({ icon: 'next', label: next ? t('Nästa video: {title}', { title: next.title }) : t('Nästa video'), id: 'mvnext', cls: 'ghost small', disabled: !next })}
       ${info.track ? `<a class="btn ghost small" id="mvalbum" href="#/album/${+info.track.albumId}">${t('Till albumet')}</a>` : ''}</div>`;
   overlayOpen(el);
   const v = $('#mvvid', el);

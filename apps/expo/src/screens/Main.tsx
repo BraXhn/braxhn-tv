@@ -187,7 +187,7 @@ function Account({ user, onLogout, onSwitch, onProfiles, onAdd, onDownloads, onF
   return (
     <ScrollView contentContainerStyle={{ padding: 14, gap: 14 }}>
       <View style={st.panel}>
-        <Text style={st.h2}>{t('Mitt konto – {name}', { name: user?.name || '' })}</Text>
+        <Text style={st.h2}>{t('Mitt konto: {name}', { name: user?.name || '' })}</Text>
         <Text style={st.dim2}>{t('Server: {v}', { v: session.saved || session.server })}{viaHome() ? '\n' + t('Hemma: direkt via {v}', { v: session.server }) : ''}{version ? `\nBraXhn TV ${version}` : ''}</Text>
         {user?.kid ? <Text style={st.dim2}>{t('Det här är en barnprofil: du ser bara det som profilen får se.')}</Text> : null}
         <Text style={st.dim2}>{t('Lösenord, tvåstegsverifiering, profiler och övriga inställningar ändrar du i webbgränssnittet.')}</Text>
@@ -199,7 +199,7 @@ function Account({ user, onLogout, onSwitch, onProfiles, onAdd, onDownloads, onF
       {off.supported ? (
         <View style={st.panel}>
           <Text style={st.h2}>{t('Nedladdat')}</Text>
-          <Text style={st.dim2}>{dl.length ? tn(dl.length, '1 titel på telefonen ({size}) – spelas utan nät.', '{n} titlar på telefonen ({size}) – spelas utan nät.', { size: fmtSize(usedBytes(dl)) }) : off.mayDownload() ? t('Ladda ner filmer, avsnitt och ljudböcker på titelsidan för att se dem utan nät.') : t('Det här kontot får inte ladda ner. Det ändras i webbgränssnittet.')}</Text>
+          <Text style={st.dim2}>{dl.length ? tn(dl.length, '1 titel på telefonen ({size}), spelas utan nät.', '{n} titlar på telefonen ({size}), spelas utan nät.', { size: fmtSize(usedBytes(dl)) }) : off.mayDownload() ? t('Ladda ner filmer, avsnitt och ljudböcker på titelsidan för att se dem utan nät.') : t('Det här kontot får inte ladda ner. Det ändras i webbgränssnittet.')}</Text>
           <View style={{ flexDirection: 'row', marginTop: 6 }}><Button label={t('Visa Nedladdat')} icon="download-outline" onPress={onDownloads} /></View>
         </View>
       ) : null}

@@ -215,7 +215,7 @@ sealed partial class MainForm
         var hit = await ProbeAsync(info, candidates);
         if (hit == null || current != sv || homeOrigin != null) return;
         if (gen != homeNetGen) { homeTried = DateTime.MinValue; return; } // nätet ändrades under provet: provas om (timern)
-        if (await BusyPlayingAsync()) { homeTried = DateTime.MinValue; Logg.Write("hemma: hemadressen svarar, men något spelas – byter senare"); return; }
+        if (await BusyPlayingAsync()) { homeTried = DateTime.MinValue; Logg.Write("hemma: hemadressen svarar, men något spelas, byter senare"); return; }
         var core = web?.CoreWebView2;
         if (core == null) return;
         // Inloggad på hemadressen sedan förut, med samma profil: samma sida där. Annars en engångskod från den sparade
@@ -316,7 +316,7 @@ sealed partial class MainForm
         ResumeHome();
         homeLost = DateTime.UtcNow;
         serverHttp?.Dispose(); serverHttp = null;
-        Logg.Write("hemma: " + why + " – tillbaka till " + Address.Label(sv.Url));
+        Logg.Write("hemma: " + why + ", tillbaka till " + Address.Label(sv.Url));
         var src = web?.CoreWebView2?.Source;
         web?.CoreWebView2?.Navigate(src != null && !Address.IsLocalPage(src) ? HomePick.Rebase(src, sv.Url) : sv.Url);
     }

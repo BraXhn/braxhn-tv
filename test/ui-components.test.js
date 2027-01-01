@@ -231,7 +231,7 @@ test('stjärnbetyg: reglage med aria-värden, halva stjärnor, escapad etikett o
   const el = { closest: () => null };
   const lab = (it) => cardActions(it, { inWatchlist: false }, el).filter(x => typeof x === 'object' && !x.hidden).map(x => x.label);
   assert.ok(lab({ id: 1, kind: 'movie', title: 'F', position: 0 }).includes('Betygsätt…'));
-  assert.ok(lab({ id: 1, kind: 'movie', title: 'F', position: 0, userRating: 4.5 }).includes('Mitt betyg: 4,5 – ändra…'));
+  assert.ok(lab({ id: 1, kind: 'movie', title: 'F', position: 0, userRating: 4.5 }).includes('Mitt betyg: 4,5. Ändra…'));
 });
 
 test('undertextspårens namn: språkkoden blir språkets namn, tilläggen behålls', async () => {

@@ -6,6 +6,7 @@
 // - Kontrollpanelen (#castbar, som mini-spelaren) styr mottagaren: spola, paus, ±10 s, volym, ljud- och undertextspår, stopp.
 // Vilken titel som spelas står i MediaInfo.customData (bx: 1) – så hittar en omladdad sida tillbaka till en pågående cast.
 import { $, api, esc, fmtTime, profileHeaders, status, sxe, toast, toastErr, t } from '../core.js';
+import { glyph } from '../ui/icons.js';
 import { P, closePlayer } from './video.js';
 import { serverFxParams } from './comfort.js';
 import { M, spokenPos, stopAudio } from '../audio.js';
@@ -302,14 +303,14 @@ function ensureBar() {
   if (bar) return bar;
   bar = document.createElement('div'); bar.id = 'castbar'; bar.hidden = true;
   bar.setAttribute('role', 'region'); bar.setAttribute('aria-label', 'Chromecast');
-  bar.innerHTML = `<div class="mleft"><div class="castico" aria-hidden="true">📺</div><div class="mtxt"><b id="cxtitle"></b><span id="cxdev" class="muted small"></span></div></div>
+  bar.innerHTML = `<div class="mleft"><div class="castico" aria-hidden="true">${glyph('tv')}</div><div class="mtxt"><b id="cxtitle"></b><span id="cxdev" class="muted small"></span></div></div>
     <div class="mmid"><div class="row mctl"><button class="ghost small" id="cxback" title="${t('10 sekunder bakåt')}" aria-label="${t('10 sekunder bakåt')}">↺10</button>
       <button class="primary" id="cxplay" title="${t('Pausa')}" aria-label="${t('Pausa')}">⏸</button>
       <button class="ghost small" id="cxfwd" title="${t('10 sekunder framåt')}" aria-label="${t('10 sekunder framåt')}">10↻</button>
       <button class="ghost small" id="cxstop" title="${t('Sluta casta')}" aria-label="${t('Sluta casta')}">⏹</button></div>
       <div class="mseek"><span id="cxcur" class="small muted">0:00</span><div class="track" id="cxtrack" role="slider" tabindex="0" aria-label="${t('Spola')}" aria-valuemin="0"><i id="cxfill"></i></div><span id="cxdur" class="small muted">0:00</span></div></div>
     <div class="mright"><select id="cxaudio" aria-label="${t('Ljudspår')}" hidden></select><select id="cxsub" aria-label="${t('Undertexter')}" hidden></select>
-      <button class="ghost small" id="cxmute" title="${t('Ljud av')}" aria-label="${t('Ljud av')}">🔊</button><input type="range" id="cxvol" min="0" max="1" step="0.05" aria-label="${t('Volym på Chromecast')}"></div>`;
+      <button class="ghost small" id="cxmute" title="${t('Ljud av')}" aria-label="${t('Ljud av')}">${glyph('vol')}</button><input type="range" id="cxvol" min="0" max="1" step="0.05" aria-label="${t('Volym på Chromecast')}"></div>`;
   document.body.append(bar);
   $('#cxplay').onclick = () => C.ctrl?.playOrPause();
   $('#cxback').onclick = () => seekTo(pos() - 10);
@@ -341,7 +342,7 @@ function paint() {
   const tr = $('#cxtrack'); tr.setAttribute('aria-valuemax', String(Math.round(d))); tr.setAttribute('aria-valuenow', String(Math.round(tm))); tr.setAttribute('aria-valuetext', fmtTime(tm));
   const pb = $('#cxplay'), paused = !!p.isPaused;
   pb.textContent = paused ? '▶' : '⏸'; pb.title = paused ? t('Spela') : t('Pausa'); pb.setAttribute('aria-label', pb.title);
-  const mute = $('#cxmute'); mute.textContent = p.isMuted ? '🔇' : '🔊'; mute.title = p.isMuted ? t('Ljud på') : t('Ljud av'); mute.setAttribute('aria-label', mute.title);
+  const mute = $('#cxmute'); mute.innerHTML = glyph(p.isMuted ? 'mute' : 'vol'); mute.title = p.isMuted ? t('Ljud på') : t('Ljud av'); mute.setAttribute('aria-label', mute.title);
   if (document.activeElement !== $('#cxvol')) $('#cxvol').value = String(p.volumeLevel ?? 1);
   // Spårväljare (bara filmer och avsnitt; byggs om när titeln byts)
   const a = $('#cxaudio'), s = $('#cxsub');

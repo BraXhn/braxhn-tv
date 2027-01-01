@@ -180,7 +180,7 @@ export function ffGuard(u, pol) {
     const host = hostOf(url.hostname);
     if (net.isIP(host) && !ipAllowed(host, [{ address: host }], pol)) throw Object.assign(new Error(BLOCK_MSG), { status: 403 });
   }
-  if (!guardPort) throw Object.assign(new Error('Strömvakten har inte startat än – försök igen om en stund'), { status: 503 });
+  if (!guardPort) throw Object.assign(new Error('Strömvakten har inte startat än. Försök igen om en stund'), { status: 503 });
   const key = crypto.randomBytes(18).toString('hex');
   guardPols.set(key, pol);
   const env = { ...process.env };
@@ -323,6 +323,6 @@ export function streamReason(line) {
   if (/timed out|timeout/i.test(s)) return 'Kanalen svarar inte. Kontrollera internetanslutningen eller försök igen om en stund.';
   if (/Connection refused/i.test(s)) return 'Kanalens server tar inte emot anslutningar. Kontrollera adressen i kanallistan.';
   if (/resolve hostname|Name or service not known|Temporary failure in name resolution|nodename nor servname/i.test(s)) return 'Kanalens adress går inte att slå upp. Kontrollera adressen och serverns DNS.';
-  if (/Invalid data found when processing input/i.test(s)) return 'Strömmen går inte att läsa – den är trasig eller i ett format som inte stöds.';
+  if (/Invalid data found when processing input/i.test(s)) return 'Strömmen går inte att läsa. Den är trasig eller i ett format som inte stöds.';
   return s;
 }

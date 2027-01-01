@@ -41,7 +41,7 @@ import { startedSql } from '../resume.js';
 // ljudet otystat – bara HLS-strömmen från /playback (där servern tystar) är tillåten
 const familyBlock = (c, it) => {
   if (!family.enforced(c.user.id) || !family.muteIntervals(it).length) return false;
-  fail(c.res, 403, 'Familjefiltret är på för profilen – titeln spelas med tystade svordomar via vanlig uppspelning');
+  fail(c.res, 403, 'Familjefiltret är på för profilen. Titeln spelas med tystade svordomar via vanlig uppspelning');
   return true;
 };
 
@@ -129,8 +129,8 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   // Högsta antal samtidiga strömmar för hushållet (perms.js) – samma titel igen (spolning, annan enhet) räknas inte
   const pm = permsOf(c.user.id);
   if (pm.maxStreams && c.q.get('info') !== '1' && c.q.get('queue') !== '1' && act.householdStreams(pm.root, main.id) >= pm.maxStreams)
-    return fail(c.res, 403, pm.maxStreams === 1 ? 'Ditt konto får bara spela en sak i taget – stoppa den andra uppspelningen först'
-      : `Ditt konto får spela högst ${pm.maxStreams} saker samtidigt – stoppa någon av de andra först`);
+    return fail(c.res, 403, pm.maxStreams === 1 ? 'Ditt konto får bara spela en sak i taget. Stoppa den andra uppspelningen först'
+      : `Ditt konto får spela högst ${pm.maxStreams} saker samtidigt. Stoppa någon av de andra först`);
   const t0 = Date.now();
   // prev=<pid>: webbspelaren startar om samma uppspelning på ett annat ställe (spolning utanför bufferten i en
   // omkodning, se video.js) – den förra strömmen stoppas först, så att processorn går till starten vid målet
@@ -279,7 +279,7 @@ route('GET', '/api/items/:id/playback', user, async (c) => {
   if (!info) ver.notePlayed(c.user.id, main.id, it.id);
   if (it.duration && !info) trakt.scrobble(c.user.id, main, 'start', startAt / it.duration * 100).catch(() => {});
   // Diagnos i loggen: vad som valdes och hur lång tid beslutet tog (långsam start felsöks härifrån)
-  if (!info) console.log(`[uppspelning] ${main.title}: ${d.mode}${d.q && d.q !== 'orig' ? ' ' + d.q + 'p' : ''}${remote ? ' (utanför hemmet)' : ''} – ${d.reasons.join(', ') || 'direkt'} – beslut på ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  if (!info) console.log(`[uppspelning] ${main.title}: ${d.mode}${d.q && d.q !== 'orig' ? ' ' + d.q + 'p' : ''}${remote ? ' (utanför hemmet)' : ''} – ${d.reasons.join(', ') || 'direkt'}, beslut på ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   // Uppskattad bithastighet (kbit/s) för statistiken: omkodningens steg, annars filens genomsnitt
   const kbps = d.mode === 'transcode' && st.QUALITIES[d.q]?.br ? st.videoKbps(d.q, d.vc) : it.size && it.duration ? Math.round(it.size * 8 / it.duration / 1000) : null;
   if (!info) act.startPlay({ user: c.user, item: main, mode: d.mode, quality: d.q, ip: clientIp(c.req), remote, ua: c.req.headers['user-agent'], reasons: d.reasons,

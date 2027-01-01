@@ -65,7 +65,7 @@ const TTL = 3600e3;
 /** Normaliserar en issuer som administratören skrivit (http/https, ingen fråga eller fragment) */
 export function normIssuer(s) {
   let u;
-  try { u = new URL(String(s || '').trim()); } catch { throw fail('Ogiltig utfärdare (issuer) – ange en adress som https://auth.example.com/application/o/braxhn/', 'config'); }
+  try { u = new URL(String(s || '').trim()); } catch { throw fail('Ogiltig utfärdare (issuer). Ange en adress som https://auth.example.com/application/o/braxhn/', 'config'); }
   if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.search || u.hash) throw fail('Ogiltig utfärdare (issuer)', 'config');
   return String(s).trim();
 }
@@ -162,7 +162,7 @@ export async function verifyIdToken(token, { keys, refresh, issuer, clientId, no
   if ((aud.length > 1 || claims.azp != null) && claims.azp !== clientId) throw fail('ID-token är utfärdat för en annan klient (azp)');
   if (typeof claims.exp !== 'number' || claims.exp + skew < now) throw fail('ID-token har gått ut');
   if (claims.nbf != null && (typeof claims.nbf !== 'number' || claims.nbf - skew > now)) throw fail('ID-token gäller inte än');
-  if (typeof claims.iat !== 'number' || claims.iat - skew > now) throw fail('ID-token är utfärdat i framtiden – kontrollera klockan');
+  if (typeof claims.iat !== 'number' || claims.iat - skew > now) throw fail('ID-token är utfärdat i framtiden. Kontrollera klockan');
   if (claims.iat < now - 24 * 3600) throw fail('ID-token är för gammalt');
   if (nonce == null || typeof claims.nonce !== 'string' || !crypto.timingSafeEqual(crypto.createHash('sha256').update(claims.nonce).digest(), crypto.createHash('sha256').update(String(nonce)).digest())) throw fail('Fel nonce i ID-token');
   if (typeof claims.sub !== 'string' || !claims.sub || claims.sub.length > 255) throw fail('ID-token saknar användare (sub)');

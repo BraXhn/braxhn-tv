@@ -27,7 +27,7 @@ const yes = (ok, text) => `<span class="${ok ? 'ok-badge' : 'warn-badge'}">${esc
 views.setup = async (step) => {
   if (!me.is_admin) { location.hash = '#/'; return; }
   if (!me.adminHere) {
-    main.innerHTML = emptyState({ icon: '🔒', title: t('Installationen görs från hemnätverket'), text: t('Av säkerhetsskäl kan servern bara ställas in från hemnätverket eller via VPN.'), action: { label: t('Till startsidan'), href: '#/' } });
+    main.innerHTML = emptyState({ icon: 'lock', title: t('Installationen görs från hemnätverket'), text: t('Av säkerhetsskäl kan servern bara ställas in från hemnätverket eller via VPN.'), action: { label: t('Till startsidan'), href: '#/' } });
     return;
   }
   const S = await api('/setup');
@@ -81,8 +81,8 @@ async function librariesChosen() {
   const sug = $$('[data-sga]:not([disabled])');
   if (!sug.length || (await api('/libraries')).length) return true;
   const v = await choiceDialog(t('Inga bibliotek ännu'), [{ label: t('Fortsätt utan bibliotek'), value: 'skip' }, { label: t('Lägg till förslagen'), value: 'add', kind: 'primary' }],
-    { text: tn(sug.length, 'Förslaget läggs inte till av sig självt – utan bibliotek blir startsidan tom. Lägga till den föreslagna mappen och skanna den?',
-      'Förslagen läggs inte till av sig själva – utan bibliotek blir startsidan tom. Lägga till de {n} föreslagna mapparna och skanna dem?'), cancelLabel: t('Stanna kvar') });
+    { text: tn(sug.length, 'Förslaget läggs inte till av sig självt, utan bibliotek blir startsidan tom. Lägga till den föreslagna mappen och skanna den?',
+      'Förslagen läggs inte till av sig själva, utan bibliotek blir startsidan tom. Lägga till de {n} föreslagna mapparna och skanna dem?'), cancelLabel: t('Stanna kvar') });
   if (v === 'skip') return true;
   if (v !== 'add') return false;
   // Varje tillägg ritar om förslagen (det tillagda blir "Tillagd i …") – leta upp nästa knapp efter varje
@@ -92,7 +92,7 @@ async function librariesChosen() {
 async function finish(skipped) {
   await api('/setup', { method: 'PUT', body: { done: true, skipped } });
   await boot();
-  toast(skipped ? t('Guiden hoppades över – du hittar den under Administration') : t('Klart! Välkommen till BraXhn TV'));
+  toast(skipped ? t('Guiden hoppades över. Du hittar den under Administration') : t('Klart! Välkommen till BraXhn TV'));
   location.hash = '#/';
 }
 
@@ -176,7 +176,7 @@ const STEP = {
 
   // ---------- 3. Bibliotek ----------
   async libraries(el, S, { mark }) {
-    el.innerHTML = `<p>${t('Ett bibliotek är en mapp med en sorts innehåll. BraXhn TV har letat i <code>{mediaRoot}</code> och gissat vad mapparna innehåller\n      – från namnet (Filmer/Movies, Serier/TV, Musik/Music, Ljudböcker/Audiobooks) och från filerna (avsnitt som <code>S01E02</code> blir serier).', { mediaRoot: esc(S.mediaRoot) })}</p>
+    el.innerHTML = `<p>${t('Ett bibliotek är en mapp med en sorts innehåll. BraXhn TV har letat i <code>{mediaRoot}</code> och gissat vad mapparna innehåller\n     , från namnet (Filmer/Movies, Serier/TV, Musik/Music, Ljudböcker/Audiobooks) och från filerna (avsnitt som <code>S01E02</code> blir serier).', { mediaRoot: esc(S.mediaRoot) })}</p>
       <div id="stlibs"></div>
       <h3>${t('Förslag')}</h3><div id="stsug">${loadingState({ kind: 'inline', label: t('Letar efter mappar…') })}</div>
       <details class="setup-more" id="stother"><summary>${t('Välj en annan mapp')}</summary>
@@ -194,7 +194,7 @@ const STEP = {
     drawLibs();
     const add = async (name, type, p, homeVideo = false) => {
       await api('/libraries', { method: 'POST', body: { name, type, path: p, homeVideo: homeVideo && type === 'movie' } });
-      toast(t('{name} tillagt – skannar', { name }));
+      toast(t('{name} tillagt, skannar', { name }));
       await loadLibs(); await mark('libraries', 'done');
       await suggest(); poll();
     };
@@ -204,7 +204,7 @@ const STEP = {
       try { r = await api('/setup/suggest'); } catch (e) { if (e.aborted) throw e; box.innerHTML = errorState(e, { retry: true, compact: true }); bindRetry(box, suggest); return; }
       // Mediamappen saknas helt i containern eller får inte läsas: säg exakt vad som ska göras i Unraid
       if (r.problem === 'missing' || r.problem === 'denied') {
-        box.innerHTML = emptyState({ icon: '⚠️', compact: true,
+        box.innerHTML = emptyState({ icon: 'warn', compact: true,
           title: r.problem === 'missing' ? t('Mappen {root} finns inte i containern', { root: r.root }) : t('BraXhn TV får inte läsa {root}', { root: r.root }),
           text: r.problem === 'missing'
             ? t('Öppna containerns inställningar i Unraid (Docker → BraXhn TV → Edit), lägg till en sökväg med Container Path {root} och Host Path till dina filmer, t.ex. /mnt/user/media, och tryck Apply. Du kan också hoppa över steget och lägga till bibliotek senare.', { root: r.root })
@@ -212,11 +212,11 @@ const STEP = {
         return;
       }
       if (!r.suggestions.length) {
-        box.innerHTML = emptyState({ icon: '📂', compact: true, title: t('Inga mappar under {root}', { root: r.root }), text: t('Lägg till dina mediamappar som sökvägar i Unraid-mallen och starta om containern – eller välj en mapp nedan.') });
+        box.innerHTML = emptyState({ icon: 'folder', compact: true, title: t('Inga mappar under {root}', { root: r.root }), text: t('Lägg till dina mediamappar som sökvägar i Unraid-mallen och starta om containern, eller välj en mapp nedan.') });
         return;
       }
       box.innerHTML = `<ul class="setup-sug">${r.suggestions.map((s, i) => `<li>
-        <div class="info"><b>📁 ${esc(s.name)}</b><div class="muted small">${esc(s.reason)}${s.homeVideo ? t(' · läggs till som hemvideor (ingen TMDB, sorteras på datum)') : ''}</div></div>
+        <div class="info"><b>${esc(s.name)}</b><div class="muted small">${esc(s.reason)}${s.homeVideo ? t(' · läggs till som hemvideor (ingen TMDB, sorteras på datum)') : ''}</div></div>
         ${s.library ? `<span class="ok-badge">${t('Tillagd i {library}', { library: esc(s.library) })}</span>` : `<label class="sr-only" for="sgt${i}">${t('Typ för {name}', { name: esc(s.name) })}</label>
         <select id="sgt${i}" data-sgt="${i}">${s.type ? '' : t('<option value="">Välj typ…</option>')}${Object.entries(TYPES).map(([v, n]) => `<option value="${v}" ${s.type === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <label class="sr-only" for="sgd${i}">${t('Bibliotek för {name}', { name: esc(s.name) })}</label><select id="sgd${i}" data-sgd="${i}" hidden></select>
@@ -236,7 +236,7 @@ const STEP = {
         try {
           if (into) {
             await api(`/libraries/${+into}`, { method: 'PUT', body: { addPath: s.path } });
-            toast(t('Mappen lades till i {v} – skannar', { v: libs.find(l => l.id === +into)?.name || t('biblioteket') }));
+            toast(t('Mappen lades till i {v}, skannar', { v: libs.find(l => l.id === +into)?.name || t('biblioteket') }));
             await loadLibs(); await mark('libraries', 'done'); await suggest(); poll();
           } else await add(s.type === type ? s.suggestedName : TYPES[type], type, s.path, s.homeVideo);
         } finally { b.disabled = false; }
@@ -247,7 +247,7 @@ const STEP = {
       try {
         const r = await api('/fs?path=' + encodeURIComponent(p));
         $('#stop').value = r.path;
-        $('#stfsb').innerHTML = (r.parent ? `<div data-p="${esc(r.parent)}">⬆ ..</div>` : '') + r.dirs.map(d => `<div data-p="${esc(r.path + '/' + d)}">📁 ${esc(d)}</div>`).join('')
+        $('#stfsb').innerHTML = (r.parent ? `<div data-p="${esc(r.parent)}">..</div>` : '') + r.dirs.map(d => `<div data-p="${esc(r.path + '/' + d)}">${esc(d)}</div>`).join('')
           || t('<div class="muted" role="status">Inga undermappar</div>');
         $$('#stfsb [data-p]').forEach(x => keyClick(x).onclick = () => browse(x.dataset.p));
       } catch (e) { if (!e.aborted && $('#stfsb')) $('#stfsb').innerHTML = errorState(e, { compact: true }); }
@@ -266,7 +266,7 @@ const STEP = {
       libs = L.map(l => ({ ...l })); drawLibs();
       const bar = (x) => `<div class="prog" aria-hidden="true"><i style="width:${x.total ? x.done / x.total * 100 : 0}%"></i></div>`;
       const a = s.analysis;
-      box.innerHTML = s.running ? `${t('⏳ Skannar <b>{v}</b>: {phase} {done}/{total}{v2}{s}', { v: esc(s.library || ''), phase: esc(s.phase), done: s.done, total: s.total, v2: s.queued ? ` ${t('· {queued} till i kö', { queued: s.queued })}` : '', s: bar(s) })}`
+      box.innerHTML = s.running ? `${t('Skannar <b>{v}</b>: {phase} {done}/{total}{v2}{s}', { v: esc(s.library || ''), phase: esc(s.phase), done: s.done, total: s.total, v2: s.queued ? ` ${t('· {queued} till i kö', { queued: s.queued })}` : '', s: bar(s) })}`
         : libs.length ? t('✓ Skanningen är klar.{v}', { v: a?.running ? '' : t(' Du kan gå vidare medan resten analyseras.') }) : '';
       if (a?.running) box.innerHTML += `<div class="muted small" style="margin-top:8px">${t('I bakgrunden: {v} – {phase} {done}/{total}{a}', { v: esc(a.library || ''), phase: esc(a.phase), done: a.done, total: a.total, a: bar(a) })}</div>`;
       later(poll, s.running || a?.running ? 1500 : 8000);
@@ -285,7 +285,7 @@ const STEP = {
     if (works) advice = `<p class="setup-res ok">${t('✓ Hårdvaruomkodning med <b>{v}</b> fungerar. Filmer som måste konverteras kodas på grafikkretsen.', { v: esc(NAMES[h.active] || h.active) })}</p>`;
     else if (failed) advice = `<p class="setup-res bad">${t('✕ <code>HWACCEL={wanted}</code> är inställt men fungerar inte, så processorn används.<br>{v}', { wanted: esc(h.wanted), v: esc(h.error || '') })}</p>
       ${h.hint ? `<p><b>${t('Åtgärd:')}</b> ${esc(h.hint)}</p>` : ''}`;
-    else if (rec !== 'none') advice = `<p class="setup-res">${t('Servern ser {v} men använder processorn. Sätt <b>Hårdvaruomkodning</b> (<code>HWACCEL</code>) till <code>{rec}</code> i Unraid – testa gärna först med knappen nedan.', { v: rec === 'nvenc' ? t('ett NVIDIA-kort') : t('en grafikkrets (<code>/dev/dri</code>)'), rec: esc(rec) })}</p>`;
+    else if (rec !== 'none') advice = `<p class="setup-res">${t('Servern ser {v} men använder processorn. Sätt <b>Hårdvaruomkodning</b> (<code>HWACCEL</code>) till <code>{rec}</code> i Unraid. Testa gärna först med knappen nedan.', { v: rec === 'nvenc' ? t('ett NVIDIA-kort') : t('en grafikkrets (<code>/dev/dri</code>)'), rec: esc(rec) })}</p>`;
     else advice = `<p class="setup-res">${t('Ingen grafikkrets syns i containern, så processorn används. Det räcker oftast: en modern processor klarar 1080p i realtid.\n      4K HDR är tungt utan grafikkrets.')}</p>`;
     const modes = [...new Set(['none', h.wanted, rec].filter(m => m && m !== 'none'))];
     el.innerHTML = `<p>${t('När en enhet inte kan spela filen som den är (t.ex. 4K HEVC på en äldre TV, eller låg bandbredd utanför hemmet) kodar servern om den\n      medan du tittar. Det går mycket lättare med en grafikkrets.')}</p>${advice}
@@ -300,7 +300,7 @@ const STEP = {
       <details class="setup-more" ${rec !== 'none' && !works ? 'open' : ''}><summary>${t('Så ställer du in det i Unraid')}</summary>
       <ul class="setup-list">
         <li>${t('<b>Intel (iGPU) eller AMD:</b> Docker → BraXhn TV → <b>Edit</b>. Fyll i <b>GPU-enhet</b> med <code>/dev/dri</code> och sätt <b>Hårdvaruomkodning</b> till <code>qsv</code> (Intel) eller <code>vaapi</code> (Intel/AMD). Tryck <b>Apply</b>.')}</li>
-        <li>${t('<b>NVIDIA:</b> installera pluginen <i>Nvidia-Driver</i> och starta om Unraid. Använd sedan mallen {v} – den har redan <code>HWACCEL=nvenc</code>,\n          <code>--runtime=nvidia</code> och <code>NVIDIA_VISIBLE_DEVICES=all</code>. Med den vanliga mallen ({v2}): sätt <i>Hårdvaruomkodning</i> till <code>nvenc</code>, slå på <i>Avancerad vy</i>, lägg till <code>--runtime=nvidia</code> under <i>Extra Parameters</i> och fyll i <i>NVIDIA: grafikkort</i> (<code>all</code>).', { v: ext(REPO + '/blob/main/braxhn-tv-nvidia.xml', 'braxhn-tv-nvidia.xml'), v2: ext(REPO + '/blob/main/braxhn-tv.xml', 'braxhn-tv.xml') })}</li>
+        <li>${t('<b>NVIDIA:</b> installera pluginen <i>Nvidia-Driver</i> och starta om Unraid. Använd sedan mallen {v}. Den har redan <code>HWACCEL=nvenc</code>,\n          <code>--runtime=nvidia</code> och <code>NVIDIA_VISIBLE_DEVICES=all</code>. Med den vanliga mallen ({v2}): sätt <i>Hårdvaruomkodning</i> till <code>nvenc</code>, slå på <i>Avancerad vy</i>, lägg till <code>--runtime=nvidia</code> under <i>Extra Parameters</i> och fyll i <i>NVIDIA: grafikkort</i> (<code>all</code>).', { v: ext(REPO + '/blob/main/braxhn-tv-nvidia.xml', 'braxhn-tv-nvidia.xml'), v2: ext(REPO + '/blob/main/braxhn-tv.xml', 'braxhn-tv.xml') })}</li>
         <li>${t('Fungerar hårdvaran inte går servern automatiskt över till processorn, och Administration → Säkerhetskontroll visar varför.')}</li></ul></details>`;
     $$('[data-hwt]').forEach(b => b.onclick = act(async () => {
       const m = b.dataset.hwt, r = $('#sthwres');
@@ -308,7 +308,7 @@ const STEP = {
       result(r, null, t('Testar {v}…', { v: esc(NAMES[m] || m) }));
       try {
         const tm = await api('/setup/hw-test', { method: 'POST', body: { mode: m } });
-        if (tm.ok) result(r, true, t('✓ {v}: {fps} bilder/s i 720p – ungefär {v2} gånger realtid.{v3}', { v: esc(NAMES[m] || m), fps: tm.fps, v2: (tm.fps / 25).toFixed(1).replace('.', ','), v3: m !== 'none' && m !== h.active ? ` ${t('Sätt <code>HWACCEL={m}</code> i Unraid för att använda det.', { m: esc(m) })}` : '' }));
+        if (tm.ok) result(r, true, t('✓ {v}: {fps} bilder/s i 720p, ungefär {v2} gånger realtid.{v3}', { v: esc(NAMES[m] || m), fps: tm.fps, v2: (tm.fps / 25).toFixed(1).replace('.', ','), v3: m !== 'none' && m !== h.active ? ` ${t('Sätt <code>HWACCEL={m}</code> i Unraid för att använda det.', { m: esc(m) })}` : '' }));
         else result(r, false, t('✕ {v} fungerar inte: {v2}{v3}', { v: esc(NAMES[m] || m), v2: esc(tm.error || ''), v3: tm.hint ? `<br><b>${t('Åtgärd:')}</b> ${esc(tm.hint)}` : '' }));
       } finally { $$('[data-hwt]').forEach(x => x.disabled = false); }
     }));
@@ -318,8 +318,8 @@ const STEP = {
   async remote(el, S) {
     const c = S.checks;
     el.innerHTML = `<p>${t('Hemma fungerar allt direkt. Vill ni titta i mobilen på resan, i bilen eller hos mormor finns tre vägar:')}</p>
-      <ul class="setup-list"><li>${t('<b>VPN</b> (NetBird, Tailscale, WireGuard i routern) – enklast och säkrast: inget öppnas mot internet och telefonen räknas som hemma.')}</li>
-      <li>${t('<b>Egen domän med HTTPS</b> via en omvänd proxy (Nginx Proxy Manager, SWAG) – krävs för bilen och Chromecast utanför hemmet.')}</li>
+      <ul class="setup-list"><li>${t('<b>VPN</b> (NetBird, Tailscale, WireGuard i routern), enklast och säkrast: inget öppnas mot internet och telefonen räknas som hemma.')}</li>
+      <li>${t('<b>Egen domän med HTTPS</b> via en omvänd proxy (Nginx Proxy Manager, SWAG), krävs för bilen och Chromecast utanför hemmet.')}</li>
       <li>${t('<b>Inbyggd HTTPS</b> med ett gratis certifikat från Let\'s Encrypt, utan proxy.')}</li></ul>
       <fieldset class="setup-choice"><legend>${t('Hur ska ni nå servern utifrån?')}</legend>
         <label class="switch"><input type="radio" name="strm" value="vpn" ${c.publicUrl ? '' : 'checked'}> ${t('Bara hemma eller via VPN')}</label>
@@ -327,7 +327,7 @@ const STEP = {
       <div id="sturlw" ${c.publicUrl ? '' : 'hidden'}><label for="stpu">${t('Publik adress')}</label><input id="stpu" type="url" inputmode="url" placeholder="${t('https://tv.dindomän.se')}" value="${esc(c.publicUrl)}">
         <p class="muted small">${t('Läge: {v} {v2}', { v: c.https ? yes(true, t('Du är ansluten med HTTPS')) : yes(false, t('Den här anslutningen är okrypterad')), v2: c.cert ? yes(true, t('Inbyggt certifikat finns')) : '' })}</p></div>
       <label class="switch"><input type="checkbox" id="st2fa" ${c.require2faRemote ? 'checked' : ''}> ${t('Kräv tvåstegsverifiering för inloggning utanför hemmet (rekommenderas)')}</label>
-      <p class="muted small">${t('Ditt konto: {v}.\n        Varje konto kan också spärras till hemnätet under Hushållet eller Administration.', { v: c.my2fa ? yes(true, t('Tvåstegsverifiering på')) : `${t('{v} – <a href="#/account">aktivera den under Mitt konto</a> (autentiseringsapp eller passkey)', { v: yes(false, t('Ingen tvåstegsverifiering')) })}` })}</p>
+      <p class="muted small">${t('Ditt konto: {v}.\n        Varje konto kan också spärras till hemnätet under Hushållet eller Administration.', { v: c.my2fa ? yes(true, t('Tvåstegsverifiering på')) : `${t('{v}. <a href="#/account">Aktivera den under Mitt konto</a> (autentiseringsapp eller passkey)', { v: yes(false, t('Ingen tvåstegsverifiering')) })}` })}</p>
       <div class="row" style="margin-top:12px"><button type="button" class="primary" id="strsave">${t('Spara')}</button></div>
       <p id="strres" role="status" class="setup-res muted"></p>
       <div class="row setup-links"><a class="btn ghost" href="#/admin/security">${t('Öppna säkerhetskontrollen')}</a><a class="btn ghost" href="#/admin/acme">${t('HTTPS med Let\'s Encrypt')}</a></div>
@@ -348,9 +348,9 @@ const STEP = {
   async household(el, S) {
     const c = S.checks;
     const draw = () => {
-      el.innerHTML = `<p>${t('<b>Konton</b> har eget lösenord – ge varje vuxen ett eget. <b>Profiler</b> delar ditt konto, som på Netflix: man väljer profil under <i>Vem tittar?</i>.\n        En <b>barnprofil</b> ser bara filmer och serier inom åldersgränsen.')}</p>
-        <ul class="setup-libs">${c.accounts.map(a => `<li>👤 <b>${esc(a.name)}</b> <span class="muted">${a.admin ? t('administratör') : t('konto')}</span></li>`).join('')}
-          ${c.profiles.map(p => `<li>${p.kid ? '🧸' : '🙂'} <b>${esc(p.name)}</b> <span class="muted">${p.kid ? t('barnprofil, max {maxAge} år', { maxAge: +p.maxAge }) : t('profil')}</span></li>`).join('')}</ul>
+      el.innerHTML = `<p>${t('<b>Konton</b> har eget lösenord. Ge varje vuxen ett eget. <b>Profiler</b> delar ditt konto, som på Netflix: man väljer profil under <i>Vem tittar?</i>.\n        En <b>barnprofil</b> ser bara filmer och serier inom åldersgränsen.')}</p>
+        <ul class="setup-libs">${c.accounts.map(a => `<li><b>${esc(a.name)}</b> <span class="muted">${a.admin ? t('administratör') : t('konto')}</span></li>`).join('')}
+          ${c.profiles.map(p => `<li><b>${esc(p.name)}</b> <span class="muted">${p.kid ? t('barnprofil, max {maxAge} år', { maxAge: +p.maxAge }) : t('profil')}</span></li>`).join('')}</ul>
         <div class="setup-forms">
         <form id="stuser" class="setup-form"><h3>${t('Nytt konto')}</h3>
           <label for="stun">${t('Namn')}</label><input id="stun" required maxlength="64" autocomplete="off">
@@ -364,7 +364,7 @@ const STEP = {
           <label for="stkp">${t('PIN för att byta till profilen (valfri, 4–8 siffror)')}</label><input id="stkp" ${PIN_ATTRS} pattern="[0-9]{4,8}">
           <button class="primary">${t('Skapa barnprofil')}</button></form></div>
         <h3>${t('Logga in på TV:n med kod')}</h3>
-        ${c.quickConnect ? `<p>${t('Slipp skriva lösenord med fjärrkontrollen: välj <b>Logga in med kod</b> på TV:n (webbläsaren eller appen). En sexsiffrig kod visas –\n          godkänn den från telefonen under <b>Godkänn inloggning på TV</b> i menyn, eller skanna QR-koden. <a href="#/quickconnect">Godkänn en kod nu</a>.')}</p>`
+        ${c.quickConnect ? `<p>${t('Slipp skriva lösenord med fjärrkontrollen: välj <b>Logga in med kod</b> på TV:n (webbläsaren eller appen). En sexsiffrig kod visas.\n          Godkänn den från telefonen under <b>Godkänn inloggning på TV</b> i menyn, eller skanna QR-koden. <a href="#/quickconnect">Godkänn en kod nu</a>.')}</p>`
           : t('<p>Snabbinloggning med kod är avstängd. <button type="button" class="ghost small" id="stqc">Slå på</button></p>')}
         <h3>${t('Appar')}</h3>
         <ul class="setup-list"><li>${t('<b>Webben</b> fungerar i alla webbläsare: <code>{origin}</code>{v}. På iPhone: Dela → <i>Lägg till på hemskärmen</i>; på Android: menyn → <i>Installera app</i>.', { origin: esc(location.origin), v: c.publicUrl ? ` ${t('eller <code>{publicUrl}</code>', { publicUrl: esc(c.publicUrl) })}` : '' })}</li>
@@ -393,15 +393,15 @@ const STEP = {
     const c = S.checks, st = S.state;
     const items = c.libraries.reduce((n, l) => n + (+l.count || 0), 0);
     const rows = [
-      [c.tmdb, t('Metadata från TMDB'), c.tmdb ? t('Språk {language}', { language: c.language }) : t('Ingen nyckel – titlar och bilder tas från filerna'), 'metadata'],
-      [c.libraries.length > 0, t('Bibliotek'), c.libraries.length ? t('{librariesN} bibliotek ({v}), {items} titlar/album{v2}', { librariesN: c.libraries.length, v: c.libraries.map(l => l.name).join(', '), items, v2: c.scanning ? t(' – skannar fortfarande') : '' }) : t('Inga bibliotek ännu'), 'libraries'],
-      [c.hw.active !== 'none' || c.hw.wanted === 'none', t('Omkodning'), c.hw.active !== 'none' ? t('Grafikkrets ({active})', { active: c.hw.active }) : c.hw.wanted !== 'none' ? t('HWACCEL={wanted} fungerar inte – processorn används', { wanted: c.hw.wanted }) : t('Processorn (ingen grafikkrets inställd)'), 'hardware'],
+      [c.tmdb, t('Metadata från TMDB'), c.tmdb ? t('Språk {language}', { language: c.language }) : t('Ingen nyckel, titlar och bilder tas från filerna'), 'metadata'],
+      [c.libraries.length > 0, t('Bibliotek'), c.libraries.length ? t('{librariesN} bibliotek ({v}), {items} titlar/album{v2}', { librariesN: c.libraries.length, v: c.libraries.map(l => l.name).join(', '), items, v2: c.scanning ? t(', skannar fortfarande') : '' }) : t('Inga bibliotek ännu'), 'libraries'],
+      [c.hw.active !== 'none' || c.hw.wanted === 'none', t('Omkodning'), c.hw.active !== 'none' ? t('Grafikkrets ({active})', { active: c.hw.active }) : c.hw.wanted !== 'none' ? t('HWACCEL={wanted} fungerar inte. Processorn används', { wanted: c.hw.wanted }) : t('Processorn (ingen grafikkrets inställd)'), 'hardware'],
       [!c.publicUrl || c.publicUrl.startsWith('https://'), t('Utanför hemmet'), c.publicUrl ? c.publicUrl : t('Bara hemma eller via VPN'), 'remote'],
-      [c.my2fa, t('Tvåstegsverifiering för dig'), c.my2fa ? t('På') : t('Av – rekommenderas, särskilt om servern nås från internet'), 'remote'],
+      [c.my2fa, t('Tvåstegsverifiering för dig'), c.my2fa ? t('På') : t('Av, rekommenderas, särskilt om servern nås från internet'), 'remote'],
       [c.accounts.length + c.profiles.length > 1, t('Hushållet'), householdText(c.accounts.length, c.profiles.length, c.profiles.filter(p => p.kid).length), 'household']
     ];
     const left = rows.filter(r => !r[0]);
-    el.innerHTML = `<p>${left.length ? t('Nästan klart! {v} kan du göra nu eller senare.', { v: left.length === 1 ? t('En sak') : left.length + t(' saker') }) : t('Allt är klart – mycket nöje!')}</p>
+    el.innerHTML = `<p>${left.length ? t('Nästan klart! {v} kan du göra nu eller senare.', { v: left.length === 1 ? t('En sak') : left.length + t(' saker') }) : t('Allt är klart, mycket nöje!')}</p>
       <div class="checks">${rows.map(([ok, tm, d, step]) => `<div class="check ${ok ? 'ok' : 'warn'}"><span class="dot" aria-hidden="true">${ok ? '✓' : '!'}</span>
         <div><b>${esc(tm)}</b>${st[step] === 'skipped' && !ok ? t(' <span class="muted small">(hoppades över)</span>') : ''}<div class="muted small">${esc(d)}</div>
         ${ok ? '' : `${t('<a class="small" href="#/setup/{step}">Gå till steget</a>', { step })}`}</div></div>`).join('')}</div>

@@ -18,7 +18,7 @@ function paint() {
   const n = (counts.needinfo || 0) + (counts.updates || 0) + (counts.review || 0);
   const dot = $('.fbn', b);
   dot.hidden = !n; dot.textContent = n > 99 ? '99+' : String(n);
-  b.setAttribute('aria-label', n ? t('Feedback – {n} väntar', { n }) : 'Feedback');
+  b.setAttribute('aria-label', n ? t('Feedback: {n} väntar', { n }) : 'Feedback');
   // Samma siffra vid Administration i kontomenyn (bara det som väntar på granskning)
   const a = $('#usermenu a[href="#/admin"]');
   if (a) {

@@ -98,7 +98,7 @@ export default function NowPlaying({ navigation }: Props<'NowPlaying'>) {
         <View style={ns.titleRow}>
           <Text style={[ns.title, { flex: 1 }]} numberOfLines={2} testID="np-title">{title}</Text>
           {music && cur ? (
-            <Pressable onPress={() => { setFavNote(''); setFavorite(cur.id, !cur.favorite).catch((e: any) => setFavNote(e?.message || t('Favoriten gick inte att spara – kontrollera nätet och försök igen.'))); }}
+            <Pressable onPress={() => { setFavNote(''); setFavorite(cur.id, !cur.favorite).catch((e: any) => setFavNote(e?.message || t('Favoriten gick inte att spara. Kontrollera nätet och försök igen.'))); }}
               style={ns.iconBtn} accessibilityRole="button" accessibilityLabel={t('Favorit: {title}', { title: cur.title })} accessibilityState={{ selected: !!cur.favorite }} testID="np-fav">
               <Ionicons name={cur.favorite ? 'heart' : 'heart-outline'} size={26} color={cur.favorite ? C.accent : C.dim} />
             </Pressable>
@@ -194,7 +194,7 @@ function LyricsView({ track, pos }: { track: Track; pos: number }) {
   }
   if (!ly) return <View style={ns.lyMsg}><ActivityIndicator color={C.dim} size="small" /><Text style={[ns.lyMsgT, ns.lyWait]}>{t('Hämtar låttext…')}</Text></View>;
   const state = lyricsState(ly);
-  if (state !== 'text') return <View style={ns.lyMsg}><Text style={ns.lyMsgT}>{state === 'instrumental' ? t('Instrumental – ingen text') : t('Ingen låttext')}</Text></View>;
+  if (state !== 'text') return <View style={ns.lyMsg}><Text style={ns.lyMsgT}>{state === 'instrumental' ? t('Instrumental, ingen text') : t('Ingen låttext')}</Text></View>;
   return (
     <ScrollView ref={scroller} style={ns.list} contentContainerStyle={ns.lyBody} testID="np-lyrics-text"
       onLayout={(e) => { boxH.current = e.nativeEvent.layout.height; }}

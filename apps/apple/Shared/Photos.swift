@@ -297,7 +297,7 @@ struct PhotoAlbumContent: View {
                 Text(e).foregroundStyle(.secondary).padding()
             } else if let a = album {
                 if a.folders.isEmpty && a.photos.isEmpty {
-                    Text("Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här.").foregroundStyle(.secondary).padding()
+                    Text("Album är mapparna i fotobiblioteket. Lägg foton i undermappar så visas de här.").foregroundStyle(.secondary).padding()
                 }
                 ForEach(a.folders) { f in
                     NavigationLink(destination: PhotoAlbumView(lib: lib, folder: f.path)) {

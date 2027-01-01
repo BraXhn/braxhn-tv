@@ -20,8 +20,8 @@ views.streaming = async () => {
       <select id="stk" style="margin-left:auto"><option value="movie">${t('Filmer')}</option><option value="show">${t('Serier')}</option></select>${me.adminHere ? t('<button class="ghost" id="stmine">Välj era tjänster</button>') : ''}</div>
     ${P_.mine.length ? `<div class="provrow" id="stchips">${shown.map(p => `<button class="prov chip${sel.includes(p.id) ? ' mine' : ''}" data-pv="${p.id}">${p.logo ? `<img src="${esc(tmdbImg(p.logo))}" alt="">` : ''}<span>${esc(p.name)}</span></button>`).join('')}</div>
       <div class="grid" id="stgrid" style="margin-top:16px" aria-busy="true">${loadingState({ kind: 'inline' })}</div><div class="row" style="justify-content:center;margin:16px 0"><button class="ghost" id="stmore" hidden>${t('Visa fler')}</button></div>`
-    : emptyState({ icon: '📡', title: t('Inga tjänster valda'), text: me.adminHere ? t('Välj vilka tjänster ni har (t.ex. Prime Video och TV4 Play) så visas deras utbud här.') : t('En administratör behöver välja vilka tjänster ni har.') })}
-    <p class="muted small">${t('BraXhn TV kan inte spela upp innehåll från tjänsterna (de är kopieringsskyddade) – ett klick öppnar titeln i tjänstens egen app eller webbplats.')}</p>`;
+    : emptyState({ icon: 'signal', title: t('Inga tjänster valda'), text: me.adminHere ? t('Välj vilka tjänster ni har (t.ex. Prime Video och TV4 Play) så visas deras utbud här.') : t('En administratör behöver välja vilka tjänster ni har.') })}
+    <p class="muted small">${t('BraXhn TV kan inte spela upp innehåll från tjänsterna (de är kopieringsskyddade), ett klick öppnar titeln i tjänstens egen app eller webbplats.')}</p>`;
   $('#stk').value = kind;
   $('#stk').onchange = (e) => { store.set('stkind', e.target.value); route(); };
   if ($('#stmine')) $('#stmine').onclick = () => {
@@ -59,7 +59,7 @@ async function streamDialog(x) {
     body: `<div class="row" style="align-items:flex-start;gap:16px;flex-wrap:nowrap">${x.poster ? `<img src="${esc(tmdbImg(x.poster))}" alt="" width="110" style="width:110px;height:auto;border-radius:8px">` : ''}
     <p class="small" style="margin:0">${esc(x.overview || '')}</p></div>
     <div id="sdq"></div><div id="sdp" aria-live="polite">${loadingState({ kind: 'inline' })}</div>
-    ${x.inLibrary ? `<p>${t('<a class="btn primary" href="#/item/{inLibrary}">▶ Finns hemma – spela</a>', { inLibrary: +x.inLibrary })}</p>` : ''}`,
+    ${x.inLibrary ? `<p>${t('<a class="btn primary" href="#/item/{inLibrary}">▶ Finns hemma, spela</a>', { inLibrary: +x.inLibrary })}</p>` : ''}`,
     actions: [...(x.inLibrary ? [] : [{ label: t('Önska till biblioteket'), onClick: async () => {
       const r = await api('/requests', { method: 'POST', body: { kind: x.kind, tmdbId: x.id, title: x.title, year: x.year, poster: x.poster, overview: x.overview }, bg: true });
       toast(REQ_STATUS[r.status]?.[0] || t('Önskad'));

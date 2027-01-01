@@ -13,7 +13,7 @@ views.vocab = async () => {
   let q = '', words = [], audio = null;
   onLeave(() => { audio?.pause(); audio = null; });
   main.innerHTML = `<section class="vocab"><h1>${t('Ordlista')}</h1>
-    <p class="muted">${t('Ord du sparat i spelarens språkinlärningsläge (⚙ → Språkinlärning). Klicka på ett ord i undertexten för att spara det med meningen och översättningen.')}</p>
+    <p class="muted">${t('Ord du sparat i spelarens språkinlärningsläge (kugghjulet → Språkinlärning). Klicka på ett ord i undertexten för att spara det med meningen och översättningen.')}</p>
     <div class="vtools"><label class="sr-only" for="vq">${t('Sök i ordlistan')}</label><input id="vq" type="search" placeholder="${t('Sök i ordlistan')}" autocomplete="off">
       <a class="btn" id="vtsv" href="/api/vocab/export?format=tsv" download>${t('Exportera till Anki (TSV)')}</a>
       <a class="btn ghost" id="vcsv" href="/api/vocab/export?format=csv" download>CSV</a>
@@ -24,8 +24,8 @@ views.vocab = async () => {
   const draw = () => {
     $('#vcount').textContent = words.length ? tn(words.length, '{n} sparat ord', '{n} sparade ord') : '';
     if (!words.length) {
-      list.innerHTML = q ? emptyState({ icon: '🔍', title: t('Inga ord matchar sökningen') })
-        : emptyState({ icon: '📒', title: t('Ordlistan är tom'), text: t('Starta en film eller ett avsnitt med textundertexter, slå på Språkinlärning under ⚙ och klicka på ett ord i undertexten.') });
+      list.innerHTML = q ? emptyState({ icon: 'search', title: t('Inga ord matchar sökningen') })
+        : emptyState({ icon: 'book', title: t('Ordlistan är tom'), text: t('Starta en film eller ett avsnitt med textundertexter, slå på Språkinlärning under kugghjulet och klicka på ett ord i undertexten.') });
       return;
     }
     list.innerHTML = words.map(w => `<div class="vrow" data-vid="${w.id}"><div>
@@ -33,9 +33,9 @@ views.vocab = async () => {
         <p class="vsent">${esc(w.sentence)}</p>${w.translation ? `<p class="vtr">${esc(w.translation)}</p>` : ''}
         <div class="muted small">${esc(w.source || t('Okänd titel'))}${w.start != null ? ' · ' + fmtTime(w.start) : ''} · ${fmtDate(w.created)}</div></div>
       <div class="vacts">
-        ${w.clip && me.canDownload !== false ? iconButton({ icon: '🔊', label: t('Lyssna på repliken: {word}', { word: w.word }), data: { listen: w.id } }) : ''}
+        ${w.clip && me.canDownload !== false ? iconButton({ icon: 'vol', label: t('Lyssna på repliken: {word}', { word: w.word }), data: { listen: w.id } }) : ''}
         ${w.itemId && w.start != null ? iconButton({ icon: 'play', label: t('Spela från repliken: {word}', { word: w.word }), data: { play: w.id } }) : ''}
-        ${iconButton({ icon: '✎', label: t('Ändra översättningen: {word}', { word: w.word }), data: { edit: w.id }, haspopup: 'dialog' })}
+        ${iconButton({ icon: 'edit', label: t('Ändra översättningen: {word}', { word: w.word }), data: { edit: w.id }, haspopup: 'dialog' })}
         ${iconButton({ icon: '✕', label: t('Ta bort {word} ur ordlistan', { word: w.word }), data: { del: w.id } })}</div></div>`).join('');
   };
   const load = async () => {

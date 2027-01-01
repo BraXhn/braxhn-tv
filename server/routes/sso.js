@@ -25,9 +25,9 @@ const randomPass = () => hashPw(crypto.randomBytes(24).toString('hex')); // kont
 const hostOf = (req) => String((isPrivate(req.socket.remoteAddress) && req.headers['x-forwarded-host']) || req.headers.host || '').split(',')[0].trim();
 const redirect = (c, to, headers = {}) => send(c.res, 302, '', { Location: to, ...headers });
 const CLEAR = 'bxsso=; Path=/api/sso/; Max-Age=0; HttpOnly; SameSite=Lax';
-const TOO_MANY = 'För många försök – vänta en stund och försök igen';
-const EXPIRED = 'Länken har gått ut – logga in igen';
-const APP_EXPIRED = 'Inloggningen gick ut – försök igen';
+const TOO_MANY = 'För många försök. Vänta en stund och försök igen';
+const EXPIRED = 'Länken har gått ut. Logga in igen';
+const APP_EXPIRED = 'Inloggningen gick ut. Försök igen';
 const NOSTORE = { 'Cache-Control': 'no-store' };
 const ticketCookie = (value, req) => sso.ticketCookie(value, isHttps(req));
 
@@ -82,7 +82,7 @@ route('POST', '/api/sso/app/begin', pub, async (c) => {
   const p = sso.provider(parseInt(b.provider) || 0);
   if (!usable(p)) return fail(c.res, 404, 'Den här inloggningen är avstängd.');
   const a = sso.appBegin(p.id, String(b.redirect || ''));
-  if (!a) return fail(c.res, 400, 'Appen kan inte logga in med den här inloggningen – uppdatera appen');
+  if (!a) return fail(c.res, 400, 'Appen kan inte logga in med den här inloggningen. Uppdatera appen');
   send(c.res, 200, { url: `${p.redirectBase}/api/sso/oidc/${p.id}/start?${new URLSearchParams({ app: a.handle })}`, state: a.handle, secret: a.secret, ttl: 600 }, NOSTORE);
 });
 
@@ -204,13 +204,13 @@ route('POST', '/api/sso/link/:ticket', pub, async (c) => {
   let uid, mfa = !!p.trustMfa;
   if (b.create === true) {
     const res = await sso.createFromTicket(t, randomPass);
-    if (!res) return fail(c.res, 404, 'Länken har gått ut – logga in igen');
+    if (!res) return fail(c.res, 404, 'Länken har gått ut. Logga in igen');
     if (res.deny) return fail(c.res, 403, res.deny);
     uid = res.uid;
     audit('sso_user_created', { ip, user: get('SELECT id, name FROM users WHERE id=?', uid), detail: p.name });
   } else {
     const u = get('SELECT * FROM users WHERE id=?', r.uid);
-    if (!u) return fail(c.res, 404, 'Länken har gått ut – logga in igen');
+    if (!u) return fail(c.res, 404, 'Länken har gått ut. Logga in igen');
     if (!await checkPw(strNum(b.password), u.pass)) {
       noteFail(rip, u.name); sso.ticketFail(t);
       audit('login_fail', { ip, user: u, detail: `koppling till ${p.name}: fel lösenord` });
@@ -224,7 +224,7 @@ route('POST', '/api/sso/link/:ticket', pub, async (c) => {
       else if (!useRecoveryCode({ ...u, ...fresh }, b.code)) { noteFail(rip, u.name); sso.ticketFail(t); return send(c.res, 401, { error: 'Fel kod', need2fa: true }); }
       mfa = true;
     }
-    if (!sso.ticket(t)) return fail(c.res, 404, 'Länken har gått ut – logga in igen'); // två samtidiga bekräftelser
+    if (!sso.ticket(t)) return fail(c.res, 404, 'Länken har gått ut. Logga in igen'); // två samtidiga bekräftelser
     uid = sso.confirmTicket(t);
     audit('sso_linked', { ip, user: u, detail: p.name });
   }
@@ -279,7 +279,7 @@ route('DELETE', '/api/me/sso/:pid', user, (c) => {
   const l = sso.linksOfUser(c.user.id).find(x => x.provider_id === +c.p.pid);
   if (!l) return fail(c.res, 404, 'Finns inte');
   // Ett konto som leverantören skapat har inget eget lösenord – utan kopplingen går det inte att logga in
-  if (l.managed) return fail(c.res, 400, 'Kontot skapades av inloggningen och kan inte kopplas bort – be administratören');
+  if (l.managed) return fail(c.res, 400, 'Kontot skapades av inloggningen och kan inte kopplas bort. Be administratören');
   sso.unlink(l.provider_id, c.user.id);
   audit('sso_unlinked', { ...ctx(c), detail: l.name });
   send(c.res, 200, { ok: true });

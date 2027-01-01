@@ -1,11 +1,12 @@
 // Tomma vyer, fel och laddning. Rena strängbyggare (ingen DOM) – används med main.innerHTML eller
 // insertAdjacentHTML. Skelett har samma mått som det riktiga innehållet så att sidan inte hoppar när den laddats.
 import { esc, main, t } from '../core.js';
+import { glyph } from './icons.js';
 
 /**
  * Tomt läge: "inget här ännu" med förklaring och ev. en knapp vidare.
  * @param {object} o
- * @param {string} [o.icon]    Tecken/emoji som dekoration (läses inte upp)
+ * @param {string} [o.icon]    Namn på en ikon (ui/icons.js) eller ett tecken (läses inte upp)
  * @param {string} [o.title]   Rubrik (escapas)
  * @param {string} [o.text]    Förklaring (escapas)
  * @param {string} [o.html]    Förklaring som färdig HTML (bara egen, betrodd text – t.ex. med <code>)
@@ -17,7 +18,7 @@ export function emptyState({ icon = '', title = '', text = '', html = '', action
   const btn = !action ? '' : action.href
     ? `<a class="btn ${action.kind || 'primary'}" href="${esc(action.href)}">${esc(action.label)}</a>`
     : `<button type="button" class="${action.kind || 'primary'}"${action.id ? ` id="${esc(action.id)}"` : ''}>${esc(action.label)}</button>`;
-  return `<div class="state empty${compact ? ' compact' : ''}">${icon ? `<div class="state-icon" aria-hidden="true">${esc(icon)}</div>` : ''}
+  return `<div class="state empty${compact ? ' compact' : ''}">${icon ? `<div class="state-icon" aria-hidden="true">${glyph(icon)}</div>` : ''}
     ${title ? `<h2>${esc(title)}</h2>` : ''}${text ? `<p>${esc(text)}</p>` : ''}${html ? `<p>${html}</p>` : ''}${btn ? `<div class="state-act">${btn}</div>` : ''}</div>`;
 }
 
@@ -34,11 +35,11 @@ export function errorState(err, { retry = false, retryId = 'retry', compact = fa
   const gone = !off && err?.status === 404;
   const title = off ? t('Ingen kontakt med servern') : gone ? t('Hittades inte') : t('Något gick fel');
   const text = off ? t('Kontrollera att BraXhn TV körs och att du är ansluten till nätet. Det du har sparat finns kvar.')
-    : gone && (!err.message || err.message === t('Finns inte')) ? t('Det du letar efter finns inte längre – det kan ha tagits bort eller flyttats.')
+    : gone && (!err.message || err.message === t('Finns inte')) ? t('Det du letar efter finns inte längre. Det kan ha tagits bort eller flyttats.')
     : (err?.message || t('Okänt fel'));
   const act = gone && !compact ? `<a class="btn primary" href="#/">${t('Till startsidan')}</a>`
     : retry ? `<button type="button" class="primary" id="${esc(retryId)}">${t('Försök igen')}</button>` : '';
-  return `<div class="state error${compact ? ' compact' : ''}" role="alert"><div class="state-icon" aria-hidden="true">${off ? '📡' : gone ? '🔍' : '⚠'}</div>
+  return `<div class="state error${compact ? ' compact' : ''}" role="alert"><div class="state-icon" aria-hidden="true">${glyph(off ? 'signal' : gone ? 'search' : 'warn')}</div>
     <h2>${title}</h2><p>${esc(text)}</p>${act ? `<div class="state-act">${act}</div>` : ''}</div>`;
 }
 /** Kopplar "Försök igen"-knappen från errorState() */
@@ -71,5 +72,5 @@ export function loadingState({ kind = 'list', count, label = t('Laddar…') } = 
 
 /** Tom vy när en sorts bibliotek saknas */
 export function noLib(what, type) {
-  main.innerHTML = emptyState({ icon: '📁', title: t('Inget bibliotek för {what}', { what }), text: t('Lägg till ett bibliotek av typen {type} under Administration.', { type }) });
+  main.innerHTML = emptyState({ icon: 'folder', title: t('Inget bibliotek för {what}', { what }), text: t('Lägg till ett bibliotek av typen {type} under Administration.', { type }) });
 }

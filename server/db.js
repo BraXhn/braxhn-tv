@@ -47,7 +47,7 @@ if (fs.existsSync(RESTORE) && !validRestore(RESTORE)) {
   const at = Date.now(), bad = `${RESTORE}.ogiltig-${at}`;
   fs.renameSync(RESTORE, bad);
   restoreRejected = { at: Math.floor(at / 1000), file: path.basename(bad) };
-  console.error('[db] Säkerhetskopian att återställa är trasig och användes inte – den sparades som', path.basename(bad));
+  console.error('[db] Säkerhetskopian att återställa är trasig och användes inte. Den sparades som', path.basename(bad));
 }
 if (fs.existsSync(RESTORE)) {
   restoreDone = true;
@@ -680,7 +680,7 @@ CREATE TRIGGER IF NOT EXISTS sub_lines_ad AFTER DELETE ON sub_lines BEGIN INSERT
     return true;
   } catch (e) {
     try { db.exec('DROP TRIGGER IF EXISTS sub_lines_ai; DROP TRIGGER IF EXISTS sub_lines_ad;'); } catch {}
-    console.warn('[db] FTS5 saknas – repliksökningen använder en enklare sökning:', e.message); return false;
+    console.warn('[db] FTS5 saknas, repliksökningen använder en enklare sökning:', e.message); return false;
   }
 })();
 
@@ -1005,7 +1005,7 @@ if (ver < 8) {
 }
 if (ver !== db.prepare('PRAGMA user_version').get().user_version) db.exec(`PRAGMA user_version=${Math.max(ver, LATEST)}`);
 // Äldre programversion mot en nyare databas startar bara med ALLOW_DOWNGRADE=1 (nedgraderingsskyddet ovan) – varna
-if (ver > LATEST) console.warn(`[db] ALLOW_DOWNGRADE=1: databasen kommer från en nyare version av BraXhn TV (schema ${ver} > ${LATEST}). Nya kolumner och tabeller används inte. Uppdatera imagen – eller återställ backups/före-uppgradering-*.db om du vill gå tillbaka.`);
+if (ver > LATEST) console.warn(`[db] ALLOW_DOWNGRADE=1: databasen kommer från en nyare version av BraXhn TV (schema ${ver} > ${LATEST}). Nya kolumner och tabeller används inte. Uppdatera imagen, eller återställ backups/före-uppgradering-*.db om du vill gå tillbaka.`);
 try { db.prepare("INSERT INTO settings(k,v) VALUES('app_version',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(globalThis.__braxhnAppVersion); } catch {}
 
 // IPTV (server/iptv/*): tillägg till live-TV:s tabeller tuners/channels/programs (skapas i livetv.js – därför egna
@@ -1142,7 +1142,7 @@ export function checkWal(start = 8 << 20) {
     const done = !r.busy && r.log === r.checkpointed;
     if (done) setAuto(true); // annars läser någon fortfarande: försök igen nästa gång
     const after = walSize();
-    if (size > WAL_KEEP) console.log(`[db] WAL-filen var ${Math.round(size / 2 ** 20)} MB – kontrollpunkt gjord${done ? '' : ' (delvis, databasen lästes samtidigt)'}, nu ${Math.round(after / 2 ** 20)} MB`);
+    if (size > WAL_KEEP) console.log(`[db] WAL-filen var ${Math.round(size / 2 ** 20)} MB, kontrollpunkt gjord${done ? '' : ' (delvis, databasen lästes samtidigt)'}, nu ${Math.round(after / 2 ** 20)} MB`);
     return after;
   }, (e) => { setAuto(true); noteDbError(e); console.warn('[db] kontrollpunkt för WAL misslyckades:', e.message); return walSize(); })
     .finally(() => { walJob = null; });
@@ -1174,12 +1174,12 @@ export function dbProblem(e) {
   return ENV_ERR[(e.errcode ?? -1) & 0xff] || null;
 }
 export const DB_TEXT = {
-  full: 'Disken där /config ligger är full – ändringar kan inte sparas förrän det finns ledigt utrymme igen',
-  readonly: 'Databasen i /config är skrivskyddad – kontrollera att mappen är skrivbar för containerns användare (PUID/PGID)',
-  ioerr: 'Läs- eller skrivfel på disken där /config ligger – kontrollera disken (SMART) och loggen i Unraid',
-  busy: 'Databasen är låst av ett annat program – försök igen om en stund',
-  corrupt: 'Databasen är skadad – återställ från en säkerhetskopia (se README, Felsökning)',
-  cantopen: 'Databasfilen går inte att öppna – kontrollera /config'
+  full: 'Disken där /config ligger är full, ändringar kan inte sparas förrän det finns ledigt utrymme igen',
+  readonly: 'Databasen i /config är skrivskyddad. Kontrollera att mappen är skrivbar för containerns användare (PUID/PGID)',
+  ioerr: 'Läs- eller skrivfel på disken där /config ligger. Kontrollera disken (SMART) och loggen i Unraid',
+  busy: 'Databasen är låst av ett annat program. Försök igen om en stund',
+  corrupt: 'Databasen är skadad. Återställ från en säkerhetskopia (se README, Felsökning)',
+  cantopen: 'Databasfilen går inte att öppna. Kontrollera /config'
 };
 export const dbHealth = { problem: null, since: 0, last: 0, count: 0, error: '' };
 let dbWarned = 0;
@@ -1254,7 +1254,7 @@ function enqueue(w) {
   if (draining) { queue.push(w); return; }
   if (!queue.length) {
     queuedSince = Date.now(); retryMs = 50;
-    console.warn('[db] databasen är låst av ett annat program – framsteg och statistik sparas när låset släpps');
+    console.warn('[db] databasen är låst av ett annat program, framsteg och statistik sparas när låset släpps');
   }
   queue.push(w); queuedTotal++;
   if (queue.length > QUEUE_MAX) { queue.shift(); dropped++; }
@@ -1289,7 +1289,7 @@ export function flushWrites(ms = 2000) {
   const was = busyMs;
   setBusy(ms);
   try { drain(true); } finally { setBusy(was); }
-  if (queue.length) console.warn(`[db] ${queue.length} väntande skrivningar kunde inte sparas – databasen är fortfarande låst`);
+  if (queue.length) console.warn(`[db] ${queue.length} väntande skrivningar kunde inte sparas, databasen är fortfarande låst`);
   return queue.length;
 }
 export function run(sql, ...p) {

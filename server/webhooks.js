@@ -61,7 +61,7 @@ function clean(b, owner, prev) {
   let u;
   try { u = new URL(url); } catch { throw new HookError('Adressen är inte giltig'); }
   if (!['http:', 'https:'].includes(u.protocol)) throw new HookError('Adressen måste börja med http:// eller https://');
-  if (u.username || u.password) throw new HookError('Adresser med inloggning stöds inte – använd en token i adressen eller signaturen');
+  if (u.username || u.password) throw new HookError('Adresser med inloggning stöds inte. Använd en token i adressen eller signaturen');
   if (url.length > 2000) throw new HookError('Adressen är för lång');
   const allowed = owner == null ? Object.keys(EVENTS) : USER_EVENTS;
   const events = b.events === undefined ? parseEvents(prev?.events) : (Array.isArray(b.events) ? b.events : []).filter(e => allowed.includes(e));

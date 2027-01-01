@@ -1,6 +1,7 @@
 // Vyer: musik – bibliotek, album, artister, spellistor och smarta spellistor
 // @lazy – laddas vid behov (LAZY i js/router.js), förladdas inte från index.html (server/http/static.js)
 import { $, $$, act, api, cardW, coverImg, esc, fmtDur, fmtTime, hue, imgSrc, keyClick, later, libs, main, me, routeGen, store, toast, toastErr, views, t, tn } from '../core.js';
+import { glyph } from '../ui/icons.js';
 import { M, playQueue, startRadio } from '../audio.js';
 import { route } from '../router.js';
 import { need } from '../lazy.js';
@@ -134,7 +135,7 @@ views.album = async (id) => {
   const released = a.info?.released && /^\d{4}-\d{2}-\d{2}$/.test(a.info.released) ? a.info.released : null;
   main.innerHTML = `<div class="mhero">${cover(a.id, a.cover, 'big')}<div><div class="muted small">${esc((kind || 'Album').toUpperCase())}</div><h1>${esc(a.title)}</h1>
     <div class="meta"><a href="#/artist/${a.artistId}">${esc(a.artist || '')}</a>${a.year ? `<span>${a.year}</span>` : ''}<span>${t('{tracks} låtar · {duration}', { tracks: a.tracks, duration: fmtDur(a.duration) })}</span>${a.genre ? `<span>${esc(a.genre)}</span>` : ''}</div>
-    <div class="row"><button class="primary" id="pa" data-tvfocus>${t('▶ Spela')}</button><button class="ghost" id="sa">${t('⤨ Blanda')}</button><button class="ghost" id="aa">${t('+ Spellista')}</button><button class="ghost" id="ar">${t('📻 Låtradio')}</button>${me?.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="aoff" title="${t('Spara i webbläsaren och lyssna utan nät')}">${stateOf('album', a.id) === 'done' ? t('✓ Sparat offline') : t('⤓ Spara offline')}</button>`}</div>
+    <div class="row"><button class="primary" id="pa" data-tvfocus>${t('▶ Spela')}</button><button class="ghost" id="sa">${t('⤨ Blanda')}</button><button class="ghost" id="aa">${t('+ Spellista')}</button><button class="ghost" id="ar">${t('Låtradio')}</button>${me?.canDownload === false || !offlineOk() ? '' : `<button class="ghost" id="aoff" title="${t('Spara i webbläsaren och lyssna utan nät')}">${stateOf('album', a.id) === 'done' ? t('✓ Sparat offline') : t('⤓ Spara offline')}</button>`}</div>
     <div class="myrating"><span class="muted small">${t('Mitt betyg')}</span>${starsHtml(a.userRating, { id: 'albrate', label: t('Mitt betyg för albumet') })}</div></div></div>
     ${a.info?.description ? bioHtml(a.info.description, a.info.descLang, a.info.descUrl, 'albio') : ''}
     ${trackRows(a.trackList, { showArtist: a.trackList.some(t => t.artist !== a.artist) })}
@@ -159,7 +160,7 @@ views.artist = async (id) => {
   const allTracks = () => a.popular;
   main.innerHTML = `<div class="arhero${a.backdrop ? ' hasbg' : ''}">${heroBg(a)}<div class="mhero">${artistArt({ ...a, cover_album: a.albums.find(x => x.cover)?.id }, 'big round')}<div><div class="muted small">ARTIST</div><h1>${esc(a.name)}</h1>
     ${f.length || i?.genres?.length ? `<div class="meta">${f.map(x => `<span>${esc(x)}</span>`).join('')}${(i?.genres || []).slice(0, 4).map(g => `<span class="chip">${esc(g)}</span>`).join('')}</div>` : ''}
-    <div class="row"><button class="primary" id="pp" data-tvfocus>${t('▶ Spela populära')}</button><button class="ghost" id="arr">${t('📻 Låtradio')}</button>${a.albums.length > 1 ? t('<button class="ghost" id="ash">⤨ Blanda allt</button>') : ''}${isAdmin() ? t('<button class="ghost" id="amatch">Fel artist?</button>') : ''}</div></div></div></div>
+    <div class="row"><button class="primary" id="pp" data-tvfocus>${t('▶ Spela populära')}</button><button class="ghost" id="arr">${t('Låtradio')}</button>${a.albums.length > 1 ? t('<button class="ghost" id="ash">⤨ Blanda allt</button>') : ''}${isAdmin() ? t('<button class="ghost" id="amatch">Fel artist?</button>') : ''}</div></div></div></div>
     ${i?.bio ? bioHtml(i.bio, i.bioLang, i.bioUrl) : ''}
     ${a.popular.length ? `<section class="section"><h2>${t('Populärt')}</h2><div id="poprows">${trackRows(a.popular.slice(0, POP), { showCover: true })}</div>${a.popular.length > POP ? t('<button class="ghost small" id="popmore" aria-expanded="false">Visa fler</button>') : ''}</section>` : ''}
     ${albumGroups(a.albums, albumCard)}
@@ -213,7 +214,7 @@ function smartCard(lid, x) {
 views.smart = async (lid, sid) => {
   const p = await api(`/music/${encodeURIComponent(lid)}/smart/${encodeURIComponent(sid)}`);
   const station = /^sonic-/.test(String(sid)); // stämningsstation eller låtradio från ljudanalysen
-  main.innerHTML = `<div class="mhero"><div class="cover big plcover">${station ? '📻' : '✦'}</div><div><div class="muted small">${station ? 'STATION' : t('SMART LISTA')}</div><h1>${esc(smartName({ id: sid, name: p.name }))}</h1>
+  main.innerHTML = `<div class="mhero"><div class="cover big plcover">${glyph(station ? 'radio' : 'music')}</div><div><div class="muted small">${station ? 'STATION' : t('SMART LISTA')}</div><h1>${esc(smartName({ id: sid, name: p.name }))}</h1>
     <div class="meta"><span>${t('{trackListN} låtar · {v}', { trackListN: p.trackList.length, v: fmtDur(p.trackList.reduce((s, t) => s + (t.duration || 0), 0)) })}</span><span>${t('Uppdateras automatiskt')}</span>${p.custom && !p.mine ? `<span>${t('Delad av {v}', { v: esc(p.owner || t('någon')) })}</span>` : p.shared ? t('<span>Delad</span>') : ''}</div>
     <div class="row"><button class="primary" id="pp" data-tvfocus>${t('▶ Spela')}</button><button class="ghost" id="sp">${t('⤨ Blanda')}</button><button class="ghost" id="ap">${t('+ Spellista')}</button>${p.custom && p.mine ? `${t('<a class="btn ghost" href="#/smartedit/{lid}/{listId}">Redigera regler</a>', { lid: +lid, listId: +p.listId })}` : ''}</div></div></div>
     ${p.trackList.length ? trackRows(p.trackList, { showCover: true }) : emptyState({ compact: true, title: t('Listan är tom just nu'), text: p.custom ? t('Inga låtar matchar reglerna just nu.') : station ? t('Stationen fylls på när ljudanalysen hunnit längre.') : t('Den fylls på automatiskt när du lyssnar.') })}`;
@@ -260,9 +261,9 @@ function rulesHtml(st) {
   return st.rules.map((r, i) => {
     if (!r.rules) return ruleHtml(r, `r.${i}`, ++n);
     return `<fieldset class="smartgroup"><legend>${t('Grupp {v}: matcha {v2} av reglerna', { v: i + 1, v2: matchSel(r.match, `r.${i}.match`, t('Matcha alla eller någon regel i grupp {v}', { v: i + 1 })) })}</legend>
-      ${r.rules.map((x, j) => ruleHtml(x, `r.${i}.rules.${j}`, ++n)).join('') || t('<p class="muted small">Tom grupp – lägg till en regel.</p>')}
+      ${r.rules.map((x, j) => ruleHtml(x, `r.${i}.rules.${j}`, ++n)).join('') || t('<p class="muted small">Tom grupp. Lägg till en regel.</p>')}
       <div class="row"><button type="button" class="ghost small" data-addin="${i}">${t('+ Regel i gruppen')}</button>${iconButton({ icon: '✕', label: t('Ta bort grupp {v}', { v: i + 1 }), data: { del: `r.${i}` } })}</div></fieldset>`;
-  }).join('') || t('<p class="muted small">Inga regler – listan innehåller alla låtar.</p>');
+  }).join('') || t('<p class="muted small">Inga regler. Listan innehåller alla låtar.</p>');
 }
 // Nyckel som "r.2.rules.0.value.1" → [objektet som äger värdet, nyckeln]
 function locate(st, k) {
@@ -293,7 +294,7 @@ views.smartedit = async (lid, id) => {
       <div><label for="smlimk">${t('Gräns')}</label><select id="smlimk">${opt('none', t('Ingen gräns'), limKind())}${opt('count', t('Antal låtar'), limKind())}${opt('minutes', t('Minuter'), limKind())}</select></div>
       <div><label for="smlimv">${t('Högst')}</label><input id="smlimv" type="number" min="1" step="1" inputmode="numeric" value="${esc(st.limit || st.limitMinutes || '')}"></div>
     </div>
-    <label class="smartshare"><input type="checkbox" id="smshared"${existing?.shared ? ' checked' : ''}> ${t('Dela med andra på servern – de ser listan med sina egna spelningar och favoriter')}</label>
+    <label class="smartshare"><input type="checkbox" id="smshared"${existing?.shared ? ' checked' : ''}> ${t('Dela med andra på servern. De ser listan med sina egna spelningar och favoriter')}</label>
     <p id="smprev" class="smartprev" role="status" aria-live="polite">${t('Räknar…')}</p>
     <div class="row"><button type="submit" class="primary">${t('Spara')}</button><button type="button" class="ghost" id="smplay">${t('▶ Spela')}</button><button type="button" class="ghost" id="smshuf">${t('⤨ Blanda')}</button>
       ${t('<a class="btn ghost" href="{back}">Avbryt</a>{v}', { back, v: existing ? t('<button type="button" class="danger" id="smdel">Ta bort</button>') : '' })}</div>

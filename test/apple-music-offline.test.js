@@ -174,8 +174,8 @@ test('albumsidan har Ladda ner albumet (bara iPhone/iPad, bara med rätten) och 
   assert.match(glue, /MusicPlayer\.shared\.play\(tracks, at: 0, model: model\)/);
   const v = glueRaw.indexOf('struct AlbumDownloadRow');
   assert.ok(v > 0 && glueRaw.lastIndexOf('#if os(iOS)', v) > glueRaw.lastIndexOf('#endif', v), 'raden bara på iPhone/iPad');
-  for (const k of ['Ladda ner albumet', 'Albumet har inga låtar att ladda ner.', 'Ingen kontakt med servern – spelar nästa nedladdade låt.',
-    'Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.', 'Musik']) assert.ok(strings.includes(`"${k}" = "`), `engelsk text saknas: ${k}`);
+  for (const k of ['Ladda ner albumet', 'Albumet har inga låtar att ladda ner.', 'Ingen kontakt med servern, spelar nästa nedladdade låt.',
+    'Ingen kontakt med servern. Bara nedladdade låtar spelas utan nät.', 'Musik']) assert.ok(strings.includes(`"${k}" = "`), `engelsk text saknas: ${k}`);
 });
 
 test('spelaren: nedladdad låt spelas från filen i samma kö, även förladdad (Expo: trackUrl)', () => {
@@ -196,8 +196,8 @@ test('utan nät: kön går till nästa nedladdade låt, finns ingen stannar musi
   assert.match(l, /if \(error as\? APIError\)\?\.status \?\? 0 == 0 \{/, 'bara när servern inte svarar (status 0)');
   assert.match(l, /MusicLocal\.nextIndex\(queue\.map\(\\\.id\), from: i, repeating: repeating, isLocal: \{ AudioDownloads\.shared\.localTrack\(\$0\) != nil \}\), n != i/);
   assert.match(l, /Task \{ await load\(n\) \}/);
-  assert.match(l, /halt\(L\("Ingen kontakt med servern – bara nedladdade låtar spelas utan nät\."\), clear: true\)/);
-  assert.match(expoMusic, /Ingen kontakt med servern – bara nedladdade låtar spelas utan nät\./);
+  assert.match(l, /halt\(L\("Ingen kontakt med servern. Bara nedladdade låtar spelas utan nät\."\), clear: true\)/);
+  assert.match(expoMusic, /Ingen kontakt med servern. Bara nedladdade låtar spelas utan nät\./);
   // halt: det som låg i spelaren tas bort, så att Spela laddar låten på index igen
   assert.match(fn(player, 'halt'), /if clear \{ player\.removeAllItems\(\); currentItem = nil; currentLocal = false \}/);
 });

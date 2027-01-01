@@ -96,7 +96,7 @@ async function renderEmailPanel(el, data) {
   const sw = (key, label) => k.has(key) ? `<label class="switch"><input type="checkbox" data-emp="${key}" ${p[key] ? 'checked' : ''} ${E.verified ? '' : 'disabled'}> ${label}</label>` : '';
   el.innerHTML = `<h2>${t('E-post')}${E.verified ? ' <span class="ok-badge">' + t('Bekräftad') + '</span>' : ''}</h2>
     <p class="muted small">${t('Valfritt. Med en e-postadress kan du få en länk om du glömt lösenordet och välja vilka mejl du vill ha. Adressen visas bara för dig och administratören.')}</p>
-    ${E.available ? '' : `<p class="muted small">${t('Servern skickar inga mejl just nu. Du kan ändå spara adressen – den bekräftas när administratören slagit på e-post.')}</p>`}
+    ${E.available ? '' : `<p class="muted small">${t('Servern skickar inga mejl just nu. Du kan ändå spara adressen. Den bekräftas när administratören slagit på e-post.')}</p>`}
     ${E.email ? `<p class="small">${t('Din adress: {v}', { v: `<b>${esc(E.email)}</b>` })}</p>` : ''}
     ${E.pending ? `<p class="small" role="status">${t('Väntar på bekräftelse: {v}. Öppna länken i mejlet som skickades dit.', { v: `<b>${esc(E.pending)}</b>` })}
       ${E.available ? ` <button type="button" class="ghost small" id="emresend">${t('Skicka igen')}</button>` : ''}</p>` : ''}
@@ -117,10 +117,10 @@ async function renderEmailPanel(el, data) {
   $('#emaddr', el).onsubmit = act(async (e) => {
     e.preventDefault();
     const r = await api('/me/email', { method: 'PUT', body: { email: $('#emnew', el).value.trim(), password: $('#empw', el)?.value } });
-    toast(r.sent ? t('Vi har skickat ett mejl till {v} – öppna länken i det för att bekräfta', { v: r.pending }) : r.pending ? t('Adressen sparad – den bekräftas när servern kan skicka e-post') : t('Sparat'));
+    toast(r.sent ? t('Vi har skickat ett mejl till {v}. Öppna länken i det för att bekräfta', { v: r.pending }) : r.pending ? t('Adressen sparad. Den bekräftas när servern kan skicka e-post') : t('Sparat'));
     again(r);
   });
-  if ($('#emresend', el)) $('#emresend', el).onclick = act(async () => { const r = await api('/me/email/resend', { method: 'POST' }); toast(t('Vi har skickat ett mejl till {v} – öppna länken i det för att bekräfta', { v: r.pending })); again(r); });
+  if ($('#emresend', el)) $('#emresend', el).onclick = act(async () => { const r = await api('/me/email/resend', { method: 'POST' }); toast(t('Vi har skickat ett mejl till {v}. Öppna länken i det för att bekräfta', { v: r.pending })); again(r); });
   if ($('#emdel', el)) $('#emdel', el).onclick = act(async () => {
     if (!await confirmDialog(t('Ta bort e-postadressen? Du får inga fler mejl och kan inte längre få en länk om du glömt lösenordet.'), { okLabel: t('Ta bort'), danger: true })) return;
     again(await api('/me/email', { method: 'DELETE' }));
@@ -133,7 +133,7 @@ async function renderEmailPanel(el, data) {
 views.account = async (sec) => {
   const [tfa, sess, pks, TR] = await Promise.all([api('/me/2fa'), api('/me/sessions'), api('/me/passkeys'), api('/me/trakt')]);
   main.innerHTML = `
-  <div class="panel"><h2>${t('Mitt konto – {name}', { name: esc(me.name) })}</h2>
+  <div class="panel"><h2>${t('Mitt konto: {name}', { name: esc(me.name) })}</h2>
     <h3 style="font-size:.9375rem;margin:0 0 4px">${t('Byt lösenord')}</h3>
     <form id="pw"><label for="c">${t('Nuvarande lösenord')}</label><input type="password" id="c" autocomplete="current-password" required>
     <label for="n1">${t('Nytt lösenord')}</label><input type="password" id="n1" autocomplete="new-password" minlength="10" required>
@@ -152,10 +152,10 @@ views.account = async (sec) => {
     <p class="muted small">${t('Välj vilka hyllor som visas, i vilken ordning, och om Utvalt ska synas överst. Gäller ditt konto på alla enheter.')}</p>
     <div class="row"><button type="button" class="ghost" id="homecust">${t('Anpassa startsidan')}</button></div></div>
   <div class="panel"><h2>${t('Min historik')}</h2>
-    <p class="muted small">${t('Allt du har tittat på, med datum – sökbart{v}.', { v: me.kid ? '' : t(', och du kan ta bort enskilda rader') })}</p>
+    <p class="muted small">${t('Allt du har tittat på, med datum, sökbart{v}.', { v: me.kid ? '' : t(', och du kan ta bort enskilda rader') })}</p>
     <div class="row"><a class="btn" href="#/history">${t('Visa min historik')}</a>${me.kid ? '' : '<a class="btn" href="#/webhooks">Webhooks</a>'}</div></div>
   <div class="panel" id="langprefs"><h2>${t('Språk')} <span class="muted small" lang="${lang === 'en' ? 'sv' : 'en'}">${lang === 'en' ? 'Språk' : 'Language'}</span></h2>
-    <p class="muted small">${t('Språket i BraXhn TV för din profil – på alla enheter där du loggar in i webbläsaren. Titlar och beskrivningar från biblioteket påverkas inte (det väljs under Administration).')}</p>
+    <p class="muted small">${t('Språket i BraXhn TV för din profil, på alla enheter där du loggar in i webbläsaren. Titlar och beskrivningar från biblioteket påverkas inte (det väljs under Administration).')}</p>
     <div class="row"><label for="uilang" class="sr-only">${t('Språk')}</label><select id="uilang"><option value="sv" lang="sv"${lang === 'sv' ? ' selected' : ''}>Svenska</option><option value="en" lang="en"${lang === 'en' ? ' selected' : ''}>English</option></select></div></div>
   <div class="panel" id="a11yprefs"><h2>${t('Tillgänglighet')}</h2>
     <p class="muted small">${t('Gäller den här enheten. Webbläsarens och systemets egna val (zoom, minska rörelse, hög kontrast) gäller också.')}</p>
@@ -165,12 +165,12 @@ views.account = async (sec) => {
       <div><label for="a11ycontrast">${t('Kontrast')}</label><select id="a11ycontrast"><option value="">${t('Som i systemet')}</option><option value="more">${t('Hög kontrast')}</option></select></div></div>
     <p class="muted small">${t('Tryck <kbd>?</kbd> för alla kortkommandon. Syntolkning väljer du under Uppspelning nedan.')}</p></div>
   <div class="panel"><h2>${t('Undertexter och ljud i spelaren')}</h2>
-    <p class="muted small">${t('Gäller filmer och serier i webbläsaren på den här enheten och sparas för ditt konto. Du kan också ändra det under ⚙ medan du tittar.')}</p>
+    <p class="muted small">${t('Gäller filmer och serier i webbläsaren på den här enheten och sparas för ditt konto. Du kan också ändra det under kugghjulet medan du tittar.')}</p>
     <div class="subprev" id="subprev"><div class="subtxt"><div><span>${t('Så här ser undertexten ut.')}</span></div></div></div>
     <div class="row substyle">${subStyleFields('ast')}</div>
     <div class="row" style="margin-top:10px;gap:18px">
-      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="anight"> ${t('Nattläge – jämnare ljud, svaga ljud lyfts')}</label>
-      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="adialog"> ${t('Tydligare dialog – rösterna förstärks')}</label></div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="anight"> ${t('Nattläge, jämnare ljud, svaga ljud lyfts')}</label>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="adialog"> ${t('Tydligare dialog, rösterna förstärks')}</label></div>
     ${webAudioFx ? '' : t('<p class="muted small">I Safari görs nattläge och tydligare dialog av servern: ljudet omkodas, bilden kopieras.</p>')}</div>
   <div class="panel" id="pbprefs"></div>
   <div class="panel" id="cinemaprefs"></div>
@@ -199,7 +199,7 @@ views.account = async (sec) => {
   ${TR.enabled ? `<div class="panel"><h2>Trakt ${TR.connected ? t('<span class="ok-badge">Kopplat</span>') : ''}</h2>
     ${TR.connected ? `<p class="muted small">${t('Kopplat till <b>{v}</b>. Det du ser markeras på Trakt och det du sett på andra ställen markeras här. Dina betyg (stjärnor) skickas till Trakt. Synkas var 6:e timme{v2}.{v3}', { v: esc(TR.username || ''), v2: TR.last_sync ? t(', senast ') + fmtDate(TR.last_sync) : '', v3: TR.sync_error ? ' <span class="err">' + esc(TR.sync_error) + '</span>' : '' })}</p>
       <div class="row"><button class="ghost" id="trsync">${t('Synka nu')}</button><button class="danger" id="troff">${t('Koppla från')}</button></div>`
-    : `<p class="muted small">${t('Synka vad du sett med Trakt.tv – åt båda hållen.')}</p><div id="trbox"><button class="primary" id="tron">${t('Koppla Trakt')}</button></div>`}</div>` : ''}
+    : `<p class="muted small">${t('Synka vad du sett med Trakt.tv, åt båda hållen.')}</p><div id="trbox"><button class="primary" id="tron">${t('Koppla Trakt')}</button></div>`}</div>` : ''}
   <div class="panel" id="scrobble" hidden></div>
   <div class="panel" id="subsonic" hidden></div>
   <div class="panel" id="opds" hidden></div>
@@ -218,7 +218,7 @@ views.account = async (sec) => {
   ${aboutPanel()}`;
   $('#pw').onsubmit = async (e) => {
     e.preventDefault();
-    try { await api('/me/password', { method: 'POST', body: { current: $('#c').value, password: $('#n1').value } }); toast(t('Lösenordet är bytt – andra enheter är utloggade')); route(); }
+    try { await api('/me/password', { method: 'POST', body: { current: $('#c').value, password: $('#n1').value } }); toast(t('Lösenordet är bytt, andra enheter är utloggade')); route(); }
     catch (er) { toastErr(er); }
   };
   $$('[data-rev]').forEach(b => b.onclick = act(async () => { await api('/me/sessions/' + b.dataset.rev, { method: 'DELETE' }); route(); }));
@@ -240,9 +240,9 @@ views.account = async (sec) => {
       $('#trbox').innerHTML = `<p>${t('Gå till <a href="{url}" target="_blank" rel="noopener">{url}</a> och ange koden:', { url: esc(r.url) })}</p><p style="font-size:2rem;letter-spacing:6px;font-weight:800">${esc(r.userCode)}</p><p class="muted small" id="trst">${t('Väntar…')}</p>`;
       const tick = async () => {
         const p = await api('/me/trakt/poll', { method: 'POST' }).catch(e => { if (e.aborted) throw e; return { status: 'pending' }; });
-        if (p.status === 'connected') { toast(t('Trakt kopplat – synkar')); route(); }
+        if (p.status === 'connected') { toast(t('Trakt kopplat, synkar')); route(); }
         else if (p.status === 'pending') later(tick, (r.interval || 5) * 1000);
-        else if ($('#trst')) $('#trst').textContent = p.status === 'denied' ? t('Nekades på Trakt.') : t('Koden gick ut – försök igen.');
+        else if ($('#trst')) $('#trst').textContent = p.status === 'denied' ? t('Nekades på Trakt.') : t('Koden gick ut. Försök igen.');
       };
       later(tick, (r.interval || 5) * 1000);
     } catch (e) { toastErr(e); }
@@ -291,7 +291,7 @@ views.account = async (sec) => {
       <div class="row"><input id="tc" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="max-width:160px;font-size:1.25rem;letter-spacing:4px">
       <input id="tpw" type="password" autocomplete="current-password" placeholder="${t('Ditt lösenord')}" style="max-width:220px"><button class="primary" id="tcok">${t('Bekräfta')}</button></div>`;
     loadQr().then(q => { const el = $('#qr'); if (!el) return; const qr = q(0, 'M'); qr.addData(r.uri); qr.make(); el.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 0 }); })
-      .catch(() => { const el = $('#qr'); if (el) el.outerHTML = t('<span class="muted">(QR-koden kunde inte laddas – använd nyckeln nedan)</span>'); });
+      .catch(() => { const el = $('#qr'); if (el) el.outerHTML = t('<span class="muted">(QR-koden kunde inte laddas; använd nyckeln nedan)</span>'); });
     $('#tc').focus();
     $('#tcok').onclick = async () => {
       try { const res = await api('/me/2fa/enable', { method: 'POST', body: { code: $('#tc').value, password: $('#tpw').value } }); showCodes(res.recoveryCodes); }
@@ -319,7 +319,7 @@ views.account = async (sec) => {
   $('#anight').onchange = $('#adialog').onchange = () => setAudioFx({ night: $('#anight').checked, dialog: $('#adialog').checked });
   await accountExtras();
   // Stöd projektet: en diskret rad längst ner (servern skickar donateUrl bara när den får visas – aldrig för barnprofiler)
-  if (me.donateUrl && !me.kid) main.insertAdjacentHTML('beforeend', `<p class="muted small" id="donate">${t('BraXhn TV är gratis och utan reklam. Vill du hjälpa till med kostnader och en riktig iOS-app kan du donera via PayPal – helt frivilligt.')} <a href="${esc(me.donateUrl)}" target="_blank" rel="noopener noreferrer">${t('Stöd projektet')}</a></p>`);
+  if (me.donateUrl && !me.kid) main.insertAdjacentHTML('beforeend', `<p class="muted small" id="donate">${t('BraXhn TV är gratis och utan reklam. Vill du hjälpa till med kostnader och en riktig iOS-app kan du donera via PayPal, helt frivilligt.')} <a href="${esc(me.donateUrl)}" target="_blank" rel="noopener noreferrer">${t('Stöd projektet')}</a></p>`);
 };
 
 // ---------- scrobbling av musik (ListenBrainz och Last.fm) ----------
@@ -331,8 +331,8 @@ async function renderHomeAddr(el) {
   const L = await api('/local');
   if (!el.isConnected || L.here || !L.addrs?.length) return;
   el.innerHTML = `<h2>${t('Snabbare hemma')}</h2>
-    <p class="muted small">${t('Du använder BraXhn TV via {host}, som räknas som utanför hemmet. Är du hemma? Öppna servern direkt på hemnätet – filmer och ljudböcker startar snabbare och spelas med full kvalitet.', { host: `<b>${esc(location.host)}</b>` })}</p>
-    <p class="muted small">${t('Hemadressen: {addr}. Spara den gärna som bokmärke. Säger webbläsaren att sidan inte går att nå är enheten inte på hemnätet – gå då tillbaka.', { addr: `<code>${esc(L.addrs[0])}</code>` })}</p>
+    <p class="muted small">${t('Du använder BraXhn TV via {host}, som räknas som utanför hemmet. Är du hemma? Öppna servern direkt på hemnätet, filmer och ljudböcker startar snabbare och spelas med full kvalitet.', { host: `<b>${esc(location.host)}</b>` })}</p>
+    <p class="muted small">${t('Hemadressen: {addr}. Spara den gärna som bokmärke. Säger webbläsaren att sidan inte går att nå är enheten inte på hemnätet, gå då tillbaka.', { addr: `<code>${esc(L.addrs[0])}</code>` })}</p>
     <div class="row"><button type="button" class="primary" id="homego">${t('Öppna hemadressen')}</button></div>`;
   el.hidden = false;
   $('#homego', el).onclick = act(async () => {
@@ -367,7 +367,7 @@ async function renderScrobble(el, data) {
   const badge = (x) => x.connected ? (x.error ? t(' <span class="warn-badge">Fel</span>') : t(' <span class="ok-badge">Kopplat</span>')) : '';
   el.hidden = false;
   el.innerHTML = `<h2>Scrobbling</h2>
-    <p class="muted small">${t('Skicka det du lyssnar på i musiken till ListenBrainz eller Last.fm – från webben och apparna. En låt räknas när du lyssnat på halva den (eller 4 minuter); låtar under 30 sekunder räknas inte. Kopplingen gäller bara den här profilen.')}</p>
+    <p class="muted small">${t('Skicka det du lyssnar på i musiken till ListenBrainz eller Last.fm, från webben och apparna. En låt räknas när du lyssnat på halva den (eller 4 minuter); låtar under 30 sekunder räknas inte. Kopplingen gäller bara den här profilen.')}</p>
     <h3 style="font-size:.9375rem;margin:12px 0 4px">ListenBrainz${badge(LB)}</h3>
     ${LB.connected ? `<p class="muted small">${t('Kopplat som <b>{v}</b>{v2}.{LB}', { v: esc(LB.username || ''), v2: LB.lastSent ? t(', senast skickat ') + fmtDate(LB.lastSent) : '', LB: status(LB) })}</p>
       <div class="row"><button class="danger" id="lboff">${t('Koppla från')}</button></div>`
@@ -375,7 +375,7 @@ async function renderScrobble(el, data) {
       <form id="lbform" class="row" style="align-items:flex-end"><div style="flex:1;min-width:200px"><label for="lbtok">${t('Användartoken')}</label><input id="lbtok" type="password" autocomplete="off" required maxlength="200"></div>
       <button class="primary">${t('Koppla ListenBrainz')}</button></form>`}
     <h3 style="font-size:.9375rem;margin:18px 0 4px">Last.fm${badge(LF)}</h3>
-    ${!LF.available ? t('<p class="muted small">Kräver API-nyckel (se README) – administratören anger den under Administration → Sonarr, Radarr och Trakt.</p>')
+    ${!LF.available ? t('<p class="muted small">Kräver API-nyckel (se README), administratören anger den under Administration → Sonarr, Radarr och Trakt.</p>')
     : LF.connected ? `<p class="muted small">${t('Kopplat som <b>{v}</b>{v2}.{LF}', { v: esc(LF.username || ''), v2: LF.lastSent ? t(', senast skickat ') + fmtDate(LF.lastSent) : '', LF: status(LF) })}</p>
       <div class="row"><button class="danger" id="lfoff">${t('Koppla från')}</button></div>`
     : `<div id="lfbox"><p class="muted small">${t('Du loggar in på last.fm och godkänner BraXhn TV.')}</p><div class="row"><button class="primary" id="lfon">${t('Koppla Last.fm')}</button></div></div>`}`;
@@ -397,7 +397,7 @@ async function renderScrobble(el, data) {
       if (!el.isConnected) return;
       if (p.status === 'connected') { toast(t('Last.fm kopplat')); again(); }
       else if (p.status === 'pending') later(tick, 3000);
-      else if ($('#lfst', el)) $('#lfst', el).textContent = t('Inloggningen gick ut – försök igen.');
+      else if ($('#lfst', el)) $('#lfst', el).textContent = t('Inloggningen gick ut. Försök igen.');
     };
     later(tick, 3000);
   });
@@ -413,11 +413,11 @@ async function renderSubsonic(el, data) {
   const server = `${location.origin}`;
   el.hidden = false;
   el.innerHTML = `<h2>${t('Musikappar {v}', { v: S.active ? t('<span class="ok-badge">På</span>') : '' })}</h2>
-    <p class="muted small">${t('Lyssna på musiken i färdiga musikappar som Symfonium (Android, Android Auto), Amperfy och play:Sub (iPhone och CarPlay), Feishin och Supersonic (dator) eller Sonos via Music Assistant. Apparna använder ett eget lösenord som bara ger tillgång till musiken – inte filmer, serier eller ditt konto.')}</p>
+    <p class="muted small">${t('Lyssna på musiken i färdiga musikappar som Symfonium (Android, Android Auto), Amperfy och play:Sub (iPhone och CarPlay), Feishin och Supersonic (dator) eller Sonos via Music Assistant. Apparna använder ett eget lösenord som bara ger tillgång till musiken, inte filmer, serier eller ditt konto.')}</p>
     <table><tr><td>Server</td><td><code style="user-select:all">${esc(server)}</code></td></tr>
       <tr><td>${t('Användarnamn')}</td><td><code style="user-select:all">${esc(S.username)}</code></td></tr></table>
-    ${S.screenTimeAudio ? t('<p class="small"><span class="warn-badge">Obs</span> Profilen har skärmtid för ljud. Musikappar kan inte följa skärmtiden och nekas därför – lyssna i BraXhn TV i stället.</p>') : ''}
-    ${S.active ? `<p class="muted small" style="margin-top:8px">${t('Lösenordet skapades {created}{v} · senast använt {lastUsed}{v2}. Det visas bara när det skapas – skapa ett nytt om du behöver det igen (det gamla slutar då fungera i alla musikappar).', { created: fmt(S.created), v: S.createdAtHome ? t(' hemifrån') : '', lastUsed: fmt(S.lastUsed), v2: S.client ? ' av ' + esc(S.client) : '' })}</p>` : ''}
+    ${S.screenTimeAudio ? t('<p class="small"><span class="warn-badge">Obs</span> Profilen har skärmtid för ljud. Musikappar kan inte följa skärmtiden och nekas därför. Lyssna i BraXhn TV i stället.</p>') : ''}
+    ${S.active ? `<p class="muted small" style="margin-top:8px">${t('Lösenordet skapades {created}{v} · senast använt {lastUsed}{v2}. Det visas bara när det skapas. Skapa ett nytt om du behöver det igen (det gamla slutar då fungera i alla musikappar).', { created: fmt(S.created), v: S.createdAtHome ? t(' hemifrån') : '', lastUsed: fmt(S.lastUsed), v2: S.client ? ' av ' + esc(S.client) : '' })}</p>` : ''}
     <div class="row" style="margin-top:12px"><button class="primary" id="subnew">${S.active ? t('Skapa nytt lösenord') : t('Skapa lösenord för musikappar')}</button>${S.active ? t('<button class="danger" id="suboff">Återkalla</button>') : ''}</div>`;
   const again = (d) => renderSubsonic(el, d).catch(() => {});
   $('#subnew', el).onclick = async () => {
@@ -431,12 +431,12 @@ async function renderSubsonic(el, data) {
     try { r = await api('/me/subsonic', { method: 'POST', body: { password: f.password, code: f.code } }); } catch (e) { toastErr(e); return; }
     openDialog({
       title: t('Ditt lösenord för musikappar'),
-      body: `<p class="muted small">${t('Lägg till en Subsonic-server i musikappen (i Symfonium: Lägg till mediaserver → Subsonic) med uppgifterna nedan. Lösenordet visas bara nu – spara det i appen eller i en lösenordshanterare.')}</p>
+      body: `<p class="muted small">${t('Lägg till en Subsonic-server i musikappen (i Symfonium: Lägg till mediaserver → Subsonic) med uppgifterna nedan. Lösenordet visas bara nu. Spara det i appen eller i en lösenordshanterare.')}</p>
         <label>${t('Serveradress')}</label><input readonly value="${esc(server)}" class="subcopy" style="font-family:ui-monospace,monospace">
         <label>${t('Användarnamn')}</label><input readonly value="${esc(r.username)}" class="subcopy" style="font-family:ui-monospace,monospace">
         <label for="subpw">${t('Lösenord')}</label><input readonly value="${esc(r.password)}" class="subcopy" id="subpw" style="font-family:ui-monospace,monospace">
         <p class="muted small" style="margin-top:8px">${t('Vissa appar vill ha adressen med <code>/rest</code> på slutet. Utanför hemmet fungerar appen bara om ditt konto får användas utifrån{v}.', { v: r.has2fa ? '' : t(' (och om administratören kräver tvåstegsverifiering utifrån måste du aktivera den)') })}</p>`,
-      actions: [{ label: t('Kopiera lösenordet'), onClick: () => { navigator.clipboard?.writeText(r.password).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera – markera lösenordet och kopiera det själv')))); return false; } },
+      actions: [{ label: t('Kopiera lösenordet'), onClick: () => { navigator.clipboard?.writeText(r.password).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera. Markera lösenordet och kopiera det själv')))); return false; } },
         { label: t('Klar'), kind: 'primary' }],
       onClose: () => again()
     });
@@ -501,7 +501,7 @@ async function accountExtras() {
     ${F.length ? `<table>${F.map(f => `<tr><td><a href="#/item/${f.id}">${esc(f.title)}</a></td><td class="muted small">${f.sync == null ? '' : f.sync === 0 ? t('Laddas inte ner i appen') : t('Håll {sync} nedladdade i appen', { sync: f.sync })}</td>
       <td class="r"><button class="ghost small" data-unf="${f.id}">${t('Sluta följa')}</button></td></tr>`).join('')}</table>` : t('<p class="muted">Du följer inga serier ännu.</p>')}</div>
   ${N.allowed ? `<div class="panel"><h2>${t('Notiser om nya avsnitt')}</h2>
-    <p class="muted small">${t('Få en notis i mobilen när nya avsnitt av serier du följer kommer – flera avsnitt samlas i en notis. Använd t.ex. appen <b>ntfy</b> (adress som https://ntfy.sh/ett-hemligt-ämne) eller en egen webhook som tar emot JSON. Adressen måste gå att nå via internet; adresser i hemnätet tillåts inte.')}</p>
+    <p class="muted small">${t('Få en notis i mobilen när nya avsnitt av serier du följer kommer, flera avsnitt samlas i en notis. Använd t.ex. appen <b>ntfy</b> (adress som https://ntfy.sh/ett-hemligt-ämne) eller en egen webhook som tar emot JSON. Adressen måste gå att nå via internet; adresser i hemnätet tillåts inte.')}</p>
     <div class="row" style="align-items:flex-end"><div><label for="nk">${t('Typ')}</label><select id="nk"><option value="none">${t('Av')}</option><option value="ntfy">ntfy</option><option value="webhook">Webhook (JSON)</option></select></div>
       <div style="flex:1;min-width:220px"><label for="nu">${t('Adress')}</label><input id="nu" value="${esc(N.url)}" placeholder="${t('https://ntfy.sh/mitt-hemliga-amne')}" maxlength="500"></div>
       <div><label for="nt">${t('Token (valfri)')}</label><input id="nt" type="password" autocomplete="off" placeholder="${N.hasToken ? t('(sparad)') : ''}"></div></div>
@@ -527,6 +527,6 @@ async function accountExtras() {
   $('#sc').value = String(S.count); $('#ss').value = S.scope; $('#sq').value = S.quality; $('#sw').checked = S.wifiOnly;
   $('#ssave').onclick = act(async () => {
     await api('/me/offline-sync', { method: 'PUT', body: { count: +$('#sc').value, scope: $('#ss').value, quality: $('#sq').value, wifiOnly: $('#sw').checked } });
-    toast(t('Sparat – appen synkar nästa gång den öppnas'));
+    toast(t('Sparat. Appen synkar nästa gång den öppnas'));
   });
 }

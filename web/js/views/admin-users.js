@@ -89,7 +89,7 @@ export async function adminInvites(L, S) {
     ${r.invites.length ? `<table><tr><th>${t('Anteckning')}</th><th>${t('Rättigheter')}</th><th>Status</th><th></th></tr>${r.invites.map(i => `<tr><td>${esc(i.note || '–')}</td>
       <td class="small">${esc(invitePerms(i.perms, L))}</td><td>${inviteStatus(i)}</td>
       <td class="r"><button class="ghost small" data-invdel="${+i.id}">${i.used || i.expired ? t('Ta bort') : t('Återkalla')}</button></td></tr>`).join('')}</table>`
-      : emptyState({ icon: '✉️', title: t('Inga inbjudningar'), text: t('Skapa en länk nedan.') })}
+      : emptyState({ icon: 'mail', title: t('Inga inbjudningar'), text: t('Skapa en länk nedan.') })}
     <details style="margin-top:14px"><summary><b>${t('Ny inbjudan')}</b></summary>
     <form id="invf" style="margin-top:10px">
       <div class="row"><div style="flex:2;min-width:180px"><label for="invnote">${t('Anteckning (bara för dig)')}</label><input id="invnote" maxlength="100" placeholder="${t('t.ex. Mormor')}"></div>
@@ -110,7 +110,7 @@ export async function adminInvites(L, S) {
     let res;
     try { res = await api('/invites', { method: 'POST', body }); } catch (er) { return toastErr(er); }
     const url = (S.publicUrl || location.origin).replace(/\/$/, '') + res.path;
-    const copy = () => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera – markera länken och kopiera den själv')))); return false; };
+    const copy = () => { navigator.clipboard?.writeText(url).then(() => toast(t('Kopierat')), () => toastErr(new Error(t('Kunde inte kopiera. Markera länken och kopiera den själv')))); return false; };
     const d = openDialog({ title: t('Inbjudan skapad'),
       body: `${res.emailed ? `<p class="ok">${t('Inbjudan skickas till {v}.', { v: esc(res.email) })}</p>` : ''}<p>${t('Skicka länken till mottagaren. Den visas bara nu och fungerar en gång, till {v}.', { v: esc(new Date(res.expires * 1000).toLocaleDateString(locale)) })}</p>
         <input readonly id="invurl" value="${esc(url)}" style="width:100%;font-family:ui-monospace,monospace">

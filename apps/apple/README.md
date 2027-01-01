@@ -50,7 +50,7 @@ En och samma SwiftUI-app för iOS/iPadOS 16+ och tvOS 16+.
   testade i `Tests/SleepCoreTests.swift` mot `test/fixtures/sleep.json` (samma fall som webben och Expo-appen,
   `test/apple-sleep.test.js`)
 - skärmtiden kvar i spelaren, som webben, Android- och Expo-appen: för en profil med skärmtid och en gräns i dag visar
-  iPhone och iPad *12 min kvar idag* i spelarens överkant (*⏱ 12 min kvar* på en smal skärm), Apple TV när filmen är
+  iPhone och iPad *12 min kvar idag* i spelarens överkant (*12 min kvar* på en smal skärm), Apple TV när filmen är
   pausad, och de sista fem minuterna syns *Skärmtiden tar slut om 4 min* hela tiden. VoiceOver läser upp varningen när
   den syns och när minuten ändras. Tiden följer `screenTime.left` i svaret på framstegen (var tionde sekund medan filmen
   spelar; en äldre server ger `remaining`) och appens egen räkning utan nät; en paus räknas inte, så tiden står still.

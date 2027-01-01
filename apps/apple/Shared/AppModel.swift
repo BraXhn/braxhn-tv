@@ -140,7 +140,7 @@ final class AppModel: ObservableObject {
         let base = try await resolveServer(s)
         server = base
         let status: ServerStatus = try await get("/api/status")
-        if status.needsSetup { throw APIError(message: L("Servern är inte konfigurerad än – öppna den i en webbläsare först.")) }
+        if status.needsSetup { throw APIError(message: L("Servern är inte konfigurerad än. Öppna den i en webbläsare först.")) }
         var body: [String: Any] = ["name": name, "password": password, "app": true]
         if let c = code, !c.isEmpty { body["code"] = c }
         let data = try await request("/api/login", method: "POST", body: body)
@@ -315,7 +315,7 @@ extension AppModel {
         let base = try await resolveServer(s)
         server = base
         let status: ServerStatus = try await get("/api/status")
-        if status.needsSetup { throw APIError(message: L("Servern är inte konfigurerad än – öppna den i en webbläsare först.")) }
+        if status.needsSetup { throw APIError(message: L("Servern är inte konfigurerad än. Öppna den i en webbläsare först.")) }
         #if os(tvOS)
         let body: [String: Any] = ["app": true, "name": "Apple TV", "device": "tvOS"]
         #else
@@ -485,10 +485,10 @@ extension AppModel {
         case 401: return L("Fel användarnamn eller lösenord.")
         case 403: return L("Det här är inte tillåtet för din profil.")
         case 404: return L("Finns inte på servern.")
-        case 429: return L("För många försök – vänta en stund och försök igen.")
+        case 429: return L("För många försök. Vänta en stund och försök igen.")
         case 502, 503, 504:
             return String(format: L("Servern svarar inte just nu (%d). Ansluter du via BraXhn Relay kan hemservern vara avstängd eller ha tappat anslutningen till reläet."), code)
-        case 507: return L("Serverns disk är full – ändringar kan inte sparas just nu.")
+        case 507: return L("Serverns disk är full, ändringar kan inte sparas just nu.")
         default: return String(format: L("Servern svarade %d"), code)
         }
     }

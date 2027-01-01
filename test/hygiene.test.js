@@ -36,7 +36,7 @@ test('servermoduler vägrar /config utanför servern när CONFIG_DIR saknas (skr
       { env, encoding: 'utf8', timeout: 30000 });
     assert.notEqual(r.status, 0, `${mod} startade utan CONFIG_DIR`);
     assert.doesNotMatch(r.stderr, /RÖR \/config/, `${mod} försökte använda /config`);
-    assert.match(r.stderr, /CONFIG_DIR saknas – bara servern/, mod);
+    assert.match(r.stderr, /CONFIG_DIR saknas. Bara servern/, mod);
   }
 });
 
@@ -48,13 +48,13 @@ test('/config utan CONFIG_DIR: bara för server/index.js (Docker sätter CONFIG_
   assert.equal(configDir({ CONFIG_DIR: '/data/x' }, undefined), '/data/x');
   assert.equal(configDir({ CONFIG_DIR: '/config' }, path.join(REPO, 'scripts', 'x.mjs')), '/config', 'uttryckligen satt');
   for (const argv1 of [undefined, path.join(REPO, 'server', 'db.js'), path.join(REPO, 'scripts', 'check-syntax.mjs'), '/tmp/index.js'])
-    assert.throws(() => configDir({}, argv1), /CONFIG_DIR saknas – bara servern/, String(argv1));
+    assert.throws(() => configDir({}, argv1), /CONFIG_DIR saknas. Bara servern/, String(argv1));
   assert.throws(() => configDir({ NODE_TEST_CONTEXT: 'child' }, idx), /CONFIG_DIR saknas i testet/);
   assert.equal(isServerMain(path.relative(process.cwd(), idx)), true, 'relativ sökväg');
   // Kommandoradsverktyget för återställning (docker exec … node server/restore.js) – bara när det är huvudskriptet
   const tool = path.join(REPO, 'server', 'restore.js');
   assert.equal(configDir({}, tool, { tool }), '/config');
-  assert.throws(() => configDir({}, path.join(REPO, 'server', 'db.js'), { tool }), /CONFIG_DIR saknas – bara servern/);
+  assert.throws(() => configDir({}, path.join(REPO, 'server', 'db.js'), { tool }), /CONFIG_DIR saknas. Bara servern/);
   assert.throws(() => configDir({ NODE_TEST_CONTEXT: 'child' }, tool, { tool }), /CONFIG_DIR saknas i testet/);
   // Det som startar servern: Docker-imagen (ENV CONFIG_DIR=/config, CMD server/index.js) och npm start
   const docker = fs.readFileSync(path.join(REPO, 'Dockerfile'), 'utf8');

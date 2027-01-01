@@ -120,14 +120,14 @@ t('skärmtid: beskedet och felet vid uppspelning på profilens språk, code är 
   assert.equal((await req(`/api/screentime/${S.annaId}`, { method: 'PUT', body: { daily: 0 } })).status, 200);
   const en = (await req('/api/screentime', { tok: S.anna })).data;
   assert.equal(en.allowed, false); assert.equal(en.reason, 'limit');
-  assert.match(en.message, /^Time is up for today – you have watched 0 of 0 minutes\. Ask a grown-up/);
+  assert.match(en.message, /^Time is up for today. You have watched 0 of 0 minutes\. Ask a grown-up/);
   const play = await req(`/api/items/${S.movie}/playback`, { tok: S.anna });
   assert.equal(play.status, 403); assert.equal(play.data.code, 'screen_time');
   assert.equal(play.data.error, play.data.screenTime.message); assert.match(play.data.error, /^Time is up/);
   // Samma regel för sven: svenska
   const svenId = (await req('/api/status', { tok: S.sven })).data.user.id;
   await req(`/api/screentime/${svenId}`, { method: 'PUT', body: { daily: 0 } });
-  assert.match((await req('/api/screentime', { tok: S.sven })).data.message, /^Tiden är slut för idag – du har tittat 0 av 0 minuter/);
+  assert.match((await req('/api/screentime', { tok: S.sven })).data.message, /^Tiden är slut för idag. Du har tittat 0 av 0 minuter/);
   // Tillåtna klockslag: veckodagen och tiden på engelska
   const d = new Date(), h = (d.getHours() + 2) % 24, hh = String(h).padStart(2, '0');
   await req(`/api/screentime/${S.annaId}`, { method: 'PUT', body: { from: `${hh}:00`, until: `${String((h + 1) % 24).padStart(2, '0')}:00` } });
@@ -219,19 +219,19 @@ test('fel från metadatatjänsterna på nätet: "Fel bok?", "Fel artist?" och se
   const { trMessage, tr } = await import('../server/i18n.js');
   // Felen byggs av server/bookmeta.js, server/musicmeta.js och server/backoff.js med värdnamn och felkod
   const cases = {
-    'www.googleapis.com: för många anrop – pausad': 'www.googleapis.com: too many requests – paused',
+    'www.googleapis.com: för många anrop, pausad': 'www.googleapis.com: too many requests, paused',
     'musicbrainz.org: för många anrop just nu (503)': 'musicbrainz.org: too many requests right now (503)',
     'openlibrary.org svarade inte i tid': "openlibrary.org didn't respond in time",
     'kunde inte nå api.audnex.us (ENOTFOUND)': "couldn't reach api.audnex.us (ENOTFOUND)",
     'svaret är för stort': 'the response is too large',
     'musicbrainz.org skickade inget giltigt JSON-svar': "musicbrainz.org didn't send a valid JSON response",
-    'MusicBrainz går inte att nå (ECONNRESET) – försöker igen om 3 min': 'MusicBrainz can\'t be reached (ECONNRESET) – trying again in 3 min'
+    'MusicBrainz går inte att nå (ECONNRESET), försöker igen om 3 min': 'MusicBrainz can\'t be reached (ECONNRESET), trying again in 3 min'
   };
   for (const [sv, en] of Object.entries(cases)) { assert.equal(trMessage('en', sv), en); assert.equal(trMessage('sv', sv), sv); }
   // Routerna (routes/books.js och routes/music.js) sätter ihop felet så här: den inre orsaken översätts för sig
   const failed = (lang, msg) => tr(lang, 'Sökningen misslyckades: {e}', { e: trMessage(lang, msg) });
-  assert.equal(failed('en', 'www.googleapis.com: för många anrop – pausad'), 'Search failed: www.googleapis.com: too many requests – paused');
-  assert.equal(failed('sv', 'www.googleapis.com: för många anrop – pausad'), 'Sökningen misslyckades: www.googleapis.com: för många anrop – pausad');
+  assert.equal(failed('en', 'www.googleapis.com: för många anrop, pausad'), 'Search failed: www.googleapis.com: too many requests, paused');
+  assert.equal(failed('sv', 'www.googleapis.com: för många anrop, pausad'), 'Sökningen misslyckades: www.googleapis.com: för många anrop, pausad');
   for (const f of ['books.js', 'music.js']) {
     const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'server', 'routes', f), 'utf8');
     assert.ok(!/'Sökningen misslyckades: ' \+/.test(src), `${f}: felet sätts ihop utan översättning`);

@@ -26,7 +26,7 @@ export function emailHtml(E) {
       <a href="${GUIDE}" target="_blank" rel="noopener">${t('Steg för steg-guide')}</a></p>
     <form id="emform">
       <div class="row"><div style="flex:1;min-width:220px"><label for="emprov">${t('Skicka med')}</label>
-        <select id="emprov"><option value="off" ${sel('off', E.provider)}>${t('Av – ingen e-post')}</option>
+        <select id="emprov"><option value="off" ${sel('off', E.provider)}>${t('Av. Ingen e-post')}</option>
           <option value="graph" ${sel('graph', E.provider)}>${t('Microsoft 365 (rekommenderas för Outlook och Exchange)')}</option>
           <option value="smtp" ${sel('smtp', E.provider)}>${t('Annan e-posttjänst (SMTP)')}</option></select></div></div>
       <div id="emfields" ${on ? '' : 'hidden'}>
@@ -37,21 +37,21 @@ export function emailHtml(E) {
         <div class="row"><div style="flex:1;min-width:220px"><label for="emten">${t('Katalog-id (Klientorganisations-id)')}</label><input id="emten" value="${esc(g.tenant)}" placeholder="12345678-aaaa-bbbb-cccc-1234567890ab" autocomplete="off" spellcheck="false"></div>
           <div style="flex:1;min-width:220px"><label for="emcli">${t('Klient-id (Program-id)')}</label><input id="emcli" value="${esc(g.clientId)}" placeholder="12345678-aaaa-bbbb-cccc-1234567890ab" autocomplete="off" spellcheck="false"></div></div>
         <div class="row"><div style="flex:1;min-width:220px"><label for="emsec">${t('Klienthemlighet (Värde)')}</label>
-          <input id="emsec" type="password" autocomplete="new-password" placeholder="${g.secretSet ? t('Sparad – lämna tomt för att behålla') : ''}"></div>
+          <input id="emsec" type="password" autocomplete="new-password" placeholder="${g.secretSet ? t('Sparad, lämna tomt för att behålla') : ''}"></div>
           <div style="flex:1;min-width:220px"><label for="embox">${t('Brevlåda (lämna tomt för avsändaradressen)')}</label><input id="embox" type="email" value="${esc(g.mailbox)}" placeholder="${esc(E.from || 'support@braxhn.net')}" autocomplete="off"></div></div>
-        ${g.secretSet && !g.secretOk ? `<p class="err small">${t('Den sparade hemligheten kan inte läsas (nyckelfilen email.key har bytts) – klistra in den igen.')}</p>` : ''}
+        ${g.secretSet && !g.secretOk ? `<p class="err small">${t('Den sparade hemligheten kan inte läsas (nyckelfilen email.key har bytts). Klistra in den igen.')}</p>` : ''}
         <label class="switch"><input type="checkbox" id="emrecv" ${E.receive ? 'checked' : ''}> ${t('Ta emot svar på supportärenden via e-post')}</label>
         <p class="muted small">${t('Mejlen om ärenden får en egen svarsadress (till exempel support+t12-…@). Den som svarar på mejlet får svaret inlagt i ärendet, precis som i appen. Bara svar från den som skickade ärendet eller en administratör tas med, och servern rör inga andra mejl i brevlådan. Servern tittar efter nya svar varannan minut.')}</p>
       </fieldset>
       <fieldset id="emsmtp" ${E.provider === 'smtp' ? '' : 'hidden'} style="border:0;padding:0;margin:0">
-        <p class="muted small">${t('Till exempel Brevo, SMTP2GO eller Gmail med applösenord. Med SMTP kan servern bara skicka – svar på ärenden via e-post kräver Microsoft 365. Microsoft 365 stänger av inloggning med lösenord för SMTP – välj Microsoft 365 ovan i stället.')}</p>
+        <p class="muted small">${t('Till exempel Brevo, SMTP2GO eller Gmail med applösenord. Med SMTP kan servern bara skicka, svar på ärenden via e-post kräver Microsoft 365. Microsoft 365 stänger av inloggning med lösenord för SMTP. Välj Microsoft 365 ovan i stället.')}</p>
         <div class="row"><div style="flex:2;min-width:200px"><label for="emhost">${t('E-postserver')}</label><input id="emhost" value="${esc(s.host)}" placeholder="smtp-relay.brevo.com" autocomplete="off" spellcheck="false"></div>
           <div style="flex:1;min-width:110px"><label for="emport">${t('Port')}</label><input id="emport" type="number" min="1" max="65535" value="${+s.port || 587}"></div>
           <div style="flex:1;min-width:180px"><label for="emsecu">${t('Kryptering')}</label><select id="emsecu">
             <option value="starttls" ${sel('starttls', s.security)}>${t('STARTTLS (port 587)')}</option><option value="tls" ${sel('tls', s.security)}>${t('TLS (port 465)')}</option>
             <option value="none" ${sel('none', s.security)}>${t('Ingen (bara en server i hemnätet)')}</option></select></div></div>
         <div class="row"><div style="flex:1;min-width:200px"><label for="emuser">${t('Användarnamn')}</label><input id="emuser" value="${esc(s.user)}" autocomplete="off"></div>
-          <div style="flex:1;min-width:200px"><label for="empass">${t('Lösenord')}</label><input id="empass" type="password" autocomplete="new-password" placeholder="${s.passSet ? t('Sparat – lämna tomt för att behålla') : ''}"></div></div>
+          <div style="flex:1;min-width:200px"><label for="empass">${t('Lösenord')}</label><input id="empass" type="password" autocomplete="new-password" placeholder="${s.passSet ? t('Sparat, lämna tomt för att behålla') : ''}"></div></div>
         <label class="switch"><input type="checkbox" id="emverify" ${s.tlsVerify ? 'checked' : ''}> ${t('Kontrollera serverns certifikat (stäng bara av för en server i hemnätet med eget certifikat)')}</label>
       </fieldset>
       <label style="margin-top:10px">${t('Skicka')}</label>
@@ -94,13 +94,13 @@ export async function adminEmail(data) {
     if (prov.value === 'graph') { body.graph = { tenant: v('#emten'), clientId: v('#emcli'), mailbox: v('#embox'), secret: $('#emsec', el).value }; body.receive = $('#emrecv', el).checked; }
     if (prov.value === 'smtp') body.smtp = { host: v('#emhost'), port: +v('#emport') || 587, security: $('#emsecu', el).value, user: v('#emuser'), pass: $('#empass', el).value, tlsVerify: $('#emverify', el).checked };
     const r = await api('/admin/email', { method: 'PUT', body });
-    toast(r.provider === 'off' ? t('E-post avstängd') : r.missing ? t('Sparat – {v}', { v: r.missing }) : t('Sparat – skicka ett testmejl för att se att det fungerar'));
+    toast(r.provider === 'off' ? t('E-post avstängd') : r.missing ? t('Sparat: {v}', { v: r.missing }) : t('Sparat, skicka ett testmejl för att se att det fungerar'));
     again(r);
   });
   if ($('#emtest', el)) $('#emtest', el).onsubmit = act(async (e) => {
     e.preventDefault();
     const r = await api('/admin/email/test', { method: 'POST', body: { to: $('#emto', el).value.trim() } });
-    toast(r.read === true ? t('Testmejl skickat till {v} – och servern kan läsa brevlådan', { v: r.to })
+    toast(r.read === true ? t('Testmejl skickat till {v}, och servern kan läsa brevlådan', { v: r.to })
       : typeof r.read === 'string' ? t('Testmejl skickat till {v}, men servern kan inte läsa brevlådan: {v2}', { v: r.to, v2: r.read })
         : t('Testmejl skickat till {v}', { v: r.to }));
     again(r.view);

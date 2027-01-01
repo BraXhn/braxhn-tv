@@ -18,8 +18,8 @@ views.wrapped = async (year, uid) => {
   main.innerHTML = `<div class="toolbar"><h1>${other ? t('Året för ') + esc(w.user.name) : t('Ditt år')} – ${year}</h1>
     <select id="wy" aria-label="${t('År')}">${yrs.map(y => `<option value="${y}"${y === year ? ' selected' : ''}>${y}</option>`).join('')}</select>
     ${w.users ? `<select id="wu" aria-label="${t('Användare')}">${w.users.map(u => `<option value="${+u.id}"${u.id === w.user.id ? ' selected' : ''}>${esc(u.name)}</option>`).join('')}</select>` : ''}</div>
-    ${empty ? emptyState({ icon: '📊', title: t('Ingen statistik för {year}', { year }), text: t('Titta på film och serier eller lyssna på musik och ljudböcker så fylls sammanfattningen på.') }) : `
-    <p class="wrap-hero">${t('{v} tittade och lyssnade i <b>{hours} timmar</b> under {year}{v2}.', { v: other ? esc(w.user.name) : t('Du'), hours: h(w.hours), year, v2: w.topGenre ? ` ${t('– favoritgenren var <b>{topGenre}</b>', { topGenre: esc(w.topGenre) })}` : '' })}</p>
+    ${empty ? emptyState({ icon: 'chart', title: t('Ingen statistik för {year}', { year }), text: t('Titta på film och serier eller lyssna på musik och ljudböcker så fylls sammanfattningen på.') }) : `
+    <p class="wrap-hero">${t('{v} tittade och lyssnade i <b>{hours} timmar</b> under {year}{v2}.', { v: other ? esc(w.user.name) : t('Du'), hours: h(w.hours), year, v2: w.topGenre ? `${t(', favoritgenren var <b>{topGenre}</b>', { topGenre: esc(w.topGenre) })}` : '' })}</p>
     <div class="tiles">
       <div class="tile"><b>${h(w.video.hours)} h</b><span>${t('film och tv')}</span></div>
       <div class="tile"><b>${w.video.movies}</b><span>${t('filmer')}</span></div>

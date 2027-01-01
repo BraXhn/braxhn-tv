@@ -350,12 +350,12 @@ const T = (lang, s, v) => tr(lang, s, v);
 export async function sendVerify(uid, address, lang) {
   const token = createToken('verify', uid, address, VERIFY_TTL);
   const url = link(`/#/login/verify/${token}`);
-  if (!url) throw err(400, 'Servern har ingen publik adress för länken – ange den under Administration → Inställningar');
+  if (!url) throw err(400, 'Servern har ingen publik adress för länken. Ange den under Administration → Inställningar');
   const name = get('SELECT name FROM users WHERE id=?', uid)?.name || '';
   return compose({ kind: 'verify', uid, to: address, lang, subject: T(lang, 'Bekräfta din e-postadress'),
     title: T(lang, 'Bekräfta din e-postadress'), preheader: T(lang, 'Ett klick så är adressen klar att användas.'),
     lines: [T(lang, 'Hej {name}!', { name }), T(lang, 'Du har lagt till den här adressen för ditt konto på {server}. Tryck på knappen för att bekräfta att den är din.', { server: server() })],
-    button: { label: T(lang, 'Bekräfta adressen'), url }, note: T(lang, 'Länken gäller i 24 timmar. Var det inte du? Då kan du strunta i mejlet – adressen används inte.'),
+    button: { label: T(lang, 'Bekräfta adressen'), url }, note: T(lang, 'Länken gäller i 24 timmar. Var det inte du? Då kan du strunta i mejlet. Adressen används inte.'),
     why: T(lang, 'Du får det här mejlet för att adressen lades till för ett konto.') });
 }
 /** Länk för att välja ett nytt lösenord: #/login/reset/<token> (30 min, engångs) */
@@ -366,7 +366,7 @@ export async function sendReset(u, token, lang) {
     title: T(lang, 'Välj ett nytt lösenord'), preheader: T(lang, 'Någon bad om att få byta lösenordet för {name}.', { name: u.name }),
     lines: [T(lang, 'Hej {name}!', { name: u.name }), T(lang, 'Någon (förhoppningsvis du) bad om att få välja ett nytt lösenord för ditt konto på {server}.', { server: server() })],
     button: { label: T(lang, 'Välj nytt lösenord'), url },
-    note: T(lang, 'Länken gäller i 30 minuter och bara en gång. När du bytt lösenord loggas alla enheter ut. Bad du inte om det här? Strunta i mejlet – lösenordet ändras inte.'),
+    note: T(lang, 'Länken gäller i 30 minuter och bara en gång. När du bytt lösenord loggas alla enheter ut. Bad du inte om det här? Strunta i mejlet, lösenordet ändras inte.'),
     why: T(lang, 'Du får det här mejlet för att någon bad om att få byta lösenordet för ditt konto.') });
 }
 /** Inbjudan per e-post (administratören skrev adressen när inbjudan skapades) */
@@ -402,7 +402,7 @@ export async function supportOwner(r, what, version = null) {
     lines: [T(lang, 'Ärende #{id}: {title}', { id: r.id, title: ticketTitle(r) })],
     quote: last ? { label: last.from === 'team' ? T(lang, 'Svar från teamet') : T(lang, 'Svar från administratören'), text: String(last.text).slice(0, 4000) } : null,
     button: { label: T(lang, 'Öppna ärendet'), url: link('/#/support') },
-    note: reply ? T(lang, 'Svara på det här mejlet för att svara i ärendet. Skriv ditt svar överst – resten tas bort.') : '',
+    note: reply ? T(lang, 'Svara på det här mejlet för att svara i ärendet. Skriv ditt svar överst, resten tas bort.') : '',
     headers: { References: `<ticket-${r.id}@${mime.validAddress(cfg().from) ? cfg().from.split('@')[1] : 'braxhn.local'}>` },
     why: T(lang, 'Du får det här mejlet för att du skickade ärendet från {server}.', { server: server() }) });
 }

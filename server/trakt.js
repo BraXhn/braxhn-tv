@@ -36,7 +36,7 @@ async function call(p, { method = 'GET', body, token } = {}) {
 
 // ---------- koppling ----------
 export async function startDevice(userId) {
-  if (!enabled()) throw new Error('Trakt är inte inställt – ange Client ID och Secret under Administration');
+  if (!enabled()) throw new Error('Trakt är inte inställt. Ange Client ID och Secret under Administration');
   const r = await call('/oauth/device/code', { method: 'POST', body: { client_id: app().id } });
   if (!r.ok) throw new Error(`Trakt svarade ${r.status}`);
   pending.set(userId, { code: r.body.device_code, interval: r.body.interval || 5, expires: Date.now() + (r.body.expires_in || 600) * 1000 });
@@ -72,7 +72,7 @@ async function tokenFor(userId) {
     const a = app();
     const r = await call('/oauth/token', { method: 'POST', body: { refresh_token: t.refresh, client_id: a.id, client_secret: a.secret, grant_type: 'refresh_token', redirect_uri: 'urn:ietf:wg:oauth:2.0:oob' } });
     if (r.ok) { run('UPDATE trakt SET access=?, refresh=?, expires=? WHERE user_id=?', r.body.access_token, r.body.refresh_token, now() + (r.body.expires_in || 7776000), userId); return r.body.access_token; }
-    if (r.status === 401) { run("UPDATE trakt SET sync_error='Kopplingen har gått ut – koppla Trakt igen' WHERE user_id=?", userId); return null; }
+    if (r.status === 401) { run("UPDATE trakt SET sync_error='Kopplingen har gått ut. Koppla Trakt igen' WHERE user_id=?", userId); return null; }
   }
   return t.access;
 }

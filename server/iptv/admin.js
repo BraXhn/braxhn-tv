@@ -99,7 +99,7 @@ export function groups(kind = 'live') {
 export function setGroup(kind, name, b) {
   if (!['live', 'movie', 'series'].includes(kind)) throw new Error('Okänd sorts grupp');
   name = String(name ?? '').slice(0, 120);
-  if (!name) throw new Error('Grupper utan namn kan inte ändras – ge kanalerna en grupp först');
+  if (!name) throw new Error('Grupper utan namn kan inte ändras. Ge kanalerna en grupp först');
   run("INSERT OR IGNORE INTO iptv_groups(kind, name) VALUES(?, ?)", kind, name);
   if (b.hidden != null) run('UPDATE iptv_groups SET hidden=? WHERE kind=? AND name=?', b.hidden ? 1 : 0, kind, name);
   if (b.age !== undefined) run('UPDATE iptv_groups SET age=?, auto=0 WHERE kind=? AND name=?', age(b.age), kind, name);

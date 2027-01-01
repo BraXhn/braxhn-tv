@@ -137,7 +137,7 @@ function PhotosView({ id, name, folder }: { id: number; name: string; folder?: s
                 renderItem={({ item: m }) => <MonthBlock lib={id} ym={m.ym} count={m.count} width={width} open={open} />} />
           ) : album ? (
             <FlatList data={album.folders} keyExtractor={(f) => f.path} contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
-              ListEmptyComponent={!album.photos.length ? <Text style={[st.dim, { padding: 20, textAlign: 'center' }]}>{t('Album är mapparna i fotobiblioteket – lägg foton i undermappar så visas de här.')}</Text> : undefined}
+              ListEmptyComponent={!album.photos.length ? <Text style={[st.dim, { padding: 20, textAlign: 'center' }]}>{t('Album är mapparna i fotobiblioteket. Lägg foton i undermappar så visas de här.')}</Text> : undefined}
               renderItem={({ item: f }) => {
                 const uri = f.cover ? imgUrl(f.cover.id, 240) : '';
                 return (

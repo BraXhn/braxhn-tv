@@ -59,10 +59,10 @@ test('serverns felmeddelanden med variabler (fail() med ${…} eller +) har en e
 
 test('felmeddelanden från biblioteket och hälsokontrollen på engelska, med värdena kvar', () => {
   assert.equal(trMessage('en', 'Mappen /media/x måste finnas och ligga under /media'), 'The folder /media/x must exist and be under /media');
-  assert.equal(trMessage('en', '/media/Filmer ligger i /media – välj bara en av dem'), '/media/Filmer is inside /media – choose only one of them');
+  assert.equal(trMessage('en', '/media/Filmer ligger i /media. Välj bara en av dem'), '/media/Filmer is inside /media. Choose only one of them');
   assert.equal(trMessage('en', 'Högst 20 mappar per bibliotek'), 'At most 20 folders per library');
-  assert.equal(trMessage('en', 'Sonarr söker redan – vänta några minuter'), 'Sonarr is already searching – wait a few minutes');
-  assert.equal(trMessage('en', 'Radarr är inte kopplat – ställ in det under Administration → Sonarr, Radarr och Trakt'), "Radarr isn't connected – set it up under Administration → Sonarr, Radarr and Trakt");
+  assert.equal(trMessage('en', 'Sonarr söker redan. Vänta några minuter'), 'Sonarr is already searching. Wait a few minutes');
+  assert.equal(trMessage('en', 'Radarr är inte kopplat, ställ in det under Administration → Sonarr, Radarr och Trakt'), "Radarr isn't connected, set it up under Administration → Sonarr, Radarr and Trakt");
   // Den kortare nyckeln "{name} är inte kopplat" gäller fortfarande ensam
   assert.equal(trMessage('en', 'Sonarr är inte kopplat'), 'Sonarr is not connected');
   // Svenska är oförändrad
@@ -72,7 +72,7 @@ test('felmeddelanden från biblioteket och hälsokontrollen på engelska, med v�
 test('"Namn: text" – texten efter kolonet översätts när den är känd, annars lämnas allt orört', () => {
   assert.equal(trMessage('en', 'TMDB: Ange en TMDB-nyckel under Administration först'), 'TMDB: Enter a TMDB key under Administration first');
   assert.equal(trMessage('en', 'TMDB: 401 Unauthorized'), 'TMDB: 401 Unauthorized');
-  assert.equal(trMessage('en', 'Metadata misslyckades: TMDB svarade med fel 503 – försök igen om en stund'), 'Fetching metadata failed: TMDB responded with error 503 – try again in a while');
+  assert.equal(trMessage('en', 'Metadata misslyckades: TMDB svarade med fel 503. Försök igen om en stund'), 'Fetching metadata failed: TMDB responded with error 503. Try again in a while');
   assert.equal(trMessage('sv', 'TMDB: Ange en TMDB-nyckel under Administration först'), 'TMDB: Ange en TMDB-nyckel under Administration först');
 });
 

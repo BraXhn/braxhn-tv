@@ -172,7 +172,7 @@ function onStatus(st: AudioStatus) {
   }
   const err = (st as any).error;
   if (c.ml) { W.buf = !!st.isBuffering; W.err = !!err && !st.playing; if (st.playing) W.want = true; }
-  if (err && !st.playing) p.error = t('Det gick inte att spela – kontrollera nätet och försök igen.');
+  if (err && !st.playing) p.error = t('Det gick inte att spela. Kontrollera nätet och försök igen.');
   set(p);
   if (st.playing && S.error && !err) set({ error: '' });
   // Slut: en AudioPlayer säger didJustFinish en gång; spelarlistan bara på iPhone (listEnded), så det räknas en gång per slut
@@ -234,7 +234,7 @@ async function loadTrack(i: number, at = 0, play = true) {
     if (main.reason?.status === 0) {
       const n = nextLocalIndex(S.queue.map((x) => x.id), i, (id) => !!off.localTrack(id), S.repeat);
       if (n >= 0 && n !== i) { loadTrack(n, 0, play); return; }
-      set({ error: t('Ingen kontakt med servern – bara nedladdade låtar spelas utan nät.'), playing: false, buffering: false });
+      set({ error: t('Ingen kontakt med servern. Bara nedladdade låtar spelas utan nät.'), playing: false, buffering: false });
       return;
     }
     set({ error: main.reason?.message || t('Kunde inte spela låten'), playing: false, buffering: false });
@@ -327,11 +327,11 @@ async function stalled(m: MusicList) {
   const tr = currentTrack();
   const a = stallAction(W.fails, reachable || (!!tr && !!off.localTrack(tr.id))); // en fil som inte spelas är inte nätet
   const n = nextIndex(S.queue.length, S.idx, S.repeat);
-  if (a === 'offline') return stop(t('Ingen kontakt med servern – kontrollera nätet och tryck Spela igen.'));
-  if (a === 'stop' || n < 0) return stop(t('Det gick inte att spela – kontrollera nätet och försök igen.'));
+  if (a === 'offline') return stop(t('Ingen kontakt med servern. Kontrollera nätet och tryck Spela igen.'));
+  if (a === 'stop' || n < 0) return stop(t('Det gick inte att spela. Kontrollera nätet och försök igen.'));
   W.fails++;
   loadTrack(n);
-  set({ error: t('Det gick inte att spela – kontrollera nätet och försök igen.') });
+  set({ error: t('Det gick inte att spela. Kontrollera nätet och försök igen.') });
 }
 /** Lyssningen räknas (historik, ListenBrainz/Last.fm) – som webben, när en låt startar. En nedladdad låt utan nät:
  *  lyssningen sparas med starttiden och lämnas in när servern svarar (offline.ts queueListen). */
@@ -452,7 +452,7 @@ export function removeAt(i: number) {
 /** Låtradio: liknande låtar efter den som spelas (servern väljer med ljudanalysen, POST /api/music/radio) */
 export async function startRadio(seed: Radio['seed'], name: string) {
   const r = await api<{ trackList: Track[] }>('/api/music/radio', { method: 'POST', body: { ...seed, count: 25 } });
-  if (!r?.trackList?.length) throw new ApiError(t('Hittade inga liknande låtar än – ljudanalysen kan behöva mer tid.'));
+  if (!r?.trackList?.length) throw new ApiError(t('Hittade inga liknande låtar än, ljudanalysen kan behöva mer tid.'));
   await playTracks(r.trackList, 0, { radio: { seed, name } });
 }
 async function moreRadio() {
@@ -680,7 +680,7 @@ export async function toggle() {
       else if (S.mode === 'podcast' && S.episode) await playEpisode(S.episode.id, S.pos);
     } catch (e: any) {
       if (!cur) restored = true; // inget startade: boken står kvar pausad, Spela försöker igen
-      set({ error: e?.message || t('Det gick inte att spela – kontrollera nätet och försök igen.') });
+      set({ error: e?.message || t('Det gick inte att spela. Kontrollera nätet och försök igen.') });
     }
     return;
   } else if (!cur) {

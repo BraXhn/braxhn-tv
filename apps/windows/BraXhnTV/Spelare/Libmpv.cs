@@ -128,7 +128,7 @@ unsafe sealed class Libmpv
                 : bad == null ? FileName + " saknas"
                 : bad.Outcome == Outcome.WrongArch ? $"{bad.Path}: fel arkitektur ({bad.Machine}, behöver {ProcessMachine})"
                 : bad.Outcome == Outcome.TooOld ? $"{bad.Path}: för gammal libmpv ({bad.Detail})"
-                : bad.Outcome == Outcome.NeedsNewerCpu ? $"{bad.Path}: kräver en nyare processor (AVX2 – troligen varianten x86_64-v3)"
+                : bad.Outcome == Outcome.NeedsNewerCpu ? $"{bad.Path}: kräver en nyare processor (AVX2, troligen varianten x86_64-v3)"
                 : $"{bad.Path}: {bad.Detail}";
             return loaded;
         }

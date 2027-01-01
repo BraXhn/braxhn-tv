@@ -52,7 +52,7 @@ enum ScreenLeftCore {
     /// fem minuterna (tom annars)
     static func texts(_ l: Left, compact: Bool, tr: (String) -> String = { $0 }) -> (pill: String, warn: String) {
         let a = amount(l.minutes, tr: tr)
-        let pill = String(format: tr(compact ? "⏱ %@ kvar" : "%@ kvar idag"), a)
+        let pill = String(format: tr(compact ? "%@ kvar" : "%@ kvar idag"), a)
         let warn = l.warn ? String(format: tr("Skärmtiden tar slut om %d min"), l.minutes) : ""
         return (pill, warn)
     }

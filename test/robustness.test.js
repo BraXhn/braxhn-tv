@@ -47,7 +47,7 @@ test('skanning: saknad eller tom biblioteksmapp tömmer inte biblioteket', async
   await sc.scan(lib);
   assert.equal(count(lib, 'movie'), 3);
   assert.equal(D.get("SELECT COUNT(*) AS n FROM items WHERE library_id=? AND missing_since IS NULL", lib).n, 2);
-  assert.deepEqual(sc.status.warnings.map(w => w.replace(/ –.*/, '')), ['Film: 1 fil hittades inte']);
+  assert.deepEqual(sc.status.warnings.map(w => w.replace(/\. .*/, '')), ['Film: 1 fil hittades inte']);
 });
 
 test('skanning: mer än hälften saknas i ett stort bibliotek → inget tas bort', () => {

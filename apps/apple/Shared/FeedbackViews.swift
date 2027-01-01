@@ -185,7 +185,7 @@ struct FeedbackFormView: View {
         let approved = s.status == "approved"
         return List {
             Section {
-                Text(approved ? L("Tack – ärendet är skickat") : L("Tack – ärendet är mottaget")).font(.title2.bold())
+                Text(approved ? L("Tack, ärendet är skickat") : L("Tack, ärendet är mottaget")).font(.title2.bold())
                 // Appens egen text (servern svarar på svenska): vanliga användares ärenden granskas först
                 Text(approved ? L("Ärendet är skickat till teamet.") : L("Ärendet är mottaget och väntar på granskning."))
                 Text("Svaret syns under Mina ärenden.").foregroundStyle(.secondary)

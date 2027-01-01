@@ -94,5 +94,5 @@ export function simulate(recs, tuners, now = 0) {
 
 /** Utfallet som text till användaren */
 export function outcomeText(o) {
-  return { ok: '', late: 'börjar sent – alla tuners är upptagna när den ska starta', cut: 'avbryts av en inspelning med högre prioritet', missed: 'spelas inte in – alla tuners är upptagna' }[o] || '';
+  return { ok: '', late: 'börjar sent. Alla tuners är upptagna när den ska starta', cut: 'avbryts av en inspelning med högre prioritet', missed: 'spelas inte in. Alla tuners är upptagna' }[o] || '';
 }

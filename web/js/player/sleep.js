@@ -112,7 +112,7 @@ export async function sleepDialog() {
   const what = cur.it?.kind === 'episode' ? t('avsnittet') : t('filmen');
   const { openDialog } = await need('ui/dialog.js');
   if (SL.cur !== cur) return;
-  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${t('Ljudet tonas ner och {what} pausas – Fortsätt titta börjar där.', { what })}</p>
+  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${t('Ljudet tonas ner och {what} pausas. Fortsätt titta börjar där.', { what })}</p>
     <div class="plpick">${SLEEP_MINUTES.map(m => `<button class="ghost" data-sl="${m}">${t('{m} minuter', { m })}</button>`).join('')}
     <button class="ghost" data-sl="end">${t('När {what} tar slut', { what })}</button>${sleepOn() ? `<button class="ghost" data-sl="0">${t('Stäng av sovtimern')}</button>` : ''}</div>` });
   const d = h.el;

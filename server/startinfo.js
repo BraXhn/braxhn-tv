@@ -27,9 +27,9 @@ export function gpuDevices() {
 export function hwAdvice(hw, devs) {
   hw = String(hw || 'none').toLowerCase();
   const dri = devs.some(d => d.startsWith('/dev/dri/')), nv = devs.includes('/dev/nvidia0');
-  if ((hw === 'vaapi' || hw === 'qsv') && !dri) return `HWACCEL=${hw} men /dev/dri saknas i containern – lägg till enheten /dev/dri i mallen (GPU-enhet).`;
-  if (hw === 'nvenc' && !nv) return 'HWACCEL=nvenc men inget NVIDIA-kort syns – installera pluginen Nvidia-Driver, lägg till --runtime=nvidia under Extra Parameters och NVIDIA_VISIBLE_DEVICES=all (eller använd mallen braxhn-tv-nvidia.xml).';
-  if (hw === 'none' && (dri || nv)) return `ett grafikkort finns (${devs.join(', ')}) men HWACCEL=none – välj ${nv ? 'nvenc' : 'vaapi eller qsv'} under Hårdvaruomkodning för snabbare omkodning.`;
+  if ((hw === 'vaapi' || hw === 'qsv') && !dri) return `HWACCEL=${hw} men /dev/dri saknas i containern. Lägg till enheten /dev/dri i mallen (GPU-enhet).`;
+  if (hw === 'nvenc' && !nv) return 'HWACCEL=nvenc men inget NVIDIA-kort syns. Installera pluginen Nvidia-Driver, lägg till --runtime=nvidia under Extra Parameters och NVIDIA_VISIBLE_DEVICES=all (eller använd mallen braxhn-tv-nvidia.xml).';
+  if (hw === 'none' && (dri || nv)) return `ett grafikkort finns (${devs.join(', ')}) men HWACCEL=none. Välj ${nv ? 'nvenc' : 'vaapi eller qsv'} under Hårdvaruomkodning för snabbare omkodning.`;
   return null;
 }
 
@@ -41,9 +41,9 @@ export async function logStart({ version, config }) {
   const uid = process.getuid?.(), gid = process.getgid?.();
   const um = process.umask().toString(8).padStart(3, '0');
   console.log(`BraXhn TV ${version} · Node ${process.versions.node} · ${process.platform}/${os.arch()} · ${os.cpus().length} kärnor, ${Math.round(os.totalmem() / 2 ** 30)} GB minne`);
-  if (uid !== undefined) console.log(`[start] körs som ${uid}:${gid}, umask ${um}${uid === 0 ? ' – root (sätt hellre PUID=99 och PGID=100)' : ''}`);
+  if (uid !== undefined) console.log(`[start] körs som ${uid}:${gid}, umask ${um}${uid === 0 ? ', root (sätt hellre PUID=99 och PGID=100)' : ''}`);
   const ff = await ffmpegLine();
-  console.log(ff ? `[start] ffmpeg ${ff}` : '[start] FEL: ffmpeg hittades inte – analys och omkodning fungerar inte. Docker-imagen har ffmpeg; kör du utan Docker: installera ffmpeg (7.x).');
+  console.log(ff ? `[start] ffmpeg ${ff}` : '[start] FEL: ffmpeg hittades inte, analys och omkodning fungerar inte. Docker-imagen har ffmpeg; kör du utan Docker: installera ffmpeg (7.x).');
   const devs = gpuDevices();
   console.log(`[start] hårdvaruacceleration: HWACCEL=${env.HWACCEL || 'none'}, enheter: ${devs.length ? devs.join(', ') : 'inga'}`);
   const adv = hwAdvice(env.HWACCEL, devs);

@@ -66,7 +66,7 @@ async function readCapped(r, max) {
 }
 // En tjänst som svarat 429/403 pausas (backoff.js, per värd): inga anrop under pausen, en loggrad när den börjar
 const svcOf = (host) => `bookmeta:${host}`;
-const paused = (host) => Object.assign(new Error(`${host}: för många anrop – pausad`), { rateLimited: true, paused: true });
+const paused = (host) => Object.assign(new Error(`${host}: för många anrop, pausad`), { rateLimited: true, paused: true });
 /** Får en omdirigering följas? Bara inom samma värd – utom Open Librarys omslag, som skickas vidare till Internet Archive
  *  (covers.openlibrary.org → archive.org → iaNNN.us.archive.org, alltid https) */
 export function redirectOk(from, to) {

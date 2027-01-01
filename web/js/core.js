@@ -126,7 +126,7 @@ export function reloadAsOther(sent = me?.id) {
 /** Utloggad på riktigt: allt stoppas (router.js stänger spelarna vid #/login) och inloggningen visas, med ett besked */
 function signedOut() {
   const was = !!me; me = null; rememberPage();
-  if (was) toast(t('Du har loggats ut – logga in igen för att fortsätta.'), { ms: 8000 });
+  if (was) toast(t('Du har loggats ut. Logga in igen för att fortsätta.'), { ms: 8000 });
   location.hash = '#/login';
 }
 /**
@@ -166,7 +166,7 @@ export async function api(path, opts = {}) {
     if (Date.now() - pre.at < 15000) { r = await pre.res; if (!r?.ok) r = null; }
   }
   if (!r) try { r = await fetch('/api' + path, o); }
-  catch (e) { if (e?.name === 'AbortError') throw e; throw Object.assign(new Error(t('Servern svarar inte – kontrollera att BraXhn TV körs')), { offline: true }); }
+  catch (e) { if (e?.name === 'AbortError') throw e; throw Object.assign(new Error(t('Servern svarar inte. Kontrollera att BraXhn TV körs')), { offline: true }); }
   const data = r.headers.get('content-type')?.includes('json') ? await r.json().catch(() => null) : await r.text();
   if (r.status === 401 && !path.startsWith('/login')) {
     const s = await checkSession();
@@ -176,14 +176,14 @@ export async function api(path, opts = {}) {
     if (s === 'gone') { signedOut(); throw new Error(t('Inte inloggad')); }
     // Sessionen gäller (eller servern svarar inte just nu): bara det här anropet misslyckades
     // (servern översätter sina fel: på engelska kommer samma text som t() ger)
-    if (data?.error === 'Inte inloggad' || data?.error === t('Inte inloggad')) throw Object.assign(new Error(t('Något gick fel – försök igen.')), { status: 401 });
+    if (data?.error === 'Inte inloggad' || data?.error === t('Inte inloggad')) throw Object.assign(new Error(t('Något gick fel. Försök igen.')), { status: 401 });
   }
   // En flik från före ett profilbyte (X-Profile, framstegens uid): ladda om som den nya profilen
   if (r.status === 409 && data?.code === 'other_profile') { reloadAsOther(who); throw abortErr(); }
   if (!bg && gen !== routeGen) throw abortErr(); // användaren har gått vidare – resultatet ska inte användas
   // Serverns felmeddelanden är svenska; de vanligaste översätts med katalogen (samma text som nyckel)
   // Utan meddelande från servern: ord i stället för en felkod (proxy/serverfel ger "Fel 502" annars)
-  if (!r.ok) throw Object.assign(new Error(data?.error ? t(String(data.error)) : r.status >= 500 ? t('Servern kunde inte svara just nu – försök igen om en stund.')
+  if (!r.ok) throw Object.assign(new Error(data?.error ? t(String(data.error)) : r.status >= 500 ? t('Servern kunde inte svara just nu. Försök igen om en stund.')
     : t('Fel {status}', { status: r.status })), { code: data?.code, data, status: r.status });
   return data;
 }

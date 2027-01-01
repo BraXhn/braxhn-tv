@@ -50,7 +50,7 @@ function sleepLabel(left) {
 }
 export function sleepDialog() {
   const what = M.spoken ? (M.spoken.kind === 'book' ? t('kapitlet') : t('avsnittet')) : t('låten');
-  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${t('Ljudet tonas ner och pausas – positionen i ljudböcker och poddar sparas.')}</p>
+  const h = openDialog({ title: t('Sovtimer'), closeOnRoute: false, body: `<p class="muted small">${t('Ljudet tonas ner och pausas. Positionen i ljudböcker och poddar sparas.')}</p>
     <div class="plpick">${[15, 30, 45, 60].map(m => `<button class="ghost" data-sl="${m}">${t('{m} minuter', { m })}</button>`).join('')}
     <button class="ghost" data-sl="end">${t('När {what} tar slut', { what })}</button>${SLEEP.until || SLEEP.end ? t('<button class="ghost" data-sl="0">Stäng av sovtimern</button>') : ''}</div>` });
   const d = h.el, close = () => h.close();
@@ -74,7 +74,7 @@ const nowPos = () => M.audio.currentTime + (M.offset || 0);
 export function ensureLyricsPanel() {
   if ($('#lyrics')) return;
   const p = document.createElement('div'); p.id = 'lyrics'; p.hidden = true;
-  p.innerHTML = `<div class="lyhead"><b id="lytitle"></b><span class="row">${iconButton({ icon: '⛶', label: t('Karaokeläge (helskärm)'), id: 'lykar', haspopup: 'dialog' })}${iconButton({ icon: '✕', label: t('Stäng låttexten'), id: 'lyx' })}</span></div><div id="lybody"></div>`;
+  p.innerHTML = `<div class="lyhead"><b id="lytitle"></b><span class="row">${iconButton({ icon: 'full', label: t('Karaokeläge (helskärm)'), id: 'lykar', haspopup: 'dialog' })}${iconButton({ icon: '✕', label: t('Stäng låttexten'), id: 'lyx' })}</span></div><div id="lybody"></div>`;
   document.body.append(p);
   $('#lyx').onclick = () => showLyrics(false);
   $('#lykar').onclick = openKaraoke;
@@ -93,7 +93,7 @@ export const toggleLyrics = () => showLyrics(!LY.open);
 function linesHtml(d, words) {
   return d.lines.map((l, i) => `<p data-ly="${i}" class="${d.synced ? 'sync' : ''}">${words && l.words ? l.words.map((w, j) => `<span data-w="${j}">${esc(w.text)}</span>`).join('') : esc(l.text) || '&nbsp;'}</p>`).join('');
 }
-const emptyHtml = (d) => d.instrumental ? t('<p class="muted">Instrumental – ingen text.</p>')
+const emptyHtml = (d) => d.instrumental ? t('<p class="muted">Instrumental, ingen text.</p>')
   : t('<p class="muted">Ingen text hittades. Lägg en .lrc-fil med samma namn bredvid ljudfilen, eller bädda in texten i filens taggar.</p>');
 function bindSeek(box, d) {
   if (d.synced) $$('[data-ly]', box).forEach(p => keyClick(p).onclick = () => { LY.manual = 0; seekTo(d.lines[+p.dataset.ly].t); });

@@ -18,7 +18,7 @@ const joinList = (a) => (a || []).join(', ');
 const splitList = (s) => String(s || '').split(/[,\n]+/).map(x => x.trim()).filter(Boolean);
 
 views.sso = async (arg) => {
-  if (!me.adminHere) { main.innerHTML = emptyState({ icon: '🔒', title: t('Bara för administratörer på hemnätet') }); return; }
+  if (!me.adminHere) { main.innerHTML = emptyState({ icon: 'lock', title: t('Bara för administratörer på hemnätet') }); return; }
   const d = await api('/sso');
   if (arg === 'new-oidc' || arg === 'new-ldap') return editView({ kind: arg.slice(4), enabled: true, groups: {}, libraries: [] }, d);
   if (arg) { const p = d.providers.find(x => String(x.id) === String(arg)); if (p) return editView(p, d); }
@@ -32,14 +32,14 @@ views.sso = async (arg) => {
     <div class="panel"><h2>${t('Lösenordsinloggning')}</h2><form id="llf">
       <fieldset style="border:0;padding:0;margin:0"><legend class="sr-only">${t('Vilka får logga in med lösenord?')}</legend>
       <label class="switch"><input type="radio" name="ll" value="all" ${d.localLogin !== 'admin' ? 'checked' : ''}> ${t('Alla lokala konton (som förut)')}</label>
-      <label class="switch"><input type="radio" name="ll" value="admin" ${d.localLogin === 'admin' ? 'checked' : ''}> ${t('Bara administratörer – andra loggar in med enkel inloggning')}</label></fieldset>
+      <label class="switch"><input type="radio" name="ll" value="admin" ${d.localLogin === 'admin' ? 'checked' : ''}> ${t('Bara administratörer, andra loggar in med enkel inloggning')}</label></fieldset>
       ${hint('ll', t('Administratörernas lösenord fungerar alltid, så att du kommer in även när leverantören är nere (reservinloggning). LDAP-användare loggar in med katalogens lösenord i samma formulär.'))}
       <div class="row" style="margin-top:12px"><button class="primary">${t('Spara')}</button></div></form></div>
     <div class="panel"><h2>${t('Så här kommer du igång')}</h2>
       <p class="muted small">${t('Authentik: skapa en OAuth2/OpenID-leverantör och en applikation. Utfärdaren är https://auth.example.com/application/o/braxhn/ (applikationens slug sist).')}</p>
       <p class="muted small">${t('Authelia: lägg till en klient under identity_providers.oidc.clients med den redirect-URI som visas när du sparat. Utfärdaren är Authelias adress.')}</p>
       <p class="muted small">${t('Keycloak: utfärdaren är https://keycloak.example.com/realms/hemma (realmens namn sist). Lägg till en mapper för grupper (claim "groups").')}</p>
-      <p class="muted small">${t('Google: utfärdaren är https://accounts.google.com. Google skickar inga grupper – ange tillåtna e-postadresser eller en domän.')}</p></div>`;
+      <p class="muted small">${t('Google: utfärdaren är https://accounts.google.com. Google skickar inga grupper. Ange tillåtna e-postadresser eller en domän.')}</p></div>`;
   $('#llf').onsubmit = act(async (e) => {
     e.preventDefault();
     await api('/sso/settings', { method: 'PUT', body: { localLogin: $('[name=ll]:checked').value } });
@@ -61,7 +61,7 @@ function editView(p, d) {
   ${oidc ? `<div class="panel"><h2>OpenID Connect</h2>
     ${inp('iss', t('Utfärdare (issuer)'), p.issuer, { req: true, type: 'url', ph: 'https://auth.example.com/application/o/braxhn/', help: t('Servern hämtar resten (/.well-known/openid-configuration) och kontrollerar att utfärdaren stämmer exakt.') })}
     ${inp('cid', t('Klient-id (client ID)'), p.clientId, { req: true, auto: 'off' })}
-    ${inp('csec', t('Klienthemlighet (client secret)'), '', { type: 'password', auto: 'new-password', ph: p.hasSecret ? t('Sparad – lämna tomt för att behålla') : t('Tomt för en publik klient (bara PKCE)') })}
+    ${inp('csec', t('Klienthemlighet (client secret)'), '', { type: 'password', auto: 'new-password', ph: p.hasSecret ? t('Sparad, lämna tomt för att behålla') : t('Tomt för en publik klient (bara PKCE)') })}
     ${p.hasSecret ? chk('cclr', t('Ta bort den sparade hemligheten'), false) : ''}
     ${inp('rbase', t('Serverns adress för återkomsten'), p.redirectBase || d.suggestedBase, { type: 'url', req: true, help: t('Den enda adress leverantören får skicka tillbaka till. Ange den här redirect-URI:n hos leverantören:') + ` <code id="ruri">${esc(redirect)}</code>` })}
     ${inp('scopes', 'Scopes', p.scopes || 'openid profile email', { help: t('Lägg till t.ex. "groups" om leverantören kräver det för att skicka grupperna.') })}
@@ -75,7 +75,7 @@ function editView(p, d) {
     ${chk('lverify', t('Kontrollera serverns certifikat'), p.tlsVerify !== false, t('Stäng bara av för att felsöka. Ett eget certifikat (egen CA) klistras in nedan i stället.'))}
     <label for="lca">${t('Egen CA (PEM, valfri)')}</label><textarea id="lca" rows="3" placeholder="-----BEGIN CERTIFICATE-----">${esc(p.ca || '')}</textarea>
     <div class="row"><div style="flex:1;min-width:200px">${inp('lbind', t('Tjänstekonto (bind DN)'), p.bindDn, { ph: 'cn=braxhn,ou=services,dc=example,dc=com', auto: 'off', help: t('Tomt = anonym sökning.') })}</div>
-      <div style="flex:1;min-width:200px">${inp('lbpw', t('Tjänstekontots lösenord'), '', { type: 'password', auto: 'new-password', ph: p.hasSecret ? t('Sparad – lämna tomt för att behålla') : '' })}</div></div>
+      <div style="flex:1;min-width:200px">${inp('lbpw', t('Tjänstekontots lösenord'), '', { type: 'password', auto: 'new-password', ph: p.hasSecret ? t('Sparad, lämna tomt för att behålla') : '' })}</div></div>
     ${p.hasSecret ? chk('cclr', t('Ta bort det sparade lösenordet'), false) : ''}
     ${inp('lbase', t('Sökbas för användare (base DN)'), p.baseDn, { req: true, ph: 'ou=people,dc=example,dc=com' })}
     ${inp('lufilter', t('Användarfilter'), p.userFilter || '(&(objectClass=person)(uid={user}))', { help: t('{user} ersätts med användarnamnet (specialtecken escapas, RFC 4515). Active Directory: (&(objectClass=user)(sAMAccountName={user})).') })}
@@ -140,7 +140,7 @@ function editView(p, d) {
   $('#ptest').onclick = act(async () => {
     let body = {};
     if (!oidc) {
-      const f = await formDialog({ title: t('Testa LDAP'), text: t('Utan användarnamn provas bara anslutningen och tjänstekontot. Med användarnamn letas användaren och grupperna upp – med lösenord provas även inloggningen.'), okLabel: t('Testa'), fields: [
+      const f = await formDialog({ title: t('Testa LDAP'), text: t('Utan användarnamn provas bara anslutningen och tjänstekontot. Med användarnamn letas användaren och grupperna upp, med lösenord provas även inloggningen.'), okLabel: t('Testa'), fields: [
         { name: 'username', label: t('Användarnamn (valfritt)'), autocomplete: 'off' }, { name: 'password', label: t('Lösenord (valfritt)'), type: 'password', autocomplete: 'off' }] });
       if (!f) return;
       body = f;

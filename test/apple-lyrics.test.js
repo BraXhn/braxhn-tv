@@ -47,7 +47,7 @@ test('Music.swift: vyn hämtar texten, följer låten, spolar och har knappen i 
 });
 
 test('engelska och kontraktet', () => {
-  for (const k of ['Låttext', 'Hämtar låttext…', 'Ingen låttext', 'Instrumental – ingen text', 'Text från LRCLIB', 'Spola hit',
+  for (const k of ['Låttext', 'Hämtar låttext…', 'Ingen låttext', 'Instrumental, ingen text', 'Text från LRCLIB', 'Spola hit',
     'Kunde inte hämta låttexten. Kontrollera nätet och försök igen.']) {
     assert.ok(strings.includes(`"${k}" = "`), k);
     assert.ok(music.includes(`"${k}"`), `${k} används i Music.swift`);

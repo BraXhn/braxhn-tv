@@ -8,7 +8,7 @@ export function joinParty() {
   if (!P) return;
   const rid = P.party, el = P.el;
   $('#plink', el).value = `${status.publicUrl || location.origin}/#/party/${rid}`;
-  $('#pparty', el).textContent = t('👥 Rummet');
+  $('#pparty .pmlabel', el).textContent = t('Rummet');
   if (P.es) return;
   const es = P.es = new EventSource(`/api/party/${rid}/events`);
   const apply = (st) => {

@@ -66,20 +66,20 @@ export function hwHint(err) {
   if (/libcuda|libnvidia-encode|Cannot load|cuInit|CUDA_ERROR_NO_DEVICE|no CUDA-capable/i.test(err))
     return 'containern når inte NVIDIA-drivrutinen. Installera pluginen Nvidia-Driver, lägg till --runtime=nvidia under Extra Parameters och sätt NVIDIA_VISIBLE_DEVICES=all och NVIDIA_DRIVER_CAPABILITIES=all (eller använd mallen braxhn-tv-nvidia.xml).';
   if (/API version|minimum required Nvidia driver|Driver does not support/i.test(err))
-    return 'NVIDIA-drivrutinen är för gammal för ffmpeg i containern – uppdatera drivrutinen i pluginen Nvidia-Driver.';
+    return 'NVIDIA-drivrutinen är för gammal för ffmpeg i containern. Uppdatera drivrutinen i pluginen Nvidia-Driver.';
   if (/OpenEncodeSessionEx|out of memory|incompatible client key/i.test(err))
     return 'grafikkortet tillåter inte fler samtidiga kodningar (vanligt på GeForce) eller används av något annat, t.ex. en annan mediaserver.';
   if (/vaapi|VA-API|renderD|\/dev\/dri|No VA display/i.test(err))
-    return 'enheten /dev/dri saknas i containern – lägg till den under GPU-enhet (Intel/AMD).';
+    return 'enheten /dev/dri saknas i containern. Lägg till den under GPU-enhet (Intel/AMD).';
   // QSV (Intel Quick Sync): kräver Intel-grafik och /dev/dri – AMD och äldre Intel använder VA-API
   if (/qsv|mfx|libvpl|MFX session|unsupported \(-3\)|Error creating a MFX/i.test(err))
-    return 'Quick Sync (QSV) fungerar inte här – den kräver Intel-grafik och /dev/dri i containern. Prova HWACCEL=vaapi (fungerar också med AMD och äldre Intel).';
-  if (/spawn ffmpeg ENOENT|ENOENT/.test(err)) return 'ffmpeg saknas – den finns i Docker-imagen; vid egen installation: installera ffmpeg.';
+    return 'Quick Sync (QSV) fungerar inte här. Den kräver Intel-grafik och /dev/dri i containern. Prova HWACCEL=vaapi (fungerar också med AMD och äldre Intel).';
+  if (/spawn ffmpeg ENOENT|ENOENT/.test(err)) return 'ffmpeg saknas. Den finns i Docker-imagen; vid egen installation: installera ffmpeg.';
   return null;
 }
 export function disableHw(reason) {
   if (HW === 'none') return;
-  console.warn(`[hårdvara] ${HW} fungerar inte – använder processorn i stället. ${String(reason || '').split('\n').filter(Boolean).slice(-2).join(' ')}`);
+  console.warn(`[hårdvara] ${HW} fungerar inte, använder processorn i stället. ${String(reason || '').split('\n').filter(Boolean).slice(-2).join(' ')}`);
   const tip = hwHint(String(reason || ''));
   if (tip) console.warn(`[hårdvara] Åtgärd: ${tip}`);
   hwStatus.hint = tip;
@@ -305,12 +305,12 @@ const hwReady = new Promise(done => {
     // Testet kodar två bilder: tar det flera sekunder tar varje omkodning lika lång tid innan första segmentet kommer
     const ms = Date.now() - t0;
     hwStatus.startMs = ms;
-    if (ms > SLOW_START * 1000) console.warn(`[hårdvara] ${HW}: testkodningen vid start tog ${(ms / 1000).toFixed(1)} s (normalt under 1 s) – varje omkodning får lika lång väntan innan första segmentet.`
+    if (ms > SLOW_START * 1000) console.warn(`[hårdvara] ${HW}: testkodningen vid start tog ${(ms / 1000).toFixed(1)} s (normalt under 1 s), varje omkodning får lika lång väntan innan första segmentet.`
       + (HW === 'nvenc' ? ' Slå på persistence mode på värden (nvidia-smi -pm 1).' : ''));
     if (process.env.GPU_FILTERS === '0') { console.log(`[hårdvara] ${HW} fungerar (filter på processorn: GPU_FILTERS=0)`); return done(); }
     probeGpuPipe().then(probeTonemap).catch(() => {}).then(() => {
       const tm = transcodeInfo().tonemap;
-      console.log(`[hårdvara] ${HW} fungerar – skalning på ${gpuPipe.cuda || gpuPipe.vaapi ? 'grafikkortet' : 'processorn'}, HDR-tonmappning `
+      console.log(`[hårdvara] ${HW} fungerar, skalning på ${gpuPipe.cuda || gpuPipe.vaapi ? 'grafikkortet' : 'processorn'}, HDR-tonmappning `
         + (tm !== 'processor' ? `på grafikkortet (${tm})` : HW === 'nvenc' && gpuPipe.cudaTm ? 'efter nedskalning på grafikkortet' : 'på processorn'));
       done();
     });
@@ -321,8 +321,8 @@ export const transcodeReady = hwReady.then(probeEncoders).catch(() => {}).then((
   if (process.env.TRANSCODE_PROBE === '0') return;
   const i = transcodeInfo();
   const list = (o) => Object.values(o).filter(Boolean).join(', ') || 'inga';
-  console.log(`[omkodning] ffmpeg ${i.ffmpeg || '?'} – HEVC/AV1: grafikkortet ${HW === 'none' ? '–' : list(vEnc.hw)}, processorn ${list(vEnc.cpu)}${i.setting === 'cpu' ? ' (tillåten)' : ' (bara om admin väljer det)'}`);
-  if (ffcaps.filters.size && !ffcaps.filters.has('zscale')) console.warn('[omkodning] ffmpeg saknar zscale (libzimg) – HDR tonmappas med en enklare kurva (lutrgb); färgerna kan avvika lite');
+  console.log(`[omkodning] ffmpeg ${i.ffmpeg || '?'}, HEVC/AV1: grafikkortet ${HW === 'none' ? '–' : list(vEnc.hw)}, processorn ${list(vEnc.cpu)}${i.setting === 'cpu' ? ' (tillåten)' : ' (bara om admin väljer det)'}`);
+  if (ffcaps.filters.size && !ffcaps.filters.has('zscale')) console.warn('[omkodning] ffmpeg saknar zscale (libzimg), HDR tonmappas med en enklare kurva (lutrgb); färgerna kan avvika lite');
 });
 // Segment-muxerns -segment_times jämförs med olika tider beroende på ffmpeg-version: 5.1 (Debian/Docker-imagen)
 // mot utdatans tid inklusive -output_ts_offset, 6.x mot tiden från körningens start. Fel tolkning efter spolning
@@ -571,9 +571,9 @@ function guessCharenc(file) {
 
 // Filen till en film eller ett avsnitt finns inte (längre): raden saknar sökväg, eller filen är borttagen från disken
 // men raden finns kvar till nästa skanning (http/context.js fileGone, routes/playback.js)
-export const FILE_GONE = 'Filen finns inte längre – kör en ny skanning av biblioteket';
+export const FILE_GONE = 'Filen finns inte längre. Kör en ny skanning av biblioteket';
 // ffmpeg dog direkt flera gånger: oftast en trasig fil, men filen kan också ha tagits bort mitt i uppspelningen
-const ffmpegFailed = (res, it) => it.path && fs.existsSync(it.path) ? fail(res, 500, 'ffmpeg misslyckades – se serverloggen') : fail(res, 404, FILE_GONE);
+const ffmpegFailed = (res, it) => it.path && fs.existsSync(it.path) ? fail(res, 500, 'ffmpeg misslyckades. Se serverloggen') : fail(res, 404, FILE_GONE);
 
 // ---------------- direktuppspelning ----------------
 // Snabbstart (server/prestart.js, kopplas in av app.js): direct serverar början/slutet ur startcachen medan
@@ -707,7 +707,7 @@ export function computeKeyframes(it, { priority = false } = {}) {
         }
         kf.sort((a, b) => a - b);
         // Diagnos: när någon väntar (Spela) syns det varför starten tog tid
-        if (priority) console.log(`[nyckelbilder] ${path.basename(it.path)}: ${fast ? 'filens index var ofullständigt' : 'filens index gick inte att använda'} – hela filen lästes på ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+        if (priority) console.log(`[nyckelbilder] ${path.basename(it.path)}: ${fast ? 'filens index var ofullständigt' : 'filens index gick inte att använda'}, hela filen lästes på ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       }
       for (const f of fs.readdirSync(path.join(CACHE, 'keyframes'))) if (f.startsWith(it.id + '-')) fs.rmSync(path.join(CACHE, 'keyframes', f), { force: true });
       writeAtomic(kfFile(it), JSON.stringify(kf)); // en halv fil skulle räknas som indexerad men aldrig gå att läsa
@@ -777,7 +777,7 @@ async function gopNext() {
       if (r && (at == null || r === 'tc') && keyframesReady(it)) {
         writeAtomic(gopFile(it), r);
         gopRemember(it, r);
-        if (r === 'tc') console.log(`[uppspelning] ${path.basename(it.path)}: öppen GOP som webbläsare och Apples spelare inte kan börja mitt i – Fortsätt titta omkodas${at != null ? ` (rapporterat vid ${Math.round(at)} s)` : ''}`);
+        if (r === 'tc') console.log(`[uppspelning] ${path.basename(it.path)}: öppen GOP som webbläsare och Apples spelare inte kan börja mitt i. Fortsätt titta omkodas${at != null ? ` (rapporterat vid ${Math.round(at)} s)` : ''}`);
       }
     }
   } catch (e) { console.warn('[öppen GOP]', it.path, e.message); }
@@ -1287,7 +1287,7 @@ function segmentsOf(it, d) {
 }
 
 export function servePlaylist(res, it, query) {
-  if (!it.duration) return fail(res, 422, 'Okänd längd – kan inte strömma');
+  if (!it.duration) return fail(res, 422, 'Okänd längd, kan inte strömma');
   const d = normParams(readParams(query));
   if (d.mode === 'remux' && !remuxBounds(it, d.fmt)) { d.mode = 'transcode'; normParams(d); }
   const segs = segmentsOf(it, d);
@@ -1621,21 +1621,21 @@ function startFfmpeg(s, it, n) {
     // stänger av HEVC/AV1-kodaren (H.264 i samma session) – inte hårdvaran eller GPU-kedjan
     if (code && !sig && encName && (err.includes(`[${encName} @`) || /Error while opening encoder|Error initializing output stream/.test(err))) {
       vEnc.failed.add(encName);
-      console.warn(`[omkodning] ${encName} misslyckades – använder H.264 i stället. ${err.trim().split('\n').slice(-2).join(' ')}`);
+      console.warn(`[omkodning] ${encName} misslyckades, använder H.264 i stället. ${err.trim().split('\n').slice(-2).join(' ')}`);
       if (!s.proc) fallbackH264(s, `${encName} misslyckades`);
       return;
     }
     // Tonmappningen på grafikkortet fungerade inte: nästa start tar nästa väg (till sist processorn)
     if (code && !sig && tmRun) {
       gpuTm[tmRun] = false;
-      console.warn(`[hårdvara] tonmappning på grafikkortet (${tmRun}) misslyckades – provar nästa väg. ${err.trim().split('\n').slice(-2).join(' ')}`);
+      console.warn(`[hårdvara] tonmappning på grafikkortet (${tmRun}) misslyckades, provar nästa väg. ${err.trim().split('\n').slice(-2).join(' ')}`);
       return;
     }
     // GPU-kedjan (skalning på grafikkortet) fungerade inte för den här filen/drivrutinen: nästa start använder
     // processorfiltren men behåller hårdvarukodningen – stäng inte av hårdvaran för det
     if (code && !sig && gpuRun) {
       if (gpuRun === 'cuda') gpuPipe.cuda = gpuPipe.cudaTm = false; else gpuPipe.vaapi = false;
-      console.warn(`[hårdvara] skalning på grafikkortet (${gpuRun}) misslyckades – använder processorfilter. ${err.trim().split('\n').slice(-2).join(' ')}`);
+      console.warn(`[hårdvara] skalning på grafikkortet (${gpuRun}) misslyckades, använder processorfilter. ${err.trim().split('\n').slice(-2).join(' ')}`);
       return;
     }
     // Hårdvaran fungerar inte: nästa start (spelaren väntar och servern försöker igen) använder processorn
@@ -1726,7 +1726,7 @@ function stopProc(s) {
  */
 function fallbackH264(s, why) {
   if (s.d.vc === 'h264') return;
-  console.warn(`[omkodning] ${s.title || ''}: ${why} – byter till H.264${s.initServed ? ' (spelaren har redan initsegmentet och måste ladda om)' : ''}`);
+  console.warn(`[omkodning] ${s.title || ''}: ${why}, byter till H.264${s.initServed ? ' (spelaren har redan initsegmentet och måste ladda om)' : ''}`);
   s.d.vc = 'h264'; s.d.tag = ''; s.init = null;
   try { for (const f of fs.readdirSync(s.dir)) if (/^seg_\d+\.m4s$/.test(f)) fs.rmSync(path.join(s.dir, f), { force: true }); } catch {}
 }
@@ -1779,8 +1779,8 @@ function capacityStop(x) {
 /** Svar när en ny ström inte får plats: profilens tak eller serverns */
 function capacityFail(res, s) {
   return s.capFull === 'user'
-    ? fail(res, 503, 'Ditt konto spelar redan så många omkodade filmer samtidigt som det får – stoppa någon av dem och försök igen')
-    : fail(res, 503, 'Servern har för många samtidiga omkodningar just nu – försök igen strax eller välj Original');
+    ? fail(res, 503, 'Ditt konto spelar redan så många omkodade filmer samtidigt som det får. Stoppa någon av dem och försök igen')
+    : fail(res, 503, 'Servern har för många samtidiga omkodningar just nu. Försök igen strax eller välj Original');
 }
 function ensureCapacity(s, userId) {
   s.capFull = '';
@@ -1837,7 +1837,7 @@ function sessionFor(it, query, userId) {
       restarts.n++;
       if (t - restarts.at > 60e3) {
         restarts.at = t;
-        console.warn(`[hls] ${it.title}: ny omkodning ${((t - prev.created) / 1000).toFixed(1)} s efter förra innan något segment hunnit levereras (${prev.d.q}/${prev.d.vc} → ${d.q}/${d.vc}${prev.d.pid !== d.pid ? ', ny uppspelning' : ''}) – spelaren gav troligen upp i väntan på första segmentet`);
+        console.warn(`[hls] ${it.title}: ny omkodning ${((t - prev.created) / 1000).toFixed(1)} s efter förra innan något segment hunnit levereras (${prev.d.q}/${prev.d.vc} → ${d.q}/${d.vc}${prev.d.pid !== d.pid ? ', ny uppspelning' : ''}). Spelaren gav troligen upp i väntan på första segmentet`);
       }
     }
     s = { key, d, dir: path.join(TRANSCODE, key), proc: null, start: -1, done: false, total: 0, last: Date.now(), user: userId, item: it.id, waiting: 0,
@@ -1975,7 +1975,7 @@ export async function serveInit(req, res, it, query, userId) {
   } finally { s.waiting--; }
   let buf;
   if (tc) { buf = Buffer.from(s.init); s.initServed = true; }
-  else try { buf = fs.readFileSync(initFile(s)); } catch { return fail(res, 404, 'Segmentet försvann – försök igen'); }
+  else try { buf = fs.readFileSync(initFile(s)); } catch { return fail(res, 404, 'Segmentet försvann. Försök igen'); }
   if ((!tc || s.d.tag) && s.d.tag !== 'avc1') buf = hevcTag(buf, s.d.tag || 'hvc1');
   res.writeHead(200, { 'Content-Type': 'video/mp4', 'Content-Length': buf.length, 'Cache-Control': 'no-store' });
   res.end(req.method === 'HEAD' ? undefined : buf);
@@ -2064,7 +2064,7 @@ export async function serveSegment(req, res, it, n, query, userId, pace = null) 
     // Bara moof+mdat – ftyp+moov skickas en gång som initsegment
     s.init ||= transcodeInit(s);
     const at = fragStart(file);
-    if (at < 0) return fail(res, 404, 'Segmentet försvann – försök igen');
+    if (at < 0) return fail(res, 404, 'Segmentet försvann. Försök igen');
     return sendSegment(req, res, file, 'video/iso.segment', at, waitMs, ready);
   }
   // ra=<sekunder in i segmentet>: spelaren börjar avkoda här (start, fortsättning, spolning, återhämtning) – se tslead.js
@@ -2162,7 +2162,7 @@ async function awaitSegment(req, res, it, s, n, userId) {
 // X-Seg-Ready (omkodning): segmenten "från-till" som är klara i den pågående körningen – webbspelaren spolar då dit
 // som vanligt i stället för att starta om strömmen vid spolningens mål (video.js, seekRestart i hlsconfig.js).
 function sendSegment(req, res, file, type, from = 0, waitMs = 0, extra = null) {
-  let st; try { st = fs.statSync(file); } catch { return fail(res, 404, 'Segmentet försvann – försök igen'); }
+  let st; try { st = fs.statSync(file); } catch { return fail(res, 404, 'Segmentet försvann. Försök igen'); }
   const size = Math.max(0, st.size - from);
   res.writeHead(200, { 'Content-Type': type, 'Content-Length': size, 'Cache-Control': 'no-store', 'X-Seg-Wait': String(waitMs), ...extra });
   if (req.method === 'HEAD' || !size) return res.end();

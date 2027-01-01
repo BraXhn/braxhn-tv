@@ -86,7 +86,7 @@ autocomplete av), `number`, `url`, `textarea`. Alla fält får en riktig `<label
 ## Tomt, fel och laddning – `ui/states.js`
 
 ```js
-main.innerHTML = emptyState({ icon: '🔖', title: 'Min lista är tom', text: 'Lägg till filmer med ”+ Min lista”.',
+main.innerHTML = emptyState({ icon: 'bookmark', title: 'Min lista är tom', text: 'Lägg till filmer med ”+ Min lista”.',
   action: { label: 'Till startsidan', href: '#/' } });
 box.innerHTML = errorState(err, { retry: true, compact: true }); bindRetry(box, load);
 box.innerHTML = loadingState({ kind: 'inline', label: 'Söker…' });

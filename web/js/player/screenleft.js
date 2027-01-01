@@ -24,7 +24,7 @@ export function showScreenLeft(el, s) {
     if (p) {
       // Telefon: kort text (CSS visar en av dem)
       const long = t('{left} kvar idag', { left: fmt(p.min) });
-      pill.innerHTML = `<span class="stl">${esc(long)}</span><span class="sts">${esc(t('⏱ {left} kvar', { left: fmt(p.min) }))}</span>`;
+      pill.innerHTML = `<span class="stl">${esc(long)}</span><span class="sts">${esc(t('{left} kvar', { left: fmt(p.min) }))}</span>`;
       pill.title = long;
       pill.classList.toggle('low', p.warn);
     }

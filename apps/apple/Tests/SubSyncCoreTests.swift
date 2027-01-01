@@ -56,7 +56,7 @@ final class SubSyncCoreTests: XCTestCase {
         XCTAssertEqual(SubSyncCore.outcome(SubSyncCore.Job(state: "error", error: "Undertexten har för få repliker för att kunna synkas")), .failed("Undertexten har för få repliker för att kunna synkas"))
         XCTAssertEqual(SubSyncCore.outcome(nil), .nothing)
         XCTAssertEqual(SubSyncCore.outcomeText(.done(r, undo: .zero)), "Klar – flyttad +1,8 s")
-        XCTAssertEqual(SubSyncCore.outcomeText(.unsure), "Hittade ingen säker förskjutning – justera med − och +")
+        XCTAssertEqual(SubSyncCore.outcomeText(.unsure), "Hittade ingen säker förskjutning. Justera med − och +")
         XCTAssertEqual(SubSyncCore.outcomeText(.failed("")), "Synkningen misslyckades. Försök igen, eller justera med − och +.")
         XCTAssertEqual(SubSyncCore.outcomeText(.failed("Ljudspåret är för kort för att kunna synkas")), "Ljudspåret är för kort för att kunna synkas")
         XCTAssertNil(SubSyncCore.outcomeText(.nothing))

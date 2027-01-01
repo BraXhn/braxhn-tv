@@ -38,10 +38,10 @@ route('DELETE', '/api/me', user, async (c) => {
   const u = get('SELECT id, name, pass, pw_changed, is_admin, parent_id FROM users WHERE id=?', c.user.id);
   if (!u) return fail(c.res, 404, 'Finns inte');
   if (u.parent_id) return send(c.res, 400, { error: 'En profil tas bort av huvudkontot under Profiler i hushållet', code: 'profile' });
-  if (u.is_admin) return send(c.res, 400, { error: 'Ett administratörskonto kan inte radera sig självt – en annan administratör tar bort det under Administration', code: 'admin' });
+  if (u.is_admin) return send(c.res, 400, { error: 'Ett administratörskonto kan inte radera sig självt, en annan administratör tar bort det under Administration', code: 'admin' });
   const b = await readJson(c.req);
   const ip = clientIp(c.req), rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök – vänta en stund');
+  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   // Konton med lösenord bekräftar med lösenordet, konton utan (enkel inloggning) med sitt namn
   const pw = ownPassword(u);
   const ok = pw ? await checkPw(strNum(b.password), u.pass) : str(b.confirm).trim() === u.name;

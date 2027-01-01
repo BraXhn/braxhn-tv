@@ -764,7 +764,7 @@ struct SettingsView: View {
             Section {
                 NavigationLink(destination: AboutView()) { Label("Om BraXhn TV", systemImage: "info.circle") }
             } footer: {
-                Text("BraXhn TV – fri mediaserver utan prenumeration")
+                Text("BraXhn TV, fri mediaserver utan prenumeration")
             }
             #if DONATION_LINK && os(iOS)
             // Bara i egna byggen (Apples regel 3.2.1(vi) tillåter inte donationer i App Store-appar): flaggan

@@ -1,5 +1,6 @@
 // Skärmtid för profiler
 import { $, $$, act, api, esc, later, main, me, store, toast, views, t } from './core.js';
+import { glyph } from './ui/icons.js';
 import { route } from './router.js';
 import { need } from './lazy.js';
 import { emptyState } from './ui/states.js';
@@ -13,7 +14,7 @@ export function screenBadge(s) {
   let b = $('#stbadge');
   if (!s?.limited) { if (b) b.remove(); return; }
   if (!b) { b = document.createElement('a'); b.id = 'stbadge'; b.href = '#/timeup'; b.className = 'stbadge'; $('.usermenu').before(b); }
-  b.textContent = s.allowed ? (s.left != null ? t('⏱ {left} kvar', { left: fmtMin(s.left) }) : t('⏱ Skärmtid')) : t('🌙 Slut för idag');
+  b.textContent = s.allowed ? (s.left != null ? t('{left} kvar', { left: fmtMin(s.left) }) : t('Skärmtid')) : t('Slut för idag');
   b.title = screenText(s);
   b.classList.toggle('low', !s.allowed || (s.left != null && s.left < 600));
 }
@@ -30,13 +31,13 @@ export function timeUp() { if (location.hash === '#/timeup') route(); else locat
 views.timeup = async () => {
   const s = await api('/screentime');
   screenBadge(s); keepScreen(s);
-  if (!s.limited) { main.innerHTML = emptyState({ icon: '⏱', title: t('Ingen skärmtid är inställd'), action: { label: t('Till startsidan'), href: '#/', kind: 'ghost' } }); return; }
+  if (!s.limited) { main.innerHTML = emptyState({ icon: 'clock', title: t('Ingen skärmtid är inställd'), action: { label: t('Till startsidan'), href: '#/', kind: 'ghost' } }); return; }
   if (s.allowed) {
-    main.innerHTML = `<div class="timeup"><div class="big">⏱</div><h1>${s.left != null ? t('{left} kvar idag', { left: fmtMin(s.left) }) : t('Du kan titta')}</h1>
+    main.innerHTML = `<div class="timeup"><div class="big">${glyph('clock')}</div><h1>${s.left != null ? t('{left} kvar idag', { left: fmtMin(s.left) }) : t('Du kan titta')}</h1>
       <p class="muted">${esc(screenText(s))}</p><a class="btn primary" href="#/">${t('Till startsidan')}</a></div>`;
     return;
   }
-  main.innerHTML = `<div class="timeup"><div class="big">🌙</div><h1>${s.reason === 'limit' ? t('Tiden är slut för idag') : t('Det är inte tittartid just nu')}</h1>
+  main.innerHTML = `<div class="timeup"><div class="big">${glyph('moon')}</div><h1>${s.reason === 'limit' ? t('Tiden är slut för idag') : t('Det är inte tittartid just nu')}</h1>
     <p>${esc(s.message)}</p><p class="muted">${t('{v}Ljudböcker och musik {v2}.', { v: s.reason === 'limit' ? t('I morgon finns ny tid. ') : '', v2: s.audio ? t('räknas också in') : t('går fortfarande att lyssna på') })}</p>
     <a class="btn" href="#/">${t('Till startsidan')}</a></div>`;
   later(route, 60000); // en vuxen kan ge extra tid – kolla igen om en minut
@@ -61,7 +62,7 @@ export async function screenDialog(p) {
   const r = D0.rules || {};
   const DAYS = [[1, t('Måndag')], [2, t('Tisdag')], [3, t('Onsdag')], [4, t('Torsdag')], [5, t('Fredag')], [6, t('Lördag')], [0, t('Söndag')]];
   const v = (x) => x == null ? '' : esc(String(x));
-  const h = openDialog({ title: t('Skärmtid – {name}', { name: p.name }), size: 'wide', closeOnRoute: false, body: `
+  const h = openDialog({ title: t('Skärmtid: {name}', { name: p.name }), size: 'wide', closeOnRoute: false, body: `
     <p class="muted small" id="stnow" aria-live="polite">${esc(screenText(D0.status))}</p>
     <div class="row" style="align-items:flex-end"><div><label for="std">${t('Max minuter per dag')}</label><input id="std" type="number" min="0" max="1440" value="${v(r.daily)}" placeholder="${t('Ingen gräns')}" style="width:150px"></div>
       <div><label for="stf">${t('Tillåtet från')}</label><input id="stf" type="time" value="${v(r.from)}"></div><div><label for="stu">${t('Till')}</label><input id="stu" type="time" value="${v(r.until)}"></div></div>

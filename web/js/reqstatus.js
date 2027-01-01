@@ -11,11 +11,11 @@ export function dlText(d) {
   switch (d.state) {
     case 'searching': return t('Söker…');
     case 'queued': return t('Väntar på nedladdning');
-    case 'downloading': return d.eta != null ? t('Laddas ner – {p} %, klar om {eta}', { p: d.percent ?? 0, eta: eta(d.eta) }) : t('Laddas ner – {p} %', { p: d.percent ?? 0 });
-    case 'paused': return t('Nedladdningen är pausad – {p} %', { p: d.percent ?? 0 });
+    case 'downloading': return d.eta != null ? t('Laddas ner: {p} %, klar om {eta}', { p: d.percent ?? 0, eta: eta(d.eta) }) : t('Laddas ner: {p} %', { p: d.percent ?? 0 });
+    case 'paused': return t('Nedladdningen är pausad: {p} %', { p: d.percent ?? 0 });
     case 'importing': return t('Läggs in i biblioteket…');
-    case 'notFound': return t('Hittades inte än – {svc} letar vidare', { svc });
-    case 'unreleased': return d.total === 0 && svc === 'Sonarr' ? t('Inga avsnitt har sänts än') : t('Inte utgiven än – laddas ner när den släpps');
+    case 'notFound': return t('Hittades inte än: {svc} letar vidare', { svc });
+    case 'unreleased': return d.total === 0 && svc === 'Sonarr' ? t('Inga avsnitt har sänts än') : t('Inte utgiven än, laddas ner när den släpps');
     case 'error': return d.reason === 'client' ? t('Fel: nedladdningsprogrammet svarar inte') : d.error ? t('Fel: {v}', { v: d.error }) : t('Fel vid nedladdningen');
     case 'gone': return t('Finns inte längre i {svc}', { svc });
     case 'offline': return t('Kan inte nå {svc} just nu', { svc });
@@ -38,7 +38,7 @@ export function dlHtml(d, { link = true } = {}) {
     ? `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${+d.percent || 0}" aria-label="${esc(main)}"><i style="width:${Math.max(0, Math.min(100, +d.percent || 0))}%"></i></div>` : '';
   const open = (d.seasons || []).filter(s => s.have < s.total).slice(0, 6);
   const seasons = open.length && (d.seasons || []).length > 1 ? `<div class="muted small">${open.map(s => esc(t('Säsong {s}: {have} av {total}', { s: s.season, have: s.have, total: s.total })) + (s.downloading ? ` (${esc(t('{n} laddas ner', { n: s.downloading }))})` : '')).join(' · ')}</div>` : '';
-  const watch = link && d.libraryId ? `<a class="btn small" href="#/item/${+d.libraryId}">${d.state === 'available' ? t('Finns nu – titta') : t('Titta på det som finns')}</a>` : '';
+  const watch = link && d.libraryId ? `<a class="btn small" href="#/item/${+d.libraryId}">${d.state === 'available' ? t('Finns nu, titta') : t('Titta på det som finns')}</a>` : '';
   const warn = d.state === 'downloading' && d.warning ? `<div class="muted small">${esc(d.warning)}</div>` : '';
   return `<div class="dlstat"><span class="${tone(d.state)}">${esc(main)}</span>${bar}${eps ? `<div class="small">${esc(eps)}</div>` : ''}${seasons}${warn}${watch}</div>`;
 }

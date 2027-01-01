@@ -214,7 +214,7 @@ export async function addPreset(id, { accept = false } = {}) {
   if (!p) throw Object.assign(new Error('Den färdiga källan finns inte'), { status: 404 });
   if (p.warning && accept !== true) throw Object.assign(new Error('Läs varningen och bekräfta att du vill lägga till listan'), { status: 400 });
   if (get("SELECT 1 FROM tuners t LEFT JOIN iptv_sources s ON s.tuner_id=t.id WHERE t.kind='m3u' AND (t.url=? OR s.preset=?)", p.url, p.id))
-    throw Object.assign(new Error('Den här källan finns redan – du hittar den i listan över källor'), { status: 409 });
+    throw Object.assign(new Error('Den här källan finns redan. Du hittar den i listan över källor'), { status: 409 });
   return addSource({ type: 'm3u', name: p.name, url: p.url, epgUrl: p.epgUrl || '', refreshHours: 24, connections: 4,
     allowLan: false, hideAdult: true, listGuide: p.listGuide !== false }, { preset: p.id });
 }

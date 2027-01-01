@@ -182,7 +182,7 @@ test('kopplingen gäller inte längre: lyssningarna väntar, ingen "spelas nu", 
   await S.played(ANNA, 2, t);
   await S.played(ANNA, 1, t + 100);
   await S.processQueue(t + 100);
-  assert.match(S.info(ANNA).listenbrainz.error, /koppla igen/);
+  assert.match(S.info(ANNA).listenbrainz.error, /koppla igen/i);
   assert.equal(queue().filter(r => r.service === 'listenbrainz').length, 2, 'ligger kvar');
   assert.deepEqual(lf.scrobbles.map(s => s.timestamp).slice(-1), [t], 'Last.fm påverkas inte');
   const n = lb.playing.length;

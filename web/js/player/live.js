@@ -28,7 +28,7 @@ export async function playLive(ch) {
     <div class="pbar"><button class="ghost small" id="lclose">${t('← Tillbaka')}</button><span class="title">${esc(ch.number ? ch.number + ' · ' : '')}${esc(ch.name)}</span>
       <span class="muted small" id="lnow">${ch.now ? esc(ch.now.title) + ' · ' + hhmm(ch.now.start) + '–' + hhmm(ch.now.stop) : ''}</span>
       <span class="muted small" id="lstat">${t('Startar kanalen…')}</span>
-      <button class="ghost small" id="lback" title="${t('Spola tillbaka 30 sekunder')}" hidden>⏪ 30 s</button><button class="ghost small" id="lfwd" title="${t('Spola fram 30 sekunder')}" hidden>30 s ⏩</button>
+      <button class="ghost small" id="lback" title="${t('Spola tillbaka 30 sekunder')}" hidden>−30 s</button><button class="ghost small" id="lfwd" title="${t('Spola fram 30 sekunder')}" hidden>+30 s</button>
       <button class="small liveind" id="llive" hidden>● Live</button>
       ${ch.now ? `<button class="ghost small" id="lrec">${t('⏺ Spela in')}</button>` : ''}</div>`;
   overlayOpen(el);
@@ -109,7 +109,7 @@ export async function playRec(r, cs = {}) {
   el.innerHTML = `<video id="rvid" controls autoplay playsinline${u.live ? '' : ` src="${esc(u.url)}"`}></video><div class="pbar"><button class="ghost small" id="rclose">${t('← Tillbaka')}</button><span class="title">${esc(r.title)}${r.subtitle ? ' – ' + esc(r.subtitle) : ''}</span>
     ${u.live ? t('<span class="small liveind on">⏺ Spelas in</span><span class="muted small" id="rstat">Startar…</span>') : ''}
     ${ads.length ? `<button class="ghost small" id="rchap" aria-haspopup="menu">${t('Kapitel')}</button><label class="small"><input type="checkbox" id="rauto"> ${t('Hoppa över reklam automatiskt')}</label>` : ''}</div>
-    <button class="skip" id="rskip" hidden>${t('Hoppa över reklam ⏭')}</button>`;
+    <button class="skip" id="rskip" hidden>${t('Hoppa över reklam')}</button>`;
   overlayOpen(el);
   const rp = RP = { el, v: $('#rvid', el), hls: null };
   videoSession(rp.v);
@@ -132,7 +132,7 @@ async function growingSource(rp, url) {
       if (!d.fatal || RP !== rp || rp.hls !== hls) return;
       if (d.type === 'networkError' && d.response?.code !== 404) setTimeout(() => { if (RP === rp && rp.hls === hls) hls.startLoad(); }, 1500);
       else if (d.type === 'mediaError') hls.recoverMediaError();
-      else setStat(d.response?.code === 404 ? t('Inspelningen är klar – öppna den från listan') : t('Kunde inte visa inspelningen'));
+      else setStat(d.response?.code === 404 ? t('Inspelningen är klar. Öppna den från listan') : t('Kunde inte visa inspelningen'));
     });
     hls.loadSource(url); hls.attachMedia(v);
     v.play().catch(() => {});
@@ -156,7 +156,7 @@ function recCommercials(rp, ads, autoDefault) {
   });
   if (chap) chap.onclick = () => {
     const list = adChapters(ads, Number.isFinite(v.duration) ? v.duration : null);
-    openMenu(chap, list.map(c => ({ label: c.label, icon: c.ad ? '📺' : '▶', hint: fmtTime(c.start), onSelect: () => { v.currentTime = c.start + (c.ad ? 0 : 0.1); v.play().catch(() => {}); } })),
+    openMenu(chap, list.map(c => ({ label: c.label, icon: c.ad ? 'tv' : '▶', hint: fmtTime(c.start), onSelect: () => { v.currentTime = c.start + (c.ad ? 0 : 0.1); v.play().catch(() => {}); } })),
       { title: t('Kapitel'), label: t('Kapitel i inspelningen') });
   };
 }

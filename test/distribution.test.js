@@ -533,7 +533,7 @@ test('servern: startloggen, "Ny version finns" för administratören och ren avs
   } finally {
     const r = await stop(s);
     assert.equal(r.code, 0, `avslutningskod (${r.sig || ''}):\n${s.log()}`);
-    assert.match(s.log(), /\[stopp\] SIGTERM – stänger av/);
+    assert.match(s.log(), /\[stopp\] SIGTERM, stänger av/);
     assert.match(s.log(), /\[stopp\] klart på \d+ ms/);
     assert.ok(r.ms < 8000, `avstängningen tog ${r.ms} ms`);
   }
@@ -554,7 +554,7 @@ test('startloggens råd om hårdvaruacceleration och mappar', async () => {
   assert.match(S.hwAdvice('qsv', []), /\/dev\/dri saknas/);
   assert.match(S.hwAdvice('nvenc', ['/dev/dri/renderD128']), /Nvidia-Driver.*--runtime=nvidia/);
   assert.match(S.hwAdvice('none', ['/dev/dri/renderD128']), /vaapi eller qsv/);
-  assert.match(S.hwAdvice('none', ['/dev/nvidia0']), /välj nvenc/);
+  assert.match(S.hwAdvice('none', ['/dev/nvidia0']), /Välj nvenc/);
   assert.equal(S.hwAdvice('vaapi', ['/dev/dri/renderD128']), null);
   assert.equal(S.hwAdvice('nvenc', ['/dev/nvidia0']), null);
   assert.equal(S.hwAdvice('none', []), null);

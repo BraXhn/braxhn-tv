@@ -294,7 +294,7 @@ t('webbspelaren (mse=1) och AVPlayer (nhls=1, avp=1): öppen GOP som inte går a
   for (const q of ['nhls=1', 'avp=1', 'nhls=1&avp=1', 'mse=1&nhls=1', 'nhls=1&exo=1&avp=1']) {
     const av = await info(flat, `${q}&start=21`);
     assert.equal(av.mode, 'transcode', `${q}: Fortsätt titta kodas om`);
-    assert.match(av.reasons.join(', '), /öppen GOP – spelaren kan inte börja/);
+    assert.match(av.reasons.join(', '), /öppen GOP \(spelaren kan inte börja/);
     assert.equal(av.gop, undefined, `${q}: omkodning har inget gop-fält`);
     const z = await info(flat, q);
     assert.equal(z.mode, 'remux', `${q}: från början remux`);

@@ -261,10 +261,10 @@ function forward(req, res, cl) {
   const s = pickServer(cl.hostname);
   if (!s) return page(req, res, 404, 'Den här adressen hör inte till någon BraXhn TV-server på reläet.');
   const t = tunnels.get(s.id);
-  if (!t || t.session.destroyed || t.session.closed) return page(req, res, 502, 'Hemservern är inte ansluten till reläet just nu. Kontrollera att BraXhn TV är igång och har internet – den ansluter igen av sig själv.');
+  if (!t || t.session.destroyed || t.session.closed) return page(req, res, 502, 'Hemservern är inte ansluten till reläet just nu. Kontrollera att BraXhn TV är igång och har internet. Den ansluter igen av sig själv.');
   if (+req.headers['content-length'] > MAX_BODY) return page(req, res, 413, 'Förfrågan är för stor för reläet.');
   const n = perIp.get(cl.ip) || 0;
-  if (n >= MAX_PER_IP || !allowReq(cl.ip)) return page(req, res, 429, 'För många förfrågningar – vänta en stund.');
+  if (n >= MAX_PER_IP || !allowReq(cl.ip)) return page(req, res, 429, 'För många förfrågningar. Vänta en stund.');
   perIp.set(cl.ip, n + 1);
   t.requests++; t.active++;
   let done = false;
@@ -366,7 +366,7 @@ async function pushRoute(req, res, cl) {
   if (!s || !fresh || !/^[0-9a-f]{32}$/.test(nonce) || pushNonces.has(nonce)
     || !same(String(req.headers['x-braxhn-sig'] || ''), hmac(secretOf(s), `push1|${id}|${time}|${nonce}|${hex(raw)}`))) {
     authFail(cl.ip);
-    log(`Nekad push från ${cl.ip}${s ? ` för ${clean(s.name)}${fresh ? '' : ' (fel tid – går klockan rätt på hemservern?)'}` : ''}`);
+    log(`Nekad push från ${cl.ip}${s ? ` för ${clean(s.name)}${fresh ? '' : ' (fel tid, går klockan rätt på hemservern?)'}` : ''}`);
     return json(res, 401, { error: 'Nekad' });
   }
   pushNonces.set(nonce, now + 2 * PUSH_SKEW * 1000);
@@ -375,10 +375,10 @@ async function pushRoute(req, res, cl) {
     res.writeHead(code, { ...SEC, 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(b), 'X-BraXhn-Proof': hmac(secretOf(s), `push2|${id}|${nonce}|${hex(b)}`) });
     res.end(b);
   };
-  if (!apns) return reply(503, { error: 'Reläet har ingen push-nyckel (APNs) – push-notiser är avstängda', push: false });
+  if (!apns) return reply(503, { error: 'Reläet har ingen push-nyckel (APNs), push-notiser är avstängda', push: false });
   let b; try { b = JSON.parse(raw.toString('utf8') || '{}'); } catch { return reply(400, { error: 'Ogiltig JSON' }); }
   let m; try { m = pushBody(b); } catch (e) { return reply(e.status || 400, { error: e.message }); }
-  if (!pushAllowed(id, m.list.length)) { log(`Push från ${clean(s.name)}: för många (högst ${PUSH_RATE} per minut)`); return reply(429, { error: `För många push-notiser – högst ${PUSH_RATE} per minut` }); }
+  if (!pushAllowed(id, m.list.length)) { log(`Push från ${clean(s.name)}: för många (högst ${PUSH_RATE} per minut)`); return reply(429, { error: `För många push-notiser, högst ${PUSH_RATE} per minut` }); }
   const results = await Promise.all(m.list.map(x => apns.send({ token: x.token, env: x.env, payload: m.payload, collapseId: m.collapseId })));
   const invalid = [], reasons = new Map();
   let sent = 0;
@@ -394,7 +394,7 @@ async function pushRoute(req, res, cl) {
   const why = [...reasons].map(([k, tags]) => `${k} (${tags.slice(0, 5).join(', ')}${tags.length > 5 ? ' …' : ''})`).join('; ');
   if (why) { pushStats.lastError = why.slice(0, 300); pushStats.lastErrorAt = Date.now(); }
   // Apple nekade nyckeln: operatören måste göra något (fel nyckel, återkallad, fel team-id eller fel app)
-  if (results.some(r => r.status === 403)) log('APNs nekade reläets nyckel – kontrollera APNS_KEY_ID, APNS_TEAM_ID och att nyckeln inte är återkallad');
+  if (results.some(r => r.status === 403)) log('APNs nekade reläets nyckel. Kontrollera APNS_KEY_ID, APNS_TEAM_ID och att nyckeln inte är återkallad');
   log(`Push från ${clean(s.name)}: ${sent} av ${m.list.length} skickade${invalid.length ? `, ${invalid.length} ogiltiga` : ''}${why ? ` – ${why}` : ''}`);
   return reply(200, { ok: true, sent, failed, invalid });
 }
@@ -430,15 +430,15 @@ async function internal(req, res, cl, p) {
   }
   // Parning: X25519 + HMAC med koden (koden själv skickas aldrig)
   if (p === PREFIX + 'pair' && req.method === 'POST') {
-    if (!allowPair(cl.ip)) return json(res, 429, { error: 'För många parningsförsök – vänta en stund' });
+    if (!allowPair(cl.ip)) return json(res, 429, { error: 'För många parningsförsök. Vänta en stund' });
     const b = await readJson(req);
     const codeId = String(b.codeId || '').toUpperCase(), c = codes.get(codeId);
     const name = clean(b.name || 'BraXhn TV', 60), pub = String(b.pub || '');
-    if (!c || c.exp < Date.now()) return json(res, 403, { error: 'Parningskoden är ogiltig eller har gått ut – skapa en ny på reläet' });
+    if (!c || c.exp < Date.now()) return json(res, 403, { error: 'Parningskoden är ogiltig eller har gått ut. Skapa en ny på reläet' });
     if (!/^[\w-]{43}$/.test(pub) || !same(String(b.mac || ''), hmac(c.key, `pair1|${codeId}|${pub}|${name}`))) {
       if (++c.tries >= 3) codes.delete(codeId);
       log(`Misslyckat parningsförsök från ${cl.ip}`);
-      return json(res, 403, { error: 'Parningskoden är ogiltig eller har gått ut – skapa en ny på reläet' });
+      return json(res, 403, { error: 'Parningskoden är ogiltig eller har gått ut. Skapa en ny på reläet' });
     }
     codes.delete(codeId);
     const kp = crypto.generateKeyPairSync('x25519');
@@ -467,7 +467,7 @@ async function internal(req, res, cl, p) {
   }
   // Admin (RELAY_ADMIN_TOKEN)
   if (p.startsWith(PREFIX + 'api/')) {
-    if (ADMIN_TOKEN.length < 16) return json(res, 403, { error: 'Admin är avstängd – sätt RELAY_ADMIN_TOKEN (minst 16 tecken)' });
+    if (ADMIN_TOKEN.length < 16) return json(res, 403, { error: 'Admin är avstängd. Sätt RELAY_ADMIN_TOKEN (minst 16 tecken)' });
     // Spärren först: under spärren får inte ens rätt token något annat svar (annars bromsar den inte gissning)
     if (allowAdmin.blocked(cl.ip)) return json(res, 429, { error: 'För många försök' });
     if (!adminOk(req)) { allowAdmin(cl.ip); return json(res, 401, { error: 'Fel admintoken' }); }
@@ -550,7 +550,7 @@ if (env.RELAY_TLS_CERT && env.RELAY_TLS_KEY) {
 server.listen(PORT, env.RELAY_BIND || undefined, () => {
   log(`BraXhn Relay ${VERSION} lyssnar på port ${PORT} (${env.RELAY_TLS_CERT ? 'https' : 'http'}), ${data.servers.length} parade servrar`);
   log(apns ? `Push-notiser till apparna: på (${apns.topic}, nyckel ${apnsConf.config.keyId})` : `Push-notiser till apparna: av – ${apnsConf.off}`);
-  if (ADMIN_TOKEN && ADMIN_TOKEN.length < 16) log('RELAY_ADMIN_TOKEN är för kort (minst 16 tecken) – admin är avstängd');
+  if (ADMIN_TOKEN && ADMIN_TOKEN.length < 16) log('RELAY_ADMIN_TOKEN är för kort (minst 16 tecken), admin är avstängd');
   if (!ADMIN_TOKEN || !data.servers.length) logCode('Start');
 });
 // Ny parningskod utan omstart: docker kill -s HUP braxhn-relay

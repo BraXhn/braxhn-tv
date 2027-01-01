@@ -31,7 +31,7 @@ const POPULAR = new Map();
 export function hitBadge(x, d) {
   // Rensad här förut (server/cleanup.js): kan önskas tillbaka och godkänns då direkt
   if (x.returning && !x.request) return { text: t('Önska tillbaka'), tone: 'add', icon: '+', add: true };
-  if (x.inLibrary) return { text: t('Finns – titta'), tone: 'ok', icon: '▶' };
+  if (x.inLibrary) return { text: t('Finns, titta'), tone: 'ok', icon: '▶' };
   if (x.request) {
     if (d) {
       const p = Math.round(Math.max(0, Math.min(100, +d.percent || 0)));
@@ -87,7 +87,7 @@ views.requests = async () => {
   const mineInner = (list) => order.map(g => [g, list.filter(r => groupOf(r.status) === g)]).filter(([, l]) => l.length)
     .map(([g, l]) => `<section class="rq-group" aria-labelledby="rqg-${g}"><h3 class="rq-gh" id="rqg-${g}">${GROUP_TITLE()[g]} <span class="rq-n">${l.length}</span></h3>
     <div class="rq-cards">${l.map(reqCard).join('')}</div></section>`).join('')
-    || emptyState({ compact: true, icon: '✋', title: t('Inga önskemål ännu'), text: canReq ? t('Sök efter en film eller serie ovan och tryck på Önska. Här ser du sedan hur det går.') : '' });
+    || emptyState({ compact: true, icon: 'request', title: t('Inga önskemål ännu'), text: canReq ? t('Sök efter en film eller serie ovan och tryck på Önska. Här ser du sedan hur det går.') : '' });
   const mineTitle = `<h2 id="rqmine">${R.all ? t('Alla önskemål') : t('Mina önskemål')}</h2>`;
   // Senaste nedladdningsstatusen per önskan, så att den står kvar när listan ritas om efter en ny önskan
   const lastDl = {};
@@ -107,8 +107,8 @@ views.requests = async () => {
     box.innerHTML = mineTitle + mineInner(all);
     bindMine();
   };
-  const intro = music ? t('Önska filmer, serier och musik som saknas{v}', { v: t(' – de laddas ner automatiskt när de godkänts') })
-    : t('Önska filmer och serier som saknas{v}', { v: R.radarr || R.sonarr ? t(' – de laddas ner automatiskt när de godkänts') : '' });
+  const intro = music ? t('Önska filmer, serier och musik som saknas{v}', { v: t('. De laddas ner automatiskt när de godkänts') })
+    : t('Önska filmer och serier som saknas{v}', { v: R.radarr || R.sonarr ? t('. De laddas ner automatiskt när de godkänts') : '' });
   main.innerHTML = `<div class="rq"><header class="rq-head"><div><h1>${music ? t('Önska film, serie eller musik') : t('Önska film eller serie')}</h1><p class="muted">${intro}</p></div>
     ${BR?.canRequest ? `<button class="ghost" id="rqbook" aria-haspopup="dialog">${t('Önska en bok')}</button>` : ''}</header>
     ${canReq && (R.autoApprove || MR?.autoApprove) ? `<p class="rq-auto"><span aria-hidden="true">✓</span> ${t('Godkänns direkt: dina önskemål behöver inte vänta på en administratör.')}</p>` : ''}
@@ -117,7 +117,7 @@ views.requests = async () => {
       <div class="rq-field">${ICON_SEARCH}<input id="rqq" type="search" enterkeyhint="search" autocomplete="off" spellcheck="false" aria-label="${t('Sök')}">
         <button type="button" class="rq-clr" id="rqclr" aria-label="${t('Rensa sökningen')}" hidden>✕</button></div></form>
       <section id="rqres" class="rq-res" aria-live="polite" aria-busy="false"></section>` : BR?.canRequest ? ''
-    : emptyState({ icon: '✋', title: t('Önskemål är avstängda'), text: t('Den som sköter servern kan slå på dem under Administration → Inställningar.') })}
+    : emptyState({ icon: 'request', title: t('Önskemål är avstängda'), text: t('Den som sköter servern kan slå på dem under Administration → Inställningar.') })}
     <section class="rq-mine" aria-labelledby="rqmine">${mineTitle}${mineInner(items)}</section></div>`;
   bindMine();
   if ($('#rqbook')) $('#rqbook').onclick = async () => { if (await openBookRequest()) route(); };
@@ -231,7 +231,7 @@ views.requests = async () => {
     const mine = ++seq;
     if (isMusic(kind)) {
       box.className = 'rq-res matchgrid';
-      if (text.length < 2) { box.innerHTML = emptyState({ compact: true, icon: '🎵', title: t('Sök efter musik som saknas'), text: t('Skriv namnet på ett album eller en artist.') }); return; }
+      if (text.length < 2) { box.innerHTML = emptyState({ compact: true, icon: 'music', title: t('Sök efter musik som saknas'), text: t('Skriv namnet på ett album eller en artist.') }); return; }
       return renderMusicResults(box, kind, text);
     }
     box.className = 'rq-res';
@@ -242,7 +242,7 @@ views.requests = async () => {
       const res = await api(`/requests/search?kind=${kind}&q=${encodeURIComponent(text)}`, { bg: true });
       if (mine !== seq || !box.isConnected) return;
       hits = res.map(x => ({ ...x, kind: x.kind || kind }));
-      if (!hits.length) box.innerHTML = emptyState({ compact: true, icon: '🔍', title: t('Inga träffar'), text: t('Prova en annan stavning eller originaltiteln.') });
+      if (!hits.length) box.innerHTML = emptyState({ compact: true, icon: 'search', title: t('Inga träffar'), text: t('Prova en annan stavning eller originaltiteln.') });
       else paint(t('Träffar för ”{q}”', { q: esc(text) }));
       progress(mine);
     } catch (er) { if (!er.aborted && mine === seq && box.isConnected) box.innerHTML = errorState(er, { compact: true }); }
@@ -257,7 +257,7 @@ views.requests = async () => {
     if (mine !== seq || !box.isConnected) return;
     hits = (POPULAR.get(key) || []).map(x => ({ ...x, kind: x.kind || kind }));
     if (!hits.length) {
-      box.innerHTML = emptyState({ compact: true, icon: '🔍', title: t('Sök efter det som saknas'), text: t('Skriv namnet på en film eller serie. Finns den redan i biblioteket kan du titta direkt.') });
+      box.innerHTML = emptyState({ compact: true, icon: 'search', title: t('Sök efter det som saknas'), text: t('Skriv namnet på en film eller serie. Finns den redan i biblioteket kan du titta direkt.') });
       return;
     }
     paint(kind === 'show' ? t('Populära serier just nu') : t('Populära filmer just nu'));
