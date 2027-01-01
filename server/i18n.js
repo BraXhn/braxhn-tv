@@ -94,7 +94,7 @@ export function trMessage(lang, s) {
   if (m != null) return m;
   const p = /^([A-Za-z][\w .-]{0,30}): ([\s\S]+)$/.exec(s);
   if (p) { const rest = typeof EN[p[2]] === 'string' ? EN[p[2]] : matchTemplate(p[2]); if (rest != null) return `${p[1]}: ${rest}`; }
-  // Texter som sparades före 1.7.15 (t.ex. inspelningarnas fel) har tankstreck där nyckeln nu har punkt eller komma
+  // Texter som sparades före 1.8.0 (t.ex. inspelningarnas fel) har tankstreck där nyckeln nu har punkt eller komma
   if (s.includes(' – ')) for (const n of [s.replace(/ – (\p{L})/gu, (_, c) => `. ${c.toUpperCase()}`), s.replaceAll(' – ', ', ')]) { const x = trMessage(lang, n); if (x !== n) return x; }
   return s;
 }

@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.8.0 – 2027-01-01
 - **Lugnare och enklare texter.** Emojis i menyer, knappar, tomma sidor och statusrader är borta. Där en bild behövs
   används samma sorts ritade ikoner överallt, så att de ser likadana ut på alla enheter. Meningar som hängde ihop med
   tankstreck är omskrivna till vanliga meningar i webben, apparna, servern, reläet, Unraid-mallarna och guiderna, på

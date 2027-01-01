@@ -97,16 +97,16 @@ final class RequestsCoreTests: XCTestCase {
 
     func testNedladdningenIOrd() {
         typealias D = RequestsCore.Download
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 64, eta: 720)), "Laddas ner – 64 %, klar om 12 min")
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 5.6, eta: 30)), "Laddas ner – 6 %, klar om under en minut")
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 10, eta: 3900)), "Laddas ner – 10 %, klar om 1 h 5 min")
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 10, eta: 7200)), "Laddas ner – 10 %, klar om 2 h")
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading")), "Laddas ner – 0 %")
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "paused", percent: 40)), "Nedladdningen är pausad – 40 %")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 64, eta: 720)), "Laddas ner: 64 %, klar om 12 min")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 5.6, eta: 30)), "Laddas ner: 6 %, klar om under en minut")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 10, eta: 3900)), "Laddas ner: 10 %, klar om 1 h 5 min")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading", percent: 10, eta: 7200)), "Laddas ner: 10 %, klar om 2 h")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "downloading")), "Laddas ner: 0 %")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "paused", percent: 40)), "Nedladdningen är pausad: 40 %")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "searching")), "Söker…")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "queued")), "Väntar på nedladdning")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "importing")), "Läggs in i biblioteket…")
-        XCTAssertEqual(RequestsCore.downloadText(D(state: "notFound", service: "Sonarr")), "Hittades inte än – Sonarr letar vidare")
+        XCTAssertEqual(RequestsCore.downloadText(D(state: "notFound", service: "Sonarr")), "Hittades inte än: Sonarr letar vidare")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "unreleased", service: "Sonarr", total: 0)), "Inga avsnitt har sänts än")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "unreleased")), "Inte utgiven än, laddas ner när den släpps")
         XCTAssertEqual(RequestsCore.downloadText(D(state: "error", reason: "client")), "Fel: nedladdningsprogrammet svarar inte")
@@ -146,12 +146,12 @@ final class RequestsCoreTests: XCTestCase {
         XCTAssertEqual(RequestsCore.action(for: H(id: 1, title: "A", request: "pending")), .status("Väntar på godkännande", .warn))
         XCTAssertEqual(RequestsCore.action(for: H(id: 1, title: "A", request: "sent", requestId: 3),
                                            download: RequestsCore.Download(state: "downloading", percent: 50, eta: 600)),
-                       .status("Laddas ner – 50 %, klar om 10 min", .ok), "nedladdningen går före statusen")
+                       .status("Laddas ner: 50 %, klar om 10 min", .ok), "nedladdningen går före statusen")
         XCTAssertEqual(RequestsCore.action(for: H(id: 1, title: "A", request: "sent"), download: RequestsCore.Download(state: "nytt")),
                        .status("Skickad för nedladdning", .ok), "okänt läge: statusen")
         XCTAssertEqual(RequestsCore.action(for: H(id: 1, title: "A", streaming: ["Netflix"])), .request(streaming: ["Netflix"]))
         XCTAssertEqual(RequestsCore.label(.request(streaming: [])), "Önska")
-        XCTAssertEqual(RequestsCore.streamingText(["Netflix", " Max "]), "Finns redan på Netflix, Max – den behöver inte laddas ner")
+        XCTAssertEqual(RequestsCore.streamingText(["Netflix", " Max "]), "Finns redan på Netflix, Max. Den behöver inte laddas ner")
         XCTAssertNil(RequestsCore.streamingText([""]))
     }
 

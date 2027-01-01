@@ -362,7 +362,7 @@ public class NativeSkipTest
         Assert.StartsWith("servern valde omkodning (sänkt kvalitet till 1080p, bilden kodas som HEVC", s);
         Assert.Contains("utanför hemmet", s);
         Assert.Contains("8,4 Mbit/s", s.Replace('.', ','));
-        Assert.Equal("the server chose to convert the video – away from home", NativeSkip.Describe("mode:transcode", "transcode", [], true, 0, sv: false));
+        Assert.Equal("the server chose to convert the video, away from home", NativeSkip.Describe("mode:transcode", "transcode", [], true, 0, sv: false));
         Assert.StartsWith("servern packar om", NativeSkip.Describe("mode:remux", "remux", [], false, 0, sv: true));
     }
 

@@ -407,7 +407,7 @@ const RETRY_PREFIX = 'Strömmen bröts, försöker igen (';
  *  "Avbröts av omstart" visas när inget kom med */
 export function streamErrOf(error) {
   const e = String(error || '');
-  // Rader sparade före 1.7.15 har ett streck i stället för komma
+  // Rader sparade före 1.8.0 har ett streck i stället för komma
   return /^Strömmen bröts(?:,| –) försöker igen \(([\s\S]*)\)$/.exec(e)?.[1] ?? null;
 }
 const lastErr = new Map(); // recordingId → senaste strömfelet (radens error skrivs över medan den väntar på tunern)
