@@ -139,6 +139,8 @@ Creative Commons Attribution (CC BY). Musik: *Elephants Dream* av Jan Morgenster
 > • AirPlay och bild-i-bild på iPhone och iPad
 >
 > Ingen reklam, ingen spårning och inga köp i appen.
+>
+> Filmerna i skärmbilderna: Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel och Caminandes: Gran Dillama, © Blender Foundation (www.blender.org), CC BY. Musik: Elephants Dream, Jan Morgenstern, CC BY. Tears of Steel, © Joram Letwory (www.tearsofsteel.org), CC BY-ND 3.0.
 
 ### Description (English)
 
@@ -173,6 +175,8 @@ Creative Commons Attribution (CC BY). Musik: *Elephants Dream* av Jan Morgenster
 > • AirPlay and picture in picture on iPhone and iPad
 >
 > No ads, no tracking and no in-app purchases.
+>
+> Films in the screenshots: Big Buck Bunny, Elephants Dream, Sintel, Tears of Steel and Caminandes: Gran Dillama, © Blender Foundation (www.blender.org), CC BY. Music: Elephants Dream, Jan Morgenstern, CC BY. Tears of Steel, © Joram Letwory (www.tearsofsteel.org), CC BY-ND 3.0.
 
 Nyckelord (högst 100 tecken, inga andra appars namn, regel 2.3.7):
 
