@@ -81,7 +81,7 @@ const EXT_RANK = { srt: 0, ass: 1, ssa: 1, vtt: 2 };
  */
 export function unzipSubtitle(buf, { season = null, episode = null } = {}) {
   const all = zipEntries(buf);
-  const subs = all.filter(e => SUB_EXT.test(e.name) && safeName(e.name));
+  const subs = all.filter(e => e.name.length <= 1000 && SUB_EXT.test(e.name) && safeName(e.name));
   if (!subs.length) throw bad(all.some(e => SUB_EXT.test(e.name)) ? 'Arkivet innehåller bara otillåtna sökvägar' : 'Ingen undertext (.srt, .ass eller .vtt) i arkivet');
   let pool = subs;
   if (season != null && episode != null && subs.length > 1) {
@@ -110,7 +110,7 @@ export function decodeSubText(b) {
 }
 
 /** Ser texten ut som en undertext (SRT/VTT-tider eller ASS-repliker)? Skyddar mot html-sidor och binärfiler. */
-export const looksLikeSub = (s) => /\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->/.test(s) || /^\s*\[Script Info\]/im.test(s) && /^Dialogue:/m.test(s);
+export const looksLikeSub = (s) => /\d{1,2}:\d{2}:\d{2}[,.]\d{1,3}[ \t]{0,20}-->/.test(s) || /^[ \t]{0,20}\[Script Info\]/im.test(s) && /^Dialogue:/m.test(s);
 
 /** Spara en hämtad undertext som UTF-8 i subs/<id>/<språk>.<tag>.<ext> (.ssa sparas som .ass). Returnerar filnamnet. */
 export function saveSub(it, lang, tag, ext, text) {

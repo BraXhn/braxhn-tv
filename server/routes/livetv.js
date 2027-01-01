@@ -31,6 +31,8 @@ const liveOk = (c, lists = false) => {
 // En inspelning vars kanal tagits bort (channel_id NULL) visas inte för barnprofiler.
 const kidRec = (c) => c.user.max_age != null;
 const recOk = (c, r) => !kidRec(c) || (r?.channel_id != null && channelAllowed(c.user, r.channel_id));
+// En serieinspelning utan kanal gäller alla kanaler: barnprofiler måste välja en som de får se
+const ruleOk = (c, b) => recOk(c, { channel_id: +b.channelId || null });
 const recFor = (c) => {
   const r = get('SELECT id, status, channel_id FROM recordings WHERE id=?', +c.p.rid);
   if (!r || !recOk(c, r)) { fail(c.res, 404, 'Finns inte'); return null; }
@@ -121,7 +123,7 @@ route('POST', '/api/dvr/program', user, async (c) => {
   try {
     const p = live.program(+programId); if (!p || !recOk(c, p)) return fail(c.res, 404, 'Finns inte');
     if (series) {
-      const id = dvr.addRule({ ...b, title: p.title, channelId: c.q.get('anyChannel') === '1' || b.anyChannel ? null : p.channel_id, newOnly: newOnly !== false }, c.user);
+      const id = dvr.addRule({ ...b, title: p.title, channelId: !kidRec(c) && (c.q.get('anyChannel') === '1' || b.anyChannel) ? null : p.channel_id, newOnly: newOnly !== false }, c.user);
       dvr.scheduleProgram(+programId, c.user, id);
       audit('dvr_rule', { ...ctx(c), detail: p.title });
       return send(c.res, 200, { rule: id });
@@ -146,17 +148,20 @@ route('POST', '/api/dvr/manual', user, async (c) => {
 route('POST', '/api/dvr/rules', user, async (c) => {
   if (!liveOk(c)) return;
   const b = await readJson(c.req);
+  if (!ruleOk(c, b)) return fail(c.res, 404, 'Kanalen finns inte');
   try { const id = dvr.addRule(b, c.user); audit('dvr_rule', { ...ctx(c), detail: String(b.title || '').slice(0, 200) }); send(c.res, 200, { rule: id }); }
   catch (e) { fail(c.res, 400, e.message); }
 });
 route('POST', '/api/dvr/rules/preview', user, async (c) => {
   if (!liveOk(c)) return;
-  try { send(c.res, 200, { airings: dvr.previewRule(await readJson(c.req)) }); } catch (e) { fail(c.res, 400, e.message); }
+  try { send(c.res, 200, { airings: dvr.previewRule(await readJson(c.req)).filter(a => recOk(c, { channel_id: a.channelId })) }); } catch (e) { fail(c.res, 400, e.message); }
 });
 route('PUT', '/api/dvr/rules/:id', user, async (c) => {
   const r = get('SELECT * FROM dvr_rules WHERE id=?', +c.p.id); if (!r) return fail(c.res, 404, 'Finns inte');
   if (!mine(c, r)) return fail(c.res, 403, 'Bara den som skapade serieinspelningen kan ändra den');
-  try { dvr.updateRule(r.id, await readJson(c.req)); send(c.res, 200, { ok: true }); } catch (e) { fail(c.res, 400, e.message); }
+  const b = await readJson(c.req);
+  if (!ruleOk(c, { channelId: 'channelId' in b ? b.channelId : r.channel_id })) return fail(c.res, 404, 'Kanalen finns inte');
+  try { dvr.updateRule(r.id, b); send(c.res, 200, { ok: true }); } catch (e) { fail(c.res, 400, e.message); }
 });
 route('DELETE', '/api/dvr/rules/:id', user, (c) => {
   const r = get('SELECT * FROM dvr_rules WHERE id=?', +c.p.id); if (!r) return fail(c.res, 404, 'Finns inte');

@@ -134,7 +134,7 @@ export function joinVtt(vtts, starts) {
   const body = vtts.map((v, i) => {
     const b = String(v || '').replace(/^\uFEFF?WEBVTT[^\n]*\n(?:[^\n]+\n)*\n?/, '');
     const off = starts[i] || 0;
-    return off ? b.replace(/((?:\d+:)?\d{2}:\d{2}\.\d{3}) --> ((?:\d+:)?\d{2}:\d{2}\.\d{3})/g, (_, a, c) => `${fmtT(vttT(a) + off)} --> ${fmtT(vttT(c) + off)}`) : b;
+    return off ? b.replace(/((?:\d{1,4}:)?\d{2}:\d{2}\.\d{3}) --> ((?:\d{1,4}:)?\d{2}:\d{2}\.\d{3})/g, (_, a, c) => `${fmtT(vttT(a) + off)} --> ${fmtT(vttT(c) + off)}`) : b;
   }).map(b => b.trim()).filter(Boolean);
   return 'WEBVTT\n\n' + body.join('\n\n') + '\n';
 }

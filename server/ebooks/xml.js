@@ -42,8 +42,9 @@ export function parseXml(input, { maxNodes = 50000, maxDepth = 100 } = {}) {
     if (s[lt + 1] === '?') { const e = s.indexOf('?>', lt + 2); i = e < 0 ? n : e + 2; continue; }
     if (s[lt + 1] === '!') {
       // DOCTYPE (ev. med intern delmängd [ … ]) hoppas över – entiteterna i den används aldrig
-      const gt = s.indexOf('>', lt + 2), br = s.indexOf('[', lt + 2);
-      if (br >= 0 && (gt < 0 || br < gt)) { const e = s.indexOf(']>', br); i = e < 0 ? n : e + 2; }
+      const gt = s.indexOf('>', lt + 2), br = s.slice(lt + 2, gt < 0 ? n : gt).indexOf('[') < 0 ? -1 : s.indexOf('[', lt + 2);
+      if (++nodes > maxNodes) throw new XmlError('för många noder');
+      if (br >= 0) { const e = s.indexOf(']>', br); i = e < 0 ? n : e + 2; }
       else i = gt < 0 ? n : gt + 1;
       continue;
     }

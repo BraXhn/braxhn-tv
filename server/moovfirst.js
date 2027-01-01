@@ -94,6 +94,7 @@ export async function analyze(file, size) {
     const nm = Buffer.from(strip(old, 0, moov.size)); // kopia: adresserna skrivs om i den
     if (mi < firstMdat && nm.length === moov.size) return null; // moov först redan och inget omslag – som förut
     // Ny ordning: lådorna före första mdat, moov, resten (utan moov)
+    if (top.length > 1000) return null; // riktiga filer har några få lådor; varje adress letas upp bland dem
     const rest = top.filter(x => x !== moov), k = rest.findIndex(x => x.type === 'mdat');
     const order = [...rest.slice(0, k), moov, ...rest.slice(k)];
     let pos = 0;

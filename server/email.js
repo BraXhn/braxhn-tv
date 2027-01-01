@@ -76,7 +76,7 @@ function unseal(name, enc) {
   } catch { return ''; }
 }
 const mac = (s, n = 20) => crypto.createHmac('sha256', serverKey()).update(s).digest('hex').slice(0, n);
-const macOk = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const macOk = (a, b) => { const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 export const sha = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 
 // ---------- inställningar ----------

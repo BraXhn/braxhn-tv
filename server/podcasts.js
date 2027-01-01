@@ -151,7 +151,7 @@ export const artOk = (u) => { try { const x = new URL(u); return x.protocol === 
 // Tolkas med indexOf och begränsade mönster (inga regex som kan ta exponentiell/kvadratisk tid på skadliga flöden)
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 /** CDATA-block ut med indexOf (ett regex med [\s\S]*? tar kvadratisk tid när ]]> saknas i ett skadligt flöde) */
-function uncdata(s) {
+export function uncdata(s) {
   let out = '', i = 0;
   for (;;) {
     const a = s.indexOf('<![CDATA[', i);
@@ -358,6 +358,7 @@ export function unsubscribe(id) {
 }
 
 // ---------- uppspelning ----------
+const mediaType = (m) => /^(audio|video)\/[\w.+-]+(\s*;[^\r\n]*)?$/i.test(m || '');
 // pace (valfri): async (fil, { size, duration, mtime }) → takten för den nedladdade filen eller null (spokenPace i routes/books.js)
 export async function stream(req, res, ep, pace = null) {
   if (ep.file) {
@@ -369,12 +370,12 @@ export async function stream(req, res, ep, pace = null) {
   // Inte nedladdat: vidarebefordra från poddens server (med Range) och ladda ner i bakgrunden
   download(ep.id);
   const { r } = await safeFetch(ep.url, { headers: req.headers.range ? { Range: req.headers.range } : {}, timeout: 30 * 60e3 });
-  const h = { 'Content-Type': /^audio\//.test(r.headers.get('content-type') || '') ? r.headers.get('content-type') : (ep.mime || 'audio/mpeg'), 'Cache-Control': 'no-store' };
+  // Bara ljud och video: flödet väljer ep.mime, och text/html hade körts som en sida på serverns egen adress
+  const h = { 'Content-Type': [r.headers.get('content-type'), ep.mime].find(mediaType) || 'audio/mpeg', 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; sandbox" };
   for (const k of ['content-length', 'content-range', 'accept-ranges']) if (r.headers.get(k)) h[k] = r.headers.get(k);
   res.writeHead(r.status === 206 ? 206 : r.ok ? 200 : 502, h);
   if (req.method === 'HEAD' || !r.ok) { r.body.destroy(); return res.end(); }
-  req.on('close', () => r.body.destroy());
-  r.body.pipe(res);
+  await pipeline(r.body, res).catch(() => {}); // stänger båda ändarna när någon av dem bryts
 }
 
 // ---------- API-hjälp ----------

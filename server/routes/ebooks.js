@@ -14,14 +14,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { get, run } from '../db.js';
 import { send, fail, readJson, clientIp, rateIp, streamFile, strNum } from '../util.js';
-import { audit, checkPw, ipBlocked, noteFail, verifyTotp } from '../auth.js';
+import { audit, checkPw, noteFail, verifyTotp } from '../auth.js';
 import * as eb from '../ebooks.js';
 import * as opds from '../opds.js';
 import { openZip, safeName } from '../ebooks/zip.js';
 import { imageType } from '../ebooks/formats.js';
 import { sendSized } from '../imgsize.js';
 import { parseQuery } from '../search.js';
-import { route, user, img, opds as opdsRoute, isTrusted, remoteDenied, has2fa } from '../http/router.js';
+import { route, user, img, opds as opdsRoute, isTrusted, pwBlocked, remoteDenied, has2fa } from '../http/router.js';
 import { ctx, householdRoot, canDownload, otherProfile } from '../http/context.js';
 
 const json = (s, d) => { try { return s ? JSON.parse(s) : d; } catch { return d; } };
@@ -162,9 +162,9 @@ route('GET', '/api/me/opds', user, (c) => send(c.res, 200, accountInfo(c)));
 // lösenordet ger långvarig åtkomst utan tvåstegsverifiering (som musikappens lösenord)
 route('POST', '/api/me/opds', user, async (c) => {
   const ip = clientIp(c.req), rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   const { password, code } = await readJson(c.req);
   const root = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', householdRoot(c.user));
+  if (pwBlocked(c, root?.name)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   if (!root || !await checkPw(strNum(password), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
   const trusted = isTrusted(c.req);
   if (!trusted) {

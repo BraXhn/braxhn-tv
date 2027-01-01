@@ -37,7 +37,7 @@ export function stripReply(text) {
   for (const l of lines) {
     if (CUT.some(re => re.test(l))) break;
     if (/^\s*>/.test(l)) continue;
-    out.push(l.replace(/\s+$/, ''));
+    out.push(l.trimEnd());
   }
   // "Den 2 jan. 2027 kl. 10:12 skrev Bo <bo@example.se>:" kan brytas över två rader
   while (out.length && /^\s*(On|Den)\s.{4,}$/i.test(out.at(-1)) && !/[.!?]$/.test(out.at(-1))) out.pop();

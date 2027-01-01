@@ -15,7 +15,11 @@ import sys
 
 BOOT_TXT = os.environ.get("BRAXHN_BOOT_TXT", "/boot/firmware/braxhn.txt")
 STATE = os.environ.get("BRAXHN_STATE", "/var/lib/braxhn")
-APPLIED = os.path.join(STATE, "braxhn-txt.sha256")
+# Märket ligger i en mapp som bara root kan skriva i. STATE ägs av skärmens användare: root får aldrig skriva eller byta
+# ägare där, en symbolisk länk skulle annars ge den användaren vilken systemfil som helst.
+ROOT_STATE = os.environ.get("BRAXHN_ROOT_STATE", "/var/lib/braxhn-boot")
+APPLIED = os.path.join(ROOT_STATE, "braxhn-txt.sha256")
+USER = "braxhn"
 sys.path.insert(0, os.environ.get("BRAXHN_FACTORY", "/opt/braxhn/agent"))
 from braxhn_pi import load_config, normalize_server, parse_boot_txt, save_config  # noqa: E402
 
@@ -53,6 +57,30 @@ def run(cmd):
         return False
 
 
+def set_server(url):
+    """Sparar adressen i pi.json. Körs som skärmens användare, aldrig som root."""
+    path = os.path.join(STATE, "pi.json")
+    cfg = load_config(path)
+    cfg["server"] = url
+    save_config(cfg, path)
+
+
+def save_server(url):
+    """Som root: byt till skärmens användare i en egen process innan något skrivs i STATE"""
+    if os.geteuid() != 0:
+        set_server(url)
+        return True
+    try:
+        r = subprocess.run([sys.executable, os.path.abspath(__file__), "--set-server", url], user=USER, group=USER,
+                           extra_groups=[], capture_output=True, text=True, timeout=60)
+    except (OSError, ValueError, LookupError, subprocess.SubprocessError) as e:
+        print("misslyckades: server", e)
+        return False
+    if r.returncode != 0:
+        print("misslyckades: server", r.stderr.strip()[-200:])
+    return r.returncode == 0
+
+
 def main():
     try:
         with open(BOOT_TXT, encoding="utf-8", errors="replace") as f:
@@ -66,7 +94,7 @@ def main():
                 return 0
     except OSError:
         pass
-    os.makedirs(STATE, exist_ok=True)
+    os.makedirs(ROOT_STATE, mode=0o755, exist_ok=True)
     saved_wifi = False
     for what, value in plan(text):
         if what == "country":
@@ -81,10 +109,8 @@ def main():
             saved_wifi = run(cmd) and bool(pw)
             print("wifi sparat:", ssid)
         elif what == "server":
-            cfg = load_config(os.path.join(STATE, "pi.json"))
-            cfg["server"] = value
-            save_config(cfg, os.path.join(STATE, "pi.json"))
-            print("server:", value)
+            if save_server(value):
+                print("server:", value)
         elif what == "hostname":
             run(["hostnamectl", "set-hostname", value])
             run(["sed", "-i", r"s/^127\.0\.1\.1.*/127.0.1.1\t" + value + "/", "/etc/hosts"])
@@ -98,17 +124,13 @@ def main():
         except OSError as e:
             print("kunde inte ta bort lösenordet ur braxhn.txt:", e)
         digest = hashlib.sha256(text.encode()).hexdigest()
-    try:
-        uid = int(subprocess.run(["id", "-u", "braxhn"], capture_output=True, text=True).stdout.strip() or -1)
-        for p in (os.path.join(STATE, "pi.json"),):
-            if os.path.exists(p) and uid >= 0:
-                os.chown(p, uid, uid)
-    except (OSError, ValueError):
-        pass
     with open(APPLIED, "w") as f:
         f.write(digest)
     return 0
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--set-server":
+        set_server(sys.argv[2])
+        sys.exit(0)
     sys.exit(main())

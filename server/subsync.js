@@ -32,10 +32,11 @@ const notSpeech = (t) => (/^[♪♫#*]/.test(t) && /[♪♫#*]$/.test(t)) || !/\
 /** Repliker ur WebVTT: [{ s, e }] i sekunder, sorterade, utan icke-tal och orimligt långa */
 export function parseCues(vtt) {
   const out = [];
-  const re = /((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})\s*-->\s*((?:\d+:)?\d{1,2}:\d{2}[.,]\d{1,3})[^\n]*\n([^]*?)(?:\n\s*\n|$)/g;
-  for (let m; (m = re.exec(String(vtt || '').replace(/\r/g, ''))); ) {
+  const re = /((?:\d{1,4}:)?\d{1,2}:\d{2}[.,]\d{1,3})[ \t]{0,20}-->[ \t]{0,20}((?:\d{1,4}:)?\d{1,2}:\d{2}[.,]\d{1,3})[^\n]*\n([^]*?)(?:\n[ \t]{0,20}\n|$)/g;
+  const txt = String(vtt || '').replace(/\r/g, '');
+  for (let m; (m = re.exec(txt)); ) {
     const s = tsec(m[1].replace(',', '.')), e = tsec(m[2].replace(',', '.'));
-    const text = m[3].replace(/<[^>]+>|\{[^}]*\}/g, '').trim();
+    const text = m[3].slice(0, 8000).replace(/<[^<>]+>|\{[^{}]*\}/g, '').trim();
     if (!(e > s) || e - s > MAX_CUE || notSpeech(text)) continue;
     out.push({ s, e });
   }

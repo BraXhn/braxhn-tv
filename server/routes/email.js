@@ -153,7 +153,7 @@ route('POST', '/api/email/unsubscribe/:token', pub, (c) => {
 });
 
 // ---------- Mitt konto → E-post ----------
-const meRow = (uid) => get('SELECT id, name, email, email_verified, email_pending, email_prefs, parent_id, max_age FROM users WHERE id=?', uid);
+const meRow = (uid) => get('SELECT id, name, pass, pw_changed, email, email_verified, email_pending, email_prefs, parent_id, max_age FROM users WHERE id=?', uid);
 function meView(c) {
   const u = meRow(c.user.id);
   const cf = email.cfg();
@@ -161,7 +161,7 @@ function meView(c) {
     available: email.configured(), account: u.parent_id == null,
     email: u.email_verified ? u.email : null, verified: !!(u.email && u.email_verified), pending: u.email_pending || null,
     prefs: email.prefsOf(u), kinds: [...cf.kinds].filter(k => k !== 'reset' && k !== 'invite'),
-    passwordReset: email.kindOn('reset'), needPassword: !sso.linksOfUser(c.user.id).length, receive: cf.receive
+    passwordReset: email.kindOn('reset'), needPassword: sso.ownPassword(u), receive: cf.receive
   };
 }
 route('GET', '/api/me/email', user, (c) => send(c.res, 200, meView(c)));
@@ -171,12 +171,12 @@ route('PUT', '/api/me/email', user, async (c) => {
   const b = await readJson(c.req);
   const addr = normAddress(str(b.email));
   if (!validAddress(addr)) return fail(c.res, 400, 'Skriv en e-postadress som namn@example.se');
-  // Lösenordet krävs (adressen kan användas för att byta lösenord) – utom för konton som loggar in via enkel inloggning
-  if (!sso.linksOfUser(u.id).length) {
+  // Lösenordet krävs (adressen kan användas för att byta lösenord) – utom för konton som enkel inloggning skapat och som inte har
+  // något eget lösenord. Att ett vanligt konto är kopplat räcker inte: då kunde en stulen session ta över det
+  if (sso.ownPassword(u)) {
     const rip = rateIp(c.req);
     if (ipBlocked(rip) || (userLocked(u.name) && !isTrusted(c.req))) return fail(c.res, 429, 'För många försök. Vänta en stund');
-    const pass = get('SELECT pass FROM users WHERE id=?', u.id).pass;
-    if (!await checkPw(strNum(b.password), pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Lösenordet stämmer inte'); }
+    if (!await checkPw(strNum(b.password), u.pass)) { noteFail(rip, u.name); return fail(c.res, 400, 'Lösenordet stämmer inte'); }
   }
   if (u.email_verified && normAddress(u.email) === addr) { run('UPDATE users SET email_pending=NULL WHERE id=?', u.id); return send(c.res, 200, { ...meView(c), sent: false }); }
   run('UPDATE users SET email_pending=? WHERE id=?', addr, u.id);

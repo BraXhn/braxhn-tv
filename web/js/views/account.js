@@ -307,8 +307,11 @@ views.account = async (sec) => {
     try { await api('/me/2fa/disable', { method: 'POST', body: { password, code } }); toast(t('Tvåstegsverifiering avstängd')); route(); } catch (e) { toastErr(e); }
   };
   if ($('#newrc')) $('#newrc').onclick = async () => {
-    const password = await promptDialog(t('Ditt lösenord'), { title: t('Skapa nya reservkoder'), type: 'password', required: true, okLabel: t('Skapa') }); if (!password) return;
-    try { const r = await api('/me/2fa/recovery', { method: 'POST', body: { password } }); showCodes(r.recoveryCodes); } catch (e) { toastErr(e); }
+    const f = await formDialog({ title: t('Skapa nya reservkoder'), okLabel: t('Skapa'), fields: [
+      { name: 'password', label: t('Ditt lösenord'), type: 'password', required: true },
+      { name: 'code', label: t('Kod från autentiseringsappen (eller en reservkod)'), inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 12, required: true }] });
+    if (!f) return;
+    try { const r = await api('/me/2fa/recovery', { method: 'POST', body: f }); showCodes(r.recoveryCodes); } catch (e) { toastErr(e); }
   };
   $('#homecust').onclick = () => openHomeCustomizer();
   bindA11yPrefs();

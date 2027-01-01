@@ -1,6 +1,6 @@
 {
   "name": "braxhn-tv-relay",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "BraXhn Relay – fjärråtkomst till BraXhn TV utan portöppning (inga npm-beroenden)",
   "type": "module",
   "private": true,

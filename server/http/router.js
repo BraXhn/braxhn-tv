@@ -10,8 +10,8 @@
 // routefilerna i en fast ordning; mönster som kan överlappa (t.ex. /api/music/:lib/albums och
 // /api/music/albums/:aid) ligger i samma fil och i samma inbördes ordning.
 import { getSetting, get, dbProblem, DB_TEXT } from '../db.js';
-import { clientIp, isPrivate, inCidr, fail, isHttps, send, viaRelay, RESPONSE } from '../util.js';
-import { userFromReq, calendarUser, require2faRemote, audit, cookieHeader, rootOf, trackLive, AUTH_ROOT } from '../auth.js';
+import { clientIp, rateIp, isPrivate, inCidr, fail, isHttps, send, viaRelay, RESPONSE } from '../util.js';
+import { userFromReq, calendarUser, require2faRemote, audit, cookieHeader, rootOf, trackLive, AUTH_ROOT, ipBlocked, userLocked } from '../auth.js';
 import * as acme from '../acme.js';
 import * as pk from '../passkeys.js';
 import { mfaTrusted } from '../sso.js';
@@ -97,6 +97,9 @@ export const isTrusted = (req) => { if (viaRelay(req)) return false; const ip = 
 /** Får administratörer administrera utanför betrott nät? (avstängt som standard) */
 export const adminAnywhere = () => getSetting('admin_anywhere', process.env.ADMIN_ANYWHERE || '0') === '1';
 /** Är användaren administratör HÄR (hemma, eller administration utifrån påslagen)? För hushållets data i vanliga vägar */
+/** Spärren för åtgärder som kräver lösenordet (Mitt konto): per IP-adress OCH per konto (utom hemma, som vid inloggning).
+ *  Annars kunde någon med en stulen session gissa lösenordet från många adresser. */
+export const pwBlocked = (c, name) => ipBlocked(rateIp(c.req)) || (!!name && userLocked(name) && !isTrusted(c.req));
 export const adminHere = (c) => !!c.user?.is_admin && (adminAnywhere() || isTrusted(c.req));
 /** Får administratörer rätta matchning/metadata utifrån (även via reläet)? På som standard; kravet på tvåstegsverifiering
  *  för det är en egen inställning (curate2fa, standard av) */
@@ -145,6 +148,9 @@ export async function handle(req, res) {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
   if (!url.pathname.startsWith('/api/stream/')) res.setHeader('X-Frame-Options', 'DENY');
+  // Inget svar från API:et är en sida med skript. Skulle ett svar ändå få fel innehållstyp (t.ex. något från en poddserver)
+  // kör webbläsaren det inte. Sidorna (http/static.js) och de få HTML-svaren sätter sin egen, strängare eller rätt, CSP.
+  if (/^\/(api|rest)\//.test(url.pathname)) res.setHeader('Content-Security-Policy', "script-src 'none'; base-uri 'none'; form-action 'none'");
   if (isHttps(req) && process.env.HSTS !== '0') res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   // Let's Encrypt (HTTP-01): svaret på utmaningen, utan inloggning
   if (url.pathname.startsWith('/.well-known/acme-challenge/')) {

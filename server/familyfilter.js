@@ -111,7 +111,7 @@ export const hasProfanity = (text, lang = null) => { const re = matcher(lang); c
 /** Texten med svordomarna ersatta av *** (formatering <i>…</i> och {\an8} lämnas orörd) */
 export function maskText(text, lang = null) {
   const re = matcher(lang);
-  return String(text ?? '').normalize('NFC').replace(/(<[^>]*>|\{[^}]*\})|([^<{]+)/g, (m, tag, txt) => tag ? tag : txt.replace(re, '***'));
+  return String(text ?? '').normalize('NFC').replace(/(<[^<>]{0,2000}>|\{[^{}]{0,2000}\})|([^<{]+)/g, (m, tag, txt) => tag ? tag : txt.replace(re, '***'));
 }
 /** WebVTT med maskerade repliker – tidsrader, rubriker och NOTE/STYLE-block rörs inte */
 export function maskVtt(vtt, lang = null) {

@@ -252,7 +252,7 @@ export function chaptersFor(b) {
 }
 export const lengthMatches = (a, b) => a > 0 && b > 0 && Math.abs(a - b) <= b * 0.02;
 export function listBooks(libId, uid, sort = 'title') {
-  const order = { title: 'sort_title', author: 'author COLLATE NOCASE, sort_title', added: 'added DESC', recent: 'updated DESC NULLS LAST, sort_title', series: 'series IS NULL, series COLLATE NOCASE, CAST(series_no AS REAL), sort_title' }[sort] || 'sort_title';
+  const order = { title: 'sort_title', author: 'author COLLATE NOCASE, sort_title', added: 'added DESC', recent: 'updated DESC NULLS LAST, sort_title', series: 'series IS NULL, series COLLATE NOCASE, CAST(series_no AS REAL), sort_title', __proto__: null }[sort] || 'sort_title';
   // I en underfråga: sorteringen gäller de visade fälten (t.ex. ändrad titel), inte kolumnerna med samma namn
   return all(`SELECT * FROM (SELECT ${BOOK}, p.position, p.finished, p.updated FROM ${FROM} LEFT JOIN book_progress p ON p.book_id=b.id AND p.user_id=? WHERE b.library_id=?${HERE}) ORDER BY ${order}`, uid, libId).map(shape);
 }

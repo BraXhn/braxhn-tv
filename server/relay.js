@@ -29,7 +29,8 @@ export const state = { connected: false, connecting: false, since: 0, lastError:
 let handler = null, session = null, sock = null, timer = null, stopped = true, attempt = 0, gen = 0;
 
 const hmac = (key, msg) => crypto.createHmac('sha256', key).update(msg).digest('hex');
-const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Längden jämförs i byte: timingSafeEqual kastar annars när en text har å, ä, ö men lika många tecken
+const same = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string') return false; const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 const ufail = (status, msg) => Object.assign(new Error(msg), { status });
 
 export const paired = () => !!(getSetting(K.url) && getSetting(K.id) && getSetting(K.secret));

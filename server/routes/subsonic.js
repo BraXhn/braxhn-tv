@@ -17,10 +17,10 @@
 // 50 inte tillåtet, 70 finns inte.
 import fs from 'node:fs';
 import path from 'node:path';
-import { route, user, subsonic as sub, isTrusted, remoteDenied, has2fa } from '../http/router.js';
+import { route, user, subsonic as sub, isTrusted, pwBlocked, remoteDenied, has2fa } from '../http/router.js';
 import { get, all, run, later, now, tx, getSetting } from '../db.js';
 import { send, fail, clientIp, rateIp, readJson, streamFile, isHttps, isPrivate } from '../util.js';
-import { audit, checkPw, ipBlocked, noteFail, verifyTotp } from '../auth.js';
+import { audit, checkPw, noteFail, verifyTotp } from '../auth.js';
 import { ctx, householdRoot, libOk, libFilter, canDownload } from '../http/context.js';
 import * as S from '../subsonic.js';
 import * as ratings from '../ratings.js';
@@ -727,9 +727,9 @@ route('GET', '/api/me/subsonic', user, (c) => send(c.res, 200, accountInfo(c)));
 route('POST', '/api/me/subsonic', user, async (c) => {
   if (!S.enabled()) return fail(c.res, 403, 'Musikappar är avstängda av administratören');
   const ip = clientIp(c.req), rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   const { password, code } = await readJson(c.req);
   const root = get('SELECT id, name, pass, totp_enabled, totp_secret, totp_last FROM users WHERE id=?', householdRoot(c.user));
+  if (pwBlocked(c, root?.name)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   if (!root || !await checkPw(String(password || ''), root.pass)) { noteFail(rip, root?.name); return fail(c.res, 400, 'Fel lösenord'); }
   const trusted = isTrusted(c.req);
   if (!trusted) {

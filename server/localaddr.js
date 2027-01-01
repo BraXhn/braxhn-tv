@@ -128,6 +128,11 @@ export function newCode(uid, remember, sid = null, wan = null) {
   codes.set(sha(code), { uid, remember: !!remember, exp: now() + TTL, ...(sid != null ? { sid } : {}), ...(wan ? { wan } : {}) });
   return code;
 }
+/** Vems koden är, utan att förbruka den: profilens id eller null */
+export function peekCode(code) {
+  const v = /^[a-f0-9]{64}$/.test(String(code || '')) && codes.get(sha(code));
+  return v && v.exp >= now() ? v.uid : null;
+}
 /** Löser in en kod (en gång): { uid, remember } eller null */
 export function takeCode(code) {
   if (!/^[a-f0-9]{64}$/.test(String(code || ''))) return null;

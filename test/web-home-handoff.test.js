@@ -84,3 +84,31 @@ test('bara en sida i appen godtas – aldrig en annan adress eller inloggningen'
     }
   } finally { await ctx.close(); }
 });
+
+test('någon annans länk byter inte konto utan att man sagt ja', { skip }, async () => {
+  const adm = await loginPage(browser, srv.base);
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  try {
+    for (const name of ['avsändare', 'mottagare']) {
+      assert.equal(await adm.p.evaluate(async ([name, password]) => (await fetch('/api/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, password }) })).status, [name, PW]), 200);
+    }
+    const login = (pg, name) => pg.evaluate(async ([name, password]) => (await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, password }) })).status, [name, PW]);
+    const who = (pg) => pg.evaluate(async () => (await (await fetch('/api/status')).json()).user?.name);
+    const other = await browser.newContext(), op = await other.newPage();
+    await op.goto(srv.base + '/'); assert.equal(await login(op, 'avsändare'), 200);
+    const c = await code(op); await other.close();
+    const pg = await ctx.newPage();
+    await pg.goto(srv.base + '/'); assert.equal(await login(pg, 'mottagare'), 200);
+    const link = `${srv.base}/#/login/home/${c}/${encodeURIComponent('#/account')}`;
+    const ask = async (answer) => {
+      await pg.goto('about:blank'); await pg.goto(link);
+      const dlg = pg.locator('[role=dialog], dialog[open], [role=alertdialog]').last();
+      await dlg.waitFor({ timeout: 15000 });
+      assert.match(await dlg.textContent(), /avsändare/);
+      await dlg.getByRole('button', { name: answer, exact: true }).click();
+      await landed(pg);
+    };
+    await ask('Avbryt'); assert.equal(await who(pg), 'mottagare');
+    await ask('Byt konto'); assert.equal(await who(pg), 'avsändare');
+  } finally { await ctx.close(); await adm.close(); }
+});

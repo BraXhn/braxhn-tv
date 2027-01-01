@@ -34,7 +34,7 @@ import time
 import urllib.parse
 import urllib.request
 
-AGENT_VERSION = "1.0.2"
+AGENT_VERSION = "1.0.3"
 PORT = int(os.environ.get("BRAXHN_PORT", "8771"))
 STATE_DIR = os.environ.get("BRAXHN_STATE", "/var/lib/braxhn")
 # Agenten körs från en kopia i STATE_DIR/agent (launcher.py kopierar fabriksversionen från /opt/braxhn/agent)
@@ -652,6 +652,32 @@ def update_plan(remote_files, local_dir):
     return todo
 
 
+# Filerna i en utgåva på GitHub. Bara utgåvans tagg används, aldrig en gren eller en commit.
+RELEASE_FILES = os.environ.get("BRAXHN_RELEASE_FILES", "https://raw.githubusercontent.com/BraXhn/braxhn-tv/v%s/apps/pi/agent/%s")
+
+
+def version_tuple(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v or ""))[:3])
+
+
+def verify_release(info, files):
+    """Servern nås utan https: vem som helst på nätverket kan svara i dess ställe. Koden används därför bara om varje
+    ändrad fil är exakt den som finns i utgåvan på GitHub (hämtas med https), och aldrig en äldre version."""
+    version = str(info.get("server") or "")
+    if not re.match(r"^\d{1,4}\.\d{1,4}\.\d{1,4}$", version):
+        raise ValueError("servern kör ingen vanlig utgåva, uppdateringen kan inte kontrolleras")
+    for name, data in files.items():
+        req = urllib.request.Request(RELEASE_FILES % (version, urllib.parse.quote(name)), headers={"User-Agent": "BraXhnTV-Pi/" + AGENT_VERSION})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            if r.read(5_000_001) != data:
+                raise ValueError("filen är inte den som finns i utgåvan: " + name)
+    main = files.get("braxhn_pi.py")
+    if main is not None:
+        m = re.search(rb'^AGENT_VERSION = "([^"]+)"', main, re.M)
+        if not m or version_tuple(m.group(1).decode()) < version_tuple(AGENT_VERSION):
+            raise ValueError("servern erbjuder en äldre version")
+
+
 def apply_update(server, info, agent_dir=AGENT_DIR):
     """Hämtar ändrade filer till en ny mapp, provar den (--selftest) och byter. launcher.py ser update-pending och
     lägger tillbaka agent.prev om den nya versionen inte bekräftar inom tre minuter."""
@@ -662,13 +688,18 @@ def apply_update(server, info, agent_dir=AGENT_DIR):
     shutil.rmtree(new, ignore_errors=True)
     shutil.copytree(agent_dir, new, ignore=shutil.ignore_patterns("__pycache__"))
     wanted = {f["name"] for f in info.get("files") or []}
+    fetched = {}
     for f in todo:
         req = urllib.request.Request(server + "/api/pi/agent/" + urllib.parse.quote(f["name"]), headers={"User-Agent": "BraXhnTV-Pi/" + AGENT_VERSION})
         with urllib.request.urlopen(req, timeout=30) as r:
             data = r.read(5_000_000)
         if hashlib.sha256(data).hexdigest() != f.get("sha256"):
             raise ValueError("kontrollsumman stämmer inte för " + f["name"])
-        with open(os.path.join(new, f["name"]), "wb") as out:
+        fetched[f["name"]] = data
+    if not server.lower().startswith("https://"):
+        verify_release(info, fetched)
+    for n, data in fetched.items():
+        with open(os.path.join(new, n), "wb") as out:
             out.write(data)
     for n in os.listdir(new):  # filer som servern inte längre har tas bort (utom startaren)
         if n not in wanted and n != "launcher.py" and os.path.isfile(os.path.join(new, n)):

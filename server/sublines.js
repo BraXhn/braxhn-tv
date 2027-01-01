@@ -25,7 +25,8 @@ export const enabled = () => getSetting('subindex', process.env.SUBINDEX || '1')
 const ENT = { amp: '&', lt: '<', gt: '>', nbsp: ' ', quot: '"', apos: "'", lrm: '', rlm: '' };
 /** Repliken som ren text: utan formatering (<i>, {\an8}, ASS-koder) och med en rad */
 export function cleanText(t) {
-  return String(t || '').replace(/<[^>]*>/g, '').replace(/\{[^}]*\}/g, '').replace(/\\[Nnh]/g, ' ')
+  // Begränsad längd först: en preparerad replik på hundratals kB med bara < låste annars servern (kvadratisk tid)
+  return String(t || '').slice(0, 8000).replace(/<[^<>]*>/g, '').replace(/\{[^{}]*\}/g, '').replace(/\\[Nnh]/g, ' ')
     .replace(/&(amp|lt|gt|nbsp|quot|apos|lrm|rlm);/g, (_, e) => ENT[e]).replace(/\s+/g, ' ').trim().normalize('NFC').slice(0, MAX_LINE);
 }
 /** Orden i en text (bokstäver och siffror, gemener) – samma uppdelning som FTS5:s unicode61 */

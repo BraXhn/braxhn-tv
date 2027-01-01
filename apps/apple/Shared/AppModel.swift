@@ -412,7 +412,7 @@ extension AppModel {
 // (sist i filen av samma skäl som ovan)
 extension AppModel {
     /// Adresser att prova i tur och ordning. Med http:// eller https:// används adressen som den är. Utan: ett
-    /// namn som ser ut som en domän på internet (t.ex. BraXhn Relay, tv.dindomän.se) provas först med https,
+    /// namn som ser ut som en domän på internet (t.ex. BraXhn Relay, tv.dindomän.se) provas bara med https,
     /// en IP-adress, ett namn utan punkt eller .local/.lan/.home först med http och port 8420.
     func serverCandidates(_ raw: String) -> [String] {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -427,7 +427,9 @@ extension AppModel {
         let isIP = !hostPart.isEmpty && hostPart.allSatisfy { $0.isNumber || $0 == "." }
         let localSuffixes = [".local", ".lan", ".home", ".internal", ".home.arpa", ".localdomain"]
         let local = isIP || !hostPart.contains(".") || localSuffixes.contains { hostPart.hasSuffix($0) }
-        return local ? [http, secure] : [secure, http]
+        // Ett namn på internet: aldrig http av sig självt. Annars kan den som styr nätet (öppet wifi) blockera https och få
+        // lösenordet i klartext. Den som vill ha http skriver http:// själv.
+        return local ? [http, secure] : [secure]
     }
 
     /// Hittar en adress där en BraXhn TV-server svarar på /api/status. Kastar felet från det första försöket.

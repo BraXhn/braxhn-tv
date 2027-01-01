@@ -132,7 +132,7 @@ function lrcWords(line, t) {
   if (rest.trim()) out.push({ t: at, text: rest });
   if (out.length < 2) return null;
   // Mellanrum mellan orden behålls i texten (stavelser utan mellanrum skrivs ihop), inget i kanterna
-  out[0].text = out[0].text.replace(/^\s+/, ''); out[out.length - 1].text = out[out.length - 1].text.replace(/\s+$/, '');
+  out[0].text = out[0].text.trimStart(); out[out.length - 1].text = out[out.length - 1].text.trimEnd();
   return out.map(w => ({ t: w.t, text: w.text.replace(/\s+/g, ' ') }));
 }
 /**

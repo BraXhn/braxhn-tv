@@ -102,6 +102,10 @@ den inte bekräftat inom tre minuter, läggs förra versionen tillbaka. Går ing
 avbilden. Själva systemet (Raspberry Pi OS, Chromium, mpv) får säkerhetsuppdateringar automatiskt
 (`unattended-upgrades`). En ny avbild behövs bara för större ändringar.
 
+Når skärmen servern utan https (vanligt på hemnätet) kan svaret ha ändrats på vägen. Då jämförs filerna först med
+samma version på GitHub, och bara exakt likadana filer installeras. Äldre versioner än den som körs tas aldrig emot.
+Kommer skärmen inte åt GitHub behåller den sin version och försöker igen senare.
+
 ## Felsökning
 
 - **Svart skärm efter starten:** vänta en minut (första starten utökar filsystemet). Prova HDMI-porten närmast

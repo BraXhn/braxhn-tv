@@ -265,10 +265,40 @@ class Bro(unittest.TestCase):
         c.close()
 
 
+class Startskriptet(unittest.TestCase):
+    """braxhn-boot.py körs som root, men mappen STATE ägs av skärmens användare"""
+    BOOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "image", "stage-braxhn", "01-braxhn", "files", "braxhn-boot.py")
+
+    def test_root_foljer_aldrig_lankar_i_skarmens_mapp(self):
+        d = tempfile.mkdtemp(dir=STATE)
+        state, root = os.path.join(d, "state"), os.path.join(d, "root")
+        os.makedirs(state)
+        system, txt = os.path.join(d, "systemfil"), os.path.join(d, "braxhn.txt")
+        for p, s in ((system, "orörd"), (txt, "server=192.168.1.10\n")):
+            with open(p, "w") as f:
+                f.write(s)
+        for n in ("pi.json", "braxhn-txt.sha256"):
+            os.symlink(system, os.path.join(state, n))
+        owner = os.stat(system).st_uid
+        env = dict(os.environ, BRAXHN_BOOT_TXT=txt, BRAXHN_STATE=state, BRAXHN_ROOT_STATE=root, BRAXHN_FACTORY=AGENT)
+        r = subprocess.run([sys.executable, self.BOOT], env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(system) as f:
+            self.assertEqual(f.read(), "orörd")
+        self.assertEqual(os.stat(system).st_uid, owner)
+        self.assertTrue(os.path.exists(os.path.join(root, "braxhn-txt.sha256")))
+        if os.geteuid() != 0:  # som vanlig användare sparas adressen direkt
+            self.assertEqual(pi.load_config(os.path.join(state, "pi.json"))["server"], "http://192.168.1.10:8420")
+
+
 class Uppdatering(unittest.TestCase):
     """Självuppdateringen mot en riktig HTTP-server, och startaren som backar en trasig version"""
 
-    def serve(self, files):
+    def setUp(self):
+        self.addCleanup(setattr, pi, "RELEASE_FILES", pi.RELEASE_FILES)
+
+    def serve(self, files, release="9.9.9", official=None):
+        """official = filerna i utgåvan på GitHub när de inte är desamma som serverns"""
         import hashlib
         import http.server
 
@@ -279,7 +309,9 @@ class Uppdatering(unittest.TestCase):
             def do_GET(self):
                 name = self.path.rsplit("/", 1)[-1]
                 if self.path == "/api/pi/agent":
-                    body = json.dumps({"agent": "9.9.9", "files": [{"name": n, "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)} for n, b in files.items()]}).encode()
+                    body = json.dumps({"agent": "9.9.9", "server": release, "files": [{"name": n, "sha256": hashlib.sha256(b).hexdigest(), "size": len(b)} for n, b in files.items()]}).encode()
+                elif self.path.startswith("/utgava/") and name in (official or files):
+                    body = (official or files)[name]
                 elif name in files:
                     body = files[name]
                 else:
@@ -293,7 +325,9 @@ class Uppdatering(unittest.TestCase):
         srv = http.server.HTTPServer(("127.0.0.1", 0), H)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.shutdown)
-        return "http://127.0.0.1:%d" % srv.server_address[1]
+        base = "http://127.0.0.1:%d" % srv.server_address[1]
+        pi.RELEASE_FILES = base + "/utgava/%s/%s"
+        return base
 
     def live_copy(self):
         d = tempfile.mkdtemp(dir=STATE)
@@ -336,6 +370,27 @@ class Uppdatering(unittest.TestCase):
         with open(os.path.join(live, "braxhn_pi.py"), "rb") as f:
             self.assertNotIn(b"SystemExit(3)", f.read())  # den gamla versionen är kvar
         self.assertFalse(os.path.exists(live + ".new"))
+
+    def nekas(self, server, live):
+        with self.assertRaises(ValueError):
+            pi.apply_update(server, pi.fetch_json(server + "/api/pi/agent"), live)
+        with open(os.path.join(live, "braxhn_pi.py"), "rb") as f:
+            self.assertEqual(f.read(), self.originals()["braxhn_pi.py"])
+
+    def test_utan_https_bara_utgavans_filer(self):
+        """Någon på hemnätet svarar i serverns ställe med egen kod: den körs aldrig, inte ens i självtestet"""
+        mark = os.path.join(tempfile.mkdtemp(dir=STATE), "kord")
+        files = self.originals()
+        files["braxhn_pi.py"] = ("open(%r, 'w').write('x')\n" % mark).encode() + files["braxhn_pi.py"]
+        self.nekas(self.serve(files, official=self.originals()), self.live_copy())
+        self.assertFalse(os.path.exists(mark))
+        self.nekas(self.serve(files, release="main"), self.live_copy())      # bara en utgåvas tagg
+        self.nekas(self.serve(files, release="1.0.0/../x"), self.live_copy())
+
+    def test_utan_https_aldrig_en_aldre_version(self):
+        files = self.originals()
+        files["braxhn_pi.py"] = files["braxhn_pi.py"].replace(b'AGENT_VERSION = "' + pi.AGENT_VERSION.encode(), b'AGENT_VERSION = "1.0.0', 1)
+        self.nekas(self.serve(files), self.live_copy())
 
     def test_startaren_backar_en_version_som_kraschar(self):
         state = tempfile.mkdtemp(dir=STATE)

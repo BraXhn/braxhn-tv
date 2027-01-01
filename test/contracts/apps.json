@@ -413,12 +413,12 @@
     "MSmart.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:62",
       "required": { "id": "string", "name": "string" },
       "optional": { "count": "integer", "station": "boolean" } },
-    "MRadio.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:696",
+    "MRadio.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:700",
       "optional": { "name": "string", "trackList": ["@MTrack.android"] } },
     "MSmartDetail.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:63",
       "required": { "id": "string" },
       "optional": { "name": "string", "trackList": ["@MTrack.android"] } },
-    "MSearch.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:697",
+    "MSearch.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:701",
       "optional": { "albums": ["@MAlbum.android"], "tracks": ["@MTrack.android"] } },
     "OfflineStatus.android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Offline.kt:21",
       "required": { "status": "string" },
@@ -703,11 +703,11 @@
       "ios": { "källa": "apps/apple/Shared/AppModel.swift:307-317", "svar": "@QuickConnectPoll.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:317-326", "svar": "@QuickConnectPoll.android" } },
     "GET /api/invite/:token": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:673 (utan inloggning, från länken braxhntv://invite; vy: Invite.swift)", "svar": "@InviteInfo.ios" } },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:675 (utan inloggning, från länken braxhntv://invite; vy: Invite.swift)", "svar": "@InviteInfo.ios" } },
     "POST /api/invite/:token": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:683 (utan inloggning; vy: Invite.swift)", "body": { "name": "Inbjuden iOS", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.ios" } },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:685 (utan inloggning; vy: Invite.swift)", "body": { "name": "Inbjuden iOS", "password": "$lösenord", "app": true }, "svar": "@LoginResponse.ios" } },
     "POST /api/media-token": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:527 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.ios" },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:529 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.ios" },
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/Api.kt:286 (loadImageToken: sparad per server och profil, ny bara när den snart går ut eller efter 401 – imageFailed)", "svar": "@TokenResponse.android" },
       "expo": { "källa": "apps/expo/src/api.ts:218", "svar": "@TokenResponse.expo" } },
     "GET /api/home": {
@@ -730,7 +730,7 @@
     "GET /api/collections/:cid": {
       "ios": { "källa": "apps/apple/Shared/Browse.swift CollectionView.load (samlingskortet i biblioteket)", "svar": "@CollectionDetail.ios" } },
     "GET /api/collection-image/:cid/:type": {
-      "ios": { "källa": "apps/apple/Shared/AppModel.swift:698 (collectionImageURL, bildtoken i ?t=; Browse.swift CollectionPoster)", "svar": { "media": "^image/" } } },
+      "ios": { "källa": "apps/apple/Shared/AppModel.swift:700 (collectionImageURL, bildtoken i ?t=; Browse.swift CollectionPoster)", "svar": { "media": "^image/" } } },
     "GET /api/libraries/:id/facets": {
       "ios": { "källa": "apps/apple/Shared/Browse.swift LibraryView (.task: genrer och år till menyn; saknas hos äldre servrar)", "svar": "@LibraryFacets.ios" } },
     "GET /api/search/people": {
@@ -877,7 +877,7 @@
       "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:425", "svar": "@MSmartDetail.android" },
       "expo": { "källa": "apps/expo/src/screens/Music.tsx:338", "svar": "@MTrackList.expo" } },
     "POST /api/music/radio": {
-      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:695 (artistens radio i bilen)", "body": { "artistId": "$artist", "count": 50 }, "svar": "@MRadio.android" },
+      "android": { "källa": "apps/automotive/app/src/main/java/net/braxhn/tv/MusicService.kt:699 (artistens radio i bilen)", "body": { "artistId": "$artist", "count": 50 }, "svar": "@MRadio.android" },
       "expo": { "källa": "apps/expo/src/music.ts:439, 446", "body": { "artistId": "$artist", "count": 25 }, "svar": "@MRadio.expo" } },
     "GET /api/music/albums/:aid": {
       "ios": { "källa": "apps/apple/Shared/Music.swift:1232, MusicBrowse.swift:426 (Spela på artistens sida), OfflineAudio.swift:508 (kontrollen av nedladdade album)", "svar": "@MAlbumDetail.ios" },

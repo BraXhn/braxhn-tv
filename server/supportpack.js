@@ -13,7 +13,7 @@ const IPV4 = new RegExp(`(?<![\\w.])${OCTET}(?:\\.${OCTET}){3}(?![\\w.]*\\w)`, '
 // IPv6: minst tre grupper med kolon. Klockslag (12:34:56) och tidskoder har bara siffror och färre grupper – en
 // adress måste ha "::" eller minst fyra grupper med någon bokstav a–f.
 const IPV6 = /(?<![\w:.])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?:%\w+)?(?![\w:])/gi;
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const EMAIL = /[\w.+-]{1,200}@[\w-]+(?:\.[\w-]+)+/g;
 
 /** Privat (hemnät), loopback eller annat – för att supporten ska se vilken sorts adress det var */
 function ipKind(ip) {

@@ -4,7 +4,7 @@ import { $, $$, act, api, esc, hue, main, me, pageAfterLogin, safeColor, store, 
 import { stopPlayersSaved } from '../lazy.js';
 import { passkeyLogin, passkeyOk } from '../passkeys.js';
 import { boot } from '../router.js';
-import { promptDialog } from '../ui/dialog.js';
+import { confirmDialog, promptDialog } from '../ui/dialog.js';
 import { codeLogin } from './quickconnect.js';
 
 // Felkoder från enkel inloggning (server/routes/sso.js: #/login/sso/<kod>)
@@ -187,9 +187,14 @@ export function homeBack(raw) {
   return h;
 }
 async function homeLogin(code, back) {
-  const redeem = async () => {
-    const r = await fetch('/api/local/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+  const redeem = async (confirm) => {
+    const r = await fetch('/api/local/redeem', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, confirm }) });
     const d = await r.json().catch(() => ({}));
+    // Länken hör till ett annat konto än det som är inloggat här: byt bara om man själv vill
+    if (d.code === 'other_account') {
+      if (!await confirmDialog(t('Länken loggar in dig som {name}. Fortsätt bara om du öppnade den själv.', { name: d.name }), { title: t('Byta konto?'), okLabel: t('Byt konto') })) throw new Error('');
+      return redeem(true);
+    }
     if (!r.ok) throw new Error(d.error ? t(d.error) : t('Fel {status}', { status: r.status }));
   };
   if (!me) {

@@ -1435,11 +1435,13 @@ från hemnätet.
   urlkodade sidan man var på (`%23%2Fitem%2F5`); webben går dit efter inloggningen, men bara om den börjar med `#/` och
   inte är inloggningen, profilvalet eller en inbjudan (`homeBack` i `web/js/views/login.js`), annars till startsidan.
   404 när servern inte känner någon hemadress.
-- `POST /api/local/redeem` `{ code }` (utan inloggning, på hemadressen) → `{ ok }` + `Set-Cookie` med en vanlig
+- `POST /api/local/redeem` `{ code, confirm? }` (utan inloggning, på hemadressen) → `{ ok }` + `Set-Cookie` med en vanlig
   webbinloggning för samma profil ("håll mig inloggad" som sessionen som skapade koden). Bara från hemnätet (annars 403), en
   gång, inom två minuter (annars 400), och inte från en annan webbplats (`Origin`, som `/api/login`).
   Är webben redan inloggad på hemadressen löses koden ändå in, så att profilen blir kodens (Windows-appen skickar bara en
-  kod när profilen där är en annan); gäller koden inte längre stannar man inloggad som förut.
+  kod när profilen där är en annan); gäller koden inte längre stannar man inloggad som förut. Är ett annat hushåll
+  inloggat svarar servern 409 `{ code: "other_account", name }` och koden finns kvar; webben frågar och skickar om med
+  `confirm: true`.
 - Administration: `GET /api/settings` har `localUrl`, `localAddrs`, `localDocker` (servern körs i Docker och ser inte
   sin adress) och `localDetects` (servern letar själv upp nätverkskortens adresser). Säkerhetskontrollen varnar när
   servern nås utifrån (publik adress eller reläet) men inte känner någon hemadress; `PUT /api/settings` `{ localUrl }` (kommaseparerade
@@ -1643,7 +1645,7 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
 - Apple-appen skickar `v=h264,hevc,av1` när enheten avkodar AV1 i hårdvara. HEVC märkt `hev1` (eller `dvhe`) i
   MP4/MOV spelas inte direkt till Apples spelare (`avp=1`, `nhls=1`) utan remuxas till fMP4 märkt `hvc1`; märkningen
   läses vid skanningen (`tag` i spårlistan). HLS-mastern har `FRAME-RATE` på varje variant när bildfrekvensen är känd.
-- `GET /api/pi/agent` (ingen inloggning): `{ agent: "1.0.0", files: [{ name, size, sha256 }] }` – Pi-skärmens
+- `GET /api/pi/agent` (ingen inloggning): `{ agent: "1.0.3", server: "1.8.0", files: [{ name, size, sha256 }] }` – Pi-skärmens
   program som det ser ut i den här serverversionen. `GET /api/pi/agent/<fil>` lämnar ut en av filerna. Startaren
   (`launcher.py`) lämnas aldrig ut. Filerna är desamma som i förrådet och innehåller inget hemligt.
 
@@ -1694,7 +1696,7 @@ med ett förklarande `error`. Guiden för administratören: [docs/epost.md](epos
 - `GET /api/me/email` → `{ available, account, email, verified, pending, prefs: { support, requests, account, digest },
   kinds, passwordReset, needPassword, receive }`. `digest` är `off`, `daily` eller `weekly`.
 - `PUT /api/me/email` `{ email, password }` → adressen väntar på bekräftelse (`pending`) och ett mejl skickas (`sent`).
-  `password` krävs utom för konton kopplade till enkel inloggning. 400 för profiler.
+  `password` krävs för alla konton som har ett eget lösenord, även om de är kopplade till enkel inloggning. 400 för profiler.
 - `POST /api/me/email/resend`, `DELETE /api/me/email`, `PUT /api/me/email/prefs` `{ support?, requests?, account?, digest? }`.
 
 **Administration (admin, betrott nät):** hemligheterna (klienthemligheten och SMTP-lösenordet) lämnas aldrig ut – bara

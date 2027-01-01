@@ -1,6 +1,21 @@
 # Ändringar
 
 ## Ej utgiven
+- **Säkerhetsgenomgång av hela projektet.** Servern, webben, reläet och apparna är granskade, och det som hittades är
+  rättat med egna tester. Uppdatera gärna snart, särskilt om fler än du har konto på servern eller om du kör ett eget relä.
+  - Poddar: en podds server kan inte längre få en webbsida att öppnas på din servers adress.
+  - Preparerade undertexter, ljudfiler, tv-guider, kanallistor och e-böcker kan inte längre låsa servern.
+  - Konto: byte av e-postadress kräver alltid lösenordet om kontot har ett, nya reservkoder kräver koden från
+    autentiseringsappen, och spärren efter felaktiga lösenord gäller överallt där lösenordet frågas efter.
+    Pågående uppspelning stoppas när kontot tas bort.
+  - Barnprofiler: inspelningsregler gäller bara kanaler som barnet får se.
+  - Hemlänken byter inte konto utan att fråga när någon annan är inloggad i webbläsaren.
+  - Reläet (1.0.1): en parad server eller en utomstående kan inte längre stoppa det för andra. Kör du ett eget relä
+    behöver du uppdatera det.
+  - iPhone, iPad och Apple TV går aldrig över från https till http för en publik adress.
+  - Raspberry Pi: uppdateringar som hämtas utan https jämförs med versionen på GitHub innan de körs. Uppstartsskriptet
+    är säkrare, men det kommer bara med en ny avbild.
+  - Expo-appen: säkerhetsrättningar i paketen.
 
 ## 1.8.0 – 2027-01-01
 - **Lugnare och enklare texter.** Emojis i menyer, knappar, tomma sidor och statusrader är borta. Där en bild behövs

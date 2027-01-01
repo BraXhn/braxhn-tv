@@ -5,17 +5,13 @@
 //                                  Felen har en code (profile, admin, wrong_password, wrong_name) som apparna läser
 //   GET    /api/tmdbimg/:size/:f – TMDB-bilder via servern, så att webbläsaren aldrig kontaktar TMDB (CSP spärrar det)
 import { get, run, tx } from '../db.js';
-import { send, fail, readJson, clientIp, rateIp, localDate, str, strNum } from '../util.js';
-import { audit, checkPw, ipBlocked, noteFail, clearCookies } from '../auth.js';
+import { send, fail, readJson, rateIp, localDate, str, strNum } from '../util.js';
+import { audit, checkPw, noteFail, clearCookies, endSessions } from '../auth.js';
 import * as privacy from '../privacy.js';
-import { route, user } from '../http/router.js';
+import { route, user, pwBlocked } from '../http/router.js';
 import { ctx } from '../http/context.js';
 import { TMDB_IMG } from '../scanner.js';
-import { managedOnly } from '../sso.js';
-
-// Har kontot ett lösenord som användaren känner till? Konton som enkel inloggning skapat (managed) får ett slumpat
-// lösenord som ingen vet. Har ingen satt ett eget sedan dess (pw_changed) bekräftar de med kontots namn i stället.
-const ownPassword = (u) => !!u.pass && !(u.pw_changed == null && managedOnly(u.id));
+import { ownPassword } from '../sso.js';
 
 route('GET', '/api/privacy', user, (c) => {
   const u = get('SELECT id, pass, pw_changed, is_admin, parent_id FROM users WHERE id=?', c.user.id);
@@ -40,13 +36,15 @@ route('DELETE', '/api/me', user, async (c) => {
   if (u.parent_id) return send(c.res, 400, { error: 'En profil tas bort av huvudkontot under Profiler i hushållet', code: 'profile' });
   if (u.is_admin) return send(c.res, 400, { error: 'Ett administratörskonto kan inte radera sig självt, en annan administratör tar bort det under Administration', code: 'admin' });
   const b = await readJson(c.req);
-  const ip = clientIp(c.req), rip = rateIp(c.req);
-  if (ipBlocked(rip)) return fail(c.res, 429, 'För många försök. Vänta en stund');
+  const rip = rateIp(c.req);
+  if (pwBlocked(c, u.name)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   // Konton med lösenord bekräftar med lösenordet, konton utan (enkel inloggning) med sitt namn
   const pw = ownPassword(u);
   const ok = pw ? await checkPw(strNum(b.password), u.pass) : str(b.confirm).trim() === u.name;
   if (!ok) { noteFail(rip, u.name); return send(c.res, 400, pw ? { error: 'Lösenordet stämmer inte', code: 'wrong_password' } : { error: 'Skriv kontots namn för att bekräfta', code: 'wrong_name' }); }
   const ids = privacy.householdIds(u.id);
+  // Inloggningar, token och pågående strömmar först (som när administratören tar bort ett konto), annars spelar de vidare
+  endSessions('user_id IN (SELECT id FROM users WHERE id=?1 OR parent_id=?1)', [u.id], { except: c.res });
   tx(() => {
     privacy.eraseTraces(ids);
     run('DELETE FROM users WHERE parent_id=?', u.id);

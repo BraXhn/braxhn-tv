@@ -23,7 +23,7 @@ import * as family from '../familyfilter.js';
 import * as sso from '../sso.js';
 import * as localaddr from '../localaddr.js';
 import { atHomeForQuality } from '../homewan.js';
-import { route, pub, isTrusted, adminAnywhere, user, has2fa, curateHere, curateAnywhere } from '../http/router.js';
+import { route, pub, isTrusted, pwBlocked, adminAnywhere, user, has2fa, curateHere, curateAnywhere } from '../http/router.js';
 import { ctx, householdRoot, canManage, setupPending, canDownload, recheckStreams } from '../http/context.js';
 
 // Hälsokontroll (Docker HEALTHCHECK): databasen måste svara, annars startas containern om
@@ -211,7 +211,7 @@ route('POST', '/api/media-token', user, (c) => send(c.res, 200, { token: createS
 const revokeAppPasswords = (u) => { const root = u.parent_id || u.id; revokeSubsonicHousehold(root); revokeOpdsHousehold(root); };
 // Ändringar som kräver lösenordet (nytt lösenord, tvåstegsverifiering, passkeys): spärren per IP-adress OCH per konto
 // (utom hemma, som vid inloggning) – annars kunde någon med en stulen session gissa lösenordet från många adresser
-const meBlocked = (c, name) => ipBlocked(rateIp(c.req)) || (userLocked(name) && !isTrusted(c.req));
+const meBlocked = pwBlocked;
 /** Tvåstegskoden med skydd mot återanvändning (samma kod två gånger inom 30 s) – sparar använd tidsstegning */
 function useTotp(u, code) {
   const step = verifyTotp(u.totp_secret, code, u.totp_last || 0);
@@ -276,11 +276,13 @@ route('POST', '/api/me/2fa/disable', user, async (c) => {
   send(c.res, 200, { ok: true });
 });
 route('POST', '/api/me/2fa/recovery', user, async (c) => {
-  const { password } = await readJson(c.req);
+  const { password, code } = await readJson(c.req);
   const u = get('SELECT * FROM users WHERE id=?', c.user.id);
   if (!u.totp_enabled) return fail(c.res, 400, 'Tvåstegsverifiering är inte aktiverad');
   if (meBlocked(c, u.name)) return fail(c.res, 429, 'För många försök. Vänta en stund');
   if (!await checkPw(strNum(password), u.pass)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, 'Fel lösenord'); }
+  // Koden krävs som när tvåstegsverifieringen stängs av, annars räckte lösenordet för att skapa koder och stänga av den
+  if (!useTotp(u, code) && !useRecoveryCode(u, code)) { noteFail(rateIp(c.req), u.name); return fail(c.res, 400, code ? 'Fel kod' : 'Ange koden från din autentiseringsapp'); }
   const rc = newRecoveryCodes();
   run('UPDATE users SET recovery=? WHERE id=?', JSON.stringify(rc.hashes), u.id);
   audit('2fa_recovery_regenerated', ctx(c));

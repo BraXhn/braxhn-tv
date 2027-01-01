@@ -211,6 +211,8 @@ route('POST', '/api/sso/link/:ticket', pub, async (c) => {
   } else {
     const u = get('SELECT * FROM users WHERE id=?', r.uid);
     if (!u) return fail(c.res, 404, 'Länken har gått ut. Logga in igen');
+    // Kontospärren gäller även här, annars kunde lösenordet gissas via kopplingen från många adresser
+    if (userLocked(u.name) && !isTrusted(c.req)) return fail(c.res, 429, TOO_MANY);
     if (!await checkPw(strNum(b.password), u.pass)) {
       noteFail(rip, u.name); sso.ticketFail(t);
       audit('login_fail', { ip, user: u, detail: `koppling till ${p.name}: fel lösenord` });

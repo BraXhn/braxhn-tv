@@ -239,6 +239,9 @@ export const unlink = (pid, uid) => run('DELETE FROM sso_links WHERE provider_id
 export const mfaTrusted = (uid) => !!get('SELECT 1 FROM sso_links l JOIN sso_providers p ON p.id=l.provider_id WHERE l.user_id=? AND p.enabled=1 AND p.trust_mfa=1 LIMIT 1', uid);
 /** Kontot har en koppling men inget eget lösenord (skapat av leverantören) */
 export const managedOnly = (uid) => !!get('SELECT 1 FROM sso_links WHERE user_id=? AND managed=1 LIMIT 1', uid);
+/** Har kontot ett lösenord som användaren känner till? Konton som enkel inloggning skapat (managed) får ett slumpat som
+ *  ingen vet, tills någon sätter ett eget (pw_changed). Ett vanligt konto som kopplats har kvar sitt. u = { id, pass, pw_changed } */
+export const ownPassword = (u) => !!u.pass && !(u.pw_changed == null && managedOnly(u.id));
 
 // ---------- väntande koppling (biljett) ----------
 const tickets = new Map(); // sha(biljett) → { kind, pid, id, uid, expires, tries, remember, app (inloggning i en app, se appBegin), bind (sha av kakan bxsso) }

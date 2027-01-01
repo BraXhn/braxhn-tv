@@ -126,6 +126,8 @@ export function reloadAsOther(sent = me?.id) {
 /** Utloggad på riktigt: allt stoppas (router.js stänger spelarna vid #/login) och inloggningen visas, med ett besked */
 function signedOut() {
   const was = !!me; me = null; rememberPage();
+  // Sparade startsidor och sökningar bort, som vid vanlig utloggning (router.js clearHomeCache): datorn kan vara någon annans nu
+  try { for (const k of Object.keys(localStorage)) if (k.startsWith('bxhome') || k.startsWith('braxhn-tv.search.recent')) localStorage.removeItem(k); } catch {}
   if (was) toast(t('Du har loggats ut. Logga in igen för att fortsätta.'), { ms: 8000 });
   location.hash = '#/login';
 }

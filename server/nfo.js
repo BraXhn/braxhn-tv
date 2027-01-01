@@ -111,7 +111,7 @@ export function isoDate(s) {
 function list(d, name) {
   const out = [];
   for (const e of elements(d, name, MAX_LIST)) {
-    for (const part of text(e.inner).split(/\s*[/|]\s*/)) {
+    for (const part of text(e.inner).slice(0, 4000).split(/\s*[/|]\s*/)) {
       const v = part.trim().slice(0, 80);
       if (v && !out.some(x => x.toLowerCase() === v.toLowerCase())) out.push(v);
       if (out.length >= MAX_LIST) return out;

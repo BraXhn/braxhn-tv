@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { send, fail } from '../util.js';
 import { route, pub } from '../http/router.js';
+import { VERSION } from '../updates.js';
 
 export const AGENT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'apps', 'pi', 'agent');
 // Bara de här filtyperna lämnas ut (agenten, startsidan för inställningar, mpv-skriptet och dess tangenter)
@@ -36,7 +37,7 @@ export function agentFiles(dir = AGENT_DIR) {
 route('GET', '/api/pi/agent', pub, (c) => {
   const a = agentFiles();
   if (!a || !a.version) return fail(c.res, 404, 'Servern saknar filerna för Raspberry Pi-skärmen');
-  send(c.res, 200, { agent: a.version, files: a.list }, { 'Cache-Control': 'no-store' });
+  send(c.res, 200, { agent: a.version, server: VERSION, files: a.list }, { 'Cache-Control': 'no-store' });
 });
 route('GET', '/api/pi/agent/:name', pub, (c) => {
   const a = agentFiles(), n = c.p.name;

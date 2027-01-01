@@ -46,7 +46,11 @@ route('POST', '/api/local/handoff', user, (c) => {
 route('POST', '/api/local/redeem', pub, async (c) => {
   const ip = clientIp(c.req);
   if (!isLocalReq(c.req)) return fail(c.res, 403, 'Det här fungerar bara på hemnätverket');
-  const { code } = await readJson(c.req, 4096);
+  const { code, confirm } = await readJson(c.req, 4096);
+  // Ett annat hushålls konto är redan inloggat här: fråga först (koden förbrukas inte). Annars kunde någon med ett eget
+  // konto få en i hemmet att öppna en länk och omärkligt hamna i fel konto. Inom hushållet byts profilen utan fråga.
+  const to = c.user && confirm !== true && get('SELECT name, COALESCE(parent_id, id) AS root FROM users WHERE id=?', local.peekCode(code));
+  if (to && to.root !== (c.user.parent_id || c.user.id)) return send(c.res, 409, { error: 'Du är inloggad med ett annat konto', code: 'other_account', name: to.name }, NOSTORE);
   const v = local.takeCode(code);
   // Inloggningen som begärde koden måste finnas kvar (utloggad, borttagen eller utgången: koden gäller inte)
   const alive = v && (v.sid == null || get('SELECT 1 FROM sessions WHERE rowid=? AND user_id=? AND expires > ?', v.sid, v.uid, now()));

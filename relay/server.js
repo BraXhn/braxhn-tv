@@ -73,7 +73,8 @@ const secretOf = (s) => Buffer.from(s.secret, 'base64url');
 // ---------- krypto ----------
 const hmac = (key, msg) => crypto.createHmac('sha256', key).update(msg).digest('hex');
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
-const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+// Längden jämförs i byte: timingSafeEqual kastar annars när en text har å, ä, ö men lika många tecken
+const same = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string') return false; const x = Buffer.from(a), y = Buffer.from(b); return x.length === y.length && crypto.timingSafeEqual(x, y); };
 
 // ---------- klientens adress ----------
 // Står reläet bakom Caddy/Nginx på samma maskin eller i samma Docker-nät räknas privata adresser som proxy
@@ -95,6 +96,14 @@ function inCidr(ip, cidr) {
 }
 const PROXIES = String(env.RELAY_TRUSTED_PROXIES || '').split(',').map(s => s.trim()).filter(Boolean);
 const isProxy = (ip) => PROXIES.includes('none') ? false : PROXIES.length ? PROXIES.some(c => inCidr(ip, c)) : isPrivate(ip);
+/** Nyckeln för gränserna: IPv6 räknas per /64 (en vanlig anslutning har ett helt sådant nät), som i hemservern */
+function netKey(ip) {
+  if (net.isIP(ip) !== 6) return ip;
+  const [a, b] = ip.split('%')[0].toLowerCase().split('::');
+  const head = a ? a.split(':') : [], tail = b ? b.split(':') : [];
+  const full = b === undefined ? head : [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
+  return full.slice(0, 4).map(x => parseInt(x, 16) || 0).map(x => x.toString(16)).join(':') + '::/64';
+}
 function clientOf(req) {
   const peer = norm(req.socket.remoteAddress);
   let ip = peer;
@@ -103,7 +112,7 @@ function clientOf(req) {
   const viaProxy = isProxy(peer);
   const proto = req.socket.encrypted ? 'https' : viaProxy && String(req.headers['x-forwarded-proto'] || '').split(',').pop().trim() === 'https' ? 'https' : 'http';
   const host = String((viaProxy && req.headers['x-forwarded-host']) || req.headers.host || '').split(',')[0].trim().toLowerCase();
-  return { ip: net.isIP(ip) ? ip : '0.0.0.0', proto, host, hostname: host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') };
+  return { ip: net.isIP(ip) ? ip : '0.0.0.0', key: netKey(ip), proto, host, hostname: host.replace(/:\d+$/, '').replace(/^\[|\]$/g, '') };
 }
 
 // ---------- begränsningar ----------
@@ -147,7 +156,23 @@ function logCode(why) {
 
 // ---------- tunnlarna ----------
 const tunnels = new Map(); // server-id → { session, sock, ip, since, requests, active }
-const nonces = new Map();  // engångsutmaningar → { server, exp }
+// Engångsutmaningar sparas inte förrän de använts: utmaningen bär sin egen tid och en signatur för servern. Förut låg alla
+// i en lista med tak, och en utomstående kunde fylla den så att hemservrarna inte kunde ansluta igen.
+const nonceKey = crypto.randomBytes(32);
+const usedNonces = new Map(); // använda utmaningar → giltig till (ms)
+const nonceMac = (head, server) => hmac(nonceKey, `${head}|${server}`).slice(0, 24);
+function newNonce(server) {
+  const head = crypto.randomBytes(8).toString('hex') + Math.floor((Date.now() + 60e3) / 1000).toString(16).padStart(8, '0');
+  return head + nonceMac(head, server);
+}
+const nonceOk = (n, server) => /^[0-9a-f]{48}$/.test(n) && same(n.slice(24), nonceMac(n.slice(0, 24), server)) && parseInt(n.slice(16, 24), 16) * 1000 >= Date.now() && !usedNonces.has(n);
+/** Förbrukar utmaningen (gäller en gång, även när beviset är fel). Sant om den var giltig för servern. */
+function useNonce(n, server) {
+  if (!nonceOk(n, server)) return false;
+  for (const [k, exp] of usedNonces) if (exp < Date.now()) usedNonces.delete(k);
+  usedNonces.set(n, Date.now() + 61e3);
+  return true;
+}
 const traffic = new Map(); // server-id → { in, out } från stängda tunnlar
 function trafficOf(id) {
   const base = traffic.get(id) || { in: 0, out: 0 }, t = tunnels.get(id);
@@ -263,14 +288,14 @@ function forward(req, res, cl) {
   const t = tunnels.get(s.id);
   if (!t || t.session.destroyed || t.session.closed) return page(req, res, 502, 'Hemservern är inte ansluten till reläet just nu. Kontrollera att BraXhn TV är igång och har internet. Den ansluter igen av sig själv.');
   if (+req.headers['content-length'] > MAX_BODY) return page(req, res, 413, 'Förfrågan är för stor för reläet.');
-  const n = perIp.get(cl.ip) || 0;
-  if (n >= MAX_PER_IP || !allowReq(cl.ip)) return page(req, res, 429, 'För många förfrågningar. Vänta en stund.');
-  perIp.set(cl.ip, n + 1);
+  const n = perIp.get(cl.key) || 0;
+  if (n >= MAX_PER_IP || !allowReq(cl.key)) return page(req, res, 429, 'För många förfrågningar. Vänta en stund.');
+  perIp.set(cl.key, n + 1);
   t.requests++; t.active++;
   let done = false;
   const finish = () => {
     if (done) return; done = true; t.active--;
-    const m = (perIp.get(cl.ip) || 1) - 1; if (m <= 0) perIp.delete(cl.ip); else perIp.set(cl.ip, m);
+    const m = (perIp.get(cl.key) || 1) - 1; if (m <= 0) perIp.delete(cl.key); else perIp.set(cl.key, m);
   };
   let st;
   try { st = t.session.request({ ':method': 'POST', ':path': '/_tunnel', 'bx-client-ip': cl.ip, 'bx-proto': cl.proto }, { endStream: false }); }
@@ -285,7 +310,9 @@ function forward(req, res, cl) {
   up.on('response', (ur) => {
     clearTimeout(rt);
     if (res.destroyed) { ur.destroy(); return; }
-    res.writeHead(ur.statusCode, ur.statusMessage, filterHeaders(ur.headers, { request: false }));
+    // Ett ogiltigt svar (status 000, styrtecken i texten) gör att writeHead kastar: det får aldrig fälla hela reläet
+    try { res.writeHead(ur.statusCode, ur.statusMessage, filterHeaders(ur.headers, { request: false })); }
+    catch { ur.destroy(); up.destroy(); res.statusMessage = undefined; if (!res.headersSent) page(req, res, 502, 'Hemservern skickade ett ogiltigt svar.'); else res.destroy(); return; }
     res.flushHeaders?.();
     // pipeline följer mottrycket: läser klienten långsamt stannar strömmen i tunneln (flödeskontroll per ström)
     pipeline(ur, res, () => {});
@@ -357,7 +384,7 @@ function pushBody(b) {
   return { list, payload, collapseId };
 }
 async function pushRoute(req, res, cl) {
-  if (!allowAuth(cl.ip) || authFail.blocked(cl.ip)) return json(res, 429, { error: 'För många försök' });
+  if (!allowAuth(cl.key) || authFail.blocked(cl.key)) return json(res, 429, { error: 'För många försök' });
   const raw = await readRaw(req, 65536);
   const id = String(req.headers['x-braxhn-server'] || ''), time = String(req.headers['x-braxhn-time'] || ''), nonce = String(req.headers['x-braxhn-nonce'] || '');
   const s = serverById(id), now = Date.now();
@@ -365,7 +392,7 @@ async function pushRoute(req, res, cl) {
   const fresh = /^\d{9,11}$/.test(time) && Math.abs(now / 1000 - +time) <= PUSH_SKEW;
   if (!s || !fresh || !/^[0-9a-f]{32}$/.test(nonce) || pushNonces.has(nonce)
     || !same(String(req.headers['x-braxhn-sig'] || ''), hmac(secretOf(s), `push1|${id}|${time}|${nonce}|${hex(raw)}`))) {
-    authFail(cl.ip);
+    authFail(cl.key);
     log(`Nekad push från ${cl.ip}${s ? ` för ${clean(s.name)}${fresh ? '' : ' (fel tid, går klockan rätt på hemservern?)'}` : ''}`);
     return json(res, 401, { error: 'Nekad' });
   }
@@ -421,16 +448,13 @@ async function internal(req, res, cl, p) {
 
   // Engångsutmaning för tunneln och frånkopplingen (60 s)
   if (p === PREFIX + 'challenge' && req.method === 'GET') {
-    if (!allowAuth(cl.ip)) return json(res, 429, { error: 'För många försök' });
-    if (nonces.size > 2000) for (const [k, v] of nonces) if (v.exp < Date.now()) nonces.delete(k);
-    if (nonces.size > 5000) return json(res, 503, { error: 'Försök igen om en stund' });
-    const nonce = crypto.randomBytes(24).toString('hex');
-    nonces.set(nonce, { server: new URL(req.url, 'http://x').searchParams.get('server') || '', exp: Date.now() + 60e3 });
+    if (!allowAuth(cl.key)) return json(res, 429, { error: 'För många försök' });
+    const nonce = newNonce(new URL(req.url, 'http://x').searchParams.get('server') || '');
     return json(res, 200, { nonce, version: VERSION });
   }
   // Parning: X25519 + HMAC med koden (koden själv skickas aldrig)
   if (p === PREFIX + 'pair' && req.method === 'POST') {
-    if (!allowPair(cl.ip)) return json(res, 429, { error: 'För många parningsförsök. Vänta en stund' });
+    if (!allowPair(cl.key)) return json(res, 429, { error: 'För många parningsförsök. Vänta en stund' });
     const b = await readJson(req);
     const codeId = String(b.codeId || '').toUpperCase(), c = codes.get(codeId);
     const name = clean(b.name || 'BraXhn TV', 60), pub = String(b.pub || '');
@@ -456,12 +480,11 @@ async function internal(req, res, cl, p) {
   }
   // Hemservern kopplar bort sig (Administration → Koppla bort): bevisad med hemligheten och en utmaning
   if (p === PREFIX + 'unpair' && req.method === 'POST') {
-    if (!allowAuth(cl.ip)) return json(res, 429, { error: 'För många försök' });
+    if (!allowAuth(cl.key)) return json(res, 429, { error: 'För många försök' });
     const b = await readJson(req);
-    const s = serverById(String(b.server || '')), n = nonces.get(String(b.nonce || ''));
-    if (n) nonces.delete(String(b.nonce));
-    if (authFail.blocked(cl.ip)) return json(res, 429, { error: 'För många försök' });
-    if (!s || !n || n.exp < Date.now() || n.server !== s.id || !same(String(b.proof || ''), hmac(secretOf(s), `unpair|${s.id}|${b.nonce}|${b.cnonce}`))) { authFail(cl.ip); return json(res, 401, { error: 'Nekad' }); }
+    const s = serverById(String(b.server || '')), nonce = String(b.nonce || '');
+    if (authFail.blocked(cl.key)) return json(res, 429, { error: 'För många försök' });
+    if (!s || !useNonce(nonce, s.id) || !same(String(b.proof || ''), hmac(secretOf(s), `unpair|${s.id}|${nonce}|${b.cnonce}`))) { authFail(cl.key); return json(res, 401, { error: 'Nekad' }); }
     removeServer(s.id);
     return json(res, 200, { ok: true });
   }
@@ -469,8 +492,8 @@ async function internal(req, res, cl, p) {
   if (p.startsWith(PREFIX + 'api/')) {
     if (ADMIN_TOKEN.length < 16) return json(res, 403, { error: 'Admin är avstängd. Sätt RELAY_ADMIN_TOKEN (minst 16 tecken)' });
     // Spärren först: under spärren får inte ens rätt token något annat svar (annars bromsar den inte gissning)
-    if (allowAdmin.blocked(cl.ip)) return json(res, 429, { error: 'För många försök' });
-    if (!adminOk(req)) { allowAdmin(cl.ip); return json(res, 401, { error: 'Fel admintoken' }); }
+    if (allowAdmin.blocked(cl.key)) return json(res, 429, { error: 'För många försök' });
+    if (!adminOk(req)) { allowAdmin(cl.key); return json(res, 401, { error: 'Fel admintoken' }); }
     let origin = cl.host; try { if (req.headers.origin) origin = new URL(req.headers.origin).host; } catch { origin = ''; }
     if (['POST', 'PUT', 'DELETE'].includes(req.method) && origin !== cl.host) return json(res, 403, { error: 'Annan webbplats' });
     const sub = p.slice(PREFIX.length + 4);
@@ -514,12 +537,11 @@ function onUpgrade(req, sock, head) {
   try { cl = clientOf(req); p = new URL(req.url, 'http://x').pathname; } catch { return reject(400, 'Bad Request'); }
   // Bara tunneln uppgraderas (hemservern använder inga WebSockets)
   if (p !== PREFIX + 'tunnel' || String(req.headers.upgrade || '').toLowerCase() !== 'braxhn-relay/1') return reject(501, 'Not Implemented');
-  if (!allowAuth(cl.ip) || authFail.blocked(cl.ip)) return reject(429, 'Too Many Requests');
+  if (!allowAuth(cl.key) || authFail.blocked(cl.key)) return reject(429, 'Too Many Requests');
   const id = String(req.headers['x-braxhn-server'] || ''), nonce = String(req.headers['x-braxhn-nonce'] || ''), cn = String(req.headers['x-braxhn-cnonce'] || '');
-  const s = serverById(id), n = nonces.get(nonce);
-  if (n) nonces.delete(nonce);
-  if (!s || !n || n.exp < Date.now() || n.server !== id || !/^[0-9a-f]{32}$/.test(cn) || !same(String(req.headers['x-braxhn-proof'] || ''), hmac(secretOf(s), `tunnel|${id}|${nonce}|${cn}`))) {
-    authFail(cl.ip);
+  const s = serverById(id);
+  if (!s || !useNonce(nonce, id) || !/^[0-9a-f]{32}$/.test(cn) || !same(String(req.headers['x-braxhn-proof'] || ''), hmac(secretOf(s), `tunnel|${id}|${nonce}|${cn}`))) {
+    authFail(cl.key);
     log(`Nekad tunnel från ${cl.ip}${s ? ` för ${clean(s.name)}` : ''}`);
     return reject(401, 'Unauthorized');
   }
@@ -533,7 +555,7 @@ function harden(srv) {
   srv.keepAliveTimeout = 15000;
   srv.maxHeadersCount = 100;
   srv.on('request', (req, res) => onRequest(req, res).catch(() => { try { res.destroy(); } catch {} }));
-  srv.on('upgrade', onUpgrade);
+  srv.on('upgrade', (req, sock, head) => { try { onUpgrade(req, sock, head); } catch (e) { log('Fel vid uppgradering:', e.message); sock.destroy(); } });
   srv.on('clientError', (e, sock) => { try { sock.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n'); } catch {} });
   return srv;
 }

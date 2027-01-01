@@ -24,12 +24,15 @@ const COVERS = ['cover.jpg', 'cover.png', 'folder.jpg', 'folder.png', 'front.jpg
 const sortName = (t) => String(t || '').toLowerCase().replace(/^(the|a|an|en|ett)\s+/, '');
 const coverFile = (albumId) => path.join(IMAGES, `a${albumId}-cover.jpg`);
 
+/** Taggens text med rimlig längd (bara sångtexter får vara långa): namnen går sedan genom många mönster, och en preparerad
+ *  tagg på flera MB tog dem kvadratisk tid */
+export const clipTag = (k, v) => /lyric|uslt|sylt/.test(k) ? v : String(v ?? '').slice(0, 2000);
 export async function probe(file) {
   const { stdout } = await pexec('ffprobe', ['-v', 'error', '-protocol_whitelist', 'file,pipe', '-print_format', 'json', '-show_format', '-show_streams', file],
     { maxBuffer: 8 << 20, timeout: 60000 });
   const j = JSON.parse(stdout);
   const tags = {};
-  for (const src of [j.format?.tags || {}, ...(j.streams || []).map(s => s.tags || {})]) for (const [k, v] of Object.entries(src)) { const kk = k.toLowerCase(); if (!(kk in tags)) tags[kk] = v; }
+  for (const src of [j.format?.tags || {}, ...(j.streams || []).map(s => s.tags || {})]) for (const [k, v] of Object.entries(src)) { const kk = k.toLowerCase(); if (!Object.hasOwn(tags, kk)) tags[kk] = clipTag(kk, v); }
   const a = (j.streams || []).find(s => s.codec_type === 'audio');
   const pic = (j.streams || []).find(s => s.codec_type === 'video' && (s.disposition?.attached_pic || ['mjpeg', 'png'].includes(s.codec_name)));
   return {
@@ -77,7 +80,7 @@ export const isCompilation = (t) => ['1', 'true', 'yes'].includes(String(t.compi
 /** Huvudartisten i en artisttagg utan albumartist: "ABBA feat. Björn" → "ABBA", "Daft Punk; Pharrell Williams" → "Daft Punk".
  *  "&" och "och" delas inte (Simon & Garfunkel är en artist). */
 export function mainArtist(name) {
-  const s = String(name ?? '').trim();
+  const s = String(name ?? '').slice(0, 500).trim(); // längden först: delningen tar annars kvadratisk tid på en preparerad tagg
   if (!s) return null;
   return s.split(/\s*;\s*|\s+(?:feat\.?|ft\.|featuring)\s+|\s+[([](?:feat\.?|ft\.|featuring)\s+/i)[0].trim() || s;
 }
@@ -290,7 +293,7 @@ export const shapeTrack = (t, favs) => ({ id: t.id, title: t.title, track: t.tra
   video: t.mv ?? undefined });
 
 export function albums(libId, sort = 'title', limit = 5000) {
-  const order = { title: 'al.sort_title', added: 'al.added DESC', year: 'al.year DESC, al.sort_title', artist: 'ar.sort_name, al.year' }[sort] || 'al.sort_title';
+  const order = { title: 'al.sort_title', added: 'al.added DESC', year: 'al.year DESC, al.sort_title', artist: 'ar.sort_name, al.year', __proto__: null }[sort] || 'al.sort_title';
   return all(`${ALBUM_SQL} WHERE al.library_id=?${HERE_AL} ORDER BY ${order} LIMIT ?`, libId, limit).map(shapeAlbum);
 }
 export function album(id, uid) {

@@ -39,7 +39,7 @@ export function list(u, { kind = 'movie', category = null, q = '', sort = 'added
   }
   const where = `v.kind=? AND ${VIS} AND ${aw}${category != null ? ' AND v.category IS ?' : ''}`;
   const params = [kind, ...ap, ...(category != null ? [category || null] : [])];
-  const order = { name: 'v.name COLLATE NOCASE', rating: 'v.rating DESC NULLS LAST, v.name', year: 'v.year DESC NULLS LAST, v.name', added: 'v.added DESC NULLS LAST, v.id DESC' }[sort] || 'v.added DESC, v.id DESC';
+  const order = { name: 'v.name COLLATE NOCASE', rating: 'v.rating DESC NULLS LAST, v.name', year: 'v.year DESC NULLS LAST, v.name', added: 'v.added DESC NULLS LAST, v.id DESC', __proto__: null }[sort] || 'v.added DESC, v.id DESC';
   return { items: all(`SELECT ${cols} ${JOIN} ${pj} WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`, ...params, limit, offset).map(card),
     total: get(`SELECT COUNT(*) AS n ${JOIN} WHERE ${where}`, ...params).n };
 }

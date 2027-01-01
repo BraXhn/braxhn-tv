@@ -691,6 +691,10 @@ class MusicService : MediaLibraryService() {
             // starta nedladdningar.
             if (!controller.isTrusted && controller.packageName != packageName && controller.packageName !in TRUSTED_CONTROLLERS)
                 return MediaSession.ConnectionResult.reject()
+            // Paketnamnet uppges av den som ansluter: det ska också höra till appens uid
+            val owned = packageManager.getPackagesForUid(controller.uid)
+            if (!controller.isTrusted && owned != null && controller.packageName !in owned)
+                return MediaSession.ConnectionResult.reject()
             val r = super.onConnect(session, controller)
             if (!r.isAccepted) return r
             return MediaSession.ConnectionResult.accept(r.availableSessionCommands.buildUpon().add(sleepCommand).add(downloadCommand).add(stopSpokenCommand).build(), r.availablePlayerCommands)

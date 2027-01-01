@@ -15,6 +15,7 @@ import { send, fail, streamFile } from './util.js';
 import { onSessionsEnded, noteRoot, rootsGone } from './auth.js';
 import { listSize, rewritePlaylist, enforceCap, SEG_RE, segNum } from './timeshift.js';
 import { localPath, sourceUrlOk, sourceUrlText, streamReason } from './iptv/net.js';
+import { uncdata } from './podcasts.js';
 import * as iptv from './iptv/live.js'; // IPTV: listor/Xtream, flera guider, rubriker, reservström (server/iptv/)
 
 db.exec(`CREATE TABLE IF NOT EXISTS tuners(id INTEGER PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN('hdhr','m3u')), name TEXT NOT NULL, url TEXT NOT NULL,
@@ -78,7 +79,7 @@ async function* fetchTextStream(url, { timeout = 180000, max = 200 << 20, maxOut
 }
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const dec = (s) => { s = String(s ?? ''); return s.includes('&') || s.includes('<![') ? decFull(s) : s.trim(); };
-const decFull = (s) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => { try { return e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e] ?? m; } catch { return m; } }).trim();
+const decFull = (s) => uncdata(s).replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) => { try { return e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : ENT[e] ?? m; } catch { return m; } }).trim();
 const norm = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/\b(hd|sd|fhd|uhd|4k|se|sverige)\b/g, '').replace(/[^a-z0-9]/g, '');
 
 // ---------- M3U ----------
@@ -89,7 +90,7 @@ export function parseM3U(text) {
     const line = raw.trim();
     if (line.startsWith('#EXTINF')) {
       const attrs = {};
-      for (const m of line.matchAll(/([\w-]+)="([^"]*)"/g)) attrs[m[1].toLowerCase()] = m[2];
+      for (const m of line.matchAll(/(?<![\w-])([\w-]{1,60})="([^"]*)"/g)) attrs[m[1].toLowerCase()] = m[2];
       const name = line.slice(line.lastIndexOf(',') + 1).trim();
       cur = { name: name || attrs['tvg-name'] || 'Kanal', epg: attrs['tvg-id'] || null, logo: attrs['tvg-logo'] || null, group: attrs['group-title'] || null, number: attrs['tvg-chno'] || attrs['channel-number'] || null };
     } else if (line && !line.startsWith('#') && cur) {
