@@ -22,3 +22,15 @@ updates:
       # ofta kodändringar – bara buggfixar föreslås automatiskt, större steg görs för hand
       - dependency-name: '*'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
+  - package-ecosystem: npm
+    directory: /apps/expo
+    schedule: { interval: weekly }
+    groups: { expo: { patterns: ['*'] } }
+    ignore:
+      # Expo, React Native och deras paket hör ihop per SDK – större steg görs för hand med "npx expo install"
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+  - package-ecosystem: nuget
+    directory: /apps/windows
+    schedule: { interval: weekly }
+    groups: { windows: { patterns: ['*'] } }
