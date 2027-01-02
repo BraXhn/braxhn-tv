@@ -2271,6 +2271,8 @@ self.BX_I18N = {
   "Startsidan är återställd": "The start page has been restored",
   "Gäller ditt konto på alla enheter. Bocka ur hyllor du inte vill se och ändra ordningen genom att dra eller med ↑ och ↓.": "Applies to your account on all devices. Uncheck shelves you do not want to see and change the order by dragging or with ↑ and ↓.",
   "Utvalt överst": "Featured at the top",
+  "Visa barn- och familjetitlar i Utvalt": "Show children's and family titles in Featured",
+  "Visa titlar i Utvalt från": "Show titles in Featured from",
   "Hyllor": "Shelves",
   "Hyllornas ordning": "The order of the shelves",
   "Flytta upp {name}": "Move up {name}",

@@ -4,7 +4,7 @@
 // Resultatet cachas kort per användare: nyckeln innehåller åldersgränsen, framstegets senaste ändring,
 // dagen och layouten, så att en sedd film försvinner ur "osedda" hyllor direkt. Skanningen tömmer allt (clearHome).
 import { all, get, run } from './db.js';
-import { ageFilter, itemsByIds, listItems, MAIN_ONLY, recommend } from './http/context.js';
+import { ageFilter, itemsByIds, libOk, listItems, MAIN_ONLY, recommend } from './http/context.js';
 import { startedSql } from './resume.js';
 import * as books from './audiobooks.js';
 import { tr } from './i18n.js';
@@ -45,12 +45,14 @@ function fullOrder(saved) {
 }
 /** Hyllornas namn på språket ('sv' | 'en', server/i18n.js) – id:n är desamma */
 const shelvesIn = (lang) => lang === 'en' ? SHELVES.map(s => ({ id: s.id, name: tr(lang, s.name) })) : SHELVES;
-/** Användarens startsida: { order, hidden, hero, custom, shelves } – custom = false när inget är sparat */
+const idList = (v) => [...new Set((Array.isArray(v) ? v : []).filter(x => Number.isInteger(x) && x > 0))].slice(0, 200);
+/** Användarens startsida: { order, hidden, hero, heroKids, heroHide, custom, shelves } – custom = false när inget är sparat.
+ *  heroKids = false: inga barntitlar i Utvalt. heroHide = bibliotek (id) vars titlar inte visas i Utvalt. */
 export function getLayout(uid, lang = 'sv') {
   const o = parse(get('SELECT home_layout FROM users WHERE id=?', uid)?.home_layout);
   return {
     order: fullOrder(o?.order), hidden: (Array.isArray(o?.hidden) ? o.hidden : []).filter(x => KNOWN.has(x)),
-    hero: HERO.includes(o?.hero) ? o.hero : 'auto', custom: !!o, shelves: shelvesIn(lang)
+    hero: HERO.includes(o?.hero) ? o.hero : 'auto', heroKids: o?.heroKids !== false, heroHide: idList(o?.heroHide), custom: !!o, shelves: shelvesIn(lang)
   };
 }
 /** Anteckningen på hyllan Den här dagen ({ kind, years }) på språket */
@@ -71,12 +73,38 @@ export function setLayout(uid, b = {}, lang = 'sv') {
   const next = {
     order: b.order !== undefined ? fullOrder(list(b.order, 'ordning')) : cur.order,
     hidden: b.hidden !== undefined ? [...new Set(list(b.hidden, 'lista med dolda hyllor'))] : cur.hidden,
-    hero: cur.hero
+    hero: cur.hero, heroKids: cur.heroKids, heroHide: cur.heroHide
   };
   if (b.hero !== undefined) { if (!HERO.includes(b.hero)) throw new Error('Ogiltigt val för Utvalt'); next.hero = b.hero; }
+  if (b.heroKids !== undefined) { if (typeof b.heroKids !== 'boolean') throw new Error('Ogiltigt val för barntitlar i Utvalt'); next.heroKids = b.heroKids; }
+  if (b.heroHide !== undefined) {
+    if (!Array.isArray(b.heroHide) || b.heroHide.length > 200 || b.heroHide.some(x => !Number.isInteger(x))) throw new Error('Ogiltig lista med bibliotek');
+    next.heroHide = idList(b.heroHide);
+  }
   run('UPDATE users SET home_layout=? WHERE id=?', JSON.stringify(next), uid);
   forget(uid);
   return getLayout(uid, lang);
+}
+
+/** Biblioteken som kan stå i Utvalt och som användaren får se: [{ id, name }] */
+export const heroLibs = (uid) => all("SELECT id, name FROM libraries WHERE type IN ('movie','show') AND home_video=0 ORDER BY name")
+  .filter(l => libOk(uid, l.id)).map(l => ({ id: l.id, name: l.name }));
+
+// Barntitlar: genren Familj/Barn (TMDB på svenska eller engelska, eller NFO) utan gräns från 11 år och uppåt, eller
+// tecknat med gränsen 7 år eller lägre. Tecknat utan åldersgräns räknas inte (Simpsons).
+const KID_GENRE = /^(familj|family|barn|barnfilm|barnprogram|kids|children|children's)$/i, DRAWN = /^(animerat|animerad|animation|tecknat)$/i;
+export const isKidTitle = (genres, age) => (age == null || age < 11) && genres.some(g => KID_GENRE.test(g))
+  || age != null && age <= 7 && genres.some(g => DRAWN.test(g));
+/** Filter för Utvalt enligt layouten: (id) => får visas, eller null när allt får visas */
+export function heroFilter(uid, { heroKids = true, heroHide = [] } = {}) {
+  if (heroKids && !heroHide.length) return null;
+  const hide = new Set(heroHide), C = candidates(ageFilter(uid));
+  // En titel som tillkommit sedan listan räknades slås upp direkt
+  const row = (id) => C.byId.get(id) || (() => {
+    const r = get('SELECT library_id, genres, age FROM items WHERE id=?', id);
+    return r && { lib: r.library_id, kid: isKidTitle(parseGenres(r.genres), r.age) };
+  })();
+  return (id) => { const r = row(id); return !!r && !hide.has(r.lib) && (heroKids || !r.kid); };
 }
 
 // ---------- kandidaterna (alla filmer och serier, lätta kolumner) ----------
@@ -88,10 +116,10 @@ const cands = new Map(); // åldersfiltrets parametrar -> { rows, byId, genres, 
 function candidates(age) {
   const k = age.params.join(','), c = cands.get(k);
   if (c && Date.now() - c.t < CAND_TTL) return c;
-  const rows = all(`SELECT i.id, i.kind, i.title, i.genres, i.rating, i.added, i.duration, i.released, i.collection_id, i.backdrop,
+  const rows = all(`SELECT i.id, i.kind, i.title, i.genres, i.rating, i.added, i.duration, i.released, i.collection_id, i.backdrop, i.library_id, i.age,
       (i.overview IS NOT NULL AND i.overview != '') AS ov FROM items i LEFT JOIN items s ON s.id=i.parent_id
     WHERE i.kind IN ('movie','show')${MAIN_ONLY}${age.sql}`, ...age.params)
-    .map(r => ({ id: r.id, kind: r.kind, title: r.title, g: parseGenres(r.genres), gi: null, rating: r.rating > 0 && r.rating <= 10 ? r.rating : null, added: r.added || 0,
+    .map(r => ({ id: r.id, kind: r.kind, title: r.title, lib: r.library_id, kid: isKidTitle(parseGenres(r.genres), r.age), g: parseGenres(r.genres), gi: null, rating: r.rating > 0 && r.rating <= 10 ? r.rating : null, added: r.added || 0,
       duration: r.duration || 0, rel: /^\d{4}-\d{2}-\d{2}$/.test(r.released || '') ? r.released : null, col: r.collection_id || null, hero: !!r.backdrop && !!r.ov }));
   // Genrerna som nummer (gi) – jämförelsen i similar() blir uppslag i en tabell i stället för strängjämförelser
   const genres = new Map(), gno = new Map();
@@ -193,17 +221,18 @@ function dayBounds(d, years) {
 }
 
 /**
- * De tematiska hyllorna för /api/home (nya fält). hidden = hyllor som användaren dolt (räknas inte).
+ * De tematiska hyllorna för /api/home (nya fält). hidden = hyllor som användaren dolt (räknas inte), heroKids och
+ * heroHide = vad som får visas i Utvalt (getLayout).
  * Returnerar { recommended, because, topRated, hiddenGems, shortTonight, onThisDay, genreOfDay, heroIds } där heroIds är
  * reservtitlar för Utvalt (osedda, högt betyg, med bakgrundsbild och beskrivning).
  */
-export function themed(uid, { hidden = [], now = new Date() } = {}) {
+export function themed(uid, { hidden = [], now = new Date(), heroKids = true, heroHide = [] } = {}) {
   const age = ageFilter(uid);
   // Det som påverkar resultatet: framsteg och Min lista (rekommendationerna), åldersgräns, dag och dolda hyllor
   const pv = get(`SELECT (SELECT MAX(updated) FROM progress WHERE user_id=?1) AS u, (SELECT COUNT(*) FROM progress WHERE user_id=?1) AS n,
     (SELECT MAX(added) FROM watchlist WHERE user_id=?1) AS wa, (SELECT COUNT(*) FROM watchlist WHERE user_id=?1) AS wn`, uid);
   const day = dayNo(now);
-  const key = [age.params.join(','), pv.u, pv.n, pv.wa, pv.wn, day, hidden.join(',')].join('|');
+  const key = [age.params.join(','), pv.u, pv.n, pv.wa, pv.wn, day, hidden.join(','), heroKids, heroHide.join(',')].join('|');
   const c = cache.get(uid);
   if (c && c.key === key && Date.now() - c.t < TTL) return c.val;
 
@@ -263,7 +292,8 @@ export function themed(uid, { hidden = [], now = new Date() } = {}) {
       ids.genre = (fresh.length >= 8 ? fresh : [...fresh, ...pickDaily(C.sorted, r => r.g.includes(genre) && seen.has(r.id), day + 3, 20 - fresh.length)]).map(r => r.id);
     }
   }
-  if (!off.has('hero')) ids.hero = pickDaily(C.sorted, r => r.hero && r.rating >= 6.5 && !seen.has(r.id), day + 4, 10, 40).map(r => r.id);
+  const heroOk = heroFilter(uid, { heroKids, heroHide });
+  if (!off.has('hero')) ids.hero = pickDaily(C.sorted, r => r.hero && r.rating >= 6.5 && !seen.has(r.id) && (!heroOk || heroOk(r.id)), day + 4, 10, 40).map(r => r.id);
 
   // Alla titlar på en gång (samma titel på flera hyllor hämtas en gång)
   const all_ = [...new Set([...ids.because.flat(), ...ids.topRated, ...ids.hiddenGems, ...ids.shortTonight, ...ids.onThisDay, ...ids.genre])];
@@ -287,10 +317,10 @@ export function themed(uid, { hidden = [], now = new Date() } = {}) {
 
 /**
  * Utvalt överst: upp till 5 osedda titlar med bakgrundsbild och beskrivning – i första hand rekommendationerna
- * (smakprofilen), annars dagens urval bland högt betygsatta osedda titlar.
+ * (smakprofilen), annars dagens urval bland högt betygsatta osedda titlar. ok = heroFilter (null = allt).
  */
-export function featured(uid, recommended, heroIds, n = 5) {
-  const out = recommended.filter(i => i.backdrop && i.overview && !i.watched && !(i.position > 0)).slice(0, n);
+export function featured(uid, recommended, heroIds, ok = null, n = 5) {
+  const out = recommended.filter(i => i.backdrop && i.overview && !i.watched && !(i.position > 0) && (!ok || ok(i.id))).slice(0, n);
   const have = new Set(out.map(i => i.id));
   const more = heroIds.filter(id => !have.has(id)).slice(0, n - out.length);
   if (more.length) out.push(...itemsByIds(uid, more));

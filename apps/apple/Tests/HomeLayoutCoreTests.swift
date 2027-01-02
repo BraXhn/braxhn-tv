@@ -124,6 +124,10 @@ final class HomeLayoutCoreTests: XCTestCase {
         XCTAssertEqual(HomeLayoutCore.hiddenBody(["gems"])["hidden"] as? [String], ["gems"])
         XCTAssertEqual(HomeLayoutCore.heroBody("off")["hero"] as? String, "off")
         XCTAssertEqual(HomeLayoutCore.heroBody("x")["hero"] as? String, "auto")
+        XCTAssertEqual(HomeLayoutCore.heroKidsBody(false)["heroKids"] as? Bool, false)
+        XCTAssertEqual(HomeLayoutCore.heroHide([3], id: 5, shown: false), [3, 5])
+        XCTAssertEqual(HomeLayoutCore.heroHide([3, 5], id: 3, shown: true), [5])
+        XCTAssertEqual(HomeLayoutCore.heroHideBody([5])["heroHide"] as? [Int], [5])
         XCTAssertEqual(HomeLayoutCore.resetBody["reset"] as? Bool, true)
         // Kropparna går att skicka som JSON (AppModel.put)
         for b in [o, HomeLayoutCore.hiddenBody([]), HomeLayoutCore.heroBody("on"), HomeLayoutCore.resetBody] {

@@ -20,6 +20,10 @@ struct HomeCustomizeSheet: View {
     @State private var hero = "auto"
     /// Värdet Utvalt får när reglaget slås på igen ("on" eller "auto", som det var)
     @State private var heroOn = "auto"
+    /// Vad som får stå i Utvalt (nil = servern är för gammal för valet, då visas det inte)
+    @State private var heroKids: Bool?
+    @State private var heroHide: [Int] = []
+    @State private var heroLibs: [HeroLibrary] = []
     @State private var shelves: [HomeShelfName]?
     /// Bladets rader: appens hyllor i ordning
     @State private var rows: [HomeShelfRow] = []
@@ -70,8 +74,25 @@ struct HomeCustomizeSheet: View {
             }
             Section {
                 Toggle(isOn: heroBinding) { Text(L("Utvalt överst")) }
+                if HomeLayoutCore.showsHero(hero), let kids = heroKids {
+                    Toggle(isOn: Binding(get: { kids }, set: { heroKids = $0; save(HomeLayoutCore.heroKidsBody($0)) })) {
+                        Text(L("Visa barn- och familjetitlar i Utvalt"))
+                    }
+                }
             } footer: {
                 Text(L("Den stora bilden med tips överst på startsidan."))
+            }
+            if HomeLayoutCore.showsHero(hero), heroKids != nil, heroLibs.count > 1 {
+                Section {
+                    ForEach(heroLibs) { l in
+                        Toggle(isOn: Binding(get: { !heroHide.contains(l.id) }, set: { on in
+                            heroHide = HomeLayoutCore.heroHide(heroHide, id: l.id, shown: on)
+                            save(HomeLayoutCore.heroHideBody(heroHide))
+                        })) { Text(l.name) }
+                    }
+                } header: {
+                    Text(L("Visa titlar i Utvalt från"))
+                }
             }
             Section {
                 ForEach(rows) { r in row(r) }
@@ -177,6 +198,9 @@ struct HomeCustomizeSheet: View {
         hidden = r.hidden ?? []
         hero = HomeLayoutCore.hero(r.hero)
         heroOn = HomeLayoutCore.heroValue(show: true, previous: r.hero)
+        heroKids = r.heroKids
+        heroHide = r.heroHide ?? []
+        if let l = r.heroLibs { heroLibs = l }
         if let s = r.shelves { shelves = s }
         refreshRows()
     }

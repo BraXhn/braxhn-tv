@@ -183,3 +183,38 @@ t('Anpassa startsidan: ordning, dolda hyllor och Utvalt sparas per användare', 
   assert.equal(reset.data.order[0], 'foryou');
   assert.ok((await home()).topRated.length > 0);
 });
+
+t('Utvalt: barntitlar och bibliotek kan väljas bort per profil', async () => {
+  const put = (body) => req('/api/me/home-layout', { method: 'PUT', body });
+  const db = openDb();
+  const lib2 = Number(db.prepare('INSERT INTO libraries(name,type,path) VALUES(?,?,?)').run('Dokumentärer', 'movie', path.join(MEDIA, 'saknas2')).lastInsertRowid);
+  const doc = Number(db.prepare(`INSERT INTO items(library_id,kind,title,sort_title,year,duration,age,rating,genres,overview,backdrop,added)
+    VALUES(?,'movie','Haven','haven',2020,5400,11,9.5,'["Dokumentär"]','Om haven',1,?)`).run(lib2, Math.floor(Date.now() / 1000)).lastInsertRowid);
+  const lib1 = db.prepare('SELECT library_id l FROM items WHERE id=?').get(S.top).l;
+  db.close();
+  for (const body of [{ heroKids: 'nej' }, { heroHide: 'x' }, { heroHide: ['1'] }]) assert.equal((await put(body)).status, 400);
+  assert.deepEqual((await home()).heroSkip, [], 'inget valt: inget hoppas över');
+  const g = (await req('/api/me/home-layout')).data;
+  assert.equal(g.heroKids, true);
+  assert.deepEqual(g.heroLibs.map(l => l.name).sort(), ['Dokumentärer', 'Filmer']);
+
+  const r = await put({ heroKids: false });
+  assert.equal(r.data.heroKids, false);
+  let d = await home();
+  assert.ok(d.featured.length > 0);
+  const kid = (i) => i.genres.includes('Familj') && !(i.age >= 11);
+  assert.deepEqual(d.featured.filter(kid).map(i => i.title), []);
+  const shown = [...d.rows.flatMap(x => x.items), ...d.recommended, ...d.topRated];
+  assert.ok(d.heroSkip.includes(S.kidShort) && !d.heroSkip.includes(S.top) && !d.heroSkip.includes(S.adultTop), 'familjefilm från 15 år är ingen barnfilm');
+  assert.ok(shown.filter(kid).every(i => d.heroSkip.includes(i.id)), 'appen hoppar över dem');
+  assert.ok(ids(d.rows.flatMap(x => x.items)).includes(S.kidShort), 'hyllorna är oförändrade');
+
+  assert.deepEqual((await put({ heroHide: [lib1] })).data.heroHide, [lib1]);
+  assert.equal((await req('/api/me/home-layout')).data.heroKids, false, 'det andra valet finns kvar');
+  d = await home();
+  assert.ok(d.heroSkip.includes(S.top) && !d.heroSkip.includes(doc));
+  assert.ok(d.featured.every(i => i.id === doc), JSON.stringify(d.featured.map(i => i.title)));
+  // Andra profiler påverkas inte
+  assert.deepEqual((await home(kidToken)).heroSkip, []);
+  assert.equal((await put({ reset: true })).data.heroKids, true);
+});

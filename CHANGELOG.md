@@ -1,6 +1,9 @@
 # Ändringar
 
 ## Ej utgiven
+- **Välj vad som visas i Utvalt**, den stora bilden överst på startsidan. Under *Anpassa startsidan* kan du ta bort barn- och
+  familjetitlar och välja vilka bibliotek som får synas där. Valet gäller bara din profil, på alla enheter. Hyllorna är
+  som förut.
 
 ## 1.8.2 – 2027-01-02
 - **BraXhn Relay finns som färdig Docker-image:** `ghcr.io/braxhn/braxhn-relay`. Du behöver inte längre bygga reläet själv, och

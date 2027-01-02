@@ -176,16 +176,20 @@ route('GET', '/api/home', user, (c) => {
   const lang = reqLang(c.req);
   const homeLayout = homes.getLayout(uid, lang);
   const off = new Set(homeLayout.hidden);
-  const th = homes.themed(uid, { hidden: homeLayout.hero === 'off' ? [...homeLayout.hidden, 'hero'] : homeLayout.hidden });
+  const th = homes.themed(uid, { hidden: homeLayout.hero === 'off' ? [...homeLayout.hidden, 'hero'] : homeLayout.hidden,
+    heroKids: homeLayout.heroKids, heroHide: homeLayout.heroHide });
   const recommended = th.recommended;
-  const featured = homeLayout.hero === 'off' ? [] : homes.featured(uid, recommended, th.heroIds);
+  const heroOk = homeLayout.hero === 'off' ? null : homes.heroFilter(uid, homeLayout);
+  const featured = homeLayout.hero === 'off' ? [] : homes.featured(uid, recommended, th.heroIds, heroOk);
+  // iPhone- och Apple TV-appen väljer titlarna i Utvalt själv ur hyllorna: de här ska den hoppa över (nytt fält)
+  const heroSkip = heroOk ? [...new Set([...rows.flatMap(r => r.items), ...recommended, ...th.topRated].map(i => i.id))].filter(id => !heroOk(id)) : [];
   const listening = off.has('listening') ? [] : homes.listening(uid);
   // Minnen ur fotobiblioteken: foton från dagens datum tidigare år, ett kort per år (nytt fält – bara webben)
   const photoMemories = off.has('memories') || c.user.kind === 'app' ? [] : photos.memories(uid);
   // Fortsätt läsa: påbörjade e-böcker och serietidningar (nytt fält – bara webben)
   const reading = off.has('reading') || c.user.kind === 'app' ? [] : ebooks.continueReading(uid, 12);
   const out = { continue: cont, rows, watchlist, recommended, forYou, customCollections, upcoming,
-    featured, because: th.because, topRated: th.topRated, hiddenGems: th.hiddenGems, shortTonight: th.shortTonight,
+    featured, heroSkip, because: th.because, topRated: th.topRated, hiddenGems: th.hiddenGems, shortTonight: th.shortTonight,
     onThisDay: lang === 'sv' ? th.onThisDay : th.onThisDay.map(i => ({ ...i, onThisDay: homes.dayNote(i.onThisDay, lang) })),
     genreOfDay: th.genreOfDay, listening, photoMemories, reading, homeLayout };
   // ?web=1 (webbens startsida, nya fält): samlingarna i samma svar som /api/collections och /api/custom-collections –
@@ -197,9 +201,9 @@ route('GET', '/api/home', user, (c) => {
   send(c.res, 200, out);
 });
 // Startsidans ordning, dolda hyllor och Utvalt per användare (följer med mellan enheter)
-route('GET', '/api/me/home-layout', user, (c) => send(c.res, 200, homes.getLayout(c.user.id, reqLang(c.req))));
+route('GET', '/api/me/home-layout', user, (c) => send(c.res, 200, { ...homes.getLayout(c.user.id, reqLang(c.req)), heroLibs: homes.heroLibs(c.user.id) }));
 route('PUT', '/api/me/home-layout', user, async (c) => {
-  try { send(c.res, 200, homes.setLayout(c.user.id, await readJson(c.req), reqLang(c.req))); } catch (e) { fail(c.res, 400, e.message); }
+  try { send(c.res, 200, { ...homes.setLayout(c.user.id, await readJson(c.req), reqLang(c.req)), heroLibs: homes.heroLibs(c.user.id) }); } catch (e) { fail(c.res, 400, e.message); }
 });
 /** ?folder= för hemvideor: relativ mapp utan inledande/avslutande snedstreck; '..' och styrtecken godtas inte */
 function folderParam(v) {

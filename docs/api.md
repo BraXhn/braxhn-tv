@@ -1617,6 +1617,10 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
   `try?` var för sig (`HomeResponse` i `Models.swift`): saknas ett fält, eller har det oväntad form, blir det bara en
   hylla mindre. De står som inbäddade objekt under `optional` i kontraktet. Appen visar hyllorna i ordningen i
   `homeLayout.order` (id:n som i `server/homeshelves.js`) och hoppar över `homeLayout.hidden`.
+- Utvalt (den stora bilden överst): `PUT /api/me/home-layout` tar `heroKids` (`false` = inga barn- och familjetitlar) och
+  `heroHide` (bibliotekens id som inte ska synas där). Svaret har också `heroLibs: [{ id, name }]`, biblioteken att välja
+  bland. `/api/home` filtrerar `featured` och ger `heroSkip` (id:n bland `rows`, `recommended` och `topRated` som appen
+  ska hoppa över när den väljer titlar själv; tom när inget är bortvalt).
 - `GET /api/home?web=1` (bara webben) har dessutom `collectionsList` (samma som `/api/collections`) och
   `ownCollections` (samma som `/api/custom-collections`) – två förfrågningar färre vid start. Utan `web=1` är svaret
   oförändrat.

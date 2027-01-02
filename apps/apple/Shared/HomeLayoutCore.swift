@@ -9,7 +9,8 @@ import Foundation
 // - Appen visar inte alla serverns hyllor (t.ex. Fortsätt läsa och Minnen finns bara i webben). Bladet listar bara de
 //   hyllor appen visar, och när ordningen sparas står de andra kvar på sina platser (merge).
 // - En sparad ordning kompletteras med hyllor som saknas, på sin plats i standardordningen (som serverns fullOrder).
-// - Utvalt (den stora bilden överst): appen döljer den bara med "off"; "auto" och "on" visar den.
+// - Utvalt (den stora bilden överst): appen döljer den bara med "off"; "auto" och "on" visar den. heroKids = false
+//   tar bort barntitlar och heroHide titlarna från valda bibliotek; servern räknar ut vilka (heroSkip i /api/home).
 // Vyn: HomeCustomize.swift. Startsidan: HomeShelves i Home.swift. Testas i Tests/HomeLayoutCoreTests.swift och
 // test/apple-home-layout.test.js (standardordningen är densamma som serverns SHELVES).
 
@@ -20,6 +21,12 @@ struct HomeShelfName: Decodable, Equatable {
 }
 
 /// Svaret från GET och PUT /api/me/home-layout. Alla fält är valfria, så att ett oväntat svar aldrig blir en krasch.
+/// Ett bibliotek som kan stå i Utvalt (heroLibs)
+struct HeroLibrary: Decodable, Equatable, Identifiable {
+    let id: Int
+    let name: String
+}
+
 struct HomeLayoutReply: Decodable, Equatable {
     var order: [String]?
     var hidden: [String]?
@@ -27,6 +34,10 @@ struct HomeLayoutReply: Decodable, Equatable {
     /// false när användaren inte sparat något (standardläget)
     var custom: Bool?
     var shelves: [HomeShelfName]?
+    /// Utvalt: visa barntitlar, bibliotek som inte ska synas där och biblioteken att välja bland (saknas hos äldre servrar)
+    var heroKids: Bool?
+    var heroHide: [Int]?
+    var heroLibs: [HeroLibrary]?
 }
 
 /// En rad i bladet: hyllans id, namn och om den visas
@@ -140,5 +151,12 @@ enum HomeLayoutCore {
     static func orderBody(_ edited: [String], into order: [String]) -> [String: Any] { ["order": merge(edited, into: order)] }
     static func hiddenBody(_ hidden: [String]) -> [String: Any] { ["hidden": hidden] }
     static func heroBody(_ hero: String) -> [String: Any] { ["hero": Self.hero(hero)] }
+    static func heroKidsBody(_ on: Bool) -> [String: Any] { ["heroKids": on] }
+    static func heroHideBody(_ ids: [Int]) -> [String: Any] { ["heroHide": ids] }
+    /// Biblioteken som inte visas i Utvalt efter att ett slagits på eller av
+    static func heroHide(_ ids: [Int], id: Int, shown: Bool) -> [Int] {
+        let rest = ids.filter { $0 != id }
+        return shown ? rest : rest + [id]
+    }
     static var resetBody: [String: Any] { ["reset": true] }
 }

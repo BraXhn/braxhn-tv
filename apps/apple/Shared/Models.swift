@@ -205,9 +205,12 @@ struct HomeResponse: Decodable {
     let genreOfDay: GenreShelf?
     let listening: [ListeningEntry]?
     let homeLayout: HomeLayout?
+    /// Utvalt enligt Anpassa startsidan: titlar (id) som inte ska visas där, och serverns egna förslag som reserv
+    let heroSkip: [Int]?
+    let featured: [MediaItem]?
     enum CodingKeys: String, CodingKey {
         case continueWatching = "continue", rows, forYou, watchlist, recommended, customCollections, upcoming, because
-        case topRated, hiddenGems, shortTonight, onThisDay, genreOfDay, listening, homeLayout
+        case topRated, hiddenGems, shortTonight, onThisDay, genreOfDay, listening, homeLayout, heroSkip, featured
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -226,6 +229,8 @@ struct HomeResponse: Decodable {
         genreOfDay = (try? c.decodeIfPresent(GenreShelf.self, forKey: .genreOfDay)) ?? nil
         listening = (try? c.decodeIfPresent([ListeningEntry].self, forKey: .listening)) ?? nil
         homeLayout = (try? c.decodeIfPresent(HomeLayout.self, forKey: .homeLayout)) ?? nil
+        heroSkip = (try? c.decodeIfPresent([Int].self, forKey: .heroSkip)) ?? nil
+        featured = (try? c.decodeIfPresent([MediaItem].self, forKey: .featured)) ?? nil
     }
 }
 

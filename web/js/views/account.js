@@ -73,11 +73,11 @@ export const TMDB_NOTICE = 'This application uses TMDB and the TMDB APIs but is 
 export function aboutPanel() {
   return `<div class="panel about" id="about"><h2>${t('Om BraXhn TV')}</h2>
     <div class="row" style="align-items:center;gap:16px;flex-wrap:wrap">
-      <img src="/brand/logo.svg" alt="BraXhn TV" style="height:40px;width:auto">
+      <img src="/brand/logo.svg" width="143" height="40" alt="BraXhn TV" style="height:40px;width:auto">
       ${status.version ? `<span class="muted">${t('Version {v}', { v: esc(status.version) })}</span>` : ''}
     </div>
     <div class="row" style="align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap">
-      <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><img src="/vendor/tmdb.svg" alt="TMDB" style="height:14px;width:auto;display:block"></a>
+      <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><img src="/vendor/tmdb.svg" width="108" height="14" alt="TMDB" style="height:14px;width:auto;display:block"></a>
       <span class="small" lang="en">${TMDB_NOTICE}</span>
     </div>
     <p class="muted small" style="margin:6px 0 0">${t('Titlar, beskrivningar, bilder och rollistor kommer från TMDB (The Movie Database).')}</p>

@@ -1,5 +1,6 @@
 // "Anpassa startsidan": visa/dölj hyllorna, ändra ordningen (dra och släpp eller ↑/↓ med tangentbord och TV-fjärr,
-// som ordningen i en egen samling) och välj om Utvalt ska visas överst. Sparas på servern per användare
+// som ordningen i en egen samling) och välj om Utvalt ska visas överst
+// och vad som får stå där (barntitlar, bibliotek). Sparas på servern per användare
 // (PUT /api/me/home-layout) direkt vid varje ändring, så att samma startsida följer med till alla enheter.
 import { $$, api, esc, toastErr, t } from '../core.js';
 import { iconButton } from '../ui/buttons.js';
@@ -22,7 +23,7 @@ export async function openHomeCustomizer({ onChange } = {}) {
     actions: [{ label: t('Återställ standard'), kind: 'ghost', onClick: async () => {
       try { L = await api('/me/home-layout', { method: 'PUT', body: { reset: true }, bg: true }); } catch (e) { toastErr(e); return false; }
       order = L.order; hidden = new Set(L.hidden); changed = true; draw(); say(t('Startsidan är återställd'));
-      $$('select', box)[0].value = L.hero;
+      $$('select', box)[0].value = L.hero; drawHero();
       return false;
     } }, { label: t('Klar'), kind: 'primary' }],
     onClose: () => { if (changed) onChange?.(); }
@@ -30,6 +31,7 @@ export async function openHomeCustomizer({ onChange } = {}) {
   box.innerHTML = `<p class="muted small">${t('Gäller ditt konto på alla enheter. Bocka ur hyllor du inte vill se och ändra ordningen genom att dra eller med ↑ och ↓.')}</p>
     <label for="hcHero">${t('Utvalt överst')}</label>
     <select id="hcHero">${HERO.map(([v, t]) => `<option value="${v}"${L.hero === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+    <div id="hcWhat"></div>
     <h3 class="hc-h">${t('Hyllor')}</h3><ol class="corder hcorder" aria-label="${t('Hyllornas ordning')}"></ol><p class="sr-only" aria-live="polite" id="hcLive"></p>`;
   const list = box.querySelector('ol'), live = box.querySelector('#hcLive');
   const say = (t) => { live.textContent = t; };
@@ -58,7 +60,22 @@ export async function openHomeCustomizer({ onChange } = {}) {
     say(t('{v} är nu på plats {v2} av {orderN}', { v: names.get(x), v2: order.indexOf(x) + 1, orderN: order.length }));
     save({ order });
   };
-  box.querySelector('#hcHero').onchange = (e) => { save({ hero: e.target.value }); say(t('Sparat')); };
+  // Vad som får stå i Utvalt: barntitlar av/på och ett val per bibliotek (bara när det finns fler än ett)
+  const what = box.querySelector('#hcWhat');
+  const drawHero = () => {
+    const libs = L.heroLibs || [], hide = new Set(L.heroHide || []);
+    what.hidden = L.hero === 'off';
+    what.innerHTML = `<label class="ccheck hc-opt"><input type="checkbox" id="hcKids"${L.heroKids !== false ? ' checked' : ''}> ${t('Visa barn- och familjetitlar i Utvalt')}</label>
+      ${libs.length > 1 ? `<fieldset class="hc-libs"><legend>${t('Visa titlar i Utvalt från')}</legend>${libs.map(l =>
+    `<label class="ccheck hc-opt"><input type="checkbox" data-hlib="${+l.id}"${hide.has(l.id) ? '' : ' checked'}> ${esc(l.name)}</label>`).join('')}</fieldset>` : ''}`;
+  };
+  what.onchange = (e) => {
+    if (e.target.id === 'hcKids') { L.heroKids = e.target.checked; save({ heroKids: L.heroKids }); }
+    else { L.heroHide = $$('[data-hlib]', what).filter(x => !x.checked).map(x => +x.dataset.hlib); save({ heroHide: L.heroHide }); }
+    say(t('Sparat'));
+  };
+  drawHero();
+  box.querySelector('#hcHero').onchange = (e) => { L.hero = e.target.value; save({ hero: L.hero }); drawHero(); say(t('Sparat')); };
   list.onclick = (e) => {
     const b = e.target.closest('[data-mv]'); if (!b) return;
     const id = b.closest('li').dataset.id, from = order.indexOf(id), dir = +b.dataset.mv;

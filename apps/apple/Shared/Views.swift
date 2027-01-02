@@ -477,11 +477,13 @@ struct HomeView: View {
     }
 
     /// Hjältens titlar: de nyaste i varje bibliotek turvis, sedan rekommenderat – bara med bakgrundsbild. Inga när
-    /// användaren slagit av Utvalt under Anpassa startsidan (hero "off").
+    /// användaren slagit av Utvalt under Anpassa startsidan (hero "off"), och aldrig titlar som valts bort där (heroSkip).
+    /// Serverns förslag (featured) fyller på när något valts bort.
     private func heroItems(_ h: HomeResponse) -> [MediaItem] {
         guard HomeLayoutCore.showsHero(h.homeLayout?.hero) else { return [] }
-        let lists = h.rows.map(\.items) + [h.recommended ?? [], h.topRated ?? []]
-        return BrowseCore.heroPicks(lists, id: { $0.id }, ok: { $0.backdrop && !$0.isEpisode }, max: 6)
+        let skip = Set(h.heroSkip ?? [])
+        let lists = h.rows.map(\.items) + [h.recommended ?? [], h.topRated ?? []] + (skip.isEmpty ? [] : [h.featured ?? []])
+        return BrowseCore.heroPicks(lists, id: { $0.id }, ok: { $0.backdrop && !$0.isEpisode && !skip.contains($0.id) }, max: 6)
     }
 
     @MainActor func load() async {

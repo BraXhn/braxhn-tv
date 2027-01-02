@@ -1157,7 +1157,11 @@ a.calrow:hover,a.calrow:focus-visible{background:var(--bg2)}
 /* Anpassa startsidan (views/homecustom.js) */
 .hc-h{font-size:.9375rem;margin:18px 0 8px}
 .hcorder li.off .cn{color:var(--dim);text-decoration:line-through}
-.hcorder .ccheck{cursor:pointer}
+.hcorder .ccheck,.hc-opt{cursor:pointer}
+label.hc-opt{margin:0;min-height:36px}
+#hcWhat{margin-top:8px}
+.hc-libs{border:0;padding:0;margin:8px 0 0}
+.hc-libs legend{padding:0;font-size:.8125rem;color:var(--dim)}
 
 /* Hemvideor: mappar och klipp som liggande kort, brödsmulor (views/home.js) */
 .grid.wide{grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(var(--cw) * 1.6)),1fr))}
