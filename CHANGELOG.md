@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.8.3 – 2027-01-02
 - **Välj vad som visas i Utvalt**, den stora bilden överst på startsidan. Under *Anpassa startsidan* kan du ta bort barn- och
   familjetitlar och välja vilka bibliotek som får synas där. Valet gäller bara din profil, på alla enheter. Hyllorna är
   som förut.
