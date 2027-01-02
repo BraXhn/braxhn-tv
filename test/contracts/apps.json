@@ -97,7 +97,7 @@
           "optional": { "title": "string", "author": "string", "cover": "boolean", "podcast": "integer", "podcastTitle": "string", "image": "boolean", "duration": "number", "position": "number" } }],
         "homeLayout": { "optional": { "order": ["string"], "hidden": ["string"], "hero": "string" } },
         "heroSkip": ["integer"], "featured": ["@MediaItem.ios"] } },
-    "HomeLayoutReply.ios": { "källa": "apps/apple/Shared/HomeLayoutCore.swift:23 (HomeLayoutReply; Anpassa startsidan: HomeCustomize.swift, ordningen och Utvalt: HomeLayoutCore)",
+    "HomeLayoutReply.ios": { "källa": "apps/apple/Shared/HomeLayoutCore.swift:30 (HomeLayoutReply; Anpassa startsidan: HomeCustomize.swift, ordningen och Utvalt: HomeLayoutCore)",
       "optional": { "order": ["string"], "hidden": ["string"], "hero": "string", "custom": "boolean", "heroKids": "boolean", "heroHide": ["integer"],
         "heroLibs": [{ "required": { "id": "integer", "name": "string" } }],
         "shelves": [{ "required": { "id": "string", "name": "string" } }] } },

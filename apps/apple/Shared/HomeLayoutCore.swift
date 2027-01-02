@@ -20,13 +20,13 @@ struct HomeShelfName: Decodable, Equatable {
     let name: String
 }
 
-/// Svaret från GET och PUT /api/me/home-layout. Alla fält är valfria, så att ett oväntat svar aldrig blir en krasch.
 /// Ett bibliotek som kan stå i Utvalt (heroLibs)
 struct HeroLibrary: Decodable, Equatable, Identifiable {
     let id: Int
     let name: String
 }
 
+/// Svaret från GET och PUT /api/me/home-layout. Alla fält är valfria, så att ett oväntat svar aldrig blir en krasch.
 struct HomeLayoutReply: Decodable, Equatable {
     var order: [String]?
     var hidden: [String]?
