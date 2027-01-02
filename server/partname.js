@@ -23,19 +23,33 @@ export function splitPart(base) {
   return { before, after, word: WORD[word] || word, part: +last[3] };
 }
 
+// Bara en siffra i hakparentes sist i namnet ("Prinsessan Och Grodan 2009 [1].avi"). Den kan lika gärna betyda kopia
+// nummer två, så den räknas som en del först när findStacks har sett båda filerna och deras längd.
+const BRACKET = /^(.*\S)\s*\[([1-9])\]$/;
+/** Namnet utan siffran i hakparentes: { before, part } eller null */
+export function splitBracket(base) {
+  const m = BRACKET.exec(String(base || '').trim());
+  return m ? { before: m[1], after: '', word: '[]', part: +m[2] } : null;
+}
+
 /** Delen som filen är: { key, part } eller null. key är lika för alla delar av samma film (samma mapp, samma namn
- *  utom siffran, samma ändelse). */
-export function partOf(file) {
+ *  utom siffran, samma ändelse). bracket = true tar även med "[1]", "[2]" (ger weak: true). */
+export function partOf(file, bracket = false) {
   const ext = path.extname(file || '');
-  const sp = splitPart(path.basename(file || '', ext));
+  const base = path.basename(file || '', ext);
+  const sp = splitPart(base) || (bracket ? splitBracket(base) : null);
   if (!sp) return null;
   const norm = (x) => x.normalize('NFC').toLowerCase().replace(/[\s._-]+/g, ' ').trim();
-  return { key: [path.dirname(file), norm(sp.before), sp.word, norm(sp.after), ext.toLowerCase()].join('\u0000'), part: sp.part };
+  return { key: [path.dirname(file), norm(sp.before), sp.word, norm(sp.after), ext.toLowerCase()].join('\u0000'), part: sp.part,
+    ...(sp.word === '[]' ? { weak: true } : {}) };
 }
 
 // Två hela filmer med samma namn och "Part 1"/"Part 2" (t.ex. Harry Potter och dödsrelikerna) är inte en delad film:
 // delar av en film på flera skivor är sällan över 100 minuter var, och hela filmen sällan över fem timmar.
 export const PART_MAX = 100 * 60, STACK_MAX = 5 * 3600;
+// "[1]" och "[2]": varje fil måste ha känd längd och vara högst en timme. Då slås två hela kopior av en kort film
+// (Dumbo är 64 minuter) aldrig ihop.
+export const BRACKET_MAX = 60 * 60;
 
 /**
  * Delade filmer bland filerna. rows = [{ id, path, dur }] (dur = filens egen längd i sekunder, 0 = okänd).
@@ -45,10 +59,10 @@ export const PART_MAX = 100 * 60, STACK_MAX = 5 * 3600;
 export function findStacks(rows) {
   const groups = new Map();
   for (const r of rows) {
-    const p = partOf(r.path);
+    const p = partOf(r.path, true);
     if (!p) continue;
     const g = groups.get(p.key);
-    g ? g.push({ ...r, part: p.part }) : groups.set(p.key, [{ ...r, part: p.part }]);
+    g ? g.push({ ...r, part: p.part, weak: p.weak }) : groups.set(p.key, [{ ...r, part: p.part, weak: p.weak }]);
   }
   const out = [];
   for (const g of groups.values()) {
@@ -57,6 +71,7 @@ export function findStacks(rows) {
     if (!g.every((r, i) => r.part === i + 1)) continue;
     const durs = g.map(r => +r.dur > 0 ? +r.dur : 0);
     if (durs.every(d => d >= PART_MAX)) continue;
+    if (g[0].weak && !durs.every(d => d > 0 && d <= BRACKET_MAX)) continue;
     if (durs.reduce((a, b) => a + b, 0) > STACK_MAX) continue;
     out.push({ ids: g.map(r => r.id), durs });
   }

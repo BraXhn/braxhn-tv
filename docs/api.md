@@ -392,7 +392,7 @@ Två nya, valfria parametrar till `/api/items/:id/playback` (utan dem är beslut
 ## Versioner och filmer i flera delar: `versions`, `versionPick`, `parts`, `PUT /api/items/:id/version`
 
 En film kan finnas i flera filer: versioner (4K och 1080p, en hel fil och samma film i två delar) och filmer delade i
-flera filer (`Film.CD01.avi` + `Film.CD02.avi`, `disc 1`, `part 2`, `del 1`). Delarna i samma mapp med samma namn utom
+flera filer (`Film.CD01.avi` + `Film.CD02.avi`, `disc 1`, `part 2`, `del 1`, eller `[1]` och `[2]` sist i namnet när varje fil är högst en timme). Delarna i samma mapp med samma namn utom
 delens nummer blir **en** film (`server/partname.js`, `server/stacks.js`): `duration` och `size` är delarnas summa och
 uppspelningen går alltid som HLS-omkodning med delarna i följd (spolning, Fortsätt titta och positionen gäller hela
 filmen). Bara tillägg:

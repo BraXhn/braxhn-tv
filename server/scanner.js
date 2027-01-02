@@ -1519,16 +1519,16 @@ export function scan(libId = null) {
 /**
  * Engångsmigrering (1.7.8): filmer delade i flera filer (cd1/cd2) som redan ligger i biblioteket som egna titlar eller
  * versioner slås ihop direkt vid start, utan att vänta på nästa skanning. Framsteg och sedd flyttas till filmen
- * (stacks.groupStacks). Körs en gång; skanningen gör samma sak varje gång.
+ * (stacks.groupStacks). Körs en gång, och en gång till för delar märkta "[1]", "[2]" (värdet 2); skanningen gör samma sak varje gång.
  */
 export function migrateStacks() {
-  if (getSetting('stacks_migrated', '0') === '1' || status.running) return 0;
+  if (getSetting('stacks_migrated', '0') === '2' || status.running) return 0;
   let n = 0;
   for (const lib of all(`SELECT * FROM libraries WHERE type='movie'`)) {
     if (lib.home_video) continue;
     try { n += stacks.groupStacks(lib); groupVersions(lib, parseMovie); stacks.syncStackMains(lib); }
     catch (e) { console.warn('[scan] delade filmer:', lib.name, e.message); return n; }
   }
-  setSetting('stacks_migrated', '1');
+  setSetting('stacks_migrated', '2');
   return n;
 }

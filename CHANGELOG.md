@@ -4,6 +4,9 @@
 - **BraXhn Relay finns som färdig Docker-image:** `ghcr.io/braxhn/braxhn-relay`. Du behöver inte längre bygga reläet själv, och
   det uppdateras med `docker compose pull && docker compose up -d`. Har du ett relä sedan tidigare: se *Uppdatera* i
   reläets README.
+- **Filmer delade i två filer som heter "[1]" och "[2]" blir en film**, till exempel "Prinsessan och grodan 2009 [1].avi" och
+  "[2].avi". Förut låg de som två versioner. Det gäller när varje fil är högst en timme lång, så att två hela kopior av
+  samma film inte slås ihop. Filmer som redan finns i biblioteket rättas när servern startar.
 
 ## 1.8.1 – 2027-01-02
 - **Säkerhetsgenomgång av hela projektet.** Servern, webben, reläet och apparna är granskade, och det som hittades är

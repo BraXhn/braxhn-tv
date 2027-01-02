@@ -55,6 +55,41 @@ test('findStacks: kompletta delade filmer, inte ofullständiga eller hela filmer
   assert.equal(findStacks([r(1, '/m/A cd1.avi', 0), r(2, '/m/A cd2.avi', 0)]).length, 1, 'okänd längd');
 });
 
+// Anton 2027-01-02: "50 Prinsessan Och Grodan 2009 [1].avi" och "[2].avi" låg som två versioner
+const DISNEY = '/data/barn/Walt Disney Klassiker MegaPack 1937 - 2014';
+test('findStacks: "[1]" och "[2]" sist i namnet är delar när båda är högst en timme', () => {
+  const r = (id, name, dur) => ({ id, path: `${DISNEY}/${name}`, dur });
+  const pair = (title, a, b) => findStacks([r(1, `${title} [1].avi`, a), r(2, `${title} [2].avi`, b)]).map(s => s.ids);
+  assert.deepEqual(pair('50 Prinsessan Och Grodan 2009', 2900, 2850), [[1, 2]]);
+  assert.deepEqual(pair('32 Lejonkungen 1994', 2700, 2400), [[1, 2]]);
+  assert.deepEqual(pair('04 Dumbo 1941', 3840, 3840), [], 'två hela kopior av en kort film');
+  assert.deepEqual(pair('50 Prinsessan Och Grodan 2009', 5820, 5820), [], 'två hela kopior');
+  assert.deepEqual(pair('50 Prinsessan Och Grodan 2009', 2900, 0), [], 'okänd längd');
+  assert.deepEqual(findStacks([r(2, 'A 2009 [2].avi', 2900)]), [], 'ensam');
+  assert.deepEqual(findStacks([r(1, 'A 2009 (1).avi', 2900), r(2, 'A 2009 (2).avi', 2900)]), [], 'vanlig parentes är en kopia');
+  assert.equal(partOf(`${DISNEY}/A 2009 [2].avi`), null, 'en ensam "[2]" räknas som hel film');
+  assert.equal(ver.versionLabel({ path: `${DISNEY}/A 2009 [1].avi`, width: 720, height: 400, parts: [{}, {}] }), '400p');
+});
+
+test('migrateStacks: "[1]" och "[2]" som redan ligger som versioner blir en film, och delas inte upp igen', async () => {
+  const { run, get, all, setSetting } = await import('../server/db.js');
+  const { migrateStacks } = await import('../server/scanner.js');
+  const lib = +run(`INSERT INTO libraries(name, type, path) VALUES ('Barn', 'movie', ?)`, DISNEY).lastInsertRowid;
+  const add = (n, dur, main) => +run(`INSERT INTO items(library_id, kind, title, year, path, duration, part_dur, version_of, added) VALUES (?, 'movie', '50 Prinsessan och Grodan', 2009, ?, ?, ?, ?, 1)`,
+    lib, `${DISNEY}/50 Prinsessan Och Grodan 2009 [${n}].avi`, dur, dur, main).lastInsertRowid;
+  // Del 2 var huvudraden och del 1 en version av den
+  const two = add(2, 2850, null), one = add(1, 2900, two);
+  setSetting('stacks_migrated', '1');
+  assert.ok(migrateStacks() > 0);
+  const rows = all('SELECT id, part, stack_of, version_of, duration FROM items WHERE library_id=? ORDER BY part', lib).map(x => ({ ...x }));
+  assert.deepEqual(rows, [{ id: one, part: 1, stack_of: null, version_of: null, duration: 5750 }, { id: two, part: 2, stack_of: one, version_of: one, duration: 2850 }]);
+  assert.equal(ver.versionsOf(get('SELECT * FROM items WHERE id=?', one)).length, 1, 'en version');
+  assert.equal(migrateStacks(), 0, 'körs bara en gång');
+  const { groupStacks } = await import('../server/stacks.js');
+  for (let i = 0; i < 2; i++) assert.equal(groupStacks(get('SELECT * FROM libraries WHERE id=?', lib)), 0, 'nästa skanning ändrar inget');
+  assert.equal(get('SELECT stack_of s FROM items WHERE id=?', two).s, one);
+});
+
 test('parseMovie: delmarkeringen tas bort ur titeln, del 2 … får "(del N)"', () => {
   assert.deepEqual(parseMovie(CD1), { title: 'Shrek 3', year: 2007, part: 1 });
   assert.equal(parseMovie(CD2).title, 'Shrek 3 (del 2)');

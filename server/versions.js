@@ -8,7 +8,7 @@ import { get, all, run, tx, IMAGES } from './db.js';
 import * as colors from './imgcolor.js';
 import { tr } from './i18n.js';
 import { withParts } from './stacks.js';
-import { partOf, splitPart } from './partname.js';
+import { partOf, splitPart, splitBracket } from './partname.js';
 
 // Kolumner som beskriver filmen (inte filen) – flyttas till en ny huvudrad när huvudfilen försvinner
 const META_COLS = 'title, sort_title, year, overview, rating, tmdb_id, meta_done, poster, backdrop, genres, cert, age, collection_id, match_locked, added, credits_done, trailer_yt, tagline, locked, img_locked, logo, tmdb_fetched';
@@ -158,7 +158,7 @@ const RELEASE = /\b(?:dvdrip|bdrip|brrip|bluray|blu-ray|web-?dl|webrip|hdtv|hdri
 export function versionLabel(r, lang = 'sv') {
   let base = path.basename(r.path || '', path.extname(r.path || ''));
   // Delmarkeringen ("CD01", "part 1") hör inte till versionens namn
-  const sp = splitPart(base);
+  const sp = splitPart(base) || (r.parts?.length > 1 ? splitBracket(base) : null);
   if (sp && (sp.before || sp.after)) base = [sp.before, sp.after].filter(Boolean).join(' ');
   const m = base.match(/^(.*)[\s._(\[-]((?:19|20)\d\d)[)\]]?(.*)$/);
   const suf = (m ? m[3] : '').replace(/[._]+/g, ' ').replace(/^[\s\-–)\]]+/, '').replace(/[\s\-–\[(]+$/, '').replace(/\s+/g, ' ').trim();
