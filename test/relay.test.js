@@ -15,6 +15,8 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { freePort } from './helpers/port.js';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
+// Dygnet räknas i serverns tidszon: välj en där klockan är mitt på dagen, så att "för en timme sedan" alltid är i dag
+{ const h = new Date().getUTCHours() - 12; process.env.TZ = `Etc/GMT${h < 0 ? h : '+' + h}`; }
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'bxtv-relay-'));
 const MEDIA = path.join(ROOT, 'media');
 process.env.CONFIG_DIR = path.join(ROOT, 'config');
