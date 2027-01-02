@@ -6,12 +6,13 @@
 #        RELAY_DOMAIN=tv.example.com
 #        RELAY_ADMIN_TOKEN=<lång slumpad text, t.ex. från: openssl rand -hex 24>
 #   3. docker compose up -d   och   docker compose logs relay   → parningskoden står i loggen.
+#   Uppdatera: docker compose pull && docker compose up -d
 #   Push-notiser till iPhone/iPad-appen (valfritt, bara för den som äger appens utvecklarkonto): lägg AuthKey_<id>.p8
 #   som apns/AuthKey.p8 bredvid den här filen och skriv APNS_KEY_ID och APNS_TEAM_ID i .env (README → Push-notiser).
 services:
   relay:
-    build: .
-    image: braxhn-relay:local
+    # Färdig image (amd64 och arm64). Bygger du själv: docker build -t braxhn-relay:local .  och RELAY_IMAGE=braxhn-relay:local i .env
+    image: ${RELAY_IMAGE:-ghcr.io/braxhn/braxhn-relay:latest}
     container_name: braxhn-relay
     restart: unless-stopped
     environment:

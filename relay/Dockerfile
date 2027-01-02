@@ -1,6 +1,7 @@
 # BraXhn Relay – fjärråtkomst till BraXhn TV utan portöppning. Körs på en server som nås från internet (t.ex. en VPS),
 # helst bakom Caddy för HTTPS (se docker-compose.yml och README.md).
 # Bara Node och några filer: inga npm-beroenden, ingen ffmpeg. Byggs med relay/ som kontext.
+# Färdig image: ghcr.io/braxhn/braxhn-relay (.github/workflows/relay-publish.yml).
 FROM node:24-alpine
 
 WORKDIR /app

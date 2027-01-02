@@ -1,6 +1,6 @@
 # BraXhn Relay
 
-Reläet för fjärråtkomst utan portöppning. Bygg imagen på reläservern: kopiera mappen `relay/` dit och kör `docker compose build && docker compose up -d` (docker-compose.yml bygger från Dockerfile i den här mappen).
+Reläet för fjärråtkomst utan portöppning. Det finns som färdig image, `ghcr.io/braxhn/braxhn-relay:latest` (amd64 och arm64), och startas med `docker-compose.yml` i den här mappen.
 
 **Som Plex fjärråtkomst, men med ditt eget relä:** BraXhn TV nås utanför hemmet utan portöppning i routern, utan VPN och utan omvänd proxy hemma. Hemservern ansluter själv **ut** till reläet och håller en krypterad tunnel öppen; appar, webbläsare, Chromecast och musik- och läsappar ansluter till reläets adress (t.ex. `https://tv.example.com`) och trafiken går genom tunneln hem.
 
@@ -8,25 +8,46 @@ Reläet för fjärråtkomst utan portöppning. Bygg imagen på reläservern: kop
 telefon / bil / Chromecast ──https──▶  BraXhn Relay (VPS)  ◀──utgående tunnel──  BraXhn TV hemma (Unraid)
 ```
 
-**Reläet måste köras på en plats som nås från internet**, en liten VPS (1 kärna och 512 MB räcker), en server hos en vän eller en dator med publik IP. Det kan inte köras på samma Unraid som BraXhn TV om du inte ändå öppnar portar dit (då behövs inget relä). Reläet är en egen Docker-image som du bygger själv från den här mappen (`docker compose build`), utan ffmpeg och utan npm-beroenden. Ingen färdig image publiceras. Den byggs på reläservern.
+**Reläet måste köras på en plats som nås från internet**, en liten VPS (1 kärna och 512 MB räcker), en server hos en vän eller en dator med publik IP. Det kan inte köras på samma Unraid som BraXhn TV om du inte ändå öppnar portar dit (då behövs inget relä). Reläet är en egen liten Docker-image, utan ffmpeg och utan npm-beroenden.
 
 ### Uppsättning med Caddy (rekommenderas)
 
 Caddy hämtar och förnyar certifikatet från Let's Encrypt automatiskt. På servern som nås från internet:
 
 1. **Domän:** peka ett namn, t.ex. `tv.example.com`, på serverns publika IP (A-post, eller AAAA för IPv6). En gratis DuckDNS-adress fungerar också. Öppna port **80** och **443** i serverns brandvägg.
-2. **Filer:** kopiera mappen `relay/` till reläservern och skapa en fil `.env` bredvid dem:
+2. **Filer:** hämta de två filerna till en mapp på reläservern:
+   ```
+   mkdir -p braxhn-relay && cd braxhn-relay
+   curl -fsSLO https://raw.githubusercontent.com/BraXhn/braxhn-tv/main/relay/docker-compose.yml
+   curl -fsSLO https://raw.githubusercontent.com/BraXhn/braxhn-tv/main/relay/Caddyfile
+   ```
+   och skapa en fil `.env` bredvid dem:
    ```
    RELAY_DOMAIN=tv.example.com
    RELAY_ADMIN_TOKEN=<lång slumpad text, t.ex. från: openssl rand -hex 24>
    ```
    (`RELAY_ADMIN_TOKEN` är valfri. Utan den finns ingen adminsida, och parningskoden visas bara i loggen.)
-3. **Bygg och starta:** `docker compose build` och `docker compose up -d`, och sedan `docker compose logs relay`. Där står en rad som
+3. **Starta:** `docker compose up -d`, och sedan `docker compose logs relay`. Där står en rad som
    `Start: parningskod ABCD-EFGH-JKLM-NPQR (gäller 15 minuter, en gång)`.
 4. **Para hemma:** i BraXhn TV, **Administration → Fjärråtkomst via relä** (från hemnätet): ange reläets adress `https://tv.example.com` och koden, och klicka *Para*. Status visar *Ansluten* inom några sekunder.
 5. **Använd adressen:** logga in på `https://tv.example.com` i webbläsaren, eller ange den som serveradress i apparna. Sätt gärna samma adress som *Publik adress* under *Administration → Inställningar → Utanför hemmet* (inbjudningar, Chromecast och länkar använder den).
 
 Ny kod: `docker restart braxhn-relay` eller `docker kill -s HUP braxhn-relay` (koden loggas), eller **Skapa parningskod** på reläets adminsida `https://tv.example.com/_relay/admin` (med `RELAY_ADMIN_TOKEN`). Där syns också vilka servrar som är parade, om de är anslutna, varifrån och hur mycket trafik som gått, och där tar du bort en server. **Koppla bort** i BraXhn TV stänger tunneln och ber reläet glömma servern.
+
+### Uppdatera
+
+```
+docker compose pull && docker compose up -d
+```
+
+Kör det i mappen med `docker-compose.yml`. Parningen ligger i volymen `relay_data` och finns kvar. Anslutningen bryts några
+sekunder, och hemservern ansluter igen själv. Versionen står först i `docker compose logs relay`.
+
+**Har du byggt reläet själv tidigare** (`build: .` i `docker-compose.yml`): byt raderna `build: .` och
+`image: braxhn-relay:local` mot `image: ghcr.io/braxhn/braxhn-relay:latest` och kör kommandot ovan i samma mapp.
+
+**Bygga själv** går fortfarande: `docker build -t braxhn-relay:local .` i den här mappen, och
+`RELAY_IMAGE=braxhn-relay:local` i `.env`. Vill du stanna på en viss version: `RELAY_IMAGE=ghcr.io/braxhn/braxhn-relay:1.0.1`.
 
 ### Utan Caddy (egen omvänd proxy eller egna certifikat)
 
@@ -92,7 +113,7 @@ Så slår operatören på push:
    APNS_KEY_ID=ABC123DEFG
    APNS_TEAM_ID=XYZ987TEAM
    ```
-4. **Bygg om och starta:** `docker compose build && docker compose up -d`. I `docker compose logs relay` står
+4. **Starta om:** `docker compose up -d`. I `docker compose logs relay` står
    `Push-notiser till apparna: på (net.braxhn.tv, nyckel ABC123DEFG)`, och reläets adminsida har raden *Push-notiser till
    apparna*. I BraXhn TV visar *Administration → Fjärråtkomst via relä* att push är på, med knappen *Skicka testnotis
    till mig*.

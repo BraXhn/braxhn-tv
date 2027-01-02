@@ -13,6 +13,12 @@ updates:
       # Byte av Node-huvudversion görs för hand (bara LTS-versioner, jämna nummer)
       - dependency-name: node
         update-types: ['version-update:semver-major']
+  - package-ecosystem: docker
+    directory: /relay
+    schedule: { interval: weekly }
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
   - package-ecosystem: gradle
     directory: /apps/automotive
     schedule: { interval: monthly }
