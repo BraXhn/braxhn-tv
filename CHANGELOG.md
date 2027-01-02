@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.8.2 – 2027-01-02
 - **BraXhn Relay finns som färdig Docker-image:** `ghcr.io/braxhn/braxhn-relay`. Du behöver inte längre bygga reläet själv, och
   det uppdateras med `docker compose pull && docker compose up -d`. Har du ett relä sedan tidigare: se *Uppdatera* i
   reläets README.

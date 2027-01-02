@@ -1645,7 +1645,7 @@ Xtream-källa eller ett catch-up-arkiv som testservern saknar och finns därför
 - Apple-appen skickar `v=h264,hevc,av1` när enheten avkodar AV1 i hårdvara. HEVC märkt `hev1` (eller `dvhe`) i
   MP4/MOV spelas inte direkt till Apples spelare (`avp=1`, `nhls=1`) utan remuxas till fMP4 märkt `hvc1`; märkningen
   läses vid skanningen (`tag` i spårlistan). HLS-mastern har `FRAME-RATE` på varje variant när bildfrekvensen är känd.
-- `GET /api/pi/agent` (ingen inloggning): `{ agent: "1.0.3", server: "1.8.1", files: [{ name, size, sha256 }] }` – Pi-skärmens
+- `GET /api/pi/agent` (ingen inloggning): `{ agent: "1.0.3", server: "1.8.2", files: [{ name, size, sha256 }] }` – Pi-skärmens
   program som det ser ut i den här serverversionen. `GET /api/pi/agent/<fil>` lämnar ut en av filerna. Startaren
   (`launcher.py`) lämnas aldrig ut. Filerna är desamma som i förrådet och innehåller inget hemligt.
 
