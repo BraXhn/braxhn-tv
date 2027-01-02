@@ -1,6 +1,8 @@
 # Ändringar
 
 ## Ej utgiven
+
+## 1.8.1 – 2027-01-02
 - **Säkerhetsgenomgång av hela projektet.** Servern, webben, reläet och apparna är granskade, och det som hittades är
   rättat med egna tester. Uppdatera gärna snart, särskilt om fler än du har konto på servern eller om du kör ett eget relä.
   - Poddar: en podds server kan inte längre få en webbsida att öppnas på din servers adress.

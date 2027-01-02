@@ -13,7 +13,7 @@ Allt som skickar något till Apple (*Skicka till granskning*, *Skicka för grans
 ### Extern test i TestFlight
 
 1. **Bygget:** kör *Apple-app till TestFlight och App Store* (APPSTORE.md → *2. Ladda upp ett bygge*) från `main` för
-   båda plattformarna. Vänta tills bygget **1.8.0 eller senare** syns under *TestFlight* för både iOS och
+   båda plattformarna. Vänta tills bygget **1.8.1 eller senare** syns under *TestFlight* för både iOS och
    tvOS och har lämnat läget *Bearbetas*. Exportfrågan om kryptering ska inte dyka upp (se *Vanliga frågor* nedan);
    gör den det ändå: svara *Inga av algoritmerna ovan*.
 2. **Testinformation:** *TestFlight* → *Testinformation* (vänstermenyn). Fyll i avsnitt 2 nedan på engelska:
@@ -78,7 +78,7 @@ Please tell us what works and what doesn't: use Settings → Send feedback in th
 | Sign-in required | Ja: demokontots **användarnamn** och **lösenord** (avsnitt 4). Skriv dem bara där, aldrig i en fil i repot |
 | Review Notes | Avsnitt 5 |
 
-## 3. Vad ska testas – 1.8.0
+## 3. Vad ska testas – 1.8.1
 
 TestFlight visar texten för testarnas språk. Fyll i båda om du har lagt till svenska under *Testinformation*,
 annars bara den engelska.
@@ -86,7 +86,7 @@ annars bara den engelska.
 **English (What to Test):**
 
 ```text
-Thank you for testing BraXhn TV 1.8.0! Please try:
+Thank you for testing BraXhn TV 1.8.1! Please try:
 • Sign in to your server, at home and away from home (mobile data)
 • Movies and shows: start, pause, scrub, Continue watching and next episode
 • Audio and subtitles: pick them on the title page before playing, and try Search subtitles… when a movie has none
@@ -101,7 +101,7 @@ Send feedback in the app (Settings → Send feedback) or email support@braxhn.ne
 **Svenska (Vad ska testas):**
 
 ```text
-Tack för att du testar BraXhn TV 1.8.0! Prova gärna:
+Tack för att du testar BraXhn TV 1.8.1! Prova gärna:
 • Logga in på din server, hemma och utanför hemmet (mobilnät)
 • Filmer och serier: starta, pausa, spola, Fortsätt titta och nästa avsnitt
 • Ljud och undertext: välj på titelsidan innan filmen startar, och prova Sök undertext… när en film saknar undertext
@@ -114,7 +114,7 @@ Skicka feedback i appen (Inställningar → Skicka feedback) eller mejla support
 ```
 
 **Nyheter i versionen** (*What's New*): visas inte för den allra första versionen i App Store. Till nästa version,
-eller om du vill ha en rad för 1.8.0 i TestFlight:
+eller om du vill ha en rad för 1.8.1 i TestFlight:
 
 ```text
 Välj ljud och undertext innan filmen startar, och sök en undertext på nätet när den saknas, nu även i spelaren på Apple TV. 4K HDR-filmer startar snabbare och buffrar mindre, filmer med undertext från Blu-ray startar utan omkodning, och du kan önska poddar och musik.
